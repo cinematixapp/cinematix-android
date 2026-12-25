@@ -270,6 +270,9 @@ class HomeViewModel : ViewModel() {
         }
     }
 
+    /** كتالوج من القرص بلا مستمع حي: تعرضه الواجهة كتنبيه */
+    val catalogStale: StateFlow<Boolean> = repository.catalogStaleFlow()
+
     private val _isOffline = MutableStateFlow(false)
     val isOffline: StateFlow<Boolean> = _isOffline.asStateFlow()
 

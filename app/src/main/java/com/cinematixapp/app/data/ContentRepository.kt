@@ -218,6 +218,17 @@ class ContentRepository private constructor() {
     @Volatile
     private var catalogPrefs: android.content.SharedPreferences? = null
 
+    private val _catalogStale = MutableStateFlow(false)
+
+    /** كتالوج من القرص بلا مستمع حي: يُعرض في الواجهة بدل الصمت. */
+    fun catalogStaleFlow(): StateFlow<Boolean> = _catalogStale
+
+    @Volatile
+    private var catalogSnapshots = 0
+
+    @Volatile
+    private var catalogRetried = false
+
     /**
      * استعلام واحد يستخدمه المستمع وقراءة القرص معاً، فلا يمكن أن يعرض
      * القرصُ وثائقَ لن يحتفظ بها المستمع.
@@ -319,12 +330,16 @@ class ContentRepository private constructor() {
                 catalogQuery().addSnapshotListener { snapshot, error ->
                     if (error != null) {
                         android.util.Log.e("ContentRepository", "Catalog listener error: ${error.message}")
+                        // مستمع ساقط مع بيانات من القرص = كتالوج صامت لا يتحدث
+                        _catalogStale.value = true
                         if (_catalog.value == null) {
                             _catalog.value = DataWithMetadata(emptyList(), false)
                         }
                         return@addSnapshotListener
                     }
                     if (snapshot == null) return@addSnapshotListener
+                    catalogSnapshots++
+                    if (_catalogStale.value) _catalogStale.value = false
                     val list = snapshot.documents.mapNotNull { doc ->
                         try {
                             doc.toObject(Content::class.java)?.apply {
@@ -342,6 +357,30 @@ class ContentRepository private constructor() {
                 android.util.Log.e("ContentRepository", "Catalog listener attach failed: ${e.message}")
                 null
             }
+        }
+        armListenerWatchdog()
+    }
+
+    /**
+     * محاولة واحدة: إن لم تصل أي لقطة خلال ثماني ثوانٍ فالكتالوج المعروض
+     * من القرص لا يتحدث. نعلّم الحالة ونعيد الربط مرة واحدة فقط.
+     */
+    private fun armListenerWatchdog() {
+        if (catalogRetried) return
+        repositoryScope.launch {
+            delay(8000)
+            if (catalogSnapshots > 0) return@launch
+            catalogRetried = true
+            _catalogStale.value = true
+            android.util.Log.w(
+                "ContentRepository",
+                "No catalog snapshot after 8s; retrying the listener once"
+            )
+            synchronized(this@ContentRepository) {
+                catalogListener?.remove()
+                catalogListener = null
+            }
+            ensureCatalogListener()
         }
     }
 

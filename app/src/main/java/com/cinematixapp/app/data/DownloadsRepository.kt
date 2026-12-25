@@ -63,6 +63,7 @@ object DownloadsRepository {
     private const val MIN_FREE_BYTES = 300L * 1024 * 1024
     private const val FREE_SPACE_MARGIN_BYTES = 200L * 1024 * 1024
     private const val STOP_REASON_NO_SPACE = 3
+    private const val STOP_REASON_SYSTEM_TIMEOUT = 4
 
     data class DownloadItemUi(
         val id: String,
@@ -366,7 +367,52 @@ object DownloadsRepository {
 
     fun refreshNow() = refresh()
 
+    /**
+     * إعادة محاولة التصدير من زر التشغيل: رفض سابق (مساحة) لا ينتظر
+     * إعادة تشغيل التطبيق حتى يجرب ثانية.
+     */
+    fun retryExport(id: String) {
+        failureNotes.remove(id)
+        refresh()
+        exportIfNeeded(id)
+    }
+
     // ------------------------------------------------------------------ index
+
+    /**
+     * أندرويد 15 يقتل خدمة dataSync بعد ست ساعات. نوقف نحن التنزيلات بحالة
+     * ظاهرة قبل أن يقتل النظام العملية، وتُستأنف عند التشغيل التالي.
+     */
+    fun onSystemTimeout() {
+        val m = manager ?: return
+        try {
+            val future = m.downloadIndex.getDownloads()
+            future.addListener({
+                try {
+                    val cursor = future.get()
+                    try {
+                        while (cursor.moveToNext()) {
+                            val d = cursor.download
+                            if (d.state == Download.STATE_DOWNLOADING ||
+                                d.state == Download.STATE_QUEUED
+                            ) {
+                                failureNotes[d.request.id] =
+                                    "أوقف النظام التنزيل بعد ست ساعات، سيكمل عند فتح التطبيق"
+                                m.setStopReason(d.request.id, STOP_REASON_SYSTEM_TIMEOUT)
+                            }
+                        }
+                    } finally {
+                        cursor.close()
+                    }
+                } catch (e: Exception) {
+                    Log.e(TAG, "onSystemTimeout failed: ${e.message}")
+                }
+                refresh()
+            }, executor)
+        } catch (e: Exception) {
+            Log.e(TAG, "onSystemTimeout index read failed: ${e.message}")
+        }
+    }
 
     private fun resumePending(m: DownloadManager) {
         try {
@@ -375,15 +421,27 @@ object DownloadsRepository {
                 try {
                     val cursor = future.get()
                     var needsResume = false
+                    val timedOut = mutableListOf<String>()
                     try {
                         while (cursor.moveToNext()) {
-                            val state = cursor.download.state
+                            val download = cursor.download
+                            val state = download.state
                             if (state == Download.STATE_QUEUED || state == Download.STATE_DOWNLOADING) {
                                 needsResume = true
+                            }
+                            // ما أوقفه النظام بمهلته يُستأنف تلقائياً، بخلاف ما أوقفه المستخدم
+                            if (state == Download.STATE_STOPPED &&
+                                download.stopReason == STOP_REASON_SYSTEM_TIMEOUT
+                            ) {
+                                timedOut.add(download.request.id)
                             }
                         }
                     } finally {
                         cursor.close()
+                    }
+                    timedOut.forEach { id ->
+                        failureNotes.remove(id)
+                        m.setStopReason(id, Download.STOP_REASON_NONE)
                     }
                     if (needsResume) {
                         Log.d(TAG, "Resuming interrupted downloads")
@@ -687,6 +745,13 @@ object DownloadsRepository {
                     file.absolutePath
                 }
 
+                if (!metadata.containsKey(id)) {
+                    // الصف حُذف أثناء النسخ: لا نعيده ولا نترك الملف يتيماً في المعرض
+                    Log.w(TAG, "Row removed during export, deleting the copy: $exportedUri")
+                    deleteExportedCopy(ctx, exportedUri)
+                    refresh()
+                    return@launch
+                }
                 metadata[id] = meta.copy(exportedUri = exportedUri)
                 persistMeta()
                 Log.d(TAG, "Exported: $exportedUri")

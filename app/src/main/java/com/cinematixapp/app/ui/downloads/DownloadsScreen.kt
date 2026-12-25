@@ -26,6 +26,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.widget.Toast
 import androidx.media3.exoplayer.offline.Download
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
@@ -110,7 +111,21 @@ fun DownloadsScreen(
                             onPause = { DownloadsRepository.pause(item.id) },
                             onResume = { DownloadsRepository.resume(item.id) },
                             onRemove = { DownloadsRepository.remove(item.id) },
-                            onPlay = { onPlay(item.contentId, item.contentType) }
+                            onPlay = {
+                                if (item.isComplete && item.exportedUri == null &&
+                                    item.failureNote != null
+                                ) {
+                                    // مساحة تحررت؟ نعيد النسخ فوراً بدل انتظار إقلاع جديد
+                                    DownloadsRepository.retryExport(item.id)
+                                    Toast.makeText(
+                                        context,
+                                        "جارٍ نسخ الملف إلى مجلد الأفلام، جرّب التشغيل بعد لحظات",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                } else {
+                                    onPlay(item.contentId, item.contentType)
+                                }
+                            }
                         )
                     }
                 }

@@ -276,6 +276,7 @@ fun CinematixApp(
     val homeViewModel: HomeViewModel = viewModel(viewModelStoreOwner = LocalActivity.current as ComponentActivity)
 
     val maintenanceConfig by homeViewModel.maintenanceConfig.collectAsState()
+    val catalogStale by homeViewModel.catalogStale.collectAsState()
 
     // تحديث الشبكة بعد أول إطار، فيتحدث المحتوى في مكانه دون شاشة انتظار
     LaunchedEffect(Unit) {
@@ -1196,6 +1197,25 @@ fun CinematixApp(
                             )
                         }
                     }
+                }
+            }
+
+            // كتالوج من القرص لا يتحدث: تنبيه صغير بدل الصمت
+            if (catalogStale) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .statusBarsPadding()
+                        .padding(top = 6.dp, start = 16.dp, end = 16.dp)
+                        .background(Color(0xE61A1A1A), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = "تعذّر تحديث المحتوى. ما تراه قد يكون قديماً",
+                        color = Color.White.copy(alpha = 0.9f),
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center
+                    )
                 }
             }
 

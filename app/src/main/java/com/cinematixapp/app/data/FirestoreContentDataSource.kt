@@ -1,6 +1,7 @@
 package com.cinematixapp.app.data
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * التنفيذ الحالي لواجهة ContentDataSource، وكل ما فيه يمر إلى ContentRepository
@@ -98,6 +99,8 @@ class FirestoreContentDataSource(
     override fun getWatchlistFlow(userId: String): Flow<List<Content>> = repo.getWatchlistFlow(userId)
 
     override fun isContentInWatchlistFlow(userId: String, contentId: String): Flow<Boolean> = repo.isContentInWatchlistFlow(userId, contentId)
+
+    override fun catalogStaleFlow(): StateFlow<Boolean> = repo.catalogStaleFlow()
 
     override suspend fun fetchUserProfile(uid: String): UserProfile? = repo.fetchUserProfile(uid)
 

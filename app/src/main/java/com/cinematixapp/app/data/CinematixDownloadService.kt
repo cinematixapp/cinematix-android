@@ -29,6 +29,16 @@ class CinematixDownloadService : DownloadService(
 
     override fun getScheduler(): Scheduler? = null
 
+    /**
+     * أندرويد 15 وما بعده: سقف ست ساعات لخدمة dataSync. بدل أن يقتل النظام
+     * العملية بـ RemoteServiceException، نوقف التنزيلات بحالة ظاهرة ثم نغلق
+     * الخدمة، وتُستأنف عند فتح التطبيق.
+     */
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        DownloadsRepository.onSystemTimeout()
+        super.onTimeout(startId, fgsType)
+    }
+
     override fun getForegroundNotification(
         downloads: MutableList<Download>,
         notMetRequirements: Int

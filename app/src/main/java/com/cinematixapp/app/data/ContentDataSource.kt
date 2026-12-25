@@ -1,6 +1,7 @@
 package com.cinematixapp.app.data
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 
 /** ملف المستخدم كما تحتاجه الواجهة، بلا أي نوع من أنواع قاعدة البيانات. */
 data class UserProfile(
@@ -141,6 +142,12 @@ interface ContentDataSource {
     fun isContentInWatchlistFlow(userId: String, contentId: String): Flow<Boolean>
 
     // ---- المستخدم والطلبات والبلاغات: كلها خلف الواجهة، بلا Firestore ----
+
+    /**
+     * true عندما يكون الكتالوج معروضاً من القرص بلا مستمع حي: البيانات تظهر
+     * ولا تتحدث. الواجهة تعرضها كتنبيه بدل أن تصمت.
+     */
+    fun catalogStaleFlow(): StateFlow<Boolean>
 
     /**
      * يعيد null فقط عندما لا تكون وثيقة المستخدم موجودة.
