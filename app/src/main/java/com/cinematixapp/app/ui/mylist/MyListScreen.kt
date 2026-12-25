@@ -75,9 +75,6 @@ class MyListViewModel(private val prefs: PreferencesManager) : ViewModel() {
     private val _myList = MutableStateFlow<List<Content>>(emptyList())
     val myList: StateFlow<List<Content>> = _myList.asStateFlow()
 
-    /** قائمة الحساب إن وُجد حساب؛ null تعني «لم يصل شيء بعد» فنُظهر المحلية. */
-    private val accountList = MutableStateFlow<List<Content>?>(null)
-
     private val _selectedFilter = MutableStateFlow("all")
     val selectedFilter: StateFlow<String> = _selectedFilter.asStateFlow()
 
@@ -91,21 +88,20 @@ class MyListViewModel(private val prefs: PreferencesManager) : ViewModel() {
     val viewMode: StateFlow<ViewMode> = _viewMode.asStateFlow()
 
     init {
-        // المحلي أولاً: القائمة تُعرض من القرص بلا شبكة ولا تنتظر أحداً
+        // المحلي يكتب دائماً. كان مقيّداً بـ«قبل وصول أول لقطة من الحساب»، وبعد
+        // أول لقطة (يُعيد Firestore تشغيلها من الكاش بلا شبكة) كان كل إضافة أو
+        // حذف بلا شبكة يبقى غير مرئي في الشاشة حتى تعود الشبكة. ثمن الفك: قد
+        // تفوز نسخة محلية قديمة للحظات عند الإقلاع، وهو أرحم من فعل يبدو مُهمَلاً
         viewModelScope.launch {
             prefs.myListFlow.collect { local ->
-                if (accountList.value == null) _myList.value = local
+                _myList.value = local
             }
         }
-        // ثم الحساب إن وُجد: هو المرجع، والمحلي يبقى لما قبل وصوله
+        // والحساب يكتب فقط حين يصل غير فارغ: لقطة فارغة لا تُفرغ الشاشة
         WatchlistSync.authUid()?.let { uid ->
             viewModelScope.launch {
                 repository.getWatchlistFlow(uid).collect { remote ->
-                    accountList.value = remote
-                    // قائمة حساب فارغة لا تُخفي قائمة محلية غير فارغة
-                    if (remote.isNotEmpty() || prefs.getMyList().isEmpty()) {
-                        _myList.value = remote
-                    }
+                    if (remote.isNotEmpty()) _myList.value = remote
                 }
             }
         }
