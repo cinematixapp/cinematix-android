@@ -44,3 +44,14 @@ jobs:
             grep -nE 'Duplicate class|found in modules|What went wrong|Execution failed' dup.log | head -80 || echo "no duplicate lines found"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Protobuf resolution on the release runtime classpath
+        run: |
+          set -o pipefail
+          ./gradlew :app:dependencyInsight --configuration releaseRuntimeClasspath --dependency protobuf-javalite --no-daemon 2>&1 | tee proto.log || true
+          {
+            echo "### protobuf-javalite resolution (releaseRuntimeClasspath)"
+            echo '```'
+            cat proto.log | head -120
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
