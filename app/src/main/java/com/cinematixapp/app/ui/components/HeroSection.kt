@@ -1,6 +1,5 @@
 package com.cinematixapp.app.ui.components
 
-import android.widget.Toast
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -48,8 +47,6 @@ import com.cinematixapp.app.ui.theme.CinematixBackground
 import com.cinematixapp.app.ui.theme.CinematixCyan
 import com.cinematixapp.app.utils.ImageUtils
 import com.cinematixapp.app.utils.ultraGlassMorphism
-import androidx.core.net.toUri
-import android.content.Intent
 import kotlinx.coroutines.delay
 
 @Composable
@@ -264,18 +261,9 @@ fun FeaturedHeroPager(
                     onClick = {
                         if (isSoonWithPromo) {
                             val url = currentContent.trailerUrl
-                            if (!url.isNullOrEmpty()) {
-                                if (url.contains("youtube.com") || url.contains("youtu.be")) {
-                                    try {
-                                        val intent = Intent(Intent.ACTION_VIEW, url.toUri())
-                                        context.startActivity(intent)
-                                    } catch (_: Exception) {
-                                        Toast.makeText(context, "لا يمكن فتح الرابط", Toast.LENGTH_SHORT).show()
-                                    }
-                                } else {
-                                    onPlayTrailer(url)
-                                }
-                            }
+                            // يوتيوب أيضاً يُشغَّل في مشغلنا: المشغل يستخرج رابط
+                            // البث بنفسه، فلا متصفح ولا مشغل يوتيوب خارجي
+                            if (!url.isNullOrEmpty()) onPlayTrailer(url)
                         } else {
                             handleAction()
                         }

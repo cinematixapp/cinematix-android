@@ -19,6 +19,8 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // NewPipeExtractor يُنشر على JitPack وحده (استخراج روابط يوتيوب)
+        maven("https://jitpack.io")
     }
 }
 

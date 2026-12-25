@@ -74,6 +74,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.*
 import androidx.media3.common.util.UnstableApi
 import com.cinematixapp.app.data.CinematixCacheManager
+import com.cinematixapp.app.data.YouTubeStreams
 import com.cinematixapp.app.data.DownloadsRepository
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
@@ -86,7 +87,9 @@ import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
 import com.cinematixapp.app.data.Episode
 import com.cinematixapp.app.utils.GlobalPriorityManager
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.abs
@@ -588,7 +591,35 @@ fun ProfessionalPlayer(
     val localPlaybackUri = remember(state.videoUrl, state.contentId, state.type) {
         DownloadsRepository.localUriFor(context, state.contentId, state.type)
     }
-    val effectiveVideoUri = localPlaybackUri ?: state.videoUrl
+    // رابط يوتيوب ليس ملف فيديو: يُستخرج إلى رابط بث مباشر قبل بناء مصدر
+    // الوسائط، ثم يُشغَّل في هذا المشغل نفسه — لا متصفح ولا مشغل يوتيوب.
+    // الاستخراج على خيط خلفي، والمشغل لا يُحضَّر قبل وصول الرابط أو فشله.
+    val isYouTubeSource = remember(state.videoUrl) { YouTubeStreams.isYouTube(state.videoUrl) }
+    var resolvedYouTubeUri by remember(state.videoUrl) { mutableStateOf<String?>(null) }
+    LaunchedEffect(state.videoUrl) {
+        resolvedYouTubeUri = null
+        if (!isYouTubeSource) return@LaunchedEffect
+        val attempt = withContext(Dispatchers.IO) {
+            runCatching { YouTubeStreams.directUrl(state.videoUrl) }
+        }
+        attempt.onSuccess { resolvedYouTubeUri = it }.onFailure { error ->
+            android.util.Log.w("PlayerScreen", "YouTube extraction failed: ${error.message}")
+            try {
+                com.google.firebase.crashlytics.FirebaseCrashlytics.getInstance()
+                    .log("youtube extraction failed: ${state.videoUrl.take(120)} :: ${error.message}")
+            } catch (_: Exception) {
+                // تسجيل الأعطال لا يُسقط التشغيل
+            }
+            // بلا رابط نمرّر الأصل فيظهر خطأ المشغل المعتاد بدل شاشة متجمدة
+            resolvedYouTubeUri = state.videoUrl
+        }
+    }
+
+    val effectiveVideoUri: String? = when {
+        localPlaybackUri != null -> localPlaybackUri
+        isYouTubeSource -> resolvedYouTubeUri
+        else -> state.videoUrl
+    }
 
     val dataSourceFactory = remember(state.videoUrl, state.headers, localPlaybackUri) {
         if (localPlaybackUri != null) {
@@ -732,7 +763,8 @@ fun ProfessionalPlayer(
     }
 
     LaunchedEffect(retryTrigger) {
-        if (retryTrigger > 0) {
+        val playableUri = effectiveVideoUri
+        if (retryTrigger > 0 && !playableUri.isNullOrBlank()) {
             val currentPos = exoPlayer.currentPosition
             exoPlayer.stop()
             exoPlayer.clearMediaItems()
@@ -741,7 +773,7 @@ fun ProfessionalPlayer(
                 setMp4ExtractorFlags(Mp4Extractor.FLAG_WORKAROUND_IGNORE_EDIT_LISTS)
             }
             val mediaSource = DefaultMediaSourceFactory(dataSourceFactory, extractorsFactory)
-                .createMediaSource(MediaItem.fromUri(effectiveVideoUri))
+                .createMediaSource(MediaItem.fromUri(playableUri))
             exoPlayer.setMediaSource(mediaSource)
             if (currentPos > 0) exoPlayer.seekTo(currentPos)
             exoPlayer.prepare()
@@ -755,7 +787,9 @@ fun ProfessionalPlayer(
         }
     }
 
-    LaunchedEffect(state.videoUrl, state.headers) {
+    LaunchedEffect(effectiveVideoUri, state.headers) {
+        val playableUri = effectiveVideoUri
+        if (playableUri.isNullOrBlank()) return@LaunchedEffect
         val currentPos = exoPlayer.currentPosition
         exoPlayer.stop()
         exoPlayer.clearMediaItems()
@@ -764,7 +798,7 @@ fun ProfessionalPlayer(
             setMp4ExtractorFlags(Mp4Extractor.FLAG_WORKAROUND_IGNORE_EDIT_LISTS)
         }
         val mediaSource = DefaultMediaSourceFactory(dataSourceFactory, extractorsFactory)
-            .createMediaSource(MediaItem.fromUri(effectiveVideoUri))
+            .createMediaSource(MediaItem.fromUri(playableUri))
         exoPlayer.setMediaSource(mediaSource)
         // أول تحضير لا currentPos فيه (صفر)، فنأخذ موضع الاستئناف من الحالة
         val startAt = if (currentPos > 0) currentPos else state.initialPosition
