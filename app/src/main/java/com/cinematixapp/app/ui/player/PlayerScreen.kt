@@ -548,12 +548,26 @@ fun ProfessionalPlayer(
     var brightness by remember { mutableFloatStateOf(initialBrightness) }
     var lastAppliedBrightness by remember { mutableFloatStateOf(-1f) }
 
-    LaunchedEffect(Unit) {
+    // سطوع الشاشة كان يُرفع إلى 1.0 عند الدخول ولا يُعاد أبداً، فيبقى التطبيق
+    // كله ساطعاً بعد الخروج. نلتقط القيمة القادمة قبل تغييرها ونعيدها في onDispose؛
+    // ‎-1f تعني «اتبع النظام» وهي القيمة الافتراضية قبل أن نلمس شيئاً
+    val brightnessBeforePlayer = remember {
+        activity?.window?.attributes?.screenBrightness
+            ?: android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+    }
+    DisposableEffect(Unit) {
         activity?.window?.let { window ->
             val layoutParams = window.attributes
             layoutParams.screenBrightness = 1.0f
             window.attributes = layoutParams
             lastAppliedBrightness = 1.0f
+        }
+        onDispose {
+            activity?.window?.let { window ->
+                val layoutParams = window.attributes
+                layoutParams.screenBrightness = brightnessBeforePlayer
+                window.attributes = layoutParams
+            }
         }
     }
 
@@ -626,19 +640,9 @@ fun ProfessionalPlayer(
                     )
                 }
 
-                val extractorsFactory = DefaultExtractorsFactory().apply {
-                    setConstantBitrateSeekingEnabled(true)
-                    setMp4ExtractorFlags(Mp4Extractor.FLAG_WORKAROUND_IGNORE_EDIT_LISTS)
-                }
-
-                val mediaSource = DefaultMediaSourceFactory(dataSourceFactory, extractorsFactory)
-                    .createMediaSource(MediaItem.fromUri(effectiveVideoUri))
-
-                setMediaSource(mediaSource)
+                // المصدر والتحضير ملك الـLaunchedEffect وحده (أدناه): كانا هنا
+                // ثم يُعادان فوراً هناك، فيُحضَّر المصدر مرتين في كل تشغيل
                 setSeekParameters(SeekParameters.CLOSEST_SYNC)
-
-                if (state.initialPosition > 0) seekTo(state.initialPosition)
-                prepare()
                 playWhenReady = contentReadyToShow
 
                 addListener(object : Player.Listener {
@@ -654,14 +658,29 @@ fun ProfessionalPlayer(
 
                         onProgressUpdate(currentPosition, safeDur, currentQuality)
 
-                        val isNetworkError = error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
-                                error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ||
-                                error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ||
-                                error.errorCode == PlaybackException.ERROR_CODE_IO_UNSPECIFIED ||
-                                error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW
+                        // 4xx ليس عطلاً في الشبكة: خادم ميت أو رابط مرفوض.
+                        // إعادة المحاولة عليه ست مرات تعني تسع ثوانٍ ثم تشخيص خاطئ
+                        val httpStatus = (error.cause as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)
+                            ?.responseCode
+                        val isConnectionFailure =
+                            error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+                                error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
+                        val isServerFailure = error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS &&
+                            httpStatus != null && httpStatus in 500..599
+                        val isDeadServer = error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS &&
+                            httpStatus != null && httpStatus in 400..499
+
+                        if (isDeadServer) {
+                            isMidBuffering = false
+                            viewModel.setPlaybackError(
+                                "الخادم رفض هذا العمل. جرّب خادماً آخر من قائمة الخوادم.",
+                                error.localizedMessage
+                            )
+                            return
+                        }
 
                         // المعالجة الذكية والمضمونة لأخطاء الشبكة (بدون تهنيج أو ثغرات)
-                        if (isNetworkError) {
+                        if (isConnectionFailure || isServerFailure) {
                             if (autoRetryCount < 6) {
                                 isMidBuffering = true
                                 autoRetryCount++
@@ -747,7 +766,9 @@ fun ProfessionalPlayer(
         val mediaSource = DefaultMediaSourceFactory(dataSourceFactory, extractorsFactory)
             .createMediaSource(MediaItem.fromUri(effectiveVideoUri))
         exoPlayer.setMediaSource(mediaSource)
-        if (currentPos > 0) exoPlayer.seekTo(currentPos)
+        // أول تحضير لا currentPos فيه (صفر)، فنأخذ موضع الاستئناف من الحالة
+        val startAt = if (currentPos > 0) currentPos else state.initialPosition
+        if (startAt > 0) exoPlayer.seekTo(startAt)
         exoPlayer.prepare()
         exoPlayer.playWhenReady = contentReadyToShow
     }
@@ -787,7 +808,17 @@ fun ProfessionalPlayer(
                 currentPosition = exoPlayer.currentPosition
                 val now = System.currentTimeMillis()
 
-                if (currentPosition >= 10000L && !hasMarkedWatched) {
+                // عشر ثوانٍ كانت تُخرج الحلقة من «متابعة المشاهدة» بمجرد فتحها
+                // بالخطأ. المشاهدة تُحتسب بنسبة من المدة كما في مسار التصدير
+                val knownDuration = if (exoPlayer.duration == C.TIME_UNSET || exoPlayer.duration <= 0) {
+                    duration
+                } else {
+                    exoPlayer.duration
+                }
+                val watchedEnough = knownDuration > 0 &&
+                    currentPosition >= (knownDuration * 0.9).toLong()
+
+                if (watchedEnough && !hasMarkedWatched) {
                     viewModel.markAsWatched(state.contentId)
                     hasMarkedWatched = true
 
@@ -834,10 +865,15 @@ fun ProfessionalPlayer(
         }
     }
 
+    // فيلم كان موقوفاً يعود تلقائياً بعد مكالمة أو تبديل تطبيق لأن play()
+    // كانت تُنادى دائماً. نستأنف فقط ما كان يعمل فعلاً
+    var wasPlayingBeforePause by remember { mutableStateOf(false) }
+
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_PAUSE -> {
+                    wasPlayingBeforePause = exoPlayer.isPlaying
                     exoPlayer.pause()
                 }
                 Lifecycle.Event.ON_RESUME -> {
@@ -845,7 +881,7 @@ fun ProfessionalPlayer(
                         if (exoPlayer.playbackState == Player.STATE_IDLE) {
                             exoPlayer.prepare()
                         }
-                        exoPlayer.play()
+                        if (wasPlayingBeforePause) exoPlayer.play()
                     }
                 }
                 else -> {}

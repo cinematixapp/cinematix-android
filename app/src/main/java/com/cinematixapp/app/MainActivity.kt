@@ -350,13 +350,15 @@ fun CinematixApp(
                 val openComments = intent.getBooleanExtra("OPEN_COMMENTS", false)
                 val parentCommentId = intent.getStringExtra("PARENT_COMMENT_ID")
 
-                delay(1200.milliseconds)
+                // لا تأخير قبل الملاحة: الـLaunchedEffect يعمل بعد أول تركيب
+                // للشاشة، فـNavController جاهز، والتأخير كان يترك اللمسة بلا أثر
                 val encodedId = Uri.encode(contentId)
                 var route = "details_screen/$encodedId"
                 if (openComments) {
                     route += "?openComments=true"
                     if (!parentCommentId.isNullOrEmpty()) {
-                        route += "&parentCommentId=$parentCommentId"
+                        // بلا ترميز، معرّف فيه & أو = يقطع المسار ويُفقد التعليق
+                        route += "&parentCommentId=${Uri.encode(parentCommentId)}"
                     }
                 }
 

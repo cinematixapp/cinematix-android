@@ -31,6 +31,9 @@ class AuthViewModel : ViewModel() {
     private val _currentUser = MutableStateFlow<FirebaseUser?>(auth.currentUser)
     val currentUser: StateFlow<FirebaseUser?> = _currentUser.asStateFlow()
 
+    private val _resetMessage = MutableStateFlow<String?>(null)
+    val resetMessage: StateFlow<String?> = _resetMessage.asStateFlow()
+
     fun loginUser(context: android.content.Context, email: String, pass: String) {
         if (email.isBlank() || pass.isEmpty()) {
             _authState.value = AuthState.Error("يرجى إدخال البريد الإلكتروني وكلمة المرور")
@@ -133,18 +136,50 @@ class AuthViewModel : ViewModel() {
         _authState.value = AuthState.Idle
     }
 
+    /**
+     * الرموز لا الرسائل. `errorCode` يعيد ERROR_* بأحرف كبيرة وشرطات سفلية،
+     * وما كان يُفحص هنا نصّ الرسالة الإنجليزي، فلا يتحقق شرط أبداً ويسقط كل
+     * خطأ إلى جملة Firebase الإنجليزية. النص المطبَّع يقبل الشكلين: القديم
+     * بشرطات (wrong-password) والجديد (ERROR_WRONG_PASSWORD).
+     */
     private fun mapFirebaseError(e: Exception): String {
-        val message = e.message ?: ""
+        val code = (e as? com.google.firebase.auth.FirebaseAuthException)?.errorCode
+            ?.uppercase()?.replace('-', '_') ?: ""
         return when {
-            message.contains("network-request-failed") -> "خطأ في الاتصال بالإنترنت"
-            message.contains("user-not-found") -> "المستخدم غير موجود"
-            message.contains("wrong-password") -> "كلمة المرور غير صحيحة"
-            message.contains("email-already-in-use") -> "البريد الإلكتروني مستخدم بالفعل"
-            message.contains("invalid-email") -> "بريد إلكتروني غير صالح"
-            message.contains("weak-password") -> "كلمة المرور ضعيفة جداً"
-            message.contains("profile-create-failed") ->
+            code.contains("NETWORK_REQUEST_FAILED") -> "خطأ في الاتصال بالإنترنت"
+            code.contains("USER_NOT_FOUND") -> "المستخدم غير موجود"
+            code.contains("WRONG_PASSWORD") || code.contains("INVALID_CREDENTIAL") ||
+                code.contains("INVALID_LOGIN_CREDENTIALS") -> "كلمة المرور غير صحيحة"
+            code.contains("EMAIL_ALREADY_IN_USE") -> "البريد الإلكتروني مستخدم بالفعل"
+            code.contains("INVALID_EMAIL") -> "بريد إلكتروني غير صالح"
+            code.contains("WEAK_PASSWORD") -> "كلمة المرور ضعيفة جداً"
+            code.contains("TOO_MANY_REQUESTS") -> "محاولات كثيرة، حاول بعد قليل"
+            e.message?.contains("profile-create-failed") == true ->
                 "تم إنشاء الحساب لكن تعذّر حفظ ملفك الشخصي. سجّل الدخول وسيُستكمل تلقائياً"
             else -> "حدث خطأ غير متوقع: ${e.localizedMessage}"
         }
+    }
+
+    /** رابط إعادة تعيين كلمة المرور. بلا بريد صالح لا نرسل ولا نرمي استثناء. */
+    fun sendPasswordReset(email: String) {
+        val address = email.trim()
+        if (address.isEmpty() || !android.util.Patterns.EMAIL_ADDRESS.matcher(address).matches()) {
+            _resetMessage.value = "اكتب بريدك الإلكتروني أولاً ثم اضغط «نسيت كلمة السر»"
+            return
+        }
+        viewModelScope.launch {
+            try {
+                auth.sendPasswordResetEmail(address).await()
+                _resetMessage.value = "أرسلنا رابط إعادة التعيين إلى $address"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _resetMessage.value = mapFirebaseError(e)
+            }
+        }
+    }
+
+    fun clearResetMessage() {
+        _resetMessage.value = null
     }
 }

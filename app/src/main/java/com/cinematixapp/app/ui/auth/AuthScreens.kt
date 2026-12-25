@@ -128,11 +128,37 @@ fun LoginScreen(
                     fontSize = 12.sp
                 )
             }
-            
-            Spacer(modifier = Modifier.height(24.dp))
-            
+
+            val resetMessage by viewModel.resetMessage.collectAsState()
+            resetMessage?.let { message ->
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = message,
+                    color = CinematixCyan,
+                    fontSize = 12.sp
+                )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            TextButton(
+                onClick = { viewModel.sendPasswordReset(email) },
+                enabled = authState !is AuthState.Loading
+            ) {
+                Text(
+                    text = "نسيت كلمة السر؟",
+                    color = Color.Gray,
+                    fontSize = 13.sp
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
             Button(
-                onClick = { viewModel.loginUser(context, email, password) },
+                onClick = {
+                    viewModel.clearResetMessage()
+                    viewModel.loginUser(context, email, password)
+                },
                 enabled = authState !is AuthState.Loading,
                 modifier = Modifier
                     .fillMaxWidth()
