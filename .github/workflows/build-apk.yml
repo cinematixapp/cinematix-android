@@ -2,6 +2,11 @@ name: Build APK
 
 on:
   workflow_dispatch:
+    inputs:
+      build_debug:
+        description: Also build the debug APK (fallback only; off by default)
+        type: boolean
+        default: false
   push:
     branches:
       - main
@@ -16,11 +21,31 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
-      - name: Set up JDK 21
+      - name: Set up JDK 21 (with Gradle caching)
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
+          cache: gradle
+
+      - name: Cache Gradle caches and wrapper
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', 'gradle.properties') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
+      - name: Enable the Gradle build cache
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.gradle
+          touch ~/.gradle/gradle.properties
+          grep -q '^org.gradle.caching=' ~/.gradle/gradle.properties || echo 'org.gradle.caching=true' >> ~/.gradle/gradle.properties
+          grep -q '^org.gradle.parallel=' ~/.gradle/gradle.properties || echo 'org.gradle.parallel=true' >> ~/.gradle/gradle.properties
+          cat ~/.gradle/gradle.properties
 
       - name: Install SDK platform 37.0 (minor-versioned package)
         run: |
@@ -47,6 +72,7 @@ jobs:
         continue-on-error: true
 
       - name: Build debug APK
+        if: inputs.build_debug
         run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
 
       - name: Decode the release keystore
@@ -65,6 +91,24 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: ./gradlew :app:assembleRelease --no-daemon --stacktrace
 
+      - name: Release APK contents (diagnostic)
+        if: always()
+        run: |
+          set -uo pipefail
+          apk="$(ls app/build/outputs/apk/release/*.apk 2>/dev/null | head -1 || true)"
+          if [ -z "$apk" ]; then
+            echo "no release APK was produced"
+            exit 0
+          fi
+          echo "apk: $apk"
+          echo "total entries: $(unzip -Z1 "$apk" | wc -l)"
+          echo "res entries: $(unzip -Z1 "$apk" | grep -c '^res/')"
+          echo "--- entries mentioning onboarding / raw / nodpi / webp ---"
+          unzip -Z1 "$apk" | grep -iE 'onboarding|raw|nodpi|webp' | head -30 || true
+          echo "--- first 10 res entries ---"
+          unzip -Z1 "$apk" | grep '^res/' | head -10 || true
+          echo "--- end diagnostic ---"
+
       - name: Verify the release APK carries the assets the app cannot run without
         run: |
           set -euo pipefail
@@ -73,18 +117,20 @@ jobs:
           bash tools/verify_release_apk.sh "$apk"
 
       - name: Upload release APK artifact
-        if: success()
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: cinematix-release-apk
           path: app/build/outputs/apk/release/*.apk
-          if-no-files-found: error
-      - name: Upload APK artifact
+          if-no-files-found: warn
+
+      - name: Upload debug APK artifact
+        if: inputs.build_debug
         uses: actions/upload-artifact@v4
         with:
           name: cinematix-debug-apk
           path: app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
+          if-no-files-found: warn
 
       - name: Publish APK to apk-latest branch
         if: success()
@@ -94,14 +140,18 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/apkout"
-          cp "$(ls app/build/outputs/apk/debug/*.apk | head -1)" "$RUNNER_TEMP/apkout/cinematix-debug.apk"
-          if ls app/build/outputs/apk/release/*.apk >/dev/null 2>&1; then
-            cp "$(ls app/build/outputs/apk/release/*.apk | head -1)" "$RUNNER_TEMP/apkout/cinematix-release.apk"
-          fi
           cd "$RUNNER_TEMP/apkout"
           git init -q -b apk-latest
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch -q origin apk-latest && git reset -q --hard FETCH_HEAD || echo "no apk-latest branch yet"
+          if ls "$GITHUB_WORKSPACE"/app/build/outputs/apk/release/*.apk >/dev/null 2>&1; then
+            cp "$(ls "$GITHUB_WORKSPACE"/app/build/outputs/apk/release/*.apk | head -1)" cinematix-release.apk
+          fi
+          if ls "$GITHUB_WORKSPACE"/app/build/outputs/apk/debug/*.apk >/dev/null 2>&1; then
+            cp "$(ls "$GITHUB_WORKSPACE"/app/build/outputs/apk/debug/*.apk | head -1)" cinematix-debug.apk
+          fi
           git add -A
-          git commit -q -m "debug apk build ${GITHUB_RUN_NUMBER}"
-          git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" apk-latest
+          git commit -q -m "release apk build ${GITHUB_RUN_NUMBER}" || echo "nothing changed"
+          git push -q --force origin apk-latest
