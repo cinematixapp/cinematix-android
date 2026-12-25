@@ -77,8 +77,8 @@ android {
         release {
             // التصغير (R8) متوقف مؤقتاً: نماذج Firestore تُقرأ بالانعكاس ويحتاج تشغيله
             // إلى اختبار على جهاز حقيقي. الخطوات مكتوبة في docs/RELEASE.md.
-            isMinifyEnabled = true
-            isShrinkResources = true
+            isMinifyEnabled = false
+            isShrinkResources = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
