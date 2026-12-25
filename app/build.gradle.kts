@@ -139,7 +139,6 @@ dependencies {
     implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.play.services.base)
     implementation(libs.unity.ads)
-    implementation("com.startapp:inapp-sdk:5.3.1")
     implementation(libs.lottie.compose)
     implementation(libs.supabase.postgrest)
     implementation(libs.supabase.realtime)

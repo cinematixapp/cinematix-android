@@ -129,6 +129,52 @@ fun DetailsScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
+    // على أندرويد 7-9 يحتاج نسخ الملف إلى مجلد الأفلام العام صلاحية التخزين.
+    var pendingDownload by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val storagePermissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (!granted) {
+            Toast.makeText(
+                context,
+                "بدون صلاحية التخزين سيبقى الملف داخل التطبيق فقط",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+        pendingDownload?.invoke()
+        pendingDownload = null
+    }
+
+    val startDownload: (String, String, String, String, String, Map<String, String>?) -> Unit =
+        { downloadContentId, downloadTitle, downloadPoster, downloadType, downloadUrl, downloadHeaders ->
+            val run = {
+                val ok = DownloadsRepository.enqueue(
+                    contentId = downloadContentId,
+                    title = downloadTitle,
+                    poster = downloadPoster,
+                    contentType = downloadType,
+                    url = downloadUrl,
+                    headers = downloadHeaders
+                )
+                Toast.makeText(
+                    context,
+                    if (ok) "بدأ التنزيل، تابع التقدم من صفحة التنزيلات" else "تعذّر بدء التنزيل",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+            val needsPermission = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q &&
+                androidx.core.content.ContextCompat.checkSelfPermission(
+                    context,
+                    android.Manifest.permission.WRITE_EXTERNAL_STORAGE
+                ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+            if (needsPermission) {
+                pendingDownload = run
+                storagePermissionLauncher.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            } else {
+                run()
+            }
+        }
+
     val handlePlaybackAction = { url: String, title: String, action: TdmAction, isTrailer: Boolean, idOverride: String? ->
         if (url.isNotEmpty()) {
             val directVideoExtensions = listOf(".mp4", ".m3u8", ".mkv")
@@ -197,13 +243,19 @@ fun DetailsScreen(
                                 onPlayClick(idOverride ?: contentId, contentTypeFromState, url, false, selectedEpisodeForSheet)
                             }
                         } else {
-                            if (isAppInstalled(context, "com.tdm.manager")) {
-                                launchTdm(context, url, title, action)
-                            } else {
-                                contentTitleForSheet = title
-                                tdmActionForSheet = action
-                                showTdmDialog = true
-                            }
+                            // التحميل أصبح داخل التطبيق عبر Media3
+                            val poster = (uiState as? DetailsUiState.Success)?.content?.poster ?: ""
+                            val headers = serversToDisplay
+                                .firstOrNull { it.downloadUrl == url || it.url == url }
+                                ?.headers
+                            startDownload(
+                                idOverride ?: contentId,
+                                title,
+                                poster,
+                                contentTypeFromState,
+                                url,
+                                headers
+                            )
                         }
                     }
                 }
@@ -221,11 +273,13 @@ fun DetailsScreen(
             servers.filter { it.isActive || isConcert }
         }
 
-        if (filteredServers.size == 1) {
-            val url = if (action == TdmAction.DOWNLOAD) filteredServers[0].downloadUrl.ifEmpty { filteredServers[0].url } else filteredServers[0].url
+        val orderedServers = if (action == TdmAction.DOWNLOAD) serversByQualityDesc(filteredServers) else filteredServers
+
+        if (orderedServers.size == 1) {
+            val url = if (action == TdmAction.DOWNLOAD) orderedServers[0].downloadUrl.ifEmpty { orderedServers[0].url } else orderedServers[0].url
             handlePlaybackAction(url, title, action, isTrailer, idOverride)
-        } else if (filteredServers.size > 1) {
-            serversToDisplay = filteredServers
+        } else if (orderedServers.size > 1) {
+            serversToDisplay = orderedServers
             contentTitleForSheet = title
             tdmActionForSheet = action
             showServerSheet = true

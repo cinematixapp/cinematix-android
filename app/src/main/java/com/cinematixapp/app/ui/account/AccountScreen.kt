@@ -1175,6 +1175,8 @@ fun AccountSettingsContent(onNavigate: (String) -> Unit) {
             SettingItemRow(icon = Icons.Default.Settings, title = "الإعدادات") { onNavigate("settings") }
             HorizontalDivider(color = ShahidDividerColor, thickness = 0.5.dp, modifier = Modifier.padding(start = 56.dp))
             SettingItemRow(icon = Icons.Default.Password, title = "الوضع الآمن للأطفال") { onNavigate("parental_control") }
+            HorizontalDivider(color = ShahidDividerColor, thickness = 0.5.dp, modifier = Modifier.padding(start = 56.dp))
+            SettingItemRow(icon = Icons.Default.Download, title = "التنزيلات") { onNavigate("downloads") }
         }
 
         Spacer(modifier = Modifier.height(24.dp))

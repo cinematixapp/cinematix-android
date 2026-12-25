@@ -1,0 +1,49 @@
+package com.cinematixapp.app.data
+
+import android.app.Notification
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.offline.Download
+import androidx.media3.exoplayer.offline.DownloadManager
+import androidx.media3.exoplayer.offline.DownloadNotificationHelper
+import androidx.media3.exoplayer.offline.DownloadService
+import androidx.media3.exoplayer.scheduler.Scheduler
+import com.cinematixapp.app.R
+
+/**
+ * خدمة أمامية تحمل التنزيلات، فتكمل بعد إغلاق التطبيق وتُظهر تقدّمها في شريط الإشعارات.
+ */
+@OptIn(UnstableApi::class)
+class CinematixDownloadService : DownloadService(
+    FOREGROUND_NOTIFICATION_ID,
+    DEFAULT_FOREGROUND_NOTIFICATION_UPDATE_INTERVAL,
+    CHANNEL_ID,
+    R.string.downloads_channel_name,
+    R.string.downloads_channel_description
+) {
+
+    override fun getDownloadManager(): DownloadManager? =
+        DownloadsRepository.manager(this)
+
+    override fun getScheduler(): Scheduler? = null
+
+    override fun getForegroundNotification(
+        downloads: MutableList<Download>,
+        notMetRequirements: Int
+    ): Notification {
+        return DownloadNotificationHelper(this, CHANNEL_ID)
+            .buildProgressNotification(
+                this,
+                R.drawable.ic_notification,
+                null,
+                null,
+                downloads,
+                notMetRequirements
+            )
+    }
+
+    companion object {
+        const val CHANNEL_ID = "cinematix_downloads"
+        private const val FOREGROUND_NOTIFICATION_ID = 4001
+    }
+}

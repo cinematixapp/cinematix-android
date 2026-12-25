@@ -48,6 +48,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.size.Precision
 import com.cinematixapp.app.data.Content
+import com.cinematixapp.app.ui.details.components.rememberComingSoonReminder
 import com.cinematixapp.app.data.DetailsUiState
 import com.cinematixapp.app.ui.components.*
 import com.cinematixapp.app.ui.details.components.*
@@ -79,6 +80,7 @@ fun MovieDetailsContent(
     isDynamicColorsEnabled: Boolean = true
 ) {
     val context = LocalContext.current
+    val onComingSoonTap = rememberComingSoonReminder(content)
 
     val primaryColor = (uiState as? DetailsUiState.Success)?.primaryColor ?: CinematixCyan
     val accentColorFromState = (uiState as? DetailsUiState.Success)?.accentColor
@@ -381,11 +383,7 @@ fun MovieDetailsContent(
                         icon = if (effectiveIsSoon) Icons.Default.CalendarMonth else Icons.Default.PlayArrow,
                         onClick = {
                             if (effectiveIsSoon) {
-                                Toast.makeText(
-                                    context,
-                                    "سيتوفر هذا العمل قريباً",
-                                    Toast.LENGTH_SHORT
-                                ).show()
+                                onComingSoonTap()
                             } else {
                                 if (hasProgress) {
                                     onContinueWatchingClick()

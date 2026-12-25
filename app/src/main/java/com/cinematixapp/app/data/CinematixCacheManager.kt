@@ -56,11 +56,24 @@ object CinematixCacheManager {
             .setUserAgent(userAgent)
             .setDefaultRequestProperties(cleanHeaders)
 
-        val baseDataSourceFactory = DefaultDataSource.Factory(context, okHttpDataSourceFactory)
+        val networkFactory = DefaultDataSource.Factory(context, okHttpDataSourceFactory)
+
+        // طبقة قراءة فقط فوق كاش التنزيلات، فتُشغَّل النسخة المنزّلة دون اتصال،
+        // ولا يُكتب فيها بث عادي حتى لا تتضخم.
+        val downloadCache = DownloadsRepository.getCache()
+        val downloadsFirst: DataSource.Factory = if (downloadCache != null) {
+            CacheDataSource.Factory()
+                .setCache(downloadCache)
+                .setCacheWriteDataSinkFactory(null)
+                .setUpstreamDataSourceFactory(networkFactory)
+                .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+        } else {
+            networkFactory
+        }
 
         return CacheDataSource.Factory()
             .setCache(getCache(context))
-            .setUpstreamDataSourceFactory(baseDataSourceFactory)
+            .setUpstreamDataSourceFactory(downloadsFirst)
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
     }
 }

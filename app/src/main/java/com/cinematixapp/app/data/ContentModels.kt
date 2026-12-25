@@ -9,7 +9,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import androidx.compose.ui.graphics.Color
 
-val EXCLUDED_DISPLAY_CATEGORIES = listOf(
+val DEFAULT_EXCLUDED_DISPLAY_CATEGORIES = listOf(
     "افلام عربية", "افلام تركية", "افلام اجنبية", "افلام هندية", "افلام أنميشن", "افلام العيد",
     "مسلسلات عربية", "مسلسلات تركية", "مسلسلات اجنبية", "رمضان", "حصرياً لرمضان", "مسلسلات رمضان",
     "قريباً", "برامج تلفزيونية", "برامج رمضان", "مسرحيات", "حفلات", "مسلسلات أنيميشن", "مسلسلات أنميشن",
@@ -19,6 +19,16 @@ val EXCLUDED_DISPLAY_CATEGORIES = listOf(
     "Netflix", "Disney+", "MBC شاهد", "WATCH IT", "HBO max", "apple tv", "hulu", "OSN+",
     "Amazon Prime", "Paramount+", "Starzplay", "Crunchyroll", "TOD", "Yango Play", "Peacock", "Discovery+"
 )
+
+/**
+ * قائمة التصنيفات المخفية أصبحت قابلة للتغيير من لوحة التحكم (settings/site).
+ * هذه هي القيمة الافتراضية إن لم يكتبها الخادم.
+ */
+object DisplayCategories {
+    @Volatile
+    var excluded: List<String> = DEFAULT_EXCLUDED_DISPLAY_CATEGORIES
+}
+
 
 @Serializable
 @IgnoreExtraProperties
@@ -230,7 +240,10 @@ data class SiteSettings(
     @get:PropertyName("showTop10Soon") @set:PropertyName("showTop10Soon") var showTop10Soon: Boolean = false,
     @get:PropertyName("enableDynamicColors") @set:PropertyName("enableDynamicColors") var enableDynamicColors: Boolean = true,
     @get:PropertyName("appConfig") @set:PropertyName("appConfig") var appConfig: AppConfig = AppConfig(),
-    @get:PropertyName("startupAds") @set:PropertyName("startupAds") var startupAds: List<StartupAd> = emptyList()
+    @get:PropertyName("startupAds") @set:PropertyName("startupAds") var startupAds: List<StartupAd> = emptyList(),
+    /** تصنيفات لا تُعرض في الواجهة (تُدار من لوحة التحكم) */
+    @get:PropertyName("excludedDisplayCategories") @set:PropertyName("excludedDisplayCategories")
+    var excludedDisplayCategories: List<String> = emptyList()
 ) {
     fun isTop10EnabledForPage(pageKey: String): Boolean {
         return when (pageKey) {
@@ -526,14 +539,14 @@ data class Content(
     val displayGenres: List<String> get() = try {
         val safeList = (genres as List<String>?) ?: emptyList()
         safeList.filter { genre ->
-            EXCLUDED_DISPLAY_CATEGORIES.none { excluded -> genre.trim() == excluded || genre.contains(excluded) }
+            DisplayCategories.excluded.none { excluded -> genre.trim() == excluded || genre.contains(excluded) }
         }
     } catch (_: Exception) { emptyList() }
 
     val displayCategories: List<String> get() = try {
         val safeList = (categories as List<String>?) ?: emptyList()
         safeList.filter { cat ->
-            EXCLUDED_DISPLAY_CATEGORIES.none { excluded -> cat.trim() == excluded || cat.contains(excluded) }
+            DisplayCategories.excluded.none { excluded -> cat.trim() == excluded || cat.contains(excluded) }
         }
     } catch (_: Exception) { emptyList() }
 

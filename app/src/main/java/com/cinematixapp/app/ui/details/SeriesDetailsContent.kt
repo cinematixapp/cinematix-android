@@ -91,6 +91,7 @@ fun SeriesDetailsContent(
     isDynamicColorsEnabled: Boolean = true
 ) {
     val context = LocalContext.current
+    val onComingSoonTap = rememberComingSoonReminder(content)
     val config = LocalConfiguration.current
 
     val primaryColor = (uiState as? DetailsUiState.Success)?.primaryColor ?: CinematixCyan
@@ -521,8 +522,7 @@ fun SeriesDetailsContent(
                             icon = if (effectiveIsSoon) Icons.Default.CalendarMonth else Icons.Default.PlayArrow,
                             onClick = {
                                 if (effectiveIsSoon) {
-                                    Toast.makeText(context, "سيتوفر هذا العمل قريباً", Toast.LENGTH_SHORT)
-                                        .show()
+                                    onComingSoonTap()
                                 } else {
                                     if (content.isEpisodic) {
                                         coroutineScope.launch {

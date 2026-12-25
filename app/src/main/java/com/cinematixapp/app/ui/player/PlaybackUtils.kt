@@ -8,6 +8,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import com.cinematixapp.app.data.Server
 import com.cinematixapp.app.ui.theme.CinematixCyan
 
 fun isAppInstalled(context: Context, packageName: String): Boolean {
@@ -20,6 +21,23 @@ fun isAppInstalled(context: Context, packageName: String): Boolean {
 }
 
 enum class TdmAction { WATCH, DOWNLOAD }
+
+/** ارتفاع الجودة من اسم السيرفر، مثل "1080p" أو "720" أو "Full HD". */
+fun qualityHeight(serverName: String): Int {
+    val lower = serverName.lowercase()
+    Regex("(\\d{3,4})\\s*p").find(lower)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { return it }
+    Regex("(\\d{3,4})").find(lower)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { return it }
+    return when {
+        lower.contains("4k") || lower.contains("2160") -> 2160
+        lower.contains("full hd") || lower.contains("fhd") -> 1080
+        lower.contains("hd") -> 720
+        else -> 0
+    }
+}
+
+/** الأعلى جودة أولاً، حتى يكون الافتراضي في التحميل هو أفضل نسخة متاحة. */
+fun serversByQualityDesc(servers: List<Server>): List<Server> =
+    servers.sortedByDescending { qualityHeight(it.name) }
 
 fun shouldLaunchExternally(url: String): Boolean {
     return url.contains("cdn.seriesmp4.com", ignoreCase = true)

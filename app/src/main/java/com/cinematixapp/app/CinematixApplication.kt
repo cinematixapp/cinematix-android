@@ -8,7 +8,9 @@ import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import coil.request.ImageRequest
 import com.cinematixapp.app.ads.AdController
-import com.cinematixapp.app.data.DownloadManagerWrapper
+import com.cinematixapp.app.data.ContentRepository
+import com.cinematixapp.app.data.DataSource
+import com.cinematixapp.app.data.DownloadsRepository
 import com.cinematixapp.app.ui.search.DISCOVER_CATEGORIES
 import com.google.android.gms.security.ProviderInstaller
 import com.google.firebase.messaging.FirebaseMessaging
@@ -36,7 +38,11 @@ class CinematixApplication : Application() {
 
             AdController.provider.initialize(this@CinematixApplication, "")
             AdController.provider.loadRewarded(this@CinematixApplication)
-            DownloadManagerWrapper.init(applicationContext)
+            DownloadsRepository.init(applicationContext)
+
+            // أول رسم من القرص: لا ننتظر الشبكة على مسار الفتح
+            DataSource.get()
+            ContentRepository.getInstance().warmUp()
 
             DISCOVER_CATEGORIES.forEach { category ->
                 val request = ImageRequest.Builder(this@CinematixApplication).data(category.imageUrl).build()

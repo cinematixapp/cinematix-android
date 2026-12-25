@@ -107,32 +107,9 @@ class PlayerViewModel : ViewModel() {
     }
 
 
-    @Suppress("SpellCheckingInspection")
-    private fun getBypassHeaders(url: String, existingHeaders: Map<String, String>? = null): Map<String, String> {
-        val headers = mutableMapOf<String, String>()
-
-        if (existingHeaders != null) {
-            headers.putAll(existingHeaders)
-        }
-
-        headers.remove("user-agent")
-        headers["User-Agent"] = "TDMuaNEW999"
-
-        headers["Sec-Fetch-Dest"] = "video"
-        headers["Sec-Fetch-Mode"] = "no-cors"
-        headers["Sec-Fetch-Site"] = "cross-site"
-
-        // التعديل الجذري هنا:
-        // حذف أي Referer قديم وإجباره على أن يكون فارغاً تماماً كما يطلب السيرفر
-        headers.remove("Referer")
-        headers.remove("referer")
-        headers["Referer"] = ""
-
-        // إضافة هذا السطر كما ظهر في فحص Reqable لضمان التطابق
-        headers["Accept-Encoding"] = "identity"
-
-        return headers
-    }
+    // التعريف الوحيد لرؤوس التشغيل موجود في PlaybackHeaders.kt ويستخدمه التحميل أيضاً
+    private fun getBypassHeaders(url: String, existingHeaders: Map<String, String>? = null): Map<String, String> =
+        playbackHeaders(existingHeaders)
 
     private fun findBestServer(servers: List<Server>, savedQuality: Int?, isResume: Boolean): Server? {
         if (servers.isEmpty()) return null

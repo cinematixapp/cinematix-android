@@ -156,6 +156,7 @@ class ContentRepository private constructor() {
                 } catch (e: Exception) { null }
             }
         } catch (e: Exception) {
+            android.util.Log.e("ContentRepository", "fetchContentItemsFromServer failed: ${e.message}")
             emptyList()
         }
     }
@@ -194,6 +195,34 @@ class ContentRepository private constructor() {
     @Volatile
     private var catalogListener: ListenerRegistration? = null
 
+    /**
+     * أول رسم للشاشة يقرأ الكتالوج من مخزن Firestore المحلي على القرص،
+     * بلا أي طلب شبكة. تحديث الشبكة يأتي بعد ذلك من المستمع نفسه.
+     */
+    private suspend fun seedCatalogFromDisk() {
+        if (_catalog.value != null) return
+        try {
+            val snapshot = firestore.collection("content")
+                .orderBy("updatedAt", Query.Direction.DESCENDING)
+                .limit(CATALOG_LIMIT)
+                .get(Source.CACHE)
+                .await()
+            if (snapshot.isEmpty) return
+            val list = snapshot.documents.mapNotNull { doc ->
+                doc.toObject(Content::class.java)?.apply {
+                    id = doc.id
+                    contentMemoryCache[doc.id] = this
+                }
+            }
+            if (list.isNotEmpty()) {
+                _catalog.value = DataWithMetadata(list, true)
+                android.util.Log.d("ContentRepository", "Catalog seeded from disk: ${list.size} items")
+            }
+        } catch (e: Exception) {
+            android.util.Log.d("ContentRepository", "No catalog on disk yet: ${e.message}")
+        }
+    }
+
     private fun ensureCatalogListener() {
         if (catalogListener != null) return
         synchronized(this) {
@@ -230,6 +259,14 @@ class ContentRepository private constructor() {
     private val catalogFlow: Flow<DataWithMetadata<List<Content>>> by lazy {
         ensureCatalogListener()
         _catalog.filterNotNull()
+    }
+
+    /** يُستدعى مرة واحدة من التطبيق: يزرع الكتالوج من القرص ثم يبدأ مستمع الشبكة. */
+    fun warmUp() {
+        repositoryScope.launch {
+            seedCatalogFromDisk()
+            ensureCatalogListener()
+        }
     }
 
     /**
@@ -808,7 +845,12 @@ class ContentRepository private constructor() {
         val listener = firestore.collection("settings").document("site").addSnapshotListener { snapshot, error ->
             if (error != null) { trySend(null); return@addSnapshotListener }
             try {
-                trySend(snapshot?.toObject(SiteSettings::class.java))
+                val settings = snapshot?.toObject(SiteSettings::class.java)
+                // تحديث قائمة التصنيفات المخفية دون حاجة إلى بناء جديد
+                if (settings != null && settings.excludedDisplayCategories.isNotEmpty()) {
+                    DisplayCategories.excluded = settings.excludedDisplayCategories
+                }
+                trySend(settings)
             } catch (e: Exception) {
                 android.util.Log.e("ContentRepository", "SiteSettings mapping error: ${e.message}")
                 trySend(null)

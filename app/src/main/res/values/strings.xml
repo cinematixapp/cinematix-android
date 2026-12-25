@@ -15,4 +15,8 @@
     <string name="player_movie_default_title">الفيلم</string>
     <string name="player_episode_generic_title">الحلقة</string>
 
+    <!-- Downloads -->
+    <string name="downloads_channel_name">التنزيلات</string>
+    <string name="downloads_channel_description">تقدّم تنزيل الأفلام والحلقات</string>
+
 </resources>

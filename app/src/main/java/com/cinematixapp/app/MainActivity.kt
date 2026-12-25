@@ -70,6 +70,7 @@ import com.cinematixapp.app.ui.components.CinematixBottomNavigation
 import com.cinematixapp.app.ui.components.CinematixSideMenu
 import com.cinematixapp.app.ui.components.NoInternetScreen
 import com.cinematixapp.app.ui.details.DetailsScreen
+import com.cinematixapp.app.ui.downloads.DownloadsScreen
 import com.cinematixapp.app.ui.details.DetailsViewModel
 import com.cinematixapp.app.ui.details.DetailsViewModelFactory
 import com.cinematixapp.app.ui.exploremore.ExploreMoreScreen
@@ -134,18 +135,14 @@ class MainActivity : ComponentActivity() {
 
         val homeViewModel: HomeViewModel by viewModels()
 
+        // مسار الفتح لا ينتظر الشبكة: الكتالوج مقروء من القرص في ContentRepository،
+        // والتحديث يبدأ بعد أول رسم للشاشة.
         lifecycleScope.launch(Dispatchers.IO) {
             homeViewModel.setPreferencesManager(PreferencesManager.getInstance(applicationContext))
             homeViewModel.checkConnectivity(applicationContext)
-            try {
-                withTimeoutOrNull(10.seconds) { // Increased timeout for fresh data
-                    homeViewModel.fetchFreshHomeData()
-                }
-            } finally {
-                isInitialDataLoaded = true
-                Log.d("MainActivity", "Initial data loading complete (or timeout)")
-                homeViewModel.prefetchAll(applicationContext)
-            }
+            isInitialDataLoaded = true
+            Log.d("MainActivity", "Start path ready (local data only)")
+            homeViewModel.prefetchAll(applicationContext)
         }
 
         if (savedInstanceState == null) {
@@ -264,6 +261,12 @@ fun CinematixApp(onVideoReady: () -> Unit, isInitialDataLoaded: Boolean, splashP
     val homeViewModel: HomeViewModel = viewModel(viewModelStoreOwner = LocalActivity.current as ComponentActivity)
 
     val maintenanceConfig by homeViewModel.maintenanceConfig.collectAsState()
+
+    // تحديث الشبكة بعد أول إطار، فيتحدث المحتوى في مكانه دون شاشة انتظار
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        homeViewModel.fetchFreshHomeData()
+    }
 
     LaunchedEffect(hasVideoStarted) {
         if (!hasVideoStarted) {
@@ -936,6 +939,19 @@ fun CinematixApp(onVideoReady: () -> Unit, isInitialDataLoaded: Boolean, splashP
                                     onExploreClick = {
                                         navController.navigate("home") {
                                             popUpTo("home") { inclusive = true }
+                                        }
+                                    }
+                                )
+                            }
+                            composable("downloads") {
+                                DownloadsScreen(
+                                    onBack = { navController.popBackStack() },
+                                    onPlay = { id, type ->
+                                        if (id.isNotEmpty()) {
+                                            val encodedId = Uri.encode(id)
+                                            navController.navigate("player/$encodedId/$type?resume=true") {
+                                                launchSingleTop = true
+                                            }
                                         }
                                     }
                                 )

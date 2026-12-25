@@ -1,27 +1,31 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# ---------------------------------------------------------------------------
+# مسودة قواعد الحفظ، للاستخدام عند تشغيل R8 (isMinifyEnabled = true).
+# التصغير متوقف حالياً، وهذه القواعد تحتاج تجربة نسخة إصدار على جهاز قبل النشر.
+# ---------------------------------------------------------------------------
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# نماذج Firestore تُقرأ بالانعكاس عبر toObject: أسماء الحقول والخصائص يجب أن تبقى
+-keep class com.cinematixapp.app.data.** { *; }
+-keepclassmembers class com.cinematixapp.app.data.** { *; }
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# kotlinx.serialization
+-keepattributes *Annotation*, InnerClasses
+-dontnote kotlinx.serialization.**
+-keepclassmembers class kotlinx.serialization.json.** { *** Companion; }
+-keepclasseswithmembers class kotlinx.serialization.json.** { kotlinx.serialization.KSerializer serializer(...); }
+-keep,includedescriptorclasses class com.cinematixapp.app.**$$serializer { *; }
+-keepclassmembers class com.cinematixapp.app.** { *** Companion; }
+-keepclasseswithmembers class com.cinematixapp.app.** { kotlinx.serialization.KSerializer serializer(...); }
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Supabase / Ktor / OkHttp
+-dontwarn io.github.jan.supabase.**
+-dontwarn io.ktor.**
+-dontwarn org.slf4j.**
+-keep class io.ktor.** { *; }
+-keep class io.github.jan.supabase.** { *; }
 
-# Start.io (StartApp) SDK rules
--keep class com.startapp.** { *; }
--keep class com.truenet.** { *; }
--dontwarn com.startapp.**
--dontwarn com.truenet.**
+# Firebase
+-keep class com.firebase.** { *; }
+-keep class com.google.firebase.** { *; }
+-dontwarn com.google.firebase.**
+
+# Unity Ads و Media3 يوفّران قواعدهما داخل المكتبة
