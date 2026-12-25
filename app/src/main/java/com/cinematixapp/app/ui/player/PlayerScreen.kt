@@ -261,8 +261,12 @@ fun PlayerScreen(
     var bufferingTimeLeft by remember { mutableIntStateOf(15) }
     var bufferingProgress by remember { mutableFloatStateOf(1f) }
 
-    LaunchedEffect(isVideoReady) {
-        if (!isVideoReady) {
+    // يوتيوب لا يمرّ بعدّاد التحضير: الاستخراج يستغرق ثانية أو ثانيتين، ثم يجب
+    // أن يبدأ الفيديو. عدّاد 15 ثانية أمام مقطع قصير كان يبدو كأنه عطل
+    val isYouTubeUrl = remember(videoUrl) { YouTubeStreams.isYouTube(videoUrl) }
+
+    LaunchedEffect(isVideoReady, isYouTubeUrl) {
+        if (!isVideoReady && !isYouTubeUrl) {
             bufferingTimeLeft = 15
             bufferingProgress = 1f
             val totalTimeMs = 15000
@@ -387,7 +391,7 @@ fun PlayerScreen(
                     else -> {}
                 }
 
-                if (!isVideoReady && uiState !is PlayerUiState.Error && !youtubeFailed) {
+                if (!isVideoReady && !isYouTubeUrl && uiState !is PlayerUiState.Error && !youtubeFailed) {
                     Box(
                         modifier = Modifier.fillMaxSize().background(Color.Black),
                         contentAlignment = Alignment.Center
@@ -808,20 +812,35 @@ fun ProfessionalPlayer(
         else -> state.videoUrl
     }
 
-    // مصدر يوتيوب: لا رؤوس CDN ولا User-Agent خاص بالتطبيق. الرابط موقّع، والعميل
-    // الذي جلبه هو نفسه عميل التشغيل، فأي رأس غريب هنا زيادة لا نفع فيها
+    // مصدر يوتيوب: الرابط موقّع للعميل الذي طلبه، فالتشغيل يلبس هوية ذلك العميل
+    // نفسها: نفس User-Agent ونفس رأسي اسم العميل ونسخته. لا رؤوس CDN.
     val isYouTubeStream = isYouTubeSource && localPlaybackUri == null
     val sourceHeaders: Map<String, String> = if (isYouTubeStream) emptyMap() else state.headers
 
-    val dataSourceFactory = remember(state.videoUrl, sourceHeaders, localPlaybackUri) {
+    // الهوية من النتيجة نفسها لا من ثابت في الوحدة: الطلبان يتسابقان، فالفائز
+    // قد يكون ANDROID_VR في فيديو وANDROID في آخر
+    val youtubeIdentity = resolvedYouTube?.identity
+    val youtubeClientHeaders = remember(youtubeIdentity) {
+        if (youtubeIdentity == null) {
+            emptyMap()
+        } else {
+            mapOf(
+                "x-youtube-client-name" to youtubeIdentity.clientName,
+                "x-youtube-client-version" to youtubeIdentity.clientVersion
+            )
+        }
+    }
+
+    val dataSourceFactory = remember(state.videoUrl, sourceHeaders, localPlaybackUri, youtubeIdentity) {
         if (localPlaybackUri != null) {
             androidx.media3.datasource.DefaultDataSource.Factory(context)
         } else if (isYouTubeStream) {
-            // نفس User-Agent الذي استُخرج به الرابط، ولا رؤوس CDN
+            // قبل وصول الهوية لا نرسل User-Agent إطلاقاً (سلسلة فارغة تعني ذلك
+            // في CinematixCacheManager) بدل أن نرسل هوية ليست هوية أحد
             CinematixCacheManager.getCacheDataSourceFactory(
                 context,
-                emptyMap(),
-                userAgent = YouTubeStreams.BROWSER_USER_AGENT
+                youtubeClientHeaders,
+                userAgent = youtubeIdentity?.userAgent ?: ""
             )
         } else {
             CinematixCacheManager.getCacheDataSourceFactory(context, state.headers)
@@ -1066,7 +1085,7 @@ fun ProfessionalPlayer(
 
     // مفتاح الجودة والترجمة هنا: تغييرهما يعيد بناء المصدر ويحفظ الموضع، فلا
     // يعود الفيديو إلى بدايته حين يختار المستخدم جودة أخرى
-    LaunchedEffect(effectiveVideoUri, sourceHeaders, selectedQuality, selectedSubtitleTag, forceMuxed) {
+    LaunchedEffect(effectiveVideoUri, sourceHeaders, selectedQuality, selectedSubtitleTag, forceMuxed, youtubeIdentity) {
         val playableUri = effectiveVideoUri
         if (playableUri.isNullOrBlank()) return@LaunchedEffect
         val currentPos = exoPlayer.currentPosition

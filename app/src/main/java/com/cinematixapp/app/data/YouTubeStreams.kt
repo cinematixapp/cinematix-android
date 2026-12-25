@@ -10,9 +10,9 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.util.concurrent.ExecutorCompletionService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.TimeoutException
 
 /**
  * روابط يوتيوب تُشغَّل في مشغل التطبيق نفسه: نطلب من InnerTube (واجهة يوتيوب
@@ -33,15 +33,6 @@ import java.util.concurrent.TimeoutException
 object YouTubeStreams {
 
     private const val TAG = "YouTubeStreams"
-
-    /**
-     * User-Agent لسطح المكتب يُرسل مع التشغيل. الطلب الذي جلب الرابط يرسل
-     * بصمة عميل يوتيوب، أما تشغيل الرابط والترجمة فيمرّان من هنا.
-     * (Chrome 159 المستقر، إعلان 8 ديسمبر 2026)
-     */
-    const val BROWSER_USER_AGENT =
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
-            "(KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
 
     private const val PLAYER_URL = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false"
     private const val TOTAL_WAIT_MS = 20_000L
@@ -71,9 +62,21 @@ object YouTubeStreams {
         val auto: Boolean
     )
 
+    /**
+     * هوية العميل الذي جلب الرابط فعلاً. تسافر مع النتيجة ولا تُقرأ من ثابت في
+     * الوحدة: الفائز يختلف من فيديو لآخر لأن الطلبين يتسابقان، والرابط موقّع
+     * للعميل الذي طلبه. تشغيله بهوية أخرى يُردّ.
+     */
+    data class StreamIdentity(
+        val clientName: String,
+        val clientVersion: String,
+        val userAgent: String
+    )
+
     data class Resolved(
         val options: List<QualityOption>,
-        val subtitles: List<SubtitleOption>
+        val subtitles: List<SubtitleOption>,
+        val identity: StreamIdentity
     )
 
     /** عميل يوتيوب: هوية الطلب كما يعرّفها التطبيق الرسمي لنفسه. */
@@ -85,15 +88,16 @@ object YouTubeStreams {
         val extra: Map<String, Any>
     )
 
-    /** ما يعود من طلب واحد، مع سبب الفشل إن فشل. */
+    /** ما يعود من طلب واحد، مع العميل الذي أرسله وسبب الفشل إن فشل. */
     private data class PlayerResult(
-        val clientName: String,
+        val client: YtClient,
         val muxed: List<RawStream> = emptyList(),
         val videoOnly: List<RawStream> = emptyList(),
         val audioOnly: List<RawStream> = emptyList(),
         val subtitles: List<SubtitleOption> = emptyList(),
         val error: String? = null
     ) {
+        val clientName: String get() = client.name
         val hasStreams: Boolean get() = muxed.isNotEmpty() || videoOnly.isNotEmpty()
     }
 
@@ -130,6 +134,8 @@ object YouTubeStreams {
             "androidSdkVersion" to 34
         )
     )
+
+    private val clients = listOf(androidVr, androidClient)
 
     /** هل هذا الرابط صفحة يوتيوب (لا ملف فيديو)؟ */
     fun isYouTube(url: String?): Boolean {
@@ -173,53 +179,101 @@ object YouTubeStreams {
         if (!isYouTube(rawUrl)) return@withContext null
         val id = videoId(rawUrl) ?: throw IOException("bad-youtube-url: ${rawUrl.take(80)}")
 
-        // الطلبان معاً، وكل واحد في خيطه: انتظار محدود لا يتجاوزه حتى لو
-        // تعلّق أحدهما، فالفائز لا ينتظر الخاسر
+        // الطلبان معاً، والفائز أول من ينتهي بمسارات صالحة لا أول من ننتظره.
+        // CompletionService يُعيد النتائج بترتيب انتهائها: لو تعلّق أحدهما
+        // فلا يقف الآخر في طابور خلفه، والشاشة لا تنتظر المهلة كلها
         val pool = Executors.newFixedThreadPool(2)
         val results = ArrayList<PlayerResult>(2)
         try {
-            val vr = pool.submit<PlayerResult> { playerCall(id, androidVr) }
-            val android = pool.submit<PlayerResult> { playerCall(id, androidClient) }
+            val completion = ExecutorCompletionService<PlayerResult>(pool)
+            clients.forEach { client -> completion.submit<PlayerResult> { playerCall(id, client) } }
             val deadline = System.currentTimeMillis() + TOTAL_WAIT_MS
 
-            listOf(androidVr to vr, androidClient to android).forEach { (client, future) ->
-                val left = (deadline - System.currentTimeMillis()).coerceAtLeast(0)
-                val result = try {
-                    future.get(left, TimeUnit.MILLISECONDS)
-                } catch (e: TimeoutException) {
-                    PlayerResult(client.name, error = "${client.name}: timeout")
-                } catch (e: Exception) {
-                    PlayerResult(client.name, error = "${client.name}: ${e.javaClass.simpleName}: ${e.message}")
-                }
+            var winner: PlayerResult? = null
+            var done = 0
+            while (done < clients.size && winner == null) {
+                val left = deadline - System.currentTimeMillis()
+                if (left <= 0) break
+                val result = awaitOne(completion, left) ?: break
+                done++
                 results.add(result)
+                if (result.hasStreams) winner = result
             }
+
+            // ترجمات من الردّين: لا ننتظر الثاني ولو ميلي ثانية. ما وصل منه
+            // قبل أن يستقرّ الفائز يُدمج، وما لم يصل يُترك، فلا يدفع الفتح
+            // ثمناً من أجل ترجمة يحملها الردّ الفائز عادةً مثلها
+            while (done < clients.size) {
+                val ready = awaitReady(completion) ?: break
+                done++
+                results.add(ready)
+            }
+
+            val win = winner ?: throw IOException("no-streams: " + reasonsFor(results))
+
+            Log.d(
+                TAG,
+                "streams from ${win.clientName}: muxed=${win.muxed.size} " +
+                    "video=${win.videoOnly.size} audio=${win.audioOnly.size} subs=${win.subtitles.size}"
+            )
+
+            val options = buildOptions(win)
+            if (options.isEmpty()) throw IOException("no-playable-stream")
+
+            val identity = StreamIdentity(win.client.name, win.client.version, win.client.userAgent)
+            Resolved(options, mergeSubtitles(results), identity)
         } finally {
             pool.shutdownNow()
         }
-
-        val winner = results.firstOrNull { it.hasStreams }
-            ?: throw IOException(
-                "no-streams: " + results.joinToString(" | ") { it.error ?: "${it.clientName}: empty" }
-            )
-
-        Log.d(
-            TAG,
-            "streams from ${winner.clientName}: muxed=${winner.muxed.size} " +
-                "video=${winner.videoOnly.size} audio=${winner.audioOnly.size} subs=${winner.subtitles.size}"
-        )
-
-        val options = buildOptions(winner)
-        if (options.isEmpty()) throw IOException("no-playable-stream")
-
-        Resolved(options, winner.subtitles)
     }
+
+    /** نتيجة واحدة جاهزة من أيّهما سبق، أو null إذا انقضى الوقت قبلها. */
+    private fun awaitOne(
+        completion: ExecutorCompletionService<PlayerResult>,
+        waitMs: Long
+    ): PlayerResult? = try {
+        completion.poll(waitMs, TimeUnit.MILLISECONDS)?.get()
+    } catch (e: InterruptedException) {
+        Thread.currentThread().interrupt()
+        null
+    } catch (e: Exception) {
+        null
+    }
+
+    /** نتيجة جاهزة الآن إن وُجدت، وnull فوراً إن لم تكن: لا انتظار إطلاقاً. */
+    private fun awaitReady(completion: ExecutorCompletionService<PlayerResult>): PlayerResult? = try {
+        completion.poll()?.get()
+    } catch (e: InterruptedException) {
+        Thread.currentThread().interrupt()
+        null
+    } catch (e: Exception) {
+        null
+    }
+
+    /** سبب كل عميل لرسالة الفشل: خطؤه، أو فراغه، أو انقضاء الوقت قبل ردّه. */
+    private fun reasonsFor(results: List<PlayerResult>): String {
+        val byName = results.associateBy { it.clientName }
+        return clients.joinToString(" | ") { client ->
+            val result = byName[client.name]
+            if (result == null) "${client.name}: timeout" else (result.error ?: "${client.name}: empty")
+        }
+    }
+
+    /** ترجمات كل الردود: واحدة لكل لغة، واليدوية قبل المولّدة آلياً. */
+    private fun mergeSubtitles(results: List<PlayerResult>): List<SubtitleOption> =
+        results.flatMap { it.subtitles }
+            .groupBy { it.languageTag }
+            .map { (_, list) -> list.firstOrNull { !it.auto } ?: list.first() }
+            .sortedBy { it.languageTag }
 
     /**
      * يبني قائمة الجودات: زوج منفصل (صورة + صوت) لكل ارتفاع يوفره الفيديو،
      * ثم المدمج لما لم يغطّه زوج. لا رقم ثابت ولا جودة غير موجودة.
      */
     private fun buildOptions(result: PlayerResult): List<QualityOption> {
-        val audio = result.audioOnly.maxByOrNull { it.bitrate }
+        // readAudio رتّب: mp4 (AAC) قبل غيره، ثم الأعلى معدّل بت. أول عنصر هو
+        // المقصود؛ maxByOrNull على معدّل البت وحده كان يتجاوز ذلك الترتيب
+        val audio = result.audioOnly.firstOrNull()
         val options = LinkedHashMap<Int, QualityOption>()
 
         if (audio != null) {
@@ -277,14 +331,14 @@ object YouTubeStreams {
             PlayerNetworkManager.okHttpClient.newCall(request).execute().use { response ->
                 val text = response.body?.string().orEmpty()
                 if (!response.isSuccessful) {
-                    PlayerResult(client.name, error = "${client.name}: HTTP ${response.code} ${text.take(120)}")
+                    PlayerResult(client, error = "${client.name}: HTTP ${response.code} ${text.take(120)}")
                 } else {
                     readResponse(client, text)
                 }
             }
         } catch (e: Exception) {
             Log.w(TAG, "${client.name} player call failed: ${e.javaClass.name}: ${e.message}")
-            PlayerResult(client.name, error = "${client.name}: ${e.javaClass.simpleName}: ${e.message}")
+            PlayerResult(client, error = "${client.name}: ${e.javaClass.simpleName}: ${e.message}")
         }
     }
 
@@ -294,12 +348,12 @@ object YouTubeStreams {
         val status = json.optJSONObject("playabilityStatus")?.optString("status").orEmpty()
         if (status != "OK") {
             val reason = json.optJSONObject("playabilityStatus")?.optString("reason").orEmpty()
-            return PlayerResult(client.name, error = "${client.name}: $status $reason")
+            return PlayerResult(client, error = "${client.name}: $status $reason")
         }
 
         val streaming = json.optJSONObject("streamingData")
         return PlayerResult(
-            clientName = client.name,
+            client = client,
             muxed = readMuxed(streaming?.optJSONArray("formats")),
             videoOnly = readVideoOnly(streaming?.optJSONArray("adaptiveFormats")),
             audioOnly = readAudio(streaming?.optJSONArray("adaptiveFormats")),
