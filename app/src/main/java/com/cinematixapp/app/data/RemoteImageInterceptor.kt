@@ -4,6 +4,7 @@ import android.net.Uri
 import android.util.Log
 import coil.intercept.Interceptor
 import coil.network.HttpException
+import com.google.firebase.crashlytics.FirebaseCrashlytics
 import coil.request.ErrorResult
 import coil.request.ImageResult
 import coil.size.pxOrElse
@@ -46,6 +47,9 @@ class RemoteImageInterceptor(
 ) : Interceptor {
 
     private val consecutiveFailures = AtomicInteger(0)
+
+    /** سقف أثر الأخطاء في الجلسة: بضعة أسطر تكفي، والملصق السيئ يظهر كسطر لا كبطاقة فارغة */
+    private val breadcrumbs = AtomicInteger(0)
     private val disabledUntil = AtomicLong(0L)
 
     override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
@@ -91,6 +95,7 @@ class RemoteImageInterceptor(
             if (isProxyDown(firstResult.throwable)) onFailure() else consecutiveFailures.set(0)
         }
         Log.w(TAG, "image failed, one retry: ${firstResult?.throwable?.message ?: "timeout"}")
+        logBreadcrumb(url, firstResult?.throwable)
 
         // محاولة ثانية واحدة بعد مهلة قصيرة: قد يكون الفشل عابراً، وCoil لا
         // يعيد المحاولة بنفسه فيبقى العنصر نائباً بلا سبب ظاهر
@@ -132,6 +137,21 @@ class RemoteImageInterceptor(
         return false
     }
 
+    /**
+     * سطر واحد في تقرير الأعطال لكل صورة تفشل، بسقف في الجلسة. يُكتب من خيط
+     * الصور لا من الخيط الرئيسي، ولا يُسقط الصورة إن غاب Firebase.
+     */
+    private fun logBreadcrumb(url: String?, error: Throwable?) {
+        if (url.isNullOrEmpty()) return
+        if (breadcrumbs.incrementAndGet() > MAX_BREADCRUMBS) return
+        try {
+            val reason = error?.let { it::class.java.simpleName } ?: "timeout"
+            FirebaseCrashlytics.getInstance().log("image failed: ${url.take(120)} :: $reason")
+        } catch (e: Exception) {
+            // تسجيل الأعطال لا يُسقط الصور أبداً
+        }
+    }
+
     private fun onFailure() {
         if (consecutiveFailures.incrementAndGet() < FAILURES_BEFORE_DISABLE) return
         consecutiveFailures.set(0)
@@ -147,6 +167,9 @@ class RemoteImageInterceptor(
 
         /** مهلة المحاولة الثانية: عابرة تكفي، وطويلة تكفي لشبكة بطيئة */
         const val RETRY_DELAY_MS = 400L
+
+        /** بضعة أسطر في الجلسة: يكفي لرؤية ملصق سيئ، ولا يغرق التقرير */
+        const val MAX_BREADCRUMBS = 5
 
         const val FAILURES_BEFORE_DISABLE = 3
         const val DISABLE_MS = 10 * 60 * 1000L
