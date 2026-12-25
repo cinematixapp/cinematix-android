@@ -143,9 +143,9 @@ class CinematixApplication : Application() {
             // كل عودة إلى البطاقة تنزيلاً جديداً
             .respectCacheHeaders(false)
             .crossfade(true)
-            // عنصر نائب موحّد: بطاقة بلا صورة تبدو الآن «صورة ناقصة» لا «بطاقة فارغة»
-            .placeholder(R.drawable.ic_image_placeholder)
-            .error(R.drawable.ic_image_placeholder)
+            // بلا عنصر نائب وبلا صورة خطأ: المساحة تبقى فارغة بلون البطاقة
+            // نفسها حتى تصل الصورة. أي شيء نرسمه هنا يُقرأ كخطأ أو كتحميل
+            // مصطنع، والبطاقة الفارغة أصدق من رمز
             .build()
         Coil.setImageLoader(imageLoader)
     }
