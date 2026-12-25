@@ -2,6 +2,7 @@ package com.cinematixapp.app.data
 
 import com.cinematixapp.app.data.remote.SupabaseClient
 import com.cinematixapp.app.utils.SearchUtils
+import com.google.firebase.firestore.AggregateSource
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FirebaseFirestore
@@ -42,8 +43,9 @@ class ContentRepository private constructor() {
             }
         }
 
-        // سقف الكتالوج بالمعرّف لا بتاريخ التحديث: كل وثيقة لها معرّف، فلا تُسقط
-        // ترتيبٌ وثيقةً ينقصها updatedAt كما كان يحدث سابقاً
+        // سقف النافذة. الترتيب بمعرّف الوثيقة لا بتاريخ التحديث: كل وثيقة لها
+        // معرّف فلا تُسقط ترتيبٌ وثيقةً ينقصها updatedAt. والنافذة لا تُستخدم
+        // إطلاقاً ما دام عدد الوثائق داخل السقف، فيبقى المستمع كاملاً وحياً.
         private const val CATALOG_LIMIT = 1500L
 
         private val firestoreInstance: FirebaseFirestore by lazy {
@@ -196,6 +198,62 @@ class ContentRepository private constructor() {
     @Volatile
     private var catalogListener: ListenerRegistration? = null
 
+    /** هل الكتالوج أكبر من السقف؟ يُقرَّر مرة واحدة لكل عملية من عدّاد، لا من تخمين. */
+    @Volatile
+    private var catalogWindowed = false
+
+    /**
+     * استعلام واحد يستخدمه المستمع وقراءة القرص معاً، فلا يمكن أن يعرض
+     * القرصُ وثائقَ لن يحتفظ بها المستمع.
+     */
+    private fun catalogQuery(): Query {
+        val base = firestore.collection("content")
+        return if (catalogWindowed) {
+            base.orderBy(FieldPath.documentId()).limit(CATALOG_LIMIT)
+        } else {
+            base
+        }
+    }
+
+    /**
+     * عدّاد وثائق content: لا يقرأ الوثائق نفسها، فتكلفته صغيرة.
+     * بلا شبكة نجرّب الكاش؛ وإن فشل الاثنان نبقى بلا حد (الأسلم للحيوية).
+     */
+    private suspend fun resolveCatalogWindow() {
+        val total: Long? = withTimeoutOrNull(2500) {
+            try {
+                firestore.collection("content").count().get(AggregateSource.SERVER).await().count
+            } catch (e: Exception) {
+                try {
+                    firestore.collection("content").count().get(AggregateSource.CACHE).await().count
+                } catch (e2: Exception) {
+                    null
+                }
+            }
+        }
+        if (total == null) {
+            android.util.Log.w(
+                "ContentRepository",
+                "Catalog size unknown (offline?); listening without a limit"
+            )
+            return
+        }
+        val windowed = total > CATALOG_LIMIT
+        if (windowed) {
+            android.util.Log.w(
+                "ContentRepository",
+                "Catalog has $total documents; windowing the listener to the first " +
+                    "$CATALOG_LIMIT by document id"
+            )
+        }
+        catalogWindowed = windowed
+        // إن كان مستمع قد ارتبط قبل القرار بلا حد، يُعاد ربطه بالنافذة
+        if (windowed) {
+            catalogListener?.remove()
+            catalogListener = null
+        }
+    }
+
     /**
      * أول رسم للشاشة يقرأ الكتالوج من مخزن Firestore المحلي على القرص،
      * بلا أي طلب شبكة. تحديث الشبكة يأتي بعد ذلك من المستمع نفسه.
@@ -203,7 +261,7 @@ class ContentRepository private constructor() {
     private suspend fun seedCatalogFromDisk() {
         if (_catalog.value != null) return
         try {
-            val snapshot = firestore.collection("content")
+            val snapshot = catalogQuery()
                 .get(Source.CACHE)
                 .await()
             if (snapshot.isEmpty) return
@@ -233,9 +291,7 @@ class ContentRepository private constructor() {
             // بلا orderBy وبلا limit: الترتيب كان يُسقط كل وثيقة بلا updatedAt،
             // والحد كان يجعل كل ما بعد أول ٥٠٠ عملاً غير قابل للوصول من البحث أو التصفح.
             // الترتيب المطلوب للواجهة يتم في الذاكرة عبر effectiveUpdateDate.
-            catalogListener = firestore.collection("content")
-                .orderBy(FieldPath.documentId())
-                .limit(CATALOG_LIMIT)
+            catalogListener = catalogQuery()
                 .addSnapshotListener { snapshot, error ->
                     if (error != null) {
                         android.util.Log.e("ContentRepository", "Catalog listener error: ${error.message}")
@@ -270,6 +326,8 @@ class ContentRepository private constructor() {
     /** يُستدعى مرة واحدة من التطبيق: يزرع الكتالوج من القرص ثم يبدأ مستمع الشبكة. */
     fun warmUp() {
         repositoryScope.launch {
+            // القرار أولاً حتى تقرأ القراءةُ القرصية نفس ما سيقرأه المستمع
+            resolveCatalogWindow()
             seedCatalogFromDisk()
             ensureCatalogListener()
         }
@@ -1072,35 +1130,40 @@ class ContentRepository private constructor() {
      */
     // ------------------------------------------------------------ المستخدم والطلبات والبلاغات
 
+    /**
+     * null تعني «الوثيقة غير موجودة» فقط. فشل القراءة (صلاحيات، نوع حقل، شبكة)
+     * يُرمى كما هو، فلا يخلط المستدعي بين غياب الوثيقة وفشل قراءتها.
+     */
     suspend fun fetchUserProfile(uid: String): UserProfile? {
         if (uid.isEmpty()) return null
-        return try {
-            val doc = firestore.collection("users").document(uid).get().await()
-            if (!doc.exists()) return null
-            UserProfile(
-                uid = uid,
-                firstName = doc.getString("firstName") ?: doc.getString("userName") ?: "",
-                lastName = doc.getString("lastName") ?: "",
-                email = doc.getString("email") ?: "",
-                avatarUrl = doc.getString("avatarUrl") ?: doc.getString("avatar") ?: "",
-                isAdmin = doc.getBoolean("isAdmin") ?: false,
-                userName = doc.getString("userName") ?: ""
-            )
-        } catch (e: Exception) {
-            android.util.Log.e("ContentRepository", "fetchUserProfile failed: ${e.message}")
-            null
-        }
+        val doc = firestore.collection("users").document(uid).get().await()
+        if (!doc.exists()) return null
+        return UserProfile(
+            uid = uid,
+            firstName = doc.getString("firstName") ?: doc.getString("userName") ?: "",
+            lastName = doc.getString("lastName") ?: "",
+            email = doc.getString("email") ?: "",
+            avatarUrl = doc.getString("avatarUrl") ?: doc.getString("avatar") ?: "",
+            isAdmin = doc.getBoolean("isAdmin") ?: false,
+            userName = doc.getString("userName") ?: ""
+        )
     }
 
+    /**
+     * إنشاء أولي فقط: merge لا set، ولا يُكتب isAdmin إطلاقاً.
+     * set() كامل كان يمحو الاسم الأخير والنوع وتاريخ الميلاد والصورة،
+     * ويسقط أدمن إلى مستخدم عادي في نفس الخطوة.
+     */
     suspend fun createUserProfile(uid: String, firstName: String, email: String): Boolean {
         return try {
             val data = hashMapOf<String, Any>(
                 "firstName" to firstName,
                 "email" to email,
-                "isAdmin" to false,
                 "createdAt" to com.google.firebase.Timestamp.now()
             )
-            firestore.collection("users").document(uid).set(data).await()
+            firestore.collection("users").document(uid)
+                .set(data, com.google.firebase.firestore.SetOptions.merge())
+                .await()
             true
         } catch (e: Exception) {
             android.util.Log.e("ContentRepository", "createUserProfile failed: ${e.message}")

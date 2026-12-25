@@ -44,9 +44,18 @@ class AuthViewModel : ViewModel() {
                 val user = result.user
                     ?: throw IllegalStateException("auth-user-missing")
 
-                // حالة الأدمن تُقرأ خلف واجهة البيانات، لا من Firestore مباشرة
-                val profile = repository.fetchUserProfile(user.uid)
-                if (profile == null) {
+                // ثلاث حالات لا تُخلط: وثيقة موجودة، غائبة فعلاً، أو فشل قراءة.
+                // الإصلاح يعمل في حالة الغياب وحدها، فلا يكتب فوق وثيقة قائمة
+                // لأن القراءة فشلت بصلاحيات أو بنوع حقل
+                var profile: com.cinematixapp.app.data.UserProfile? = null
+                var profileAbsent = false
+                try {
+                    profile = repository.fetchUserProfile(user.uid)
+                    profileAbsent = profile == null
+                } catch (e: Exception) {
+                    android.util.Log.e("AuthViewModel", "Profile read failed: ${e.message}")
+                }
+                if (profileAbsent) {
                     // حساب سُجّل ووثيقته لم تُكتب (انقطاع أثناء التسجيل): تُنشأ هنا
                     repository.createUserProfile(
                         user.uid,
@@ -55,7 +64,11 @@ class AuthViewModel : ViewModel() {
                     )
                 }
                 val prefs = PreferencesManager.getInstance(context)
-                prefs.saveAdminStatus(profile?.isAdmin == true)
+                if (profile != null) {
+                    prefs.saveAdminStatus(profile.isAdmin)
+                } else if (profileAbsent) {
+                    prefs.saveAdminStatus(false)
+                }
                 
                 _currentUser.value = user
                 _authState.value = AuthState.Success(user)

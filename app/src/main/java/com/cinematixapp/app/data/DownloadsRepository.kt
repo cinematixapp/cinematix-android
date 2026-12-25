@@ -57,8 +57,12 @@ object DownloadsRepository {
     // سقف كاش التنزيلات: الكاش لا يحمل إلا ما لم يُصدَّر بعد، فالنسخة الواحدة
     // تُنقل إلى مجلد الأفلام وتُحرَّر؛ والسقف يمنع تراكم تنزيلات معلّقة
     private const val CACHE_CAP_BYTES = 4L * 1024 * 1024 * 1024
-    // أقل مساحة حرة نقبل البدء عندها، حتى لا يمتلئ الجهاز في منتصف تنزيل
-    private const val MIN_FREE_BYTES = 2L * 1024 * 1024 * 1024
+    // حد أدنى مطلق لحالة الحجم المجهول قبل بدء الطلب. أما الحجم الحقيقي
+    // فيُفحص أثناء التنزيل من contentLength + هامش، فلا يُرفض عمل صغير
+    // لأن الهاتف فيه 1.9 جيجا حرة
+    private const val MIN_FREE_BYTES = 300L * 1024 * 1024
+    private const val FREE_SPACE_MARGIN_BYTES = 200L * 1024 * 1024
+    private const val STOP_REASON_NO_SPACE = 3
 
     data class DownloadItemUi(
         val id: String,
@@ -102,7 +106,8 @@ object DownloadsRepository {
     private var appContext: Context? = null
     private var manager: DownloadManager? = null
     private var cache: SimpleCache? = null
-    private val metadata = mutableMapOf<String, Meta>()
+    // يكتبها الخيط الرئيسي والمنفّذ معاً، ويقرأها المشغل عند كل فتح
+    private val metadata = java.util.concurrent.ConcurrentHashMap<String, Meta>()
     private val verifyRetried = mutableSetOf<String>()
     private val stallCounts = mutableMapOf<String, Int>()
     private val failureNotes = mutableMapOf<String, String>()
@@ -186,14 +191,12 @@ object DownloadsRepository {
     fun localUriFor(context: Context, contentId: String, contentType: String): String? {
         if (contentType == "trailer") return null
         if (manager == null) manager(context)
-        val raw = metadata.entries.firstOrNull {
-            it.value.contentId == contentId && it.value.contentType == contentType
-        }?.value?.exportedUri ?: return null
+        val raw = metadata.values.firstOrNull {
+            it.contentId == contentId && it.contentType == contentType
+        }?.exportedUri ?: return null
         if (!exportedExists(context, raw)) {
             Log.w(TAG, "Exported file is gone, clearing: $raw")
-            metadata.entries.firstOrNull { it.value.exportedUri == raw }?.let {
-                it.value.exportedUri = null
-            }
+            metadata.values.firstOrNull { it.exportedUri == raw }?.let { it.exportedUri = null }
             persistMeta()
             return null
         }
@@ -248,10 +251,12 @@ object DownloadsRepository {
         }
 
         // إعادة تنزيل عمل مُصدَّر: نحرر الملف القديم أولاً حتى لا يبقى يتيماً في مجلد الأفلام
-        metadata.entries.firstOrNull {
-            it.value.contentId == contentId && it.value.contentType == contentType
-        }?.let { (oldId, oldMeta) ->
-            deleteExportedCopy(ctx, oldMeta.exportedUri)
+        metadata.keys.toList().firstOrNull { id ->
+            val m = metadata[id]
+            m != null && m.contentId == contentId && m.contentType == contentType
+        }?.let { oldId ->
+            val oldMeta = metadata[oldId]
+            deleteExportedCopy(ctx, oldMeta?.exportedUri)
             try {
                 manager?.removeDownload(oldId)
             } catch (e: Exception) {
@@ -418,7 +423,8 @@ object DownloadsRepository {
             }
 
             // ما اكتمل وتم تصديره ثم حُذفت نسخة الكاش يبقى ظاهراً من البيانات الوصفية
-            metadata.forEach { (id, meta) ->
+            metadata.keys.toList().forEach { id ->
+                val meta = metadata[id] ?: return@forEach
                 val uri = meta.exportedUri ?: return@forEach
                 if (items.none { it.id == id }) {
                     items.add(
@@ -512,12 +518,27 @@ object DownloadsRepository {
                                 val download = cursor.download
                                 if (download.state != Download.STATE_DOWNLOADING) continue
                                 val id = download.request.id
+
+                                // المساحة أولاً: تُفحص كل جولة، لا عند التوقف فقط
+                                val remaining = download.contentLength - download.bytesDownloaded
+                                val storage = appContext?.let {
+                                    (it.getExternalFilesDir(null) ?: it.filesDir).usableSpace
+                                } ?: Long.MAX_VALUE
+                                if (remaining > 0 && storage < remaining + FREE_SPACE_MARGIN_BYTES) {
+                                    Log.e(TAG, "Not enough space to finish $id: need $remaining")
+                                    failureNotes[id] = "المساحة الحرة لا تكفي لإكمال التنزيل"
+                                    m.setStopReason(id, STOP_REASON_NO_SPACE)
+                                    stallCounts.remove(id)
+                                    continue
+                                }
+
                                 val previous = lastBytes[id]
                                 lastBytes[id] = download.bytesDownloaded
                                 if (previous == null || previous != download.bytesDownloaded) {
                                     stallCounts.remove(id)
                                     continue
                                 }
+
                                 val count = (stallCounts[id] ?: 0) + 1
                                 stallCounts[id] = count
                                 if (count >= 2) {
@@ -550,20 +571,19 @@ object DownloadsRepository {
      * فلا يظهر تنزيل «جاهز» لملف لم يبق له وجود.
      */
     private fun verifyExportedCopies(context: Context) {
-        val dead = metadata.filterValues { meta ->
-            meta.exportedUri != null && !exportedExists(context, meta.exportedUri!!)
-        }.keys
-        if (dead.isEmpty()) return
-        dead.forEach {
-            metadata[it]?.exportedUri = null
-            metadata.remove(it)
+        val dead = mutableListOf<String>()
+        metadata.keys.toList().forEach { id ->
+            val exported = metadata[id]?.exportedUri ?: return@forEach
+            if (!exportedExists(context, exported)) dead.add(id)
         }
+        if (dead.isEmpty()) return
+        dead.forEach { metadata.remove(it) }
         persistMeta()
         Log.d(TAG, "Dropped ${dead.size} downloads whose exported file is gone")
     }
 
     private fun retryPendingExports() {
-        val pending = metadata.filterValues { it.exportedUri == null }.keys
+        val pending = metadata.keys.toList().filter { metadata[it]?.exportedUri == null }
         if (pending.isEmpty()) return
         _downloads.value.filter { it.id in pending && it.state == Download.STATE_COMPLETED }
             .forEach { exportIfNeeded(it.id) }
@@ -743,7 +763,8 @@ object DownloadsRepository {
         val ctx = appContext ?: return
         try {
             val sb = StringBuilder()
-            metadata.forEach { (id, m) ->
+            metadata.keys.toList().forEach { id ->
+                val m = metadata[id] ?: return@forEach
                 sb.append(id).append('\u0001')
                     .append(m.contentId).append('\u0001')
                     .append(m.title.replace('\n', ' ')).append('\u0001')
