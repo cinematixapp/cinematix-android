@@ -1,64 +1,52 @@
 package com.cinematixapp.app.data
 
 import android.util.Log
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.RequestBody.Companion.toRequestBody
-import org.schabi.newpipe.extractor.NewPipe
-import org.schabi.newpipe.extractor.ServiceList
-import org.schabi.newpipe.extractor.downloader.Downloader
-import org.schabi.newpipe.extractor.downloader.Request
-import org.schabi.newpipe.extractor.downloader.Response
-import org.schabi.newpipe.extractor.stream.VideoStream
-import org.schabi.newpipe.extractor.MediaFormat
-import org.schabi.newpipe.extractor.stream.AudioStream
-import org.schabi.newpipe.extractor.stream.StreamExtractor
-import org.schabi.newpipe.extractor.stream.SubtitlesStream
 import com.cinematixapp.app.network.PlayerNetworkManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.IOException
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 /**
- * روابط يوتيوب تُشغَّل في مشغل التطبيق نفسه: تُستخرج إلى رابط بث مباشر ثم
- * يمرّرها المشغل إلى ExoPlayer كما يمرّر أي رابط mp4.
+ * روابط يوتيوب تُشغَّل في مشغل التطبيق نفسه: نطلب من InnerTube (واجهة يوتيوب
+ * الداخلية) ردّ المشغّل بأنفسنا، ونقرأ منه روابط البث، ثم يمرّرها المشغل إلى
+ * ExoPlayer كما يمرّر أي رابط mp4.
  *
- * نفس أسلوب التطبيق المرجعي (youtube_explode): مكتبة استخراج تُعيد رابطاً
- * مباشراً، لا صفحة يوتيوب ولا مشغل يوتيوب الرسمي. الفرق أن تلك مكتبة Dart
- * لتطبيق Flutter، وهذه مكتبة Java لنفس الغرض — NewPipeExtractor — لأن هذا
- * التطبيق Kotlin على Media3.
+ * لماذا لا مكتبة جاهزة: NewPipeExtractor يكلّم يوتيوب بعميل visionOS وحده،
+ * ويوتيوب يردّه بـLOGIN_REQUIRED «سجّل دخولك لتأكيد إنك مش بوت» على شبكات
+ * كثيرة، ولا بديل في المكتبة. الطريقة هنا منقولة من تطبيق الكاروان الذي يعمل
+ * على جهاز المستخدم نفسه: طلبان بالتوازي، ANDROID_VR وANDROID، وأول ردّ فيه
+ * روابط يفوز. لا مفتاح API، ولا visitorData، ولا po_token، ولا فكّ توقيع:
+ * هذان العميلان يُعيدان `url` صريحاً، وما جاء بـ`signatureCipher` يُهمَل لأن
+ * تشغيله يحتاج فكّ تشفير لا نملكه، والرابط المكسور أسوأ من الغائب.
  *
- * الثمن معروف ومقبول باختياره: يوتيوب يغيّر ما يلزمه تغيير، فالمكتبة تحتاج
- * تحديثاً من وقت لآخر، وحين تتوقف يتوقف التشغيل حتى تُحدَّث. لذلك كل فشل
- * يُسجَّل بسطر يحمل السبب بدل بطاقة صامتة.
+ * الثمن معروف ومقبول: يوتيوب يغيّر عميله من وقت لآخر، وحين يتوقف أحد العميلين
+ * يبقى الآخر. وكل فشل يُسجَّل بسطر يحمل السبب ويُعرض على البطاقة.
  */
 object YouTubeStreams {
 
     private const val TAG = "YouTubeStreams"
 
     /**
-     * User-Agent لسطح المكتب يُرسل عندما لا تحمل طلب المكتبة رأساً. يوتيوب يردّ
-     * على الطلبات بلا رأس متصفح بردّ مشتبه به أو مشغّل مخفّض. نفس القيمة تُرسل
-     * مع التشغيل، فيبقى الطلبان من عميل واحد وبصمة واحدة.
+     * User-Agent لسطح المكتب يُرسل مع التشغيل. الطلب الذي جلب الرابط يرسل
+     * بصمة عميل يوتيوب، أما تشغيل الرابط والترجمة فيمرّان من هنا.
      * (Chrome 159 المستقر، إعلان 8 ديسمبر 2026)
      */
     const val BROWSER_USER_AGENT =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
             "(KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
 
-    @Volatile
-    private var initialised = false
+    private const val PLAYER_URL = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false"
+    private const val TOTAL_WAIT_MS = 20_000L
 
-    /** هل هذا الرابط صفحة يوتيوب (لا ملف فيديو)؟ */
-    fun isYouTube(url: String?): Boolean {
-        val value = url?.trim()?.lowercase() ?: return false
-        if (value.isEmpty()) return false
-        return value.contains("youtube.com/watch") ||
-            value.contains("youtu.be/") ||
-            value.contains("youtube.com/shorts/") ||
-            value.contains("youtube.com/embed/") ||
-            value.contains("youtube.com/live/") ||
-            value.contains("youtube.com/v/") ||
-            value.contains("youtube-nocookie.com/embed/") ||
-            value.contains("music.youtube.com/watch")
-    }
+    private val JSON_TYPE = "application/json".toMediaType()
 
     /**
      * جودة واحدة متاحة لهذا الفيديو.
@@ -88,103 +76,355 @@ object YouTubeStreams {
         val subtitles: List<SubtitleOption>
     )
 
+    /** عميل يوتيوب: هوية الطلب كما يعرّفها التطبيق الرسمي لنفسه. */
+    private data class YtClient(
+        val name: String,
+        val number: String,
+        val version: String,
+        val userAgent: String,
+        val extra: Map<String, Any>
+    )
+
+    /** ما يعود من طلب واحد، مع سبب الفشل إن فشل. */
+    private data class PlayerResult(
+        val clientName: String,
+        val muxed: List<RawStream> = emptyList(),
+        val videoOnly: List<RawStream> = emptyList(),
+        val audioOnly: List<RawStream> = emptyList(),
+        val subtitles: List<SubtitleOption> = emptyList(),
+        val error: String? = null
+    ) {
+        val hasStreams: Boolean get() = muxed.isNotEmpty() || videoOnly.isNotEmpty()
+    }
+
+    private data class RawStream(
+        val height: Int,
+        val url: String,
+        val mimeType: String,
+        val bitrate: Int
+    )
+
+    private val androidVr = YtClient(
+        name = "ANDROID_VR",
+        number = "28",
+        version = "1.60.19",
+        userAgent = "com.google.android.apps.youtube.vr.oculus/1.60.19 " +
+            "(Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+        extra = mapOf(
+            "deviceMake" to "Oculus",
+            "deviceModel" to "Quest 3",
+            "osName" to "Android",
+            "osVersion" to "12L",
+            "androidSdkVersion" to 32
+        )
+    )
+
+    private val androidClient = YtClient(
+        name = "ANDROID",
+        number = "3",
+        version = "20.10.38",
+        userAgent = "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip",
+        extra = mapOf(
+            "osName" to "Android",
+            "osVersion" to "14",
+            "androidSdkVersion" to 34
+        )
+    )
+
+    /** هل هذا الرابط صفحة يوتيوب (لا ملف فيديو)؟ */
+    fun isYouTube(url: String?): Boolean {
+        val value = url?.trim()?.lowercase() ?: return false
+        if (value.isEmpty()) return false
+        return value.contains("youtube.com/watch") ||
+            value.contains("youtu.be/") ||
+            value.contains("youtube.com/shorts/") ||
+            value.contains("youtube.com/embed/") ||
+            value.contains("youtube.com/live/") ||
+            value.contains("youtube.com/v/") ||
+            value.contains("youtube-nocookie.com/embed/") ||
+            value.contains("music.youtube.com/watch")
+    }
+
+    /** معرّف الفيديو من أي صيغة رابط يوتيوب معروفة. */
+    fun videoId(url: String): String? {
+        val value = url.trim()
+        val patterns = listOf(
+            Regex("[?&]v=([A-Za-z0-9_-]{11})"),
+            Regex("youtu\\.be/([A-Za-z0-9_-]{11})"),
+            Regex("/shorts/([A-Za-z0-9_-]{11})"),
+            Regex("/embed/([A-Za-z0-9_-]{11})"),
+            Regex("/live/([A-Za-z0-9_-]{11})"),
+            Regex("/v/([A-Za-z0-9_-]{11})")
+        )
+        patterns.forEach { pattern ->
+            pattern.find(value)?.let { return it.groupValues[1] }
+        }
+        return null
+    }
+
     /**
      * يقرأ الفيديو مرة واحدة ويُعيد كل ما يحتاجه المشغل: الجودات المتاحة فعلاً
      * لهذا الفيديو، والترجمات العربية والإنجليزية إن وُجدت.
      *
-     * يرمي استثناءً عند الفشل؛ المستدعي يعرض للمستخدم جملة عربية ويسجّل السبب.
-     * لا يُنادى من الخيط الرئيسي.
+     * يرمي استثناءً يحمل سبب كل عميل عند الفشل؛ المستدعي يعرضه على البطاقة
+     * ويسجّله. لا يُنادى من الخيط الرئيسي.
      */
-    fun resolve(rawUrl: String): Resolved? {
-        if (!isYouTube(rawUrl)) return null
-        ensureInitialised()
+    suspend fun resolve(rawUrl: String): Resolved? = withContext(Dispatchers.IO) {
+        if (!isYouTube(rawUrl)) return@withContext null
+        val id = videoId(rawUrl) ?: throw IOException("bad-youtube-url: ${rawUrl.take(80)}")
 
-        // ‎getStreamExtractor(url) يضبط الرابط داخلياً ويُعيد مستخرجاً جاهزاً
-        // للجلب؛ لا نبني المستخرج يدوياً ولا نستورد صنفاً داخلياً من المكتبة.
-        val extractor: StreamExtractor = ServiceList.YouTube.getStreamExtractor(rawUrl)
-        extractor.fetchPage()
+        // الطلبان معاً، وكل واحد في خيطه: انتظار محدود لا يتجاوزه حتى لو
+        // تعلّق أحدهما، فالفائز لا ينتظر الخاسر
+        val pool = Executors.newFixedThreadPool(2)
+        val results = ArrayList<PlayerResult>(2)
+        try {
+            val vr = pool.submit<PlayerResult> { playerCall(id, androidVr) }
+            val android = pool.submit<PlayerResult> { playerCall(id, androidClient) }
+            val deadline = System.currentTimeMillis() + TOTAL_WAIT_MS
 
-        // المدمج: رابط واحد فيه صورة وصوت. غالباً 360p، وهو البديل حين لا يوجد زوج.
-        val muxed = (extractor.videoStreams as List<VideoStream>)
-            .filter { it.content.isNotBlank() }
-            .sortedByDescending { heightOf(it) }
-
-        // المنفصل اختياري: إن فشل لا يمنع تشغيل المدمج. MPEG_4 وحده: هو ما يفكّه
-        // المشغل بثبات على كل الأجهزة، وأعلى ما يوفره فعلياً 1080p
-        val videoOnly = try {
-            (extractor.videoOnlyStreams as List<VideoStream>)
-                .filter { it.content.isNotBlank() && it.format == MediaFormat.MPEG_4 }
-                .sortedByDescending { heightOf(it) }
-        } catch (e: Exception) {
-            Log.w(TAG, "video-only streams unavailable: ${e.message}")
-            emptyList()
-        }
-
-        // صوت واحد يُدمج مع أي صورة: الأعلى معدّل بت (m4a لتفكيك ثابت). اختياري أيضاً
-        val audio = try {
-            (extractor.audioStreams as List<AudioStream>)
-                .filter { it.content.isNotBlank() && it.format == MediaFormat.M4A }
-                .maxByOrNull { it.averageBitrate }
-        } catch (e: Exception) {
-            Log.w(TAG, "audio-only streams unavailable: ${e.message}")
-            null
-        }
-
-        val options = LinkedHashMap<Int, QualityOption>()
-        if (audio != null) {
-            videoOnly.forEach { stream ->
-                val height = heightOf(stream)
-                if (height > 0 && !options.containsKey(height)) {
-                    options[height] = QualityOption(height, stream.content, audio.content, null)
+            listOf(androidVr to vr, androidClient to android).forEach { (client, future) ->
+                val left = (deadline - System.currentTimeMillis()).coerceAtLeast(0)
+                val result = try {
+                    future.get(left, TimeUnit.MILLISECONDS)
+                } catch (e: TimeoutException) {
+                    PlayerResult(client.name, error = "${client.name}: timeout")
+                } catch (e: Exception) {
+                    PlayerResult(client.name, error = "${client.name}: ${e.javaClass.simpleName}: ${e.message}")
                 }
+                results.add(result)
             }
+        } finally {
+            pool.shutdownNow()
         }
-        // ثم المدمج لما لم يغطّه الزوج المنفصل (جودات منخفضة، أو فيديو بلا مسارات منفصلة)
-        muxed.forEach { stream ->
-            val height = heightOf(stream)
-            if (!options.containsKey(height)) {
-                options[height] = QualityOption(height, stream.content, null, stream.content)
-            }
-        }
+
+        val winner = results.firstOrNull { it.hasStreams }
+            ?: throw IOException(
+                "no-streams: " + results.joinToString(" | ") { it.error ?: "${it.clientName}: empty" }
+            )
+
+        Log.d(
+            TAG,
+            "streams from ${winner.clientName}: muxed=${winner.muxed.size} " +
+                "video=${winner.videoOnly.size} audio=${winner.audioOnly.size} subs=${winner.subtitles.size}"
+        )
+
+        val options = buildOptions(winner)
         if (options.isEmpty()) throw IOException("no-playable-stream")
 
-        // ‎TTML لا SRT: يوتيوب لا يخدم fmt=srt، ولذلك دالة المكتبة الافتراضية
-        // ‎getSubtitlesDefault() تسأل عن TTML. وفشل الترجمة لا يمنع التشغيل
-        val subtitles = try {
-            (extractor.getSubtitles(MediaFormat.TTML) as List<SubtitlesStream>)
-            .mapNotNull { track ->
-                val tag = track.languageTag?.trim()?.lowercase().orEmpty()
-                val language = when {
-                    tag.startsWith("ar") -> "ar"
-                    tag.startsWith("en") -> "en"
-                    else -> return@mapNotNull null
-                }
-                // اليدوية قبل التلقائية: الأولى منقّحة، والثانية مولّدة آلياً
-                SubtitleOption(
-                    languageTag = language,
-                    label = when (language) {
-                        "ar" -> if (track.isAutoGenerated) "العربية (تلقائي)" else "العربية"
-                        else -> if (track.isAutoGenerated) "English (auto)" else "English"
-                    },
-                    url = track.content,
-                    auto = track.isAutoGenerated
-                )
-            }
-                .groupBy { it.languageTag }
-                .map { (_, tracks) -> tracks.firstOrNull { !it.auto } ?: tracks.first() }
-                .sortedBy { it.languageTag }
-        } catch (e: Exception) {
-            Log.w(TAG, "subtitles unavailable: ${e.message}")
-            emptyList()
-        }
-
-        return Resolved(options.values.sortedByDescending { it.height }, subtitles)
+        Resolved(options, winner.subtitles)
     }
 
     /**
-     * يسمّي عطل protobuf صراحةً إن كان هو السبب. تعارض نسخ protobuf لا يظهر عند
-     * البناء وحده؛ قد يظهر عند أول استخراج على الجهاز، فنجعل السجل يقول protobuf
-     * بدل أن يبقى السبب مجهولاً ويُظنّ أن المكتبة توقفت.
+     * يبني قائمة الجودات: زوج منفصل (صورة + صوت) لكل ارتفاع يوفره الفيديو،
+     * ثم المدمج لما لم يغطّه زوج. لا رقم ثابت ولا جودة غير موجودة.
+     */
+    private fun buildOptions(result: PlayerResult): List<QualityOption> {
+        val audio = result.audioOnly.maxByOrNull { it.bitrate }
+        val options = LinkedHashMap<Int, QualityOption>()
+
+        if (audio != null) {
+            result.videoOnly.forEach { video ->
+                if (video.height > 0 && !options.containsKey(video.height)) {
+                    options[video.height] = QualityOption(
+                        height = video.height,
+                        videoUrl = video.url,
+                        audioUrl = audio.url,
+                        muxedUrl = null
+                    )
+                }
+            }
+        }
+        result.muxed.forEach { stream ->
+            if (!options.containsKey(stream.height)) {
+                options[stream.height] = QualityOption(
+                    height = stream.height,
+                    videoUrl = stream.url,
+                    audioUrl = null,
+                    muxedUrl = stream.url
+                )
+            }
+        }
+        return options.values.sortedByDescending { it.height }
+    }
+
+    /** طلب InnerTube واحد لعميل واحد. يُعيد ما في الردّ أو سبب فشله. */
+    private fun playerCall(videoId: String, client: YtClient): PlayerResult {
+        return try {
+            val clientContext = JSONObject()
+                .put("clientName", client.name)
+                .put("clientVersion", client.version)
+                .put("hl", "en")
+                .put("gl", "US")
+            client.extra.forEach { (key, value) -> clientContext.put(key, value) }
+
+            val body = JSONObject()
+                .put("videoId", videoId)
+                .put("contentCheckOk", true)
+                .put("racyCheckOk", true)
+                .put("context", JSONObject().put("client", clientContext))
+
+            val request = Request.Builder()
+                .url(PLAYER_URL)
+                .post(body.toString().toRequestBody(JSON_TYPE))
+                .header("content-type", "application/json")
+                .header("user-agent", client.userAgent)
+                .header("x-youtube-client-name", client.number)
+                .header("x-youtube-client-version", client.version)
+                .header("origin", "https://www.youtube.com")
+                .header("sec-fetch-mode", "navigate")
+                .build()
+
+            PlayerNetworkManager.okHttpClient.newCall(request).execute().use { response ->
+                val text = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    PlayerResult(client.name, error = "${client.name}: HTTP ${response.code} ${text.take(120)}")
+                } else {
+                    readResponse(client, text)
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "${client.name} player call failed: ${e.javaClass.name}: ${e.message}")
+            PlayerResult(client.name, error = "${client.name}: ${e.javaClass.simpleName}: ${e.message}")
+        }
+    }
+
+    /** يقرأ ردّ المشغّل: الحالة، ثم المسارات، ثم الترجمات. */
+    private fun readResponse(client: YtClient, text: String): PlayerResult {
+        val json = JSONObject(text)
+        val status = json.optJSONObject("playabilityStatus")?.optString("status").orEmpty()
+        if (status != "OK") {
+            val reason = json.optJSONObject("playabilityStatus")?.optString("reason").orEmpty()
+            return PlayerResult(client.name, error = "${client.name}: $status $reason")
+        }
+
+        val streaming = json.optJSONObject("streamingData")
+        return PlayerResult(
+            clientName = client.name,
+            muxed = readMuxed(streaming?.optJSONArray("formats")),
+            videoOnly = readVideoOnly(streaming?.optJSONArray("adaptiveFormats")),
+            audioOnly = readAudio(streaming?.optJSONArray("adaptiveFormats")),
+            subtitles = readSubtitles(json)
+        )
+    }
+
+    /** المدمج: صورة وصوت في رابط واحد. ما جاء بـsignatureCipher يُهمل. */
+    private fun readMuxed(array: JSONArray?): List<RawStream> {
+        if (array == null) return emptyList()
+        val out = ArrayList<RawStream>(array.length())
+        for (i in 0 until array.length()) {
+            val item = array.optJSONObject(i) ?: continue
+            val url = item.optString("url", "")
+            if (url.isEmpty()) continue
+            val mime = item.optString("mimeType", "")
+            if (!mime.startsWith("video/")) continue
+            out.add(
+                RawStream(
+                    height = item.optInt("height", 0),
+                    url = url,
+                    mimeType = mime,
+                    bitrate = item.optInt("bitrate", 0)
+                )
+            )
+        }
+        return out.sortedByDescending { it.height }
+    }
+
+    /**
+     * صورة بلا صوت: تُدمج مع مسار صوتي في المشغل.
+     *
+     * ‎mp4 (avc1) وحده: هو ما يفكّه كل جهاز بثبات، وسقفه عند يوتيوب 1080p.
+     * صيغ VP9/AV1 في webm تُستبعد لأن بعض الأجهزة لا تفكّها، وفشل التفكيك
+     * يُسقط المشاهدة كلها لا الجودة وحدها.
+     */
+    private fun readVideoOnly(array: JSONArray?): List<RawStream> {
+        if (array == null) return emptyList()
+        val out = ArrayList<RawStream>(array.length())
+        for (i in 0 until array.length()) {
+            val item = array.optJSONObject(i) ?: continue
+            val url = item.optString("url", "")
+            if (url.isEmpty()) continue
+            val mime = item.optString("mimeType", "")
+            if (!mime.startsWith("video/")) continue
+            if (!mime.contains("mp4")) continue
+            out.add(
+                RawStream(
+                    height = item.optInt("height", 0),
+                    url = url,
+                    mimeType = mime,
+                    bitrate = item.optInt("bitrate", 0)
+                )
+            )
+        }
+        return out.sortedByDescending { it.height }
+    }
+
+    /** مسارات الصوت وحدها، الأعلى معدّل بت أولاً، وmp4 قبل غيره عند التساوي. */
+    private fun readAudio(array: JSONArray?): List<RawStream> {
+        if (array == null) return emptyList()
+        val out = ArrayList<RawStream>(array.length())
+        for (i in 0 until array.length()) {
+            val item = array.optJSONObject(i) ?: continue
+            val url = item.optString("url", "")
+            if (url.isEmpty()) continue
+            val mime = item.optString("mimeType", "")
+            if (!mime.startsWith("audio/")) continue
+            out.add(RawStream(height = 0, url = url, mimeType = mime, bitrate = item.optInt("bitrate", 0)))
+        }
+        return out.sortedWith(compareBy<RawStream>({ if (it.mimeType.contains("mp4")) 0 else 1 }, { -it.bitrate }))
+    }
+
+    /**
+     * الترجمات: العربية والإنجليزية فقط، اليدوية قبل المولّدة آلياً، ورابط كل
+     * ترجمة بصيغة ttml لأنها التي يفكّها المشغل ولأن يوتيوب لا يخدم srt.
+     */
+    private fun readSubtitles(json: JSONObject): List<SubtitleOption> {
+        val tracks = json.optJSONObject("captions")
+            ?.optJSONObject("playerCaptionsTracklistRenderer")
+            ?.optJSONArray("captionTracks")
+            ?: return emptyList()
+
+        val found = ArrayList<SubtitleOption>(tracks.length())
+        for (i in 0 until tracks.length()) {
+            val track = tracks.optJSONObject(i) ?: continue
+            val code = track.optString("languageCode", "").lowercase()
+            val language = when {
+                code.startsWith("ar") -> "ar"
+                code.startsWith("en") -> "en"
+                else -> continue
+            }
+            val baseUrl = track.optString("baseUrl", "")
+            if (baseUrl.isEmpty()) continue
+            val auto = track.optString("vssId", "").startsWith("a.")
+            // نستبدل fmt بأمان: نحذف الموجود ثم نضيف ttml، فلا يبقى "?&" ولا "&&"
+            val mark = baseUrl.indexOf('?')
+            val path = if (mark >= 0) baseUrl.substring(0, mark) else baseUrl
+            val kept = if (mark >= 0) {
+                baseUrl.substring(mark + 1).split('&').filter { it.isNotEmpty() && !it.startsWith("fmt=") }
+            } else {
+                emptyList()
+            }
+            val url = if (kept.isEmpty()) "$path?fmt=ttml" else "$path?" + kept.joinToString("&") + "&fmt=ttml"
+            found.add(
+                SubtitleOption(
+                    languageTag = language,
+                    label = when (language) {
+                        "ar" -> if (auto) "العربية (تلقائي)" else "العربية"
+                        else -> if (auto) "English (auto)" else "English"
+                    },
+                    url = url,
+                    auto = auto
+                )
+            )
+        }
+        return found
+            .groupBy { it.languageTag }
+            .map { (_, list) -> list.firstOrNull { !it.auto } ?: list.first() }
+            .sortedBy { it.languageTag }
+    }
+
+    /**
+     * يسمّي عطل protobuf صراحةً إن كان هو السبب. بقي من زمن المكتبة السابقة،
+     * ولا يضرّ: يسمّي أي NoClassDefFoundError بنوعه ورسالته.
      */
     fun protobufDiagnosis(error: Throwable): String? {
         var current: Throwable? = error
@@ -206,53 +446,4 @@ object YouTubeStreams {
         }
         return null
     }
-
-    /** "720p" ← 720؛ وما لا يُقرأ يُعامل صفراً فلا يُختار أولاً. */
-    private fun heightOf(stream: VideoStream): Int =
-        stream.resolution?.substringBefore('p')?.trim()?.toIntOrNull() ?: 0
-
-    /**
-     * NewPipeExtractor يحتاج تنفيذاً للتحميل. نعطيه عميل المشغل نفسه
-     * (PlayerNetworkManager): نفس سياسة التحويل وTLS والكوكيز وUser-Agent
-     * الافتراضي. هكذا يصل طلب الاستخراج وطلب التشغيل من نفس العميل، فلا يردّ
-     * googlevideo التشغيل بسبب اختلاف بينهما.
-     */
-    private fun ensureInitialised() {
-        if (initialised) return
-        synchronized(this) {
-            if (initialised) return
-            NewPipe.init(object : Downloader() {
-                override fun execute(request: Request): Response {
-                    val builder = okhttp3.Request.Builder().url(request.url())
-                    val data = request.dataToSend()
-                    val body = if (data == null) null else data.toRequestBody(JSON.toMediaType())
-                    builder.method(request.httpMethod(), body)
-                    var hasUserAgent = false
-                    request.headers().forEach { (name, values) ->
-                        if (name.equals("User-Agent", ignoreCase = true) && values.isNotEmpty()) {
-                            hasUserAgent = true
-                        }
-                        values.forEach { value -> builder.addHeader(name, value) }
-                    }
-                    // لا نكتب فوق رأس موجود: نضع واحداً فقط عند غيابه
-                    if (!hasUserAgent) {
-                        builder.header("User-Agent", BROWSER_USER_AGENT)
-                    }
-                    PlayerNetworkManager.okHttpClient.newCall(builder.build()).execute().use { response ->
-                        return Response(
-                            response.code,
-                            response.message,
-                            response.headers.toMultimap(),
-                            response.body?.string(),
-                            response.request.url.toString()
-                        )
-                    }
-                }
-            })
-            initialised = true
-            Log.d(TAG, "NewPipeExtractor initialised")
-        }
-    }
-
-    private const val JSON = "application/json"
 }
