@@ -101,6 +101,12 @@ class FirestoreContentDataSource(
 
     override suspend fun toggleWatchlist(userId: String, content: Content): Result<Unit> = repo.toggleWatchlist(userId, content)
 
+    override suspend fun addToWatchlist(userId: String, content: Content): Result<Unit> =
+        repo.addToWatchlist(userId, content)
+
+    override suspend fun removeFromWatchlist(userId: String, contentId: String): Result<Unit> =
+        repo.removeFromWatchlist(userId, contentId)
+
     override fun getWatchlistFlow(userId: String): Flow<List<Content>> = repo.getWatchlistFlow(userId)
 
     override fun isContentInWatchlistFlow(userId: String, contentId: String): Flow<Boolean> = repo.isContentInWatchlistFlow(userId, contentId)

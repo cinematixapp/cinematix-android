@@ -126,10 +126,25 @@ class AuthViewModel : ViewModel() {
         }
     }
 
-    fun logoutUser() {
+    /**
+     * خروج كامل: جلسة Firebase أولاً، ثم الحالة المحلية التي كانت تُترك خلفها
+     * (معرّف الضيف، صفة الأدمن، نسخة قائمة المشاهدة). بلا هذا يظهر حساب سابق
+     * على الجهاز بعد الخروج.
+     */
+    fun logoutUser(context: android.content.Context? = null) {
         auth.signOut()
         _currentUser.value = null
         _authState.value = AuthState.Idle
+        val ctx = context ?: return
+        viewModelScope.launch {
+            try {
+                PreferencesManager.getInstance(ctx).clearAccountState()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.e("AuthViewModel", "Clearing local account state failed: ${e.message}")
+            }
+        }
     }
 
     fun resetAuthState() {

@@ -146,6 +146,14 @@ interface ContentDataSource {
 
     suspend fun toggleWatchlist(userId: String, content: Content): Result<Unit>
 
+    /**
+     * إضافة صريحة لا "قلب": من يكتب يعرف الحالة المطلوبة، وحالة الحساب قد تكون
+     * مختلفة عن المحلية بعد تسجيل دخول جديد، فـ"القلب" يعكس النتيجة.
+     */
+    suspend fun addToWatchlist(userId: String, content: Content): Result<Unit>
+
+    suspend fun removeFromWatchlist(userId: String, contentId: String): Result<Unit>
+
     fun getWatchlistFlow(userId: String): Flow<List<Content>>
 
     fun isContentInWatchlistFlow(userId: String, contentId: String): Flow<Boolean>

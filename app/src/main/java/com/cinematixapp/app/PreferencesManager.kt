@@ -75,6 +75,7 @@ class PreferencesManager private constructor(private val context: Context) {
         private const val KEY_EXTERNAL_WATCHED_IDS = "external_watched_ids_v1"
         private const val KEY_LAST_CACHE_MAX_UPDATED_AT = "last_cache_max_updated_at_v1"
         private const val KEY_IS_FIRST_LAUNCH = "is_first_launch_v1"
+        private const val KEY_LAST_WATCHLIST_UID = "last_watchlist_uid_v1"
 
         private val KEY_USER_NAME = stringPreferencesKey("user_name")
         private val KEY_USER_LAST_NAME = stringPreferencesKey("user_last_name")
@@ -223,6 +224,35 @@ class PreferencesManager private constructor(private val context: Context) {
     @Synchronized
     fun isInMyList(contentId: String): Boolean {
         return getMyList().any { it.safeId == contentId }
+    }
+
+    /**
+     * آخر uid سُجّل به الدخول على هذا الجهاز. أساس قاعدة الهجرة: إن كان فارغاً
+     * فهذه أول مرة يُسجَّل فيها دخول هنا، وتُرفع قائمة الجهاز مرة واحدة.
+     */
+    var lastWatchlistUid: String?
+        get() = sharedPreferences.getString(KEY_LAST_WATCHLIST_UID, null)
+        set(value) {
+            sharedPreferences.edit().putString(KEY_LAST_WATCHLIST_UID, value).apply()
+        }
+
+    /** استبدال القائمة المحلية كاملة (هجرة من الحساب أو إليه). */
+    @Synchronized
+    fun replaceMyList(list: List<Content>) {
+        saveMyList(list)
+    }
+
+    /**
+     * خروج: لا يبقى على الجهاز معرّف ضيف ولا صفة أدمن ولا قائمة مستخدم سابق.
+     * الاسم والصورة يبقيان لأنهما ملف الجهاز لا ملف الحساب.
+     */
+    suspend fun clearAccountState() {
+        context.dataStore.edit { preferences ->
+            preferences.remove(KEY_USER_ID)
+            preferences.remove(KEY_USER_IS_ADMIN)
+        }
+        replaceMyList(emptyList())
+        lastWatchlistUid = null
     }
 
     @Synchronized

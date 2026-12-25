@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import com.cinematixapp.app.data.WatchlistSync
 
 class SeriesViewModel : ViewModel() {
     private val repository: ContentDataSource = DataSource.get()
@@ -111,13 +112,7 @@ class SeriesViewModel : ViewModel() {
     }
 
     fun toggleMyList(content: Content) {
-        prefs?.let { p ->
-            if (p.isInMyList(content.safeId)) {
-                p.removeFromMyList(content.safeId)
-            } else {
-                p.addToMyList(content)
-            }
-        }
+        WatchlistSync.toggle(viewModelScope, repository, prefs, content)
     }
 
     fun isInMyList(contentId: String): Boolean {

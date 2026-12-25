@@ -39,6 +39,7 @@ import android.app.DownloadManager
 import android.net.Uri
 import android.os.Environment
 import java.io.File
+import com.cinematixapp.app.data.WatchlistSync
 
 data class PlaybackSessionData(
     val content: Content,
@@ -548,15 +549,7 @@ class HomeViewModel : ViewModel() {
 
     // التعديل: نقل عملية الإضافة والحذف إلى الخلفية (Dispatchers.IO)
     fun toggleMyList(content: Content) {
-        viewModelScope.launch(Dispatchers.IO) {
-            prefs?.let {
-                if (it.isInMyList(content.safeId)) {
-                    it.removeFromMyList(content.safeId)
-                } else {
-                    it.addToMyList(content)
-                }
-            }
-        }
+        WatchlistSync.toggle(viewModelScope, repository, prefs, content)
     }
 
     fun syncFcmToken(userId: String, token: String) {

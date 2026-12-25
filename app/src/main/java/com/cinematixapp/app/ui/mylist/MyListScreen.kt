@@ -53,6 +53,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import com.cinematixapp.app.data.WatchlistSync
 
 // أنماط العرض المتاحة في القائمة
 enum class ViewMode { GRID_3, GRID_2, LIST }
@@ -68,8 +69,14 @@ enum class SortOption(val label: String) {
  * ViewModel لإدارة القائمة، الفلترة، البحث، وأنماط العرض.
  */
 class MyListViewModel(private val prefs: PreferencesManager) : ViewModel() {
+    private val repository: com.cinematixapp.app.data.ContentDataSource =
+        com.cinematixapp.app.data.DataSource.get()
+
     private val _myList = MutableStateFlow<List<Content>>(emptyList())
     val myList: StateFlow<List<Content>> = _myList.asStateFlow()
+
+    /** قائمة الحساب إن وُجد حساب؛ null تعني «لم يصل شيء بعد» فنُظهر المحلية. */
+    private val accountList = MutableStateFlow<List<Content>?>(null)
 
     private val _selectedFilter = MutableStateFlow("all")
     val selectedFilter: StateFlow<String> = _selectedFilter.asStateFlow()
@@ -84,10 +91,22 @@ class MyListViewModel(private val prefs: PreferencesManager) : ViewModel() {
     val viewMode: StateFlow<ViewMode> = _viewMode.asStateFlow()
 
     init {
-        // مراقبة Flow التخزين المحلي بدلاً من القراءة لمرة واحدة
+        // المحلي أولاً: القائمة تُعرض من القرص بلا شبكة ولا تنتظر أحداً
         viewModelScope.launch {
-            prefs.myListFlow.collect {
-                _myList.value = it
+            prefs.myListFlow.collect { local ->
+                if (accountList.value == null) _myList.value = local
+            }
+        }
+        // ثم الحساب إن وُجد: هو المرجع، والمحلي يبقى لما قبل وصوله
+        WatchlistSync.authUid()?.let { uid ->
+            viewModelScope.launch {
+                repository.getWatchlistFlow(uid).collect { remote ->
+                    accountList.value = remote
+                    // قائمة حساب فارغة لا تُخفي قائمة محلية غير فارغة
+                    if (remote.isNotEmpty() || prefs.getMyList().isEmpty()) {
+                        _myList.value = remote
+                    }
+                }
             }
         }
     }
@@ -96,6 +115,9 @@ class MyListViewModel(private val prefs: PreferencesManager) : ViewModel() {
         // يتم في الخلفية، والواجهة ستتحدث تلقائياً بفضل الـ Flow
         viewModelScope.launch(Dispatchers.IO) {
             prefs.removeFromMyList(contentId)
+            WatchlistSync.authUid()?.let { uid ->
+                repository.removeFromWatchlist(uid, contentId)
+            }
         }
     }
 

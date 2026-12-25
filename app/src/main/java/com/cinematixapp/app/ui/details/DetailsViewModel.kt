@@ -30,6 +30,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.seconds
+import com.cinematixapp.app.data.WatchlistSync
 
 sealed class ReportSubmissionState {
     object Idle : ReportSubmissionState()
@@ -333,15 +334,8 @@ class DetailsViewModel(
 
     // تم التعديل: جعل الإضافة والحذف في الخلفية لمنع تجميد الواجهة (UI Freeze)
     fun toggleMyList(content: Content) {
-        viewModelScope.launch(Dispatchers.IO) {
-            preferencesManager?.let { prefs ->
-                if (prefs.isInMyList(content.safeId)) {
-                    prefs.removeFromMyList(content.safeId)
-                } else {
-                    prefs.addToMyList(content)
-                }
-            }
-        }
+        // محلي فوراً، وإلى الحساب في الخلفية إن كان هناك حساب مسجَّل
+        WatchlistSync.toggle(viewModelScope, repository, preferencesManager, content)
     }
 
     private var detailsJob: kotlinx.coroutines.Job? = null

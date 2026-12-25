@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.tasks.await
+import com.cinematixapp.app.data.WatchlistSync
 
 class ProfileViewModel : ViewModel() {
 
@@ -108,15 +109,9 @@ class ProfileViewModel : ViewModel() {
     }
 
     fun toggleMyList(context: Context, content: Content) {
-        viewModelScope.launch {
-            val prefs = PreferencesManager.getInstance(context)
-            if (prefs.isInMyList(content.safeId)) {
-                prefs.removeFromMyList(content.safeId)
-            } else {
-                prefs.addToMyList(content)
-            }
-            _myList.value = prefs.getMyList()
-        }
+        val prefs = PreferencesManager.getInstance(context)
+        WatchlistSync.toggle(viewModelScope, repository, prefs, content)
+        _myList.value = prefs.getMyList()
     }
 
     fun isInMyList(context: Context, contentId: String): Boolean {

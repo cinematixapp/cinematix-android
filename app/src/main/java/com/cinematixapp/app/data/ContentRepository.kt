@@ -1636,6 +1636,45 @@ class ContentRepository private constructor() {
         Result.failure(e)
     }
 
+    /** إضافة صريحة (لا قلب) — تستخدمها الكتابة من الواجهة والهجرة. */
+    suspend fun addToWatchlist(userId: String, content: Content): Result<Unit> = try {
+        if (userId.isEmpty()) throw Exception("User not logged in")
+        firestore.collection("users_data")
+            .document(userId)
+            .collection("watchlist")
+            .document(content.safeId)
+            .set(
+                hashMapOf(
+                    "id" to content.safeId,
+                    "title" to content.title,
+                    "poster" to content.poster,
+                    "type" to content.type,
+                    "categories" to content.categories,
+                    "addedAt" to com.google.firebase.Timestamp.now()
+                )
+            )
+            .await()
+        Result.success(Unit)
+    } catch (e: Exception) {
+        android.util.Log.e("ContentRepository", "Error adding to watchlist: ${e.message}")
+        Result.failure(e)
+    }
+
+    /** إزالة صريحة بالمعرّف — لا تحتاج وثيقة كاملة. */
+    suspend fun removeFromWatchlist(userId: String, contentId: String): Result<Unit> = try {
+        if (userId.isEmpty()) throw Exception("User not logged in")
+        firestore.collection("users_data")
+            .document(userId)
+            .collection("watchlist")
+            .document(contentId)
+            .delete()
+            .await()
+        Result.success(Unit)
+    } catch (e: Exception) {
+        android.util.Log.e("ContentRepository", "Error removing from watchlist: ${e.message}")
+        Result.failure(e)
+    }
+
     /**
      * Listens to the user's watchlist from Firestore in real-time.
      */

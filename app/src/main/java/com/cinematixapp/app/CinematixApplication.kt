@@ -11,6 +11,7 @@ import com.cinematixapp.app.data.ContentRepository
 import com.cinematixapp.app.data.DataSource
 import com.cinematixapp.app.data.DownloadsRepository
 import com.cinematixapp.app.data.WsrvImageInterceptor
+import com.cinematixapp.app.data.WatchlistSync
 import com.google.android.gms.security.ProviderInstaller
 import com.google.firebase.messaging.FirebaseMessaging
 import kotlinx.coroutines.CoroutineScope
@@ -40,6 +41,19 @@ class CinematixApplication : Application() {
                 AdController.provider.loadRewarded(this@CinematixApplication)
             }
             step("downloads") { DownloadsRepository.init(applicationContext) }
+            // هجرة قائمة الجهاز إلى الحساب مرة واحدة في عمر الجهاز (انظر WatchlistSync)
+            step("watchlist") {
+                applicationScope.launch {
+                    try {
+                        WatchlistSync.migrateIfNeeded(
+                            PreferencesManager.getInstance(applicationContext),
+                            DataSource.get()
+                        )
+                    } catch (e: Exception) {
+                        Log.w("CinematixApp", "Watchlist migration skipped: ${e.message}")
+                    }
+                }
+            }
             // لا تسخين لصور شاشة الاكتشاف: عرضها يُحسب من الشبكة ثلاثية الأعمدة
             // ويتغيّر مع الكثافة، وتسخينها بعرض ثابت يخطئ الدلو على أجهزة كاملة
             // فينزّل صوراً لشاشة قد لا يفتحها المستخدم

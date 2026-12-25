@@ -78,6 +78,21 @@ fun AccountScreen(
     val isInitialLoading by viewModel.isInitialLoading.collectAsState()
     val selectedTab by viewModel.selectedTab.collectAsState()
 
+    // حساب Firebase هو مصدر الحالة الحقيقية، لا ملف الضيف المحلي.
+    // نستمع لا نقرأ مرة: الدخول والخروج يغيّرانها من شاشة أخرى
+    val auth = remember { com.google.firebase.auth.FirebaseAuth.getInstance() }
+    var accountEmail by remember {
+        mutableStateOf(auth.currentUser?.let { it.email ?: it.displayName })
+    }
+    DisposableEffect(Unit) {
+        val listener = com.google.firebase.auth.FirebaseAuth.AuthStateListener { firebaseAuth ->
+            accountEmail = firebaseAuth.currentUser?.let { it.email ?: it.displayName }
+        }
+        auth.addAuthStateListener(listener)
+        onDispose { auth.removeAuthStateListener(listener) }
+    }
+    val authViewModel: com.cinematixapp.app.ui.auth.AuthViewModel = viewModel()
+
     var showEditMenu by remember { mutableStateOf(false) }
     var showAvatarSheet by remember { mutableStateOf(false) }
     var showVisitorSetup by remember { mutableStateOf(false) }
@@ -153,6 +168,19 @@ fun AccountScreen(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
+                Spacer(modifier = Modifier.height(4.dp))
+
+                // المدخل الوحيد إلى شاشة الدخول: كان التطبيق يصل إليها من شاشة
+                // إنشاء الحساب فقط، فلا يجدها من يملك حساباً بالفعل
+                TextButton(onClick = { onNavigate("login") }) {
+                    Text(
+                        text = "لدي حساب — تسجيل الدخول",
+                        color = CinematixCyan,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+
                 TextButton(onClick = { onNavigate("home") }) {
                     Text(
                         text = "إلغاء",
@@ -226,6 +254,12 @@ fun AccountScreen(
                         )
                     }
                 }
+
+                AccountSessionCard(
+                    email = accountEmail,
+                    onSignIn = { onNavigate("login") },
+                    onSignOut = { authViewModel.logoutUser(context) }
+                )
 
                 // Profile Image (Glass Profile)
                 Box(
@@ -1226,6 +1260,58 @@ fun SettingItemRow(icon: ImageVector, title: String, onClick: () -> Unit) {
             Spacer(modifier = Modifier.width(16.dp))
             Text(text = title, color = Color.White.copy(alpha = 0.95f), fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = null, tint = Color.White.copy(alpha = 0.5f), modifier = Modifier.size(20.dp))
+        }
+    }
+}
+
+/**
+ * سطر الحساب في أعلى الملف الشخصي: من هو المسجَّل الآن، أو مدخل إلى الدخول.
+ * التطبيق كان يعرض ملف الضيف فقط ولا يذكر حساب Firebase إطلاقاً.
+ */
+@Composable
+private fun AccountSessionCard(
+    email: String?,
+    onSignIn: () -> Unit,
+    onSignOut: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.White.copy(alpha = 0.06f))
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = Icons.Default.AccountCircle,
+            contentDescription = null,
+            tint = CinematixCyan,
+            modifier = Modifier.size(22.dp)
+        )
+        Spacer(modifier = Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = if (email == null) "لم تسجّل الدخول" else "مسجَّل الدخول",
+                color = Color.White,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = email ?: "سجّل الدخول لتصلك قائمتك على كل أجهزتك",
+                color = Color.White.copy(alpha = 0.6f),
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        TextButton(onClick = if (email == null) onSignIn else onSignOut) {
+            Text(
+                text = if (email == null) "تسجيل الدخول" else "خروج",
+                color = CinematixCyan,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold
+            )
         }
     }
 }
