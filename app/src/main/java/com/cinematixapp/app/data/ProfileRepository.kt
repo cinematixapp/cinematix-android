@@ -65,16 +65,16 @@ class ProfileRepository private constructor(private val remote: ProfilesDataSour
      */
     private suspend fun materializeLegacyProfile(prefs: PreferencesManager) {
         if (prefs.getProfiles().isNotEmpty()) return
-        val name = prefs.userNameFlow.first()
+        val name = prefs.userNameFlow.first().orEmpty()
         if (name.isBlank()) return
 
         val profile = ViewingProfile(
             id = "local_legacy",
             name = name,
-            avatarUrl = prefs.userAvatarFlow.first(),
-            gender = prefs.userGenderFlow.first(),
-            birthYear = prefs.userBirthYearFlow.first(),
-            birthMonth = prefs.userBirthMonthFlow.first(),
+            avatarUrl = prefs.userAvatarFlow.first().orEmpty(),
+            gender = prefs.userGenderFlow.first().orEmpty(),
+            birthYear = prefs.userBirthYearFlow.first().orEmpty(),
+            birthMonth = prefs.userBirthMonthFlow.first().orEmpty(),
             createdAt = 0L
         )
         prefs.saveProfiles(listOf(profile))
