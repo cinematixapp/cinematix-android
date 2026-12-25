@@ -11,6 +11,8 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.net.Uri
+import android.util.TypedValue
 import android.os.Build
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -33,6 +35,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -64,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
+import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -80,11 +84,15 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.mp4.Mp4Extractor
 import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
+import com.cinematixapp.app.R
 import com.cinematixapp.app.data.Episode
 import com.cinematixapp.app.utils.GlobalPriorityManager
 import kotlinx.coroutines.CancellationException
@@ -694,12 +702,12 @@ fun ProfessionalPlayer(
     // الوسائط، ثم يُشغَّل في هذا المشغل نفسه — لا متصفح ولا مشغل يوتيوب.
     // الاستخراج على خيط خلفي، والمشغل لا يُحضَّر قبل وصول الرابط أو فشله.
     val isYouTubeSource = remember(state.videoUrl) { YouTubeStreams.isYouTube(state.videoUrl) }
-    var resolvedYouTubeUri by remember(state.videoUrl) { mutableStateOf<String?>(null) }
+    var resolvedYouTube by remember(state.videoUrl) { mutableStateOf<YouTubeStreams.Resolved?>(null) }
     // رابط يوتيوب لا يُسلَّم للمشغل أبداً: إما رابط بث مستخرج، أو null مع حالة
     // فشل صريحة. تمرير صفحة المشاهدة إلى ExoPlayer كان يعطي خطأ مضللاً ويجعل
     // كل إعادة محاولة تعيد الرابط نفسه، فلا ينجح شيء.
     LaunchedEffect(state.videoUrl, youtubeRetry, localPlaybackUri) {
-        resolvedYouTubeUri = null
+        resolvedYouTube = null
         // الملف المنزّل يسبق الشبكة: لا استخراج ولا بطاقة فشل فوق تشغيل سليم
         if (!isYouTubeSource || localPlaybackUri != null) {
             onYouTubeFailure(false)
@@ -708,7 +716,7 @@ fun ProfessionalPlayer(
         var failure: Throwable? = null
         val direct = withContext(Dispatchers.IO) {
             try {
-                YouTubeStreams.directUrl(state.videoUrl)
+                YouTubeStreams.resolve(state.videoUrl)
             } catch (e: CancellationException) {
                 // إلغاء النطاق ليس فشلاً: يُعاد رميه ولا يُسجَّل ولا يُعرض
                 throw e
@@ -719,8 +727,8 @@ fun ProfessionalPlayer(
                 null
             }
         }
-        if (!direct.isNullOrBlank()) {
-            resolvedYouTubeUri = direct
+        if (direct != null) {
+            resolvedYouTube = direct
             onYouTubeFailure(false)
         } else {
             val error = failure
@@ -745,9 +753,36 @@ fun ProfessionalPlayer(
         }
     }
 
+    // الجودة والترجمة لمسار يوتيوب وحده، وتُصفَّر مع كل فيديو جديد
+    var selectedQuality by remember(state.videoUrl) { mutableIntStateOf(0) }   // 0 = تلقائي
+    // بلا مفتاح: المستمع يُنشأ مرة واحدة وقد يُلغي الترجمة بنفسه عند فشلها
+    var selectedSubtitleTag by remember { mutableStateOf<String?>(null) }
+    // جودة مدمجة فشلت مرة: نرجع للمدمج ولا نعيد المحاولة بها حتى يختار المستخدم غيرها.
+    // بلا مفتاح: مستمع المشغل يُنشأ مرة واحدة ويكتب فيه، فلو كان مفتاحاً على الرابط
+    // لكتب في نسخة مهجورة من الحالة، فلا يرى الباني الرجوع ولا يصل الخطأ للشاشة
+    var forceMuxed by remember { mutableStateOf(false) }
+    LaunchedEffect(state.videoUrl) {
+        forceMuxed = false
+        selectedSubtitleTag = null
+    }
+    var showYouTubeQualityDialog by remember { mutableStateOf(false) }
+    var showYouTubeCaptionDialog by remember { mutableStateOf(false) }
+
+    val youtubeOptions = resolvedYouTube?.options.orEmpty()
+    val subtitleTracks = resolvedYouTube?.subtitles.orEmpty()
+    val chosenQuality = youtubeOptions.firstOrNull { it.height == selectedQuality }
+        ?: youtubeOptions.firstOrNull()
+    val chosenSubtitle = subtitleTracks.firstOrNull { it.languageTag == selectedSubtitleTag }
+    // بعد الرجوع للمدمج: المعروض في القائمة هو المدمج لا الجودة التي فشلت
+    val displayedQuality = if (forceMuxed) {
+        youtubeOptions.firstOrNull { it.muxedUrl != null } ?: chosenQuality
+    } else {
+        chosenQuality
+    }
+
     val effectiveVideoUri: String? = when {
         localPlaybackUri != null -> localPlaybackUri
-        isYouTubeSource -> resolvedYouTubeUri
+        isYouTubeSource -> chosenQuality?.let { it.videoUrl }
         else -> state.videoUrl
     }
 
@@ -771,9 +806,61 @@ fun ProfessionalPlayer(
         }
     }
 
+    // يبني مصدر المشاهدة: رابط واحد، أو صورة بلا صوت مدموجة مع الصوت حين اختار
+    // المستخدم جودة أعلى من المدمج. الترجمة تُركَّب على نفس العنصر فتظهر على الفيديو
+    val buildPlaybackSource: (String) -> MediaSource = { playableUri ->
+        val extractorsFactory = DefaultExtractorsFactory().apply {
+            setConstantBitrateSeekingEnabled(true)
+            setMp4ExtractorFlags(Mp4Extractor.FLAG_WORKAROUND_IGNORE_EDIT_LISTS)
+        }
+        val factory = DefaultMediaSourceFactory(dataSourceFactory, extractorsFactory)
+        val option = if (isYouTubeStream) chosenQuality else null
+        val muxedFallback = youtubeOptions.firstOrNull { it.muxedUrl != null }?.muxedUrl
+        val videoUri = when {
+            !isYouTubeStream -> playableUri
+            forceMuxed -> muxedFallback ?: option?.videoUrl ?: playableUri
+            else -> option?.videoUrl ?: playableUri
+        }
+        val audioUrl = if (isYouTubeStream && !forceMuxed) option?.audioUrl else null
+        val subtitle = if (isYouTubeStream) chosenSubtitle else null
+
+        val videoItem = MediaItem.Builder()
+            .setUri(videoUri)
+            .apply {
+                if (subtitle != null) {
+                    setSubtitleConfigurations(
+                        listOf(
+                            MediaItem.SubtitleConfiguration.Builder(Uri.parse(subtitle.url))
+                                .setMimeType(MimeTypes.APPLICATION_TTML)
+                                .setLanguage(subtitle.languageTag)
+                                .setLabel(subtitle.label)
+                                .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+                                .build()
+                        )
+                    )
+                }
+            }
+            .build()
+
+        if (audioUrl.isNullOrBlank()) {
+            factory.createMediaSource(videoItem)
+        } else {
+            MergingMediaSource(
+                factory.createMediaSource(videoItem),
+                factory.createMediaSource(MediaItem.fromUri(audioUrl))
+            )
+        }
+    }
+
     val trackSelector = remember {
         androidx.media3.exoplayer.trackselection.DefaultTrackSelector(context)
     }
+
+    // المستمع يُنشأ مرة واحدة، فيقرأ هذه القيم من حالتها الحالية لا من أول تركيب
+    val currentIsYouTube = rememberUpdatedState(isYouTubeStream)
+    val currentChosenQuality = rememberUpdatedState(chosenQuality)
+    val currentChosenSubtitle = rememberUpdatedState(chosenSubtitle)
+    val currentYouTubeOptions = rememberUpdatedState(youtubeOptions)
 
     val exoPlayer = remember {
         val renderersFactory = androidx.media3.exoplayer.DefaultRenderersFactory(context).apply {
@@ -825,6 +912,38 @@ fun ProfessionalPlayer(
                     }
 
                     override fun onPlayerError(error: PlaybackException) {
+                        // جودة مدموجة قد تفشل (رابط مرفوض أو ترميز لا يفكّه الجهاز):
+                        // نرجع للمدمج ونقولها، بدل شاشة سوداء أو انتظار بلا سبب
+                        // الترجمة تُحمَّل أثناء تحضير المصدر، ففشلها يصل هنا قبل
+                        // أن يبدأ التشغيل. نعرفها من أنفسنا: المصدر الحالي يحمل
+                        // ترجمة أم لا. فنزيلها ونكمل بلا ترجمة، والجودة لا تُمس
+                        if (currentChosenSubtitle.value != null && selectedSubtitleTag != null) {
+                            selectedSubtitleTag = null
+                            android.widget.Toast.makeText(
+                                context,
+                                "تعذّر تحميل الترجمة، استمرّ التشغيل بدونها",
+                                android.widget.Toast.LENGTH_LONG
+                            ).show()
+                            return
+                        }
+
+                        val mergedQuality = currentChosenQuality.value
+                        val muxedFallback = currentYouTubeOptions.value.firstOrNull { it.muxedUrl != null }?.muxedUrl
+                        // الفيديو إن كان قد بدأ فعلاً فالعطل ليس من الجودة المدموجة:
+                        // ترجمة فشل تحميلها تصل من هنا أيضاً، ولا يجوز أن تُنزل الجودة
+                        val neverStarted = this@apply.playbackState != Player.STATE_READY &&
+                            this@apply.currentPosition <= 0
+                        if (currentIsYouTube.value && mergedQuality?.audioUrl != null && !forceMuxed &&
+                            muxedFallback != null && neverStarted) {
+                            forceMuxed = true
+                            android.widget.Toast.makeText(
+                                context,
+                                "تعذّر تشغيل هذه الجودة، رجعنا للجودة الافتراضية",
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                            return
+                        }
+
                         val currentQuality = getSelectedQualityHeight(this@apply)
                         val exoDur = this@apply.duration
                         val safeDur = if (exoDur == C.TIME_UNSET || exoDur <= 0) duration else exoDur
@@ -910,13 +1029,7 @@ fun ProfessionalPlayer(
             val currentPos = exoPlayer.currentPosition
             exoPlayer.stop()
             exoPlayer.clearMediaItems()
-            val extractorsFactory = DefaultExtractorsFactory().apply {
-                setConstantBitrateSeekingEnabled(true)
-                setMp4ExtractorFlags(Mp4Extractor.FLAG_WORKAROUND_IGNORE_EDIT_LISTS)
-            }
-            val mediaSource = DefaultMediaSourceFactory(dataSourceFactory, extractorsFactory)
-                .createMediaSource(MediaItem.fromUri(playableUri))
-            exoPlayer.setMediaSource(mediaSource)
+            exoPlayer.setMediaSource(buildPlaybackSource(playableUri))
             if (currentPos > 0) exoPlayer.seekTo(currentPos)
             exoPlayer.prepare()
             exoPlayer.play()
@@ -929,19 +1042,15 @@ fun ProfessionalPlayer(
         }
     }
 
-    LaunchedEffect(effectiveVideoUri, sourceHeaders) {
+    // مفتاح الجودة والترجمة هنا: تغييرهما يعيد بناء المصدر ويحفظ الموضع، فلا
+    // يعود الفيديو إلى بدايته حين يختار المستخدم جودة أخرى
+    LaunchedEffect(effectiveVideoUri, sourceHeaders, selectedQuality, selectedSubtitleTag, forceMuxed) {
         val playableUri = effectiveVideoUri
         if (playableUri.isNullOrBlank()) return@LaunchedEffect
         val currentPos = exoPlayer.currentPosition
         exoPlayer.stop()
         exoPlayer.clearMediaItems()
-        val extractorsFactory = DefaultExtractorsFactory().apply {
-            setConstantBitrateSeekingEnabled(true)
-            setMp4ExtractorFlags(Mp4Extractor.FLAG_WORKAROUND_IGNORE_EDIT_LISTS)
-        }
-        val mediaSource = DefaultMediaSourceFactory(dataSourceFactory, extractorsFactory)
-            .createMediaSource(MediaItem.fromUri(playableUri))
-        exoPlayer.setMediaSource(mediaSource)
+        exoPlayer.setMediaSource(buildPlaybackSource(playableUri))
         // أول تحضير لا currentPos فيه (صفر)، فنأخذ موضع الاستئناف من الحالة
         val startAt = if (currentPos > 0) currentPos else state.initialPosition
         if (startAt > 0) exoPlayer.seekTo(startAt)
@@ -1188,6 +1297,22 @@ fun ProfessionalPlayer(
                     this.resizeMode = resizeMode
                     setKeepContentOnPlayerReset(true)
                     keepScreenOn = true
+                    // الترجمة بخط التطبيق العربي نفسه (Cairo) لا بخط لاتيني يكسر
+                    // تشكيل العربي، وبحجم واضح وظل خفيف يقرأ على أي خلفية
+                    val captionTypeface = ResourcesCompat.getFont(ctx, R.font.cairo_regular)
+                    subtitleView?.setStyle(
+                        CaptionStyleCompat(
+                            android.graphics.Color.WHITE,
+                            android.graphics.Color.TRANSPARENT,
+                            android.graphics.Color.TRANSPARENT,
+                            CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW,
+                            android.graphics.Color.BLACK,
+                            captionTypeface
+                        )
+                    )
+                    subtitleView?.setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+                    subtitleView?.setApplyEmbeddedStyles(false)
+                    subtitleView?.setApplyEmbeddedFontSizes(false)
                     layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                 }
             },
@@ -1461,14 +1586,23 @@ fun ProfessionalPlayer(
                         showUnlockButton = false
                     },
                     onQuality = {
-                        if (state.videoUrl.contains(".m3u8", ignoreCase = true)) {
+                        if (isYouTubeSource && youtubeOptions.isNotEmpty()) {
+                            showYouTubeQualityDialog = true
+                        } else if (state.videoUrl.contains(".m3u8", ignoreCase = true)) {
                             showQualityDialog = true
                         } else {
                             showServerDialog = true
                         }
                     },
                     onAudio = { showAudioDialog = true },
-                    onSubtitles = { showSubtitleDialog = true },
+                    onSubtitles = {
+                        if (isYouTubeSource && subtitleTracks.isNotEmpty()) {
+                            showYouTubeCaptionDialog = true
+                        } else {
+                            showSubtitleDialog = true
+                        }
+                    },
+                    hasCaptions = !isYouTubeSource || subtitleTracks.isNotEmpty(),
                     onEpisodes = { showEpisodesDialog = true },
                     onNextEpisode = {
                         if (nextEpisode != null) {
@@ -1585,6 +1719,42 @@ fun ProfessionalPlayer(
 
         if (showSubtitleDialog) {
             StaticTrackSelectionDialog(title = "الترجمة", selectedOption = currentSubtitleText) { showSubtitleDialog = false }
+        }
+
+        if (showYouTubeQualityDialog) {
+            PlayerChoiceDialog(
+                title = "الجودة",
+                options = buildList {
+                    // ما يُعرض هو ما يُشغَّل فعلاً: بعد الرجوع للمدمج لا نقول 1080p
+                    add("تلقائي" + (displayedQuality?.let { " (${it.label})" } ?: "") to (selectedQuality == 0))
+                    youtubeOptions.forEach {
+                        val ticked = if (selectedQuality == 0) false else it.height == displayedQuality?.height
+                        add(it.label to ticked)
+                    }
+                },
+                onSelect = { index ->
+                    selectedQuality = if (index == 0) 0 else youtubeOptions.getOrNull(index - 1)?.height ?: 0
+                    // اختيار جديد يعني محاولة جديدة، ولو كانت السابقة قد رجعت للمدمج
+                    forceMuxed = false
+                    showYouTubeQualityDialog = false
+                },
+                onDismiss = { showYouTubeQualityDialog = false }
+            )
+        }
+
+        if (showYouTubeCaptionDialog) {
+            PlayerChoiceDialog(
+                title = "الترجمة",
+                options = buildList {
+                    add("بلا ترجمة" to (selectedSubtitleTag == null))
+                    subtitleTracks.forEach { add(it.label to (selectedSubtitleTag == it.languageTag)) }
+                },
+                onSelect = { index ->
+                    selectedSubtitleTag = if (index == 0) null else subtitleTracks.getOrNull(index - 1)?.languageTag
+                    showYouTubeCaptionDialog = false
+                },
+                onDismiss = { showYouTubeCaptionDialog = false }
+            )
         }
 
         AnimatedVisibility(
@@ -1827,7 +1997,8 @@ fun PlayerBottomBar(
     hasEpisodes: Boolean,
     hasNextEpisode: Boolean,
     nextEpisodeName: String,
-    aspectRatioIcon: ImageVector
+    aspectRatioIcon: ImageVector,
+    hasCaptions: Boolean = true
 ) {
     Column(
         modifier = Modifier
@@ -1875,7 +2046,9 @@ fun PlayerBottomBar(
                 PlayerRowButton(Icons.Default.Lock, "قفل", onLock)
                 PlayerRowButton(Icons.Default.Settings, "الجودة", onQuality)
                 PlayerRowButton(Icons.AutoMirrored.Filled.VolumeUp, "الصوت", onAudio)
-                PlayerRowButton(Icons.Default.Subtitles, "الترجمة", onSubtitles)
+                if (hasCaptions) {
+                    PlayerRowButton(Icons.Default.Subtitles, "الترجمة", onSubtitles)
+                }
                 if (hasEpisodes) {
                     PlayerRowButton(Icons.Default.Tv, "الحلقات", onEpisodes)
                 }
@@ -2078,7 +2251,64 @@ fun ServerSelectionDialog(
     }
 }
 
+/**
+ * قائمة اختيار داخل المشغل: الجودة أو الترجمة. تعرض ما يوفره الفيديو نفسه فقط،
+ * والمختار مُعلَّم، والإغلاق بلا اختيار لا يغيّر شيئاً.
+ */
 @Composable
+fun PlayerChoiceDialog(
+    title: String,
+    options: List<Pair<String, Boolean>>,
+    onSelect: (Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(shape = RoundedCornerShape(20.dp), color = SettingsDialogBg) {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                Column(modifier = Modifier.padding(bottom = 20.dp).fillMaxWidth()) {
+                    DialogHandleBar()
+                    Text(
+                        text = title,
+                        color = Color.White,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+                    )
+                    LazyColumn(modifier = Modifier.weight(1f, fill = false)) {
+                        itemsIndexed(options) { index, option ->
+                            val (label, isSelected) = option
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 4.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { onSelect(index) }
+                                    .padding(vertical = 12.dp, horizontal = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = label,
+                                    color = if (isSelected) PlayerAccentBlue else Color.White,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (isSelected) {
+                                    Icon(
+                                        imageVector = Icons.Default.Check,
+                                        contentDescription = null,
+                                        tint = PlayerAccentBlue,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 fun StaticTrackSelectionDialog(title: String, selectedOption: String, onDismiss: () -> Unit) {
     Dialog(onDismissRequest = onDismiss) {
         Surface(shape = RoundedCornerShape(20.dp), color = SettingsDialogBg) {

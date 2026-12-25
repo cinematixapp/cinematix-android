@@ -9,7 +9,10 @@ import org.schabi.newpipe.extractor.downloader.Downloader
 import org.schabi.newpipe.extractor.downloader.Request
 import org.schabi.newpipe.extractor.downloader.Response
 import org.schabi.newpipe.extractor.stream.VideoStream
+import org.schabi.newpipe.extractor.MediaFormat
+import org.schabi.newpipe.extractor.stream.AudioStream
 import org.schabi.newpipe.extractor.stream.StreamExtractor
+import org.schabi.newpipe.extractor.stream.SubtitlesStream
 import com.cinematixapp.app.network.PlayerNetworkManager
 import java.io.IOException
 
@@ -58,12 +61,41 @@ object YouTubeStreams {
     }
 
     /**
-     * يُعيد رابط بث مباشر لهذا الفيديو، أو null إن لم يكن رابط يوتيوب.
+     * جودة واحدة متاحة لهذا الفيديو.
      *
-     * يرمي استثناءً برسالة قصيرة عند الفشل؛ المستدعي يعرض للمستخدم جملة عربية
-     * ويسجّل السبب. لا يُنادى من الخيط الرئيسي.
+     * ‎videoUrl صورة دائماً. وإن وُجد [audioUrl] فالصورة بلا صوت وتُدمج معه في
+     * المشغل؛ و[muxedUrl] هو الرابط المدمج الذي يعمل وحده حين لا يوجد زوج منفصل.
      */
-    fun directUrl(rawUrl: String): String? {
+    data class QualityOption(
+        val height: Int,
+        val videoUrl: String,
+        val audioUrl: String?,
+        val muxedUrl: String?
+    ) {
+        val label: String get() = if (height > 0) "${height}p" else "تلقائي"
+    }
+
+    /** ترجمة واحدة من الترجمات التي يعرضها الفيديو نفسه. */
+    data class SubtitleOption(
+        val languageTag: String,
+        val label: String,
+        val url: String,
+        val auto: Boolean
+    )
+
+    data class Resolved(
+        val options: List<QualityOption>,
+        val subtitles: List<SubtitleOption>
+    )
+
+    /**
+     * يقرأ الفيديو مرة واحدة ويُعيد كل ما يحتاجه المشغل: الجودات المتاحة فعلاً
+     * لهذا الفيديو، والترجمات العربية والإنجليزية إن وُجدت.
+     *
+     * يرمي استثناءً عند الفشل؛ المستدعي يعرض للمستخدم جملة عربية ويسجّل السبب.
+     * لا يُنادى من الخيط الرئيسي.
+     */
+    fun resolve(rawUrl: String): Resolved? {
         if (!isYouTube(rawUrl)) return null
         ensureInitialised()
 
@@ -72,20 +104,81 @@ object YouTubeStreams {
         val extractor: StreamExtractor = ServiceList.YouTube.getStreamExtractor(rawUrl)
         extractor.fetchPage()
 
-        // المدمج أولاً: رابط واحد فيه صورة وصوت، يعمل في المشغل بلا دمج.
-        // لا سقف جودة نفرضه: المدمج في يوتيوب غالباً 360p وأحياناً 720p،
-        // ونأخذ الأعلى المتاح فعلاً لأن هذا المشغل لا يدمج مسارين.
-        // النوع صريح هنا بدل الاعتماد على استنتاج Kotlin من مكتبة Java
-        val streams = extractor.videoStreams as List<VideoStream>
-        val muxed = streams
+        // المدمج: رابط واحد فيه صورة وصوت. غالباً 360p، وهو البديل حين لا يوجد زوج.
+        val muxed = (extractor.videoStreams as List<VideoStream>)
             .filter { it.content.isNotBlank() }
-            .maxByOrNull { heightOf(it) }
+            .sortedByDescending { heightOf(it) }
 
-        muxed?.let { return it.content }
+        // المنفصل اختياري: إن فشل لا يمنع تشغيل المدمج. MPEG_4 وحده: هو ما يفكّه
+        // المشغل بثبات على كل الأجهزة، وأعلى ما يوفره فعلياً 1080p
+        val videoOnly = try {
+            (extractor.videoOnlyStreams as List<VideoStream>)
+                .filter { it.content.isNotBlank() && it.format == MediaFormat.MPEG_4 }
+                .sortedByDescending { heightOf(it) }
+        } catch (e: Exception) {
+            Log.w(TAG, "video-only streams unavailable: ${e.message}")
+            emptyList()
+        }
 
-        // بلا مدمج: المسارات المنفصلة تحتاج دمجاً في المشغل، وهو خارج نطاق هذه
-        // الدفعة، فنقولها صريحة بدل تشغيل صورة بلا صوت
-        throw IOException("no-muxed-stream")
+        // صوت واحد يُدمج مع أي صورة: الأعلى معدّل بت (m4a لتفكيك ثابت). اختياري أيضاً
+        val audio = try {
+            (extractor.audioStreams as List<AudioStream>)
+                .filter { it.content.isNotBlank() && it.format == MediaFormat.M4A }
+                .maxByOrNull { it.averageBitrate }
+        } catch (e: Exception) {
+            Log.w(TAG, "audio-only streams unavailable: ${e.message}")
+            null
+        }
+
+        val options = LinkedHashMap<Int, QualityOption>()
+        if (audio != null) {
+            videoOnly.forEach { stream ->
+                val height = heightOf(stream)
+                if (height > 0 && !options.containsKey(height)) {
+                    options[height] = QualityOption(height, stream.content, audio.content, null)
+                }
+            }
+        }
+        // ثم المدمج لما لم يغطّه الزوج المنفصل (جودات منخفضة، أو فيديو بلا مسارات منفصلة)
+        muxed.forEach { stream ->
+            val height = heightOf(stream)
+            if (!options.containsKey(height)) {
+                options[height] = QualityOption(height, stream.content, null, stream.content)
+            }
+        }
+        if (options.isEmpty()) throw IOException("no-playable-stream")
+
+        // ‎TTML لا SRT: يوتيوب لا يخدم fmt=srt، ولذلك دالة المكتبة الافتراضية
+        // ‎getSubtitlesDefault() تسأل عن TTML. وفشل الترجمة لا يمنع التشغيل
+        val subtitles = try {
+            (extractor.getSubtitles(MediaFormat.TTML) as List<SubtitlesStream>)
+            .mapNotNull { track ->
+                val tag = track.languageTag?.trim()?.lowercase().orEmpty()
+                val language = when {
+                    tag.startsWith("ar") -> "ar"
+                    tag.startsWith("en") -> "en"
+                    else -> return@mapNotNull null
+                }
+                // اليدوية قبل التلقائية: الأولى منقّحة، والثانية مولّدة آلياً
+                SubtitleOption(
+                    languageTag = language,
+                    label = when (language) {
+                        "ar" -> if (track.isAutoGenerated) "العربية (تلقائي)" else "العربية"
+                        else -> if (track.isAutoGenerated) "English (auto)" else "English"
+                    },
+                    url = track.content,
+                    auto = track.isAutoGenerated
+                )
+            }
+                .groupBy { it.languageTag }
+                .map { (_, tracks) -> tracks.firstOrNull { !it.auto } ?: tracks.first() }
+                .sortedBy { it.languageTag }
+        } catch (e: Exception) {
+            Log.w(TAG, "subtitles unavailable: ${e.message}")
+            emptyList()
+        }
+
+        return Resolved(options.values.sortedByDescending { it.height }, subtitles)
     }
 
     /**
