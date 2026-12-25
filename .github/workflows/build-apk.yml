@@ -103,7 +103,9 @@ jobs:
             echo ""
             echo '```'
             if [ -f "$log" ]; then
-              grep -nE 'What went wrong|FAILURE:|Missing class|error:|Caused by|Execution failed|BUILD FAILED' -A 4 "$log" | head -120 || tail -120 "$log"
+              grep -nE '^e: |^w: .*error|What went wrong|FAILURE:|Missing class|error:|Execution failed|BUILD FAILED' "$log" | head -60 || true
+              echo '--- last 80 lines ---'
+              tail -80 "$log"
             else
               echo "no gradle log was written"
             fi
