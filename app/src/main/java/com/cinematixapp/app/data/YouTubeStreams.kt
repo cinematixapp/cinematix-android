@@ -10,6 +10,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.util.concurrent.Callable
 import java.util.concurrent.ExecutorCompletionService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -186,7 +187,7 @@ object YouTubeStreams {
         val results = ArrayList<PlayerResult>(2)
         try {
             val completion = ExecutorCompletionService<PlayerResult>(pool)
-            clients.forEach { client -> completion.submit<PlayerResult> { playerCall(id, client) } }
+            clients.forEach { client -> completion.submit(Callable { playerCall(id, client) }) }
             val deadline = System.currentTimeMillis() + TOTAL_WAIT_MS
 
             var winner: PlayerResult? = null

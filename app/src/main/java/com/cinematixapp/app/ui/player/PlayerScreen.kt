@@ -839,7 +839,7 @@ fun ProfessionalPlayer(
     val youtubeIdentity = resolvedYouTube?.identity
     val youtubeClientHeaders = remember(youtubeIdentity) {
         if (youtubeIdentity == null) {
-            emptyMap()
+            emptyMap<String, String>()
         } else {
             mapOf(
                 "x-youtube-client-name" to youtubeIdentity.clientName,
