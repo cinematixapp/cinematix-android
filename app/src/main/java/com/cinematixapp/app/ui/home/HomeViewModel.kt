@@ -131,6 +131,7 @@ class HomeViewModel : ViewModel() {
     var isDownloadComplete by mutableStateOf(false)
     var downloadProgress by mutableStateOf(0f)
     var downloadSizeInfo by mutableStateOf("")
+    var updateError by mutableStateOf<String?>(null)
 
     fun checkForAppUpdate(currentAppVersion: String) {
         val remoteConfig = Firebase.remoteConfig
@@ -139,14 +140,30 @@ class HomeViewModel : ViewModel() {
             if (task.isSuccessful) {
                 val latestVer = remoteConfig.getString("latest_app_version")
                 isForceUpdate = remoteConfig.getBoolean("is_force_update")
-                updateUrl = remoteConfig.getString("apk_direct_url")
+                val rawUrl = remoteConfig.getString("apk_direct_url")
+                // التحديث من رابط خارجي: نقبل https فقط، فالتنزيل فوق http
+                // قابل للاستبدال في الطريق ولا نثبّت ملفاً جاء من غير قناة مشفّرة
+                updateUrl = if (rawUrl.startsWith("https://", ignoreCase = true)) {
+                    rawUrl
+                } else {
+                    if (rawUrl.isNotEmpty()) android.util.Log.e("HomeViewModel", "Refusing non-https update url")
+                    ""
+                }
                 if (VersionUtils.isUpdateAvailable(currentAppVersion, latestVer)) showUpdateUI = true
             }
         }
     }
 
     fun startApkDownload(context: Context, url: String) {
-        if (url.isEmpty()) return
+        updateError = null
+        if (url.isEmpty()) {
+            updateError = "رابط التحديث غير صالح"
+            return
+        }
+        if (!url.startsWith("https://", ignoreCase = true)) {
+            updateError = "رابط التحديث يجب أن يكون https"
+            return
+        }
         if (isDownloadComplete) { installApkManually(context); return }
         isDownloading = true
         try {
@@ -181,13 +198,41 @@ class HomeViewModel : ViewModel() {
 
     private fun installApkManually(context: Context) {
         val file = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Cinematix_Update.apk")
-        if (file.exists()) {
-            val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-            context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, "application/vnd.android.package-archive")
-                addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-            })
-        } else isDownloadComplete = false
+        if (!file.exists()) {
+            isDownloadComplete = false
+            return
+        }
+        // لا نعرض مثبّت الحزمة إلا لملف موقّع بنفس مفتاح النسخة المثبتة،
+        // وإلا صار أي ملف يُكتب في مجلد التنزيلات باب تثبيت
+        if (!hasSameSignatureAsInstalled(context, file)) {
+            android.util.Log.e("HomeViewModel", "Update APK signature mismatch, refusing install")
+            updateError = "الملف الذي تم تنزيله ليس تحديثاً موقّعاً من المطوّر نفسه"
+            isDownloadComplete = false
+            file.delete()
+            return
+        }
+        val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        })
+    }
+
+    @Suppress("DEPRECATION")
+    private fun hasSameSignatureAsInstalled(context: Context, apk: File): Boolean {
+        return try {
+            val pm = context.packageManager
+            val installed = pm.getPackageInfo(context.packageName, android.content.pm.PackageManager.GET_SIGNATURES)
+                .signatures?.firstOrNull()?.toCharsString()
+            val candidate = pm.getPackageArchiveInfo(
+                apk.absolutePath,
+                android.content.pm.PackageManager.GET_SIGNATURES
+            )?.signatures?.firstOrNull()?.toCharsString()
+            installed != null && candidate != null && installed == candidate
+        } catch (e: Exception) {
+            android.util.Log.e("HomeViewModel", "Signature check failed: ${e.message}")
+            false
+        }
     }
 
     private val _isOffline = MutableStateFlow(false)

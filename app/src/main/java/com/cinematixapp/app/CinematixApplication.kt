@@ -28,26 +28,35 @@ class CinematixApplication : Application() {
         super.onCreate()
 
         applicationScope.launch {
-            setupCoil()
-
-            try {
-                FirebaseMessaging.getInstance().subscribeToTopic("all_users")
-            } catch (e: Exception) {
-                Log.e("CinematixApp", "Failed to subscribe to FCM topic: ${e.message}")
+            // الكتالوج أولاً: هو ما يرسم أول إطار، وكل خطوة معزولة حتى لا
+            // يُسقط فشل واحد (إعلانات، صور، إشعارات) بقية الإقلاع
+            step("catalog") {
+                DataSource.get()
+                ContentRepository.getInstance().warmUp()
             }
-
-            AdController.provider.initialize(this@CinematixApplication, "")
-            AdController.provider.loadRewarded(this@CinematixApplication)
-            DownloadsRepository.init(applicationContext)
-
-            // أول رسم من القرص: لا ننتظر الشبكة على مسار الفتح
-            DataSource.get()
-            ContentRepository.getInstance().warmUp()
-
-            DISCOVER_CATEGORIES.forEach { category ->
-                val request = ImageRequest.Builder(this@CinematixApplication).data(category.imageUrl).build()
-                Coil.imageLoader(this@CinematixApplication).enqueue(request)
+            step("coil") { setupCoil() }
+            step("fcm") { FirebaseMessaging.getInstance().subscribeToTopic("all_users") }
+            step("ads") {
+                AdController.provider.initialize(this@CinematixApplication, "")
+                AdController.provider.loadRewarded(this@CinematixApplication)
             }
+            step("downloads") { DownloadsRepository.init(applicationContext) }
+            step("images") {
+                DISCOVER_CATEGORIES.forEach { category ->
+                    val request = ImageRequest.Builder(this@CinematixApplication)
+                        .data(category.imageUrl)
+                        .build()
+                    Coil.imageLoader(this@CinematixApplication).enqueue(request)
+                }
+            }
+        }
+    }
+
+    private inline fun step(name: String, block: () -> Unit) {
+        try {
+            block()
+        } catch (e: Exception) {
+            Log.e("CinematixApp", "Init step '$name' failed: ${e.message}")
         }
     }
 

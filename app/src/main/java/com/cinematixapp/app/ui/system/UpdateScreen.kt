@@ -34,7 +34,8 @@ fun UpdateScreen(
     isDownloading: Boolean = false,
     isComplete: Boolean = false,
     progress: Float = 0f,
-    sizeInfo: String = ""
+    sizeInfo: String = "",
+    errorMessage: String? = null
 ) {
     val context = LocalContext.current
 
@@ -136,6 +137,17 @@ fun UpdateScreen(
                 lineHeight = 24.sp,
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
+
+            if (errorMessage != null) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = errorMessage,
+                    color = Color(0xFFFF6B6B),
+                    fontSize = 14.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+            }
 
             Spacer(modifier = Modifier.weight(1f))
 

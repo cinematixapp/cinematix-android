@@ -124,6 +124,9 @@ class MainActivity : ComponentActivity() {
     var isVideoPlaying by mutableStateOf(false)
     private var splashPlayer: ExoPlayer? = null
 
+    // نية الفتح (إشعار/تذكير) كحالة: onNewIntent يحدّثها فتُقرأ حتى لو كان النشاط مفتوحاً
+    private val deepLinkIntent = mutableStateOf<Intent?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
 
@@ -161,6 +164,8 @@ class MainActivity : ComponentActivity() {
 
         enableEdgeToEdge()
 
+        if (savedInstanceState == null) deepLinkIntent.value = intent
+
         setContent {
             CinematixTheme(darkTheme = true) {
                 Surface(
@@ -171,6 +176,8 @@ class MainActivity : ComponentActivity() {
                         onVideoReady = { isVideoReady = true },
                         isInitialDataLoaded = isInitialDataLoaded,
                         splashPlayer = splashPlayer,
+                        deepLinkIntent = deepLinkIntent.value,
+                        onDeepLinkConsumed = { deepLinkIntent.value = null },
                         onSplashFinished = {
                             lifecycleScope.launch {
                                 delay(850.milliseconds)
@@ -232,11 +239,19 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        deepLinkIntent.value = intent
     }
 }
 
 @Composable
-fun CinematixApp(onVideoReady: () -> Unit, isInitialDataLoaded: Boolean, splashPlayer: ExoPlayer?, onSplashFinished: () -> Unit) {
+fun CinematixApp(
+    onVideoReady: () -> Unit,
+    isInitialDataLoaded: Boolean,
+    splashPlayer: ExoPlayer?,
+    onSplashFinished: () -> Unit,
+    deepLinkIntent: Intent? = null,
+    onDeepLinkConsumed: () -> Unit = {}
+) {
     val context = LocalContext.current
     val navController = rememberNavController()
     val scope = rememberCoroutineScope()
@@ -324,8 +339,8 @@ fun CinematixApp(onVideoReady: () -> Unit, isInitialDataLoaded: Boolean, splashP
         }
     }
 
-    LaunchedEffect(activity?.intent) {
-        activity?.intent?.let { intent ->
+    LaunchedEffect(deepLinkIntent) {
+        deepLinkIntent?.let { intent ->
             val contentId = intent.getStringExtra("CONTENT_ID")
             if (!contentId.isNullOrEmpty()) {
                 val openComments = intent.getBooleanExtra("OPEN_COMMENTS", false)
@@ -346,9 +361,7 @@ fun CinematixApp(onVideoReady: () -> Unit, isInitialDataLoaded: Boolean, splashP
                     launchSingleTop = true
                     restoreState = true
                 }
-                intent.removeExtra("CONTENT_ID")
-                intent.removeExtra("OPEN_COMMENTS")
-                intent.removeExtra("PARENT_COMMENT_ID")
+                onDeepLinkConsumed()
             }
         }
     }
@@ -1192,7 +1205,8 @@ fun CinematixApp(onVideoReady: () -> Unit, isInitialDataLoaded: Boolean, splashP
                     isDownloading = homeViewModel.isDownloading,
                     isComplete = homeViewModel.isDownloadComplete,
                     progress = homeViewModel.downloadProgress,
-                    sizeInfo = homeViewModel.downloadSizeInfo
+                    sizeInfo = homeViewModel.downloadSizeInfo,
+                    errorMessage = homeViewModel.updateError
                 )
             }
 

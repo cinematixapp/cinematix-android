@@ -201,8 +201,13 @@ private fun DownloadRow(
 }
 
 private fun stateLabel(item: DownloadItemUi): String {
+    item.failureNote?.let { return it }
     return when (item.state) {
-        Download.STATE_COMPLETED -> "مكتمل، جاهز للمشاهدة بدون إنترنت"
+        Download.STATE_COMPLETED -> if (item.exportedUri != null) {
+            "محفوظ في مجلد الأفلام › Cinematix"
+        } else {
+            "مكتمل، جاهز للمشاهدة بدون إنترنت"
+        }
         Download.STATE_DOWNLOADING -> "جاري التنزيل ${item.progress.toInt()}٪"
         Download.STATE_QUEUED -> "بانتظار التنزيل"
         Download.STATE_RESTARTING -> "إعادة المحاولة"

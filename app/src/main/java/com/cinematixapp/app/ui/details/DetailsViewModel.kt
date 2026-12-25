@@ -585,7 +585,7 @@ class DetailsViewModel(
                     val currentState = _uiState.value
                     if (currentState is DetailsUiState.Success) {
                         _uiState.value = currentState.copy(
-                            similarContent = result.first.take(initialSimilarSize),
+                            similarContent = result.take(initialSimilarSize),
                             isSimilarLoading = false
                         )
                     }
@@ -721,17 +721,9 @@ class DetailsViewModel(
                                 val exists = profileMutex.withLock { userProfileCache.containsKey(userId) }
                                 if (!exists) {
                                     try {
-                                        val userDoc = com.google.firebase.firestore.FirebaseFirestore.getInstance()
-                                            .collection("users").document(userId).get().await()
-
-                                        val firstName = userDoc.getString("firstName") ?: ""
-                                        val lastName = userDoc.getString("lastName") ?: ""
-                                        val avatar = userDoc.getString("avatarUrl") ?: userDoc.getString("avatar") ?: ""
-                                        val fullName = if (firstName.isNotEmpty() || lastName.isNotEmpty()) {
-                                            "$firstName $lastName".trim()
-                                        } else {
-                                            userDoc.getString("userName") ?: "مستخدم"
-                                        }
+                                        val profile = repository.fetchUserProfile(userId)
+                                        val avatar = profile?.avatarUrl ?: ""
+                                        val fullName = profile?.displayName ?: "مستخدم"
 
                                         if (fullName.isNotEmpty()) {
                                             profileMutex.withLock {
@@ -849,54 +841,35 @@ class DetailsViewModel(
         description: String,
         episode: Episode? = null
     ) {
-        val firestore = com.google.firebase.firestore.FirebaseFirestore.getInstance()
         val auth = com.google.firebase.auth.FirebaseAuth.getInstance()
         val user = auth.currentUser
 
         _reportState.value = ReportSubmissionState.Loading
 
-        val reportData = hashMapOf(
-            "contentId" to content.safeId,
-            "contentTitle" to content.title,
-            "contentType" to (if (content.isEpisodic) "series" else "movie"),
-            "reportType" to reportType,
-            "reason" to reportType,
-            "description" to description,
-            "status" to "pending",
-            "platform" to "android",
-            "source" to "android",
-            "timestamp" to Timestamp.now(),
-            "createdAt" to Timestamp.now(),
-            "userId" to user?.uid,
-            "userEmail" to user?.email
+        val report = com.cinematixapp.app.data.ContentReport(
+            contentId = content.safeId,
+            contentTitle = content.title,
+            contentType = if (content.isEpisodic) "series" else "movie",
+            reportType = reportType,
+            description = description,
+            userId = user?.uid,
+            userEmail = user?.email,
+            seasonNumber = episode?.safeSeasonNumber,
+            episodeNumber = episode?.safeEpisodeNumber,
+            episodeTitle = episode?.title
         )
 
-        episode?.let { ep ->
-            val sNum = ep.safeSeasonNumber
-            val eNum = ep.safeEpisodeNumber
-            val formattedSeason = if (sNum < 10) "0$sNum" else sNum.toString()
-            val formattedEpisode = if (eNum < 10) "0$eNum" else eNum.toString()
-            val readableFormat = "S$formattedSeason E$formattedEpisode"
-
-            reportData["episodeId"] = readableFormat
-            reportData["episodeTitle"] = ep.title
-            reportData["episodeNumber"] = eNum.toString()
-            reportData["seasonNumber"] = sNum.toString()
-            reportData["readableEpisode"] = readableFormat
-
-            reportData["fullReportTitle"] = "${content.title} - $readableFormat"
-        }
-
-        firestore.collection("reports")
-            .add(reportData)
-            .addOnSuccessListener { docRef ->
-                Log.d("DetailsViewModel", "Report submitted successfully with ID: ${docRef.id}")
+        viewModelScope.launch {
+            val result = repository.submitContentReport(report)
+            if (result.isSuccess) {
+                Log.d("DetailsViewModel", "Report submitted successfully")
                 _reportState.value = ReportSubmissionState.Success
+            } else {
+                val error = result.exceptionOrNull()
+                Log.e("DetailsViewModel", "Error submitting report: ${error?.message}")
+                _reportState.value = ReportSubmissionState.Error(error?.localizedMessage ?: "فشل الإرسال")
             }
-            .addOnFailureListener { e ->
-                Log.e("DetailsViewModel", "Error submitting report: ${e.message}")
-                _reportState.value = ReportSubmissionState.Error(e.localizedMessage ?: "فشل الإرسال")
-            }
+        }
     }
 
     fun resetReportState() {

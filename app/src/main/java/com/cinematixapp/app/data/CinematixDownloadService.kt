@@ -22,8 +22,10 @@ class CinematixDownloadService : DownloadService(
     R.string.downloads_channel_description
 ) {
 
-    override fun getDownloadManager(): DownloadManager? =
+    // التوقيع في Media3 غير قابل للعدم: نرمي خطأ واضحاً بدل إرجاع null
+    override fun getDownloadManager(): DownloadManager =
         DownloadsRepository.manager(this)
+            ?: throw IllegalStateException("DownloadManager is not available")
 
     override fun getScheduler(): Scheduler? = null
 

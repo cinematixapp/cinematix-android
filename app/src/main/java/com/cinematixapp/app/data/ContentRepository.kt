@@ -42,9 +42,6 @@ class ContentRepository private constructor() {
             }
         }
 
-        // حد أقصى لعدد عناصر الكتالوج المسحوبة، حتى لا يُسحب كل شيء إلى الجهاز
-        private const val CATALOG_LIMIT = 500L
-
         private val firestoreInstance: FirebaseFirestore by lazy {
             FirebaseFirestore.getInstance().apply {
                 try {
@@ -203,8 +200,6 @@ class ContentRepository private constructor() {
         if (_catalog.value != null) return
         try {
             val snapshot = firestore.collection("content")
-                .orderBy("updatedAt", Query.Direction.DESCENDING)
-                .limit(CATALOG_LIMIT)
                 .get(Source.CACHE)
                 .await()
             if (snapshot.isEmpty) return
@@ -215,8 +210,12 @@ class ContentRepository private constructor() {
                 }
             }
             if (list.isNotEmpty()) {
-                _catalog.value = DataWithMetadata(list, true)
-                android.util.Log.d("ContentRepository", "Catalog seeded from disk: ${list.size} items")
+                // لا نكتب فوق لقطة حية وصلت أثناء القراءة من القرص
+                val written = _catalog.compareAndSet(null, DataWithMetadata(list, true))
+                android.util.Log.d(
+                    "ContentRepository",
+                    "Catalog seeded from disk: ${list.size} items (applied=$written)"
+                )
             }
         } catch (e: Exception) {
             android.util.Log.d("ContentRepository", "No catalog on disk yet: ${e.message}")
@@ -227,9 +226,10 @@ class ContentRepository private constructor() {
         if (catalogListener != null) return
         synchronized(this) {
             if (catalogListener != null) return
+            // بلا orderBy وبلا limit: الترتيب كان يُسقط كل وثيقة بلا updatedAt،
+            // والحد كان يجعل كل ما بعد أول ٥٠٠ عملاً غير قابل للوصول من البحث أو التصفح.
+            // الترتيب المطلوب للواجهة يتم في الذاكرة عبر effectiveUpdateDate.
             catalogListener = firestore.collection("content")
-                .orderBy("updatedAt", Query.Direction.DESCENDING)
-                .limit(CATALOG_LIMIT)
                 .addSnapshotListener { snapshot, error ->
                     if (error != null) {
                         android.util.Log.e("ContentRepository", "Catalog listener error: ${error.message}")
@@ -273,11 +273,13 @@ class ContentRepository private constructor() {
      * Fetches all content from the server and updates the local cache.
      * This is useful during the splash screen to warm up the cache for all carousels.
      */
+    /**
+     * يعيد ما هو متاح الآن بلا أي انتظار. المسار الذي يفتح حلقة في المشغل يمر من هنا،
+     * فلا يجوز أن يتوقف على الشبكة. التحديث يصل عبر المستمع نفسه.
+     */
     suspend fun fetchAllContentFromServer(): List<Content> {
         ensureCatalogListener()
-        _catalog.value?.data?.takeIf { it.isNotEmpty() }?.let { return it }
-        val fresh = withTimeoutOrNull(10_000L) { catalogFlow.first { it.data.isNotEmpty() } }
-        return fresh?.data ?: _catalog.value?.data ?: emptyList()
+        return _catalog.value?.data ?: emptyList()
     }
 
     fun getAllContentForSearch(isAdmin: Boolean = false): Flow<DataWithMetadata<List<Content>>> {
@@ -806,14 +808,6 @@ class ContentRepository private constructor() {
         }.distinctUntilChanged()
     }
 
-    private suspend fun fetchFallbackHero(isAdmin: Boolean = false): List<Content> {
-        val snap = firestore.collection("content").orderBy("updatedAt", Query.Direction.DESCENDING).limit(10).get().await()
-        return snap.documents.mapNotNull { it.toObject(Content::class.java)?.apply { id = it.id } }
-            .filter { it.shouldDisplay(isAdmin) }
-            .map { it.applyLatestSeasonData() }
-            .take(5)
-    }
-
     fun getTop10Flow(pageKey: String, kidsMode: Boolean = false, isAdmin: Boolean = false): Flow<DataWithMetadata<List<Content>>> {
         val epk = if (kidsMode) "kids" else pageKey
         val siteFlow = firestore.collection("settings").document("site").addDocumentSnapshotListenerFlow<SiteSettings>()
@@ -961,16 +955,30 @@ class ContentRepository private constructor() {
     }
 
 
-    suspend fun fetchSimilarContent(categories: List<String>, currentId: String, limit: Int = 12, lastDocument: DocumentSnapshot? = null, isAdmin: Boolean = false): Pair<List<Content>, DocumentSnapshot?> {
-        if (categories.isEmpty()) return emptyList<Content>() to null
-        var q = firestore.collection("content").whereArrayContainsAny("categories", categories.take(10)).limit(limit.toLong() + 2)
-        if (lastDocument != null) q = q.startAfter(lastDocument)
-        val snap = q.get().await()
-        val list = snap.documents.mapNotNull { it.toObject(Content::class.java)?.apply { id = it.id } }.filter { it.safeId != currentId && it.shouldDisplay(isAdmin) }.take(limit)
-        return list to snap.documents.lastOrNull()
+    suspend fun fetchSimilarContent(
+        categories: List<String>,
+        currentId: String,
+        limit: Int = 12,
+        isAdmin: Boolean = false
+    ): List<Content> {
+        if (categories.isEmpty()) return emptyList()
+        return try {
+            val snap = firestore.collection("content")
+                .whereArrayContainsAny("categories", categories.take(10))
+                .limit(limit.toLong() + 2)
+                .get()
+                .await()
+            snap.documents
+                .mapNotNull { doc -> doc.toObject(Content::class.java)?.apply { id = doc.id } }
+                .filter { it.safeId != currentId && it.shouldDisplay(isAdmin) }
+                .take(limit)
+        } catch (e: Exception) {
+            android.util.Log.e("ContentRepository", "fetchSimilarContent failed: ${e.message}")
+            emptyList()
+        }
     }
 
-    suspend fun fetchSimilarContentEnriched(categories: List<String>, currentId: String, isAdmin: Boolean = false): List<Content> = fetchSimilarContent(categories, currentId, isAdmin = isAdmin).first
+    suspend fun fetchSimilarContentEnriched(categories: List<String>, currentId: String, isAdmin: Boolean = false): List<Content> = fetchSimilarContent(categories, currentId, isAdmin = isAdmin)
 
     fun incrementViews(id: String) {
         if (id.isEmpty()) return
@@ -1052,6 +1060,132 @@ class ContentRepository private constructor() {
     /**
      * Checks if a specific content is in the user's watchlist.
      */
+    // ------------------------------------------------------------ المستخدم والطلبات والبلاغات
+
+    suspend fun fetchUserProfile(uid: String): UserProfile? {
+        if (uid.isEmpty()) return null
+        return try {
+            val doc = firestore.collection("users").document(uid).get().await()
+            if (!doc.exists()) return null
+            UserProfile(
+                uid = uid,
+                firstName = doc.getString("firstName") ?: doc.getString("userName") ?: "",
+                lastName = doc.getString("lastName") ?: "",
+                email = doc.getString("email") ?: "",
+                avatarUrl = doc.getString("avatarUrl") ?: doc.getString("avatar") ?: "",
+                isAdmin = doc.getBoolean("isAdmin") ?: false,
+                userName = doc.getString("userName") ?: ""
+            )
+        } catch (e: Exception) {
+            android.util.Log.e("ContentRepository", "fetchUserProfile failed: ${e.message}")
+            null
+        }
+    }
+
+    suspend fun createUserProfile(uid: String, firstName: String, email: String): Boolean {
+        return try {
+            val data = hashMapOf<String, Any>(
+                "firstName" to firstName,
+                "email" to email,
+                "isAdmin" to false,
+                "createdAt" to com.google.firebase.Timestamp.now()
+            )
+            firestore.collection("users").document(uid).set(data).await()
+            true
+        } catch (e: Exception) {
+            android.util.Log.e("ContentRepository", "createUserProfile failed: ${e.message}")
+            false
+        }
+    }
+
+    suspend fun updateUserProfile(
+        uid: String,
+        firstName: String,
+        lastName: String,
+        gender: String,
+        birthYear: String,
+        birthMonth: String,
+        email: String
+    ): Boolean {
+        return try {
+            val data = hashMapOf<String, Any>(
+                "firstName" to firstName,
+                "lastName" to lastName,
+                "gender" to gender,
+                "birthYear" to birthYear,
+                "birthMonth" to birthMonth,
+                "email" to email,
+                "lastUpdated" to com.google.firebase.Timestamp.now()
+            )
+            firestore.collection("users").document(uid)
+                .set(data, com.google.firebase.firestore.SetOptions.merge())
+                .await()
+            true
+        } catch (e: Exception) {
+            android.util.Log.e("ContentRepository", "updateUserProfile failed: ${e.message}")
+            false
+        }
+    }
+
+    suspend fun submitContentRequest(request: ContentRequest): Result<Unit> = try {
+        val data = hashMapOf<String, Any>(
+            "title" to request.title,
+            "movieName" to request.title,
+            "type" to request.type,
+            "notes" to request.notes,
+            "userName" to request.userName,
+            "profileName" to request.userName,
+            "platform" to "android",
+            "source" to "android",
+            "status" to "pending",
+            "timestamp" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
+            "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+        )
+        request.userId?.let { data["userId"] = it }
+        request.userEmail?.let { data["userEmail"] = it }
+        firestore.collection("requests").add(data).await()
+        Result.success(Unit)
+    } catch (e: Exception) {
+        android.util.Log.e("ContentRepository", "submitContentRequest failed: ${e.message}")
+        Result.failure(e)
+    }
+
+    suspend fun submitContentReport(report: ContentReport): Result<Unit> = try {
+        val data = hashMapOf<String, Any>(
+            "contentId" to report.contentId,
+            "contentTitle" to report.contentTitle,
+            "contentType" to report.contentType,
+            "reportType" to report.reportType,
+            "reason" to report.reportType,
+            "description" to report.description,
+            "status" to "pending",
+            "platform" to "android",
+            "source" to "android",
+            "timestamp" to com.google.firebase.Timestamp.now(),
+            "createdAt" to com.google.firebase.Timestamp.now()
+        )
+        report.userId?.let { data["userId"] = it }
+        report.userEmail?.let { data["userEmail"] = it }
+        val season = report.seasonNumber
+        val episode = report.episodeNumber
+        if (season != null && episode != null) {
+            val formattedSeason = if (season < 10) "0$season" else season.toString()
+            val formattedEpisode = if (episode < 10) "0$episode" else episode.toString()
+            val readableFormat = "S$formattedSeason E$formattedEpisode"
+            data["episodeId"] = readableFormat
+            data["episodeTitle"] = report.episodeTitle ?: ""
+            data["episodeNumber"] = episode.toString()
+            data["seasonNumber"] = season.toString()
+            data["readableEpisode"] = readableFormat
+            data["fullReportTitle"] = "${report.contentTitle} - $readableFormat"
+        }
+        firestore.collection("reports").add(data).await()
+        Result.success(Unit)
+    } catch (e: Exception) {
+        android.util.Log.e("ContentRepository", "submitContentReport failed: ${e.message}")
+        Result.failure(e)
+    }
+
     fun isContentInWatchlistFlow(userId: String, contentId: String): Flow<Boolean> = callbackFlow {
         if (userId.isEmpty() || contentId.isEmpty()) {
             trySend(false)

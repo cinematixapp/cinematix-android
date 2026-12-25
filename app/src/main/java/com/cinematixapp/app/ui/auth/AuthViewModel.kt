@@ -23,6 +23,8 @@ sealed class AuthState {
 
 class AuthViewModel : ViewModel() {
     private val auth = FirebaseAuth.getInstance()
+    private val repository: com.cinematixapp.app.data.ContentDataSource =
+        com.cinematixapp.app.data.DataSource.get()
 
     private val _authState = MutableStateFlow<AuthState>(AuthState.Idle)
     val authState: StateFlow<AuthState> = _authState.asStateFlow()
@@ -43,11 +45,10 @@ class AuthViewModel : ViewModel() {
                 val user = result.user
                     ?: throw IllegalStateException("auth-user-missing")
 
-                // Fetch Admin Status from Firestore
-                val userDoc = FirebaseFirestore.getInstance().collection("users").document(user.uid).get().await()
-                val isAdmin = userDoc.getBoolean("isAdmin") ?: false
+                // حالة الأدمن تُقرأ خلف واجهة البيانات، لا من Firestore مباشرة
+                val profile = repository.fetchUserProfile(user.uid)
                 val prefs = PreferencesManager.getInstance(context)
-                prefs.saveAdminStatus(isAdmin)
+                prefs.saveAdminStatus(profile?.isAdmin == true)
                 
                 _currentUser.value = user
                 _authState.value = AuthState.Success(user)
@@ -76,16 +77,9 @@ class AuthViewModel : ViewModel() {
                     .build()
                 result.user?.updateProfile(profileUpdates)?.await()
 
-                // Create user document in Firestore
-                val userData = hashMapOf(
-                    "firstName" to name,
-                    "email" to email,
-                    "isAdmin" to false, // Default for new users
-                    "createdAt" to com.google.firebase.Timestamp.now()
-                )
                 val newUser = result.user
                     ?: throw IllegalStateException("auth-user-missing")
-                FirebaseFirestore.getInstance().collection("users").document(newUser.uid).set(userData).await()
+                repository.createUserProfile(newUser.uid, name, email)
                 
                 val prefs = PreferencesManager.getInstance(context)
                 prefs.saveAdminStatus(false)

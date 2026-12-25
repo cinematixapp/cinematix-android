@@ -2,6 +2,45 @@ package com.cinematixapp.app.data
 
 import kotlinx.coroutines.flow.Flow
 
+/** ملف المستخدم كما تحتاجه الواجهة، بلا أي نوع من أنواع قاعدة البيانات. */
+data class UserProfile(
+    val uid: String,
+    val firstName: String = "",
+    val lastName: String = "",
+    val email: String = "",
+    val avatarUrl: String = "",
+    val isAdmin: Boolean = false,
+    val userName: String = ""
+) {
+    // نفس سلوك الشاشة السابق: الاسم الكامل، وإلا اسم المستخدم، وإلا "مستخدم"
+    val displayName: String
+        get() = "$firstName $lastName".trim().ifEmpty { userName.ifEmpty { "مستخدم" } }
+}
+
+/** طلب إضافة عمل، بلا أي نوع من أنواع قاعدة البيانات. */
+data class ContentRequest(
+    val title: String,
+    val type: String,
+    val notes: String,
+    val userName: String,
+    val userId: String? = null,
+    val userEmail: String? = null
+)
+
+/** بلاغ عن مشكلة في عمل أو حلقة، بلا أي نوع من أنواع قاعدة البيانات. */
+data class ContentReport(
+    val contentId: String,
+    val contentTitle: String,
+    val contentType: String,
+    val reportType: String,
+    val description: String,
+    val userId: String? = null,
+    val userEmail: String? = null,
+    val seasonNumber: Int? = null,
+    val episodeNumber: Int? = null,
+    val episodeTitle: String? = null
+)
+
 /**
  * كل قراءة وكتابة في بيانات التطبيق تمر من هنا.
  *
@@ -89,7 +128,7 @@ interface ContentDataSource {
 
     suspend fun fetchAllActiveContent(isAdmin: Boolean = false): List<Content>
 
-    suspend fun fetchSimilarContent(categories: List<String>, currentId: String, limit: Int = 12, lastDocument: DocumentSnapshot? = null, isAdmin: Boolean = false): Pair<List<Content>, DocumentSnapshot?>
+    suspend fun fetchSimilarContent(categories: List<String>, currentId: String, limit: Int = 12, isAdmin: Boolean = false): List<Content>
 
     suspend fun fetchSimilarContentEnriched(categories: List<String>, currentId: String, isAdmin: Boolean = false): List<Content>
 
@@ -100,4 +139,24 @@ interface ContentDataSource {
     fun getWatchlistFlow(userId: String): Flow<List<Content>>
 
     fun isContentInWatchlistFlow(userId: String, contentId: String): Flow<Boolean>
+
+    // ---- المستخدم والطلبات والبلاغات: كلها خلف الواجهة، بلا Firestore ----
+
+    suspend fun fetchUserProfile(uid: String): UserProfile?
+
+    suspend fun createUserProfile(uid: String, firstName: String, email: String): Boolean
+
+    suspend fun updateUserProfile(
+        uid: String,
+        firstName: String,
+        lastName: String,
+        gender: String,
+        birthYear: String,
+        birthMonth: String,
+        email: String
+    ): Boolean
+
+    suspend fun submitContentRequest(request: ContentRequest): Result<Unit>
+
+    suspend fun submitContentReport(report: ContentReport): Result<Unit>
 }

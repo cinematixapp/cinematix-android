@@ -74,6 +74,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.*
 import androidx.media3.common.util.UnstableApi
 import com.cinematixapp.app.data.CinematixCacheManager
+import com.cinematixapp.app.data.DownloadsRepository
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
@@ -568,8 +569,19 @@ fun ProfessionalPlayer(
     }
     val hasNextEpisode = nextEpisode != null
 
-    val dataSourceFactory = remember(state.videoUrl, state.headers) {
-        CinematixCacheManager.getCacheDataSourceFactory(context, state.headers)
+    // إن كان العمل منزّلاً ومصدَّراً إلى الجهاز نقرأ الملف المحلي مباشرة،
+    // فلا شبكة ولا كاش ولا انتظار
+    val localPlaybackUri = remember(state.videoUrl, state.contentId) {
+        DownloadsRepository.localUriFor(state.contentId)
+    }
+    val effectiveVideoUri = localPlaybackUri ?: state.videoUrl
+
+    val dataSourceFactory = remember(state.videoUrl, state.headers, localPlaybackUri) {
+        if (localPlaybackUri != null) {
+            androidx.media3.datasource.DefaultDataSource.Factory(context)
+        } else {
+            CinematixCacheManager.getCacheDataSourceFactory(context, state.headers)
+        }
     }
 
     val trackSelector = remember {
@@ -620,7 +632,7 @@ fun ProfessionalPlayer(
                 }
 
                 val mediaSource = DefaultMediaSourceFactory(dataSourceFactory, extractorsFactory)
-                    .createMediaSource(MediaItem.fromUri(state.videoUrl))
+                    .createMediaSource(MediaItem.fromUri(effectiveVideoUri))
 
                 setMediaSource(mediaSource)
                 setSeekParameters(SeekParameters.CLOSEST_SYNC)
@@ -710,7 +722,7 @@ fun ProfessionalPlayer(
                 setMp4ExtractorFlags(Mp4Extractor.FLAG_WORKAROUND_IGNORE_EDIT_LISTS)
             }
             val mediaSource = DefaultMediaSourceFactory(dataSourceFactory, extractorsFactory)
-                .createMediaSource(MediaItem.fromUri(state.videoUrl))
+                .createMediaSource(MediaItem.fromUri(effectiveVideoUri))
             exoPlayer.setMediaSource(mediaSource)
             if (currentPos > 0) exoPlayer.seekTo(currentPos)
             exoPlayer.prepare()
@@ -733,7 +745,7 @@ fun ProfessionalPlayer(
             setMp4ExtractorFlags(Mp4Extractor.FLAG_WORKAROUND_IGNORE_EDIT_LISTS)
         }
         val mediaSource = DefaultMediaSourceFactory(dataSourceFactory, extractorsFactory)
-            .createMediaSource(MediaItem.fromUri(state.videoUrl))
+            .createMediaSource(MediaItem.fromUri(effectiveVideoUri))
         exoPlayer.setMediaSource(mediaSource)
         if (currentPos > 0) exoPlayer.seekTo(currentPos)
         exoPlayer.prepare()

@@ -23,7 +23,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -49,9 +48,9 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
             // Save notification to database
             saveNotificationToDb(it.title ?: "سينيماتكس", it.body ?: "", imageUrl, contentId)
             
-            serviceScope.launch {
-                sendNotification(it.title ?: "سينيماتكس", it.body ?: "", imageUrl, contentId, openComments, parentCommentId)
-            }
+            // نداء مباشر: onMessageReceived يعمل على خيط خلفي أصلاً، والنظام قد يقتل
+            // العملية فور رجوع الدالة، فلا نترك الإشعار لـ coroutine قد لا تُنفَّذ
+            sendNotification(it.title ?: "سينيماتكس", it.body ?: "", imageUrl, contentId, openComments, parentCommentId)
         }
 
         // Check if message contains a data payload (for custom handling).
@@ -73,9 +72,7 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
             if (remoteMessage.notification == null) {
                 Log.d(TAG, "Showing notification from data payload")
                 saveNotificationToDb(title, message, imageUrl, contentId)
-                serviceScope.launch {
-                    sendNotification(title, message, imageUrl, contentId, openComments, parentCommentId)
-                }
+                sendNotification(title, message, imageUrl, contentId, openComments, parentCommentId)
             }
         }
     }
@@ -111,7 +108,7 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
         }
     }
 
-    private suspend fun sendNotification(
+    private fun sendNotification(
         title: String,
         messageBody: String,
         imageUrl: String?,
@@ -126,7 +123,7 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
         val rtlMessage = "\u200F$messageBody"
 
         val intent = Intent(this, MainActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             putExtra("CONTENT_ID", contentId)
             if (openComments) {
                 putExtra("OPEN_COMMENTS", true)
@@ -158,9 +155,9 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
         // If an image URL is provided, download and set BigPictureStyle
         if (!imageUrl.isNullOrEmpty()) {
             // لا نوقف خيط خدمة الرسائل: الطلب يعمل داخل coroutine مع مهلة زمنية
-            val bitmap = withTimeoutOrNull(5000L) {
-                getBitmapFromUrl(imageUrl)
-            }
+            // القراءة متزامنة على خيط الخدمة الخلفي، والمهلة الفعلية هي مهلة
+            // الاتصال والقراءة (٥ ثوانٍ لكل منهما) داخل getBitmapFromUrl
+            val bitmap = getBitmapFromUrl(imageUrl)
 
             if (bitmap != null) {
                 Log.d(TAG, "Setting BigPictureStyle with downloaded bitmap")
@@ -196,10 +193,12 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
     }
 
     private fun getBitmapFromUrl(imageUrl: String): Bitmap? {
+        var openConnection: HttpURLConnection? = null
         return try {
             Log.d(TAG, "Starting image download from: $imageUrl")
             val url = URL(imageUrl)
             val connection = url.openConnection() as HttpURLConnection
+            openConnection = connection
             connection.doInput = true
             connection.connectTimeout = 5000
             connection.readTimeout = 5000
@@ -243,6 +242,12 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
         } catch (e: Exception) {
             Log.e(TAG, "Error or timeout downloading image: ${e.message}")
             null
+        } finally {
+            // تحرير الاتصال صراحةً، وإلا بقي مفتوحاً حتى تُجمع القمامة
+            try {
+                openConnection?.disconnect()
+            } catch (_: Exception) {
+            }
         }
     }
 

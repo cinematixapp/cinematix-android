@@ -23,7 +23,8 @@ sealed class SubmissionState {
 }
 
 class RequestContentViewModel(application: Application) : AndroidViewModel(application) {
-    private val firestore = FirebaseFirestore.getInstance()
+    private val repository: com.cinematixapp.app.data.ContentDataSource =
+        com.cinematixapp.app.data.DataSource.get()
     private val auth = FirebaseAuth.getInstance()
     private val prefs = PreferencesManager.getInstance(application)
 
@@ -55,27 +56,21 @@ class RequestContentViewModel(application: Application) : AndroidViewModel(appli
 
             try {
                 val user = auth.currentUser
-                val requestData = hashMapOf(
-                    "title" to contentName,
-                    "movieName" to contentName,
-                    "type" to contentType,
-                    "notes" to notes,
-                    "userName" to (localName ?: "مستخدم"),
-                    "profileName" to (localName ?: "مستخدم"),
-                    "userId" to user?.uid,
-                    "userEmail" to user?.email,
-                    "platform" to "android",
-                    "source" to "android",
-                    "timestamp" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
-                    "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
-                    "status" to "pending",
+                val result = repository.submitContentRequest(
+                    com.cinematixapp.app.data.ContentRequest(
+                        title = contentName,
+                        type = contentType,
+                        notes = notes,
+                        userName = localName ?: "مستخدم",
+                        userId = user?.uid,
+                        userEmail = user?.email
+                    )
                 )
-
-                firestore.collection("requests")
-                    .add(requestData)
-                    .await()
-
-                _submissionState.value = SubmissionState.Success
+                _submissionState.value = if (result.isSuccess) {
+                    SubmissionState.Success
+                } else {
+                    SubmissionState.Error("حدث خطأ: ${result.exceptionOrNull()?.localizedMessage}")
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

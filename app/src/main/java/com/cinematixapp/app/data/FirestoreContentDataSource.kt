@@ -1,5 +1,7 @@
 package com.cinematixapp.app.data
 
+import kotlinx.coroutines.flow.Flow
+
 /**
  * التنفيذ الحالي لواجهة ContentDataSource، وكل ما فيه يمر إلى ContentRepository
  * الذي يتحدث مع Firestore وSupabase.
@@ -85,7 +87,7 @@ class FirestoreContentDataSource(
 
     override suspend fun fetchAllActiveContent(isAdmin: Boolean): List<Content> = repo.fetchAllActiveContent(isAdmin)
 
-    override suspend fun fetchSimilarContent(categories: List<String>, currentId: String, limit: Int, lastDocument: DocumentSnapshot?, isAdmin: Boolean): Pair<List<Content>, DocumentSnapshot?> = repo.fetchSimilarContent(categories, currentId, limit, lastDocument, isAdmin)
+    override suspend fun fetchSimilarContent(categories: List<String>, currentId: String, limit: Int, isAdmin: Boolean): List<Content> = repo.fetchSimilarContent(categories, currentId, limit, isAdmin)
 
     override suspend fun fetchSimilarContentEnriched(categories: List<String>, currentId: String, isAdmin: Boolean): List<Content> = repo.fetchSimilarContentEnriched(categories, currentId, isAdmin)
 
@@ -96,4 +98,25 @@ class FirestoreContentDataSource(
     override fun getWatchlistFlow(userId: String): Flow<List<Content>> = repo.getWatchlistFlow(userId)
 
     override fun isContentInWatchlistFlow(userId: String, contentId: String): Flow<Boolean> = repo.isContentInWatchlistFlow(userId, contentId)
+
+    override suspend fun fetchUserProfile(uid: String): UserProfile? = repo.fetchUserProfile(uid)
+
+    override suspend fun createUserProfile(uid: String, firstName: String, email: String): Boolean =
+        repo.createUserProfile(uid, firstName, email)
+
+    override suspend fun updateUserProfile(
+        uid: String,
+        firstName: String,
+        lastName: String,
+        gender: String,
+        birthYear: String,
+        birthMonth: String,
+        email: String
+    ): Boolean = repo.updateUserProfile(uid, firstName, lastName, gender, birthYear, birthMonth, email)
+
+    override suspend fun submitContentRequest(request: ContentRequest): Result<Unit> =
+        repo.submitContentRequest(request)
+
+    override suspend fun submitContentReport(report: ContentReport): Result<Unit> =
+        repo.submitContentReport(report)
 }

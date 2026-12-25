@@ -86,9 +86,8 @@ class ProfileViewModel : ViewModel() {
             val userId = FirebaseAuth.getInstance().currentUser?.uid
             if (userId != null) {
                 try {
-                    val userDoc = FirebaseFirestore.getInstance().collection("users").document(userId).get().await()
-                    val isAdmin = userDoc.getBoolean("isAdmin") ?: false
-                    prefs.saveAdminStatus(isAdmin)
+                    val profile = repository.fetchUserProfile(userId)
+                    prefs.saveAdminStatus(profile?.isAdmin == true)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -171,28 +170,19 @@ class ProfileViewModel : ViewModel() {
             prefs.saveUserEmail(email)
             avatar?.let { prefs.saveUserAvatar(it) }
 
-            // Save to Firestore
+            // الحفظ يمر من واجهة البيانات
             val userId = FirebaseAuth.getInstance().currentUser?.uid
             if (userId != null) {
-                val db = FirebaseFirestore.getInstance()
-                val userData = hashMapOf(
-                    "firstName" to firstName,
-                    "lastName" to lastName,
-                    "gender" to gender,
-                    "birthYear" to year,
-                    "birthMonth" to month,
-                    "email" to email,
-                    "lastUpdated" to com.google.firebase.Timestamp.now()
+                val saved = repository.updateUserProfile(
+                    uid = userId,
+                    firstName = firstName,
+                    lastName = lastName,
+                    gender = gender,
+                    birthYear = year,
+                    birthMonth = month,
+                    email = email
                 )
-
-                db.collection("users").document(userId)
-                    .set(userData, com.google.firebase.firestore.SetOptions.merge())
-                    .addOnSuccessListener {
-                        android.util.Log.d("ProfileViewModel", "Profile successfully saved to Firestore")
-                    }
-                    .addOnFailureListener { e ->
-                        android.util.Log.e("ProfileViewModel", "Error saving profile to Firestore", e)
-                    }
+                android.util.Log.d("ProfileViewModel", "Profile saved to backend: $saved")
             }
         }
     }

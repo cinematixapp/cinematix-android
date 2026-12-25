@@ -27,28 +27,32 @@ import com.cinematixapp.app.ui.player.playbackHeaders
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.io.File
+import java.net.URLDecoder
+import java.net.URLEncoder
 import java.util.concurrent.Executors
 
 /**
  * التنزيلات داخل التطبيق عبر Media3.
  *
- * - مدير تنزيل واحد فقط للتطبيق كله (يستخدمه أيضاً CinematixDownloadService).
- * - كاش مستقل عن كاش التشغيل، ومفتاحه هو رابط الفيديو، فيقرأ المشغل النسخة المنزّلة
- *   دون اتصال من نفس الطبقة.
- * - الرؤوس من playbackHeaders() نفسها التي يستخدمها المشغل.
- * - عند اكتمال ملف MP4 يُنسخ إلى مجلد الأفلام العام باسم ظاهر، على MediaStore
- *   لأندرويد 10+ وعلى المسار القديم لأندرويد 7-9 (مع صلاحية التخزين).
+ * سياسة التخزين: نسخة واحدة فقط.
+ * - الملف يُنزَّل في كاش خاص أثناء التنزيل (لازم للاستئناف والتشغيل أثناء التحميل).
+ * - عند الاكتمال والتحقق من الحجم يُنسخ إلى مجلد الأفلام العام، ثم تُحذف نسخة الكاش.
+ * - التشغيل بعد ذلك من الملف العام مباشرة، فيبقى فيلم 1.5 جيجا 1.5 جيجا لا 3.
+ * - HLS يبقى في الكاش لأنه مقاطع ولا يُجمع في ملف إلا بإعادة ترميز؛ نسخة واحدة أيضاً.
  */
 @OptIn(UnstableApi::class)
 object DownloadsRepository {
     private const val TAG = "DownloadsRepository"
     private const val EXPORT_DIR = "Cinematix"
+    // سقف كاش التنزيلات: الكاش لا يحمل إلا ما لم يُصدَّر بعد، فالنسخة الواحدة
+    // تُنقل إلى مجلد الأفلام وتُحرَّر؛ والسقف يمنع تراكم تنزيلات معلّقة
+    private const val CACHE_CAP_BYTES = 4L * 1024 * 1024 * 1024
 
     data class DownloadItemUi(
         val id: String,
@@ -62,13 +66,16 @@ object DownloadsRepository {
         val bytesDownloaded: Long,
         val contentLength: Long,
         val stopReason: Int = 0,
-        val failureReason: Int = 0
+        val failureReason: Int = 0,
+        val exportedUri: String? = null,
+        val failureNote: String? = null
     ) {
         val isActive: Boolean
             get() = state == Download.STATE_DOWNLOADING || state == Download.STATE_QUEUED
         val isComplete: Boolean get() = state == Download.STATE_COMPLETED
         val isPaused: Boolean
             get() = state == Download.STATE_QUEUED || state == Download.STATE_RESTARTING
+        val isReady: Boolean get() = exportedUri != null || state == Download.STATE_COMPLETED
     }
 
     private data class Meta(
@@ -76,7 +83,9 @@ object DownloadsRepository {
         val title: String,
         val poster: String,
         val contentType: String,
-        val url: String
+        val url: String,
+        val headers: Map<String, String> = emptyMap(),
+        var exportedUri: String? = null
     )
 
     private val executor = Executors.newSingleThreadExecutor()
@@ -86,10 +95,11 @@ object DownloadsRepository {
     private var manager: DownloadManager? = null
     private var cache: SimpleCache? = null
     private val metadata = mutableMapOf<String, Meta>()
-    private val exported = mutableSetOf<String>()
     private val verifyRetried = mutableSetOf<String>()
     private val stallCounts = mutableMapOf<String, Int>()
+    private val failureNotes = mutableMapOf<String, String>()
     private var watchdogStarted = false
+    private var pendingExportChecked = false
 
     private val _downloads = MutableStateFlow<List<DownloadItemUi>>(emptyList())
     val downloads: StateFlow<List<DownloadItemUi>> = _downloads.asStateFlow()
@@ -124,7 +134,6 @@ object DownloadsRepository {
                     if (finalException != null) {
                         Log.e(TAG, "Download failed: ${download.request.id} ${finalException.message}")
                     }
-                    refresh()
                     if (download.state == Download.STATE_COMPLETED) {
                         if (isCompleteAndIntact(download)) {
                             exportIfNeeded(download.request.id)
@@ -132,6 +141,7 @@ object DownloadsRepository {
                             requeueBrokenDownload(download)
                         }
                     }
+                    refresh()
                 }
 
                 override fun onDownloadRemoved(downloadManager: DownloadManager, download: Download) {
@@ -149,10 +159,17 @@ object DownloadsRepository {
         }
     }
 
-    /** كاش التنزيلات، يستخدمه المشغل ليقرأ النسخة المنزّلة دون اتصال. */
+    /** كاش التنزيلات، يستخدمه المشغل ليقرأ ما لم يُصدَّر بعد. */
     fun getCache(): Cache? {
         if (cache == null) appContext?.let { manager(it) }
         return cache
+    }
+
+    /** مسار التشغيل المحلي إن كان التنزيل جاهزاً (ملف عام أو نسخة كاش). */
+    fun localUriFor(contentId: String): String? {
+        val raw = metadata.entries.firstOrNull { it.value.contentId == contentId }?.value?.exportedUri
+            ?: return null
+        return if (raw.startsWith("/")) "file://$raw" else raw
     }
 
     private fun upstreamFactory(): DataSource.Factory =
@@ -174,22 +191,41 @@ object DownloadsRepository {
         if (url.isEmpty()) return false
         manager(ctx) ?: return false
 
-        val id = downloadId(contentId, url)
-        metadata[id] = Meta(contentId, title, poster, contentType, url)
-        persistMeta()
+        cache?.let { c ->
+            if (c.spaceUsed > CACHE_CAP_BYTES) {
+                Log.e(TAG, "Download cache cap reached: ${c.spaceUsed} bytes")
+                return false
+            }
+        }
 
-        val mimeType = mimeFor(url)
+        val id = downloadId(contentId, url)
+        metadata[id] = Meta(contentId, title, poster, contentType, url, headers ?: emptyMap())
+        persistMeta()
+        failureNotes.remove(id)
+        return startDownload(ctx, id, metadata[id]!!)
+    }
+
+    private fun startDownload(ctx: Context, id: String, meta: Meta): Boolean {
+        val m = manager ?: return false
+        val request = DownloadRequest.Builder(id, Uri.parse(meta.url))
+            .setMimeType(mimeFor(meta.url))
+            .setCustomCacheKey(meta.url)
+            .setHttpRequestHeaders(playbackHeaders(meta.headers))
+            .build()
+        // الخدمة أولاً (تكمل في الخلفية). على أندرويد 12+ قد يرفض النظام تشغيل خدمة
+        // أمامية من الخلفية، فنضيف الطلب إلى المدير مباشرة بدلاً من أن يضيع.
         return try {
-            val request = DownloadRequest.Builder(id, Uri.parse(url))
-                .setMimeType(mimeType)
-                .setCustomCacheKey(url)
-                .setHttpRequestHeaders(playbackHeaders(headers))
-                .build()
             DownloadService.sendAddDownload(ctx, CinematixDownloadService::class.java, request, true)
             true
         } catch (e: Exception) {
-            Log.e(TAG, "enqueue failed: ${e.message}")
-            false
+            Log.w(TAG, "sendAddDownload refused (${e.message}), adding directly")
+            try {
+                m.addDownload(request)
+                true
+            } catch (e2: Exception) {
+                Log.e(TAG, "addDownload failed: ${e2.message}")
+                false
+            }
         }
     }
 
@@ -204,21 +240,34 @@ object DownloadsRepository {
 
     fun resume(id: String) {
         val ctx = appContext ?: return
+        failureNotes.remove(id)
         try {
             DownloadService.sendResumeDownload(ctx, CinematixDownloadService::class.java, id, true)
         } catch (e: Exception) {
-            Log.e(TAG, "resume failed: ${e.message}")
+            Log.w(TAG, "sendResumeDownload refused (${e.message}), resuming directly")
+            try {
+                manager?.resumeDownload(id)
+            } catch (e2: Exception) {
+                Log.e(TAG, "resumeDownload failed: ${e2.message}")
+            }
         }
     }
 
     fun remove(id: String) {
         val ctx = appContext ?: return
+        deleteExportedCopy(ctx, metadata[id]?.exportedUri)
         try {
             DownloadService.sendRemoveDownload(ctx, CinematixDownloadService::class.java, id, false)
         } catch (e: Exception) {
-            Log.e(TAG, "remove failed: ${e.message}")
+            Log.w(TAG, "sendRemoveDownload refused (${e.message}), removing directly")
+            try {
+                manager?.removeDownload(id)
+            } catch (e2: Exception) {
+                Log.e(TAG, "removeDownload failed: ${e2.message}")
+            }
         }
         metadata.remove(id)
+        failureNotes.remove(id)
         persistMeta()
         refresh()
     }
@@ -232,11 +281,31 @@ object DownloadsRepository {
 
     private fun resumePending(m: DownloadManager) {
         try {
-            if (_downloads.value.any { it.state == Download.STATE_QUEUED || it.state == Download.STATE_DOWNLOADING }) {
-                m.resumeDownloads()
-            }
+            val future = m.downloadIndex.getDownloads()
+            future.addListener({
+                try {
+                    val cursor = future.get()
+                    var needsResume = false
+                    try {
+                        while (cursor.moveToNext()) {
+                            val state = cursor.download.state
+                            if (state == Download.STATE_QUEUED || state == Download.STATE_DOWNLOADING) {
+                                needsResume = true
+                            }
+                        }
+                    } finally {
+                        cursor.close()
+                    }
+                    if (needsResume) {
+                        Log.d(TAG, "Resuming interrupted downloads")
+                        m.resumeDownloads()
+                    }
+                } catch (e: Exception) {
+                    Log.e(TAG, "resumePending failed: ${e.message}")
+                }
+            }, executor)
         } catch (e: Exception) {
-            Log.e(TAG, "resumeDownloads failed: ${e.message}")
+            Log.e(TAG, "resumePending index read failed: ${e.message}")
         }
     }
 
@@ -244,12 +313,31 @@ object DownloadsRepository {
         val m = manager ?: return
         val future = m.downloadIndex.getDownloads()
         future.addListener({
-            val list = mutableListOf<Download>()
+            val items = mutableListOf<DownloadItemUi>()
             try {
                 val cursor = future.get()
                 try {
                     while (cursor.moveToNext()) {
-                        list.add(cursor.download)
+                        val download = cursor.download
+                        val meta = metadata[download.request.id]
+                        items.add(
+                            DownloadItemUi(
+                                id = download.request.id,
+                                contentId = meta?.contentId ?: download.request.id,
+                                title = meta?.title ?: download.request.uri.lastPathSegment.orEmpty(),
+                                poster = meta?.poster.orEmpty(),
+                                contentType = meta?.contentType ?: "movie",
+                                url = meta?.url ?: download.request.uri.toString(),
+                                state = download.state,
+                                progress = download.percentDownloaded.coerceIn(0f, 100f),
+                                bytesDownloaded = download.bytesDownloaded,
+                                contentLength = download.contentLength,
+                                stopReason = download.stopReason,
+                                failureReason = download.failureReason,
+                                exportedUri = meta?.exportedUri,
+                                failureNote = failureNotes[download.request.id]
+                            )
+                        )
                     }
                 } finally {
                     cursor.close()
@@ -257,23 +345,38 @@ object DownloadsRepository {
             } catch (e: Exception) {
                 Log.e(TAG, "download index read failed: ${e.message}")
             }
-            _downloads.value = list.map { download ->
-                val meta = metadata[download.request.id]
-                DownloadItemUi(
-                    id = download.request.id,
-                    contentId = meta?.contentId ?: download.request.id,
-                    title = meta?.title ?: download.request.uri.lastPathSegment.orEmpty(),
-                    poster = meta?.poster.orEmpty(),
-                    contentType = meta?.contentType ?: "movie",
-                    url = meta?.url ?: download.request.uri.toString(),
-                    state = download.state,
-                    progress = download.percentDownloaded.coerceIn(0f, 100f),
-                    bytesDownloaded = download.bytesDownloaded,
-                    contentLength = download.contentLength,
-                    stopReason = download.stopReason,
-                    failureReason = download.failureReason
-                )
-            }.sortedWith(compareByDescending<DownloadItemUi> { it.isActive }.thenByDescending { it.contentLength })
+
+            // ما اكتمل وتم تصديره ثم حُذفت نسخة الكاش يبقى ظاهراً من البيانات الوصفية
+            metadata.forEach { (id, meta) ->
+                val uri = meta.exportedUri ?: return@forEach
+                if (items.none { it.id == id }) {
+                    items.add(
+                        DownloadItemUi(
+                            id = id,
+                            contentId = meta.contentId,
+                            title = meta.title,
+                            poster = meta.poster,
+                            contentType = meta.contentType,
+                            url = meta.url,
+                            state = Download.STATE_COMPLETED,
+                            progress = 100f,
+                            bytesDownloaded = 0L,
+                            contentLength = 0L,
+                            exportedUri = uri
+                        )
+                    )
+                }
+            }
+
+            _downloads.value = items.sortedWith(
+                compareByDescending<DownloadItemUi> { it.isActive }.thenByDescending { it.contentLength }
+            )
+
+            // بعد أول قراءة للفهرس: أكمل أي نسخ إلى مجلد الأفلام لم يتم قبل إغلاق التطبيق
+            if (!pendingExportChecked) {
+                pendingExportChecked = true
+                retryPendingExports()
+            }
         }, executor)
     }
 
@@ -285,17 +388,103 @@ object DownloadsRepository {
         else -> MimeTypes.VIDEO_MP4
     }
 
-    // ------------------------------------------------------------------ export
+    // ------------------------------------------------------------------ integrity
+
+    private fun isCompleteAndIntact(download: Download): Boolean {
+        val expected = download.contentLength
+        if (expected > 0 && download.bytesDownloaded != expected) {
+            Log.e(TAG, "Size mismatch for ${download.request.id}: ${download.bytesDownloaded}/$expected")
+            return false
+        }
+        return true
+    }
+
+    private fun requeueBrokenDownload(download: Download) {
+        val id = download.request.id
+        val ctx = appContext ?: return
+        val meta = metadata[id] ?: return
+        if (!verifyRetried.add(id)) {
+            Log.e(TAG, "Still broken after retry, leaving it failed: $id")
+            failureNotes[id] = "الملف غير مكتمل بعد إعادة المحاولة"
+            refresh()
+            return
+        }
+        Log.w(TAG, "Re-queueing truncated download: $id")
+        try {
+            // نزيل القديم أولاً ثم نضيفه من جديد بنفس الرؤوس المحفوظة
+            manager?.removeDownload(id)
+        } catch (e: Exception) {
+            Log.e(TAG, "remove before requeue failed: ${e.message}")
+        }
+        startDownload(ctx, id, meta)
+    }
 
     /**
-     * نسخ الملف المكتمل من الكاش إلى مجلد الأفلام العام.
-     * لا ينطبق على HLS: بث HLS مقسّم إلى مقاطع، وجمعه في ملف واحد يحتاج إعادة ترميز
-     * وليست عملية نسخ. لذلك يبقى HLS داخل التطبيق ويُشغَّل من الكاش.
+     * حارس التوقف: يقرأ حالة التنزيل الحقيقية من مدير التنزيل لا من واجهة المستخدم.
+     * أول توقف: إيقاف مؤقت ثم استئناف. الثاني: إيقاف مع سبب ظاهر، بلا حذف صامت.
      */
+    private fun startWatchdog() {
+        if (watchdogStarted) return
+        watchdogStarted = true
+        scope.launch {
+            var lastBytes = mutableMapOf<String, Long>()
+            while (true) {
+                delay(15_000)
+                val m = manager ?: continue
+                val future = m.downloadIndex.getDownloads()
+                future.addListener({
+                    try {
+                        val cursor = future.get()
+                        try {
+                            while (cursor.moveToNext()) {
+                                val download = cursor.download
+                                if (download.state != Download.STATE_DOWNLOADING) continue
+                                val id = download.request.id
+                                val previous = lastBytes[id]
+                                lastBytes[id] = download.bytesDownloaded
+                                if (previous == null || previous != download.bytesDownloaded) {
+                                    stallCounts.remove(id)
+                                    continue
+                                }
+                                val count = (stallCounts[id] ?: 0) + 1
+                                stallCounts[id] = count
+                                if (count >= 2) {
+                                    Log.e(TAG, "Download stalled twice: $id")
+                                    failureNotes[id] = "توقف التنزيل، اضغط استئناف للمحاولة"
+                                    m.pauseDownload(id)
+                                    stallCounts.remove(id)
+                                } else {
+                                    Log.w(TAG, "Download stalled, retrying: $id")
+                                    m.pauseDownload(id)
+                                    m.resumeDownload(id)
+                                }
+                            }
+                        } finally {
+                            cursor.close()
+                        }
+                    } catch (e: Exception) {
+                        Log.e(TAG, "watchdog failed: ${e.message}")
+                    }
+                    refresh()
+                }, executor)
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ export
+
+    private fun retryPendingExports() {
+        val pending = metadata.filterValues { it.exportedUri == null }.keys
+        if (pending.isEmpty()) return
+        _downloads.value.filter { it.id in pending && it.state == Download.STATE_COMPLETED }
+            .forEach { exportIfNeeded(it.id) }
+    }
+
     private fun exportIfNeeded(id: String) {
-        if (!exported.add(id)) return
         val meta = metadata[id] ?: return
+        if (meta.exportedUri != null) return
         if (meta.url.contains(".m3u8", ignoreCase = true) || meta.url.contains(".mpd", ignoreCase = true)) {
+            // HLS يبقى في الكاش: جمعه في ملف واحد إعادة ترميز لا نسخ
             return
         }
         val ctx = appContext ?: return
@@ -310,7 +499,7 @@ object DownloadsRepository {
                     .setUpstreamDataSourceFactory(upstreamFactory())
                     .createDataSource()
 
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val exportedUri: String = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     val values = ContentValues().apply {
                         put(MediaStore.Video.Media.DISPLAY_NAME, fileName)
                         put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
@@ -325,19 +514,35 @@ object DownloadsRepository {
                     values.clear()
                     values.put(MediaStore.Video.Media.IS_PENDING, 0)
                     resolver.update(uri, values, null, null)
-                    Log.d(TAG, "Exported to MediaStore: $fileName")
+                    uri.toString()
                 } else {
                     @Suppress("DEPRECATION")
-                    val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), EXPORT_DIR)
+                    val dir = File(
+                        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES),
+                        EXPORT_DIR
+                    )
                     if (!dir.exists()) dir.mkdirs()
                     val file = File(dir, fileName)
                     file.outputStream().use { out -> copyFromCache(dataSource, meta.url, out) }
                     MediaScannerConnection.scanFile(ctx, arrayOf(file.absolutePath), arrayOf("video/mp4"), null)
-                    Log.d(TAG, "Exported to ${file.absolutePath}")
+                    file.absolutePath
                 }
+
+                meta.exportedUri = exportedUri
+                persistMeta()
+                Log.d(TAG, "Exported: $exportedUri")
+
+                // نسخة واحدة فقط: نحرر نسخة الكاش بعد نجاح النسخ
+                try {
+                    manager?.removeDownload(id)
+                } catch (e: Exception) {
+                    Log.w(TAG, "cache release after export failed: ${e.message}")
+                }
+                refresh()
             } catch (e: Exception) {
                 Log.e(TAG, "export failed for $id: ${e.message}")
-                exported.remove(id)
+                failureNotes[id] = "تم التنزيل لكن تعذّر نسخه إلى مجلد الأفلام"
+                refresh()
             }
         }
     }
@@ -356,96 +561,48 @@ object DownloadsRepository {
         }
     }
 
+    private fun deleteExportedCopy(context: Context, exportedUri: String?) {
+        if (exportedUri.isNullOrEmpty()) return
+        try {
+            val uri = Uri.parse(exportedUri)
+            if (exportedUri.startsWith("content://")) {
+                context.contentResolver.delete(uri, null, null)
+            } else {
+                File(exportedUri).delete()
+                MediaScannerConnection.scanFile(context, arrayOf(exportedUri), null, null)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "deleteExportedCopy failed: ${e.message}")
+        }
+    }
+
     private fun sanitize(name: String): String {
         val cleaned = name.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim()
         return if (cleaned.isEmpty()) "cinematix_video" else cleaned.take(80)
     }
 
-    // ------------------------------------------------------------------ integrity
-
-    /**
-     * التنزيل لا يُعتبر مكتملاً إلا إذا طابق حجم ما نزل الحجم المعلن من السيرفر.
-     * الملف المقطوع يُعاد تنزيله بدلاً من أن يبقى في المكتبة كأنه سليم.
-     */
-    private fun isCompleteAndIntact(download: Download): Boolean {
-        val expected = download.contentLength
-        if (expected > 0 && download.bytesDownloaded != expected) {
-            Log.e(TAG, "Size mismatch for ${download.request.id}: ${download.bytesDownloaded}/$expected")
-            return false
-        }
-        return true
-    }
-
-    private fun requeueBrokenDownload(download: Download) {
-        val id = download.request.id
-        val ctx = appContext ?: return
-        val meta = metadata[id] ?: return
-        if (!verifyRetried.add(id)) {
-            Log.e(TAG, "Download still broken after retry, leaving it failed: $id")
-            try {
-                manager?.removeDownload(id)
-            } catch (_: Exception) {
-            }
-            return
-        }
-        Log.w(TAG, "Re-queueing truncated download: $id")
-        try {
-            val request = DownloadRequest.Builder(id, Uri.parse(meta.url))
-                .setMimeType(mimeFor(meta.url))
-                .setCustomCacheKey(meta.url)
-                .setHttpRequestHeaders(playbackHeaders(null))
-                .build()
-            DownloadService.sendAddDownload(ctx, CinematixDownloadService::class.java, request, true)
-        } catch (e: Exception) {
-            Log.e(TAG, "re-queue failed: ${e.message}")
-        }
-    }
-
-    /**
-     * حارس التوقف: إن مرّت ٣٠ ثانية بلا بايت جديد نعيد المحاولة مرة، وإن تكرر
-     * التوقف نُوقف التنزيل ونتركه بحالة فشل ظاهرة بدلاً من التعليق عند ٩٩٪.
-     */
-    private fun startWatchdog() {
-        if (watchdogStarted) return
-        watchdogStarted = true
-        scope.launch {
-            var lastBytes = mutableMapOf<String, Long>()
-            while (true) {
-                delay(15_000)
-                val m = manager ?: continue
-                val active = _downloads.value.filter { it.state == Download.STATE_DOWNLOADING }
-                active.forEach { item ->
-                    val previous = lastBytes[item.id]
-                    lastBytes[item.id] = item.bytesDownloaded
-                    if (previous != null && previous == item.bytesDownloaded) {
-                        val count = (stallCounts[item.id] ?: 0) + 1
-                        stallCounts[item.id] = count
-                        try {
-                            if (count >= 2) {
-                                Log.e(TAG, "Download stalled twice, failing: ${item.id}")
-                                m.removeDownload(item.id)
-                                stallCounts.remove(item.id)
-                            } else {
-                                Log.w(TAG, "Download stalled, retrying: ${item.id}")
-                                m.pauseDownload(item.id)
-                                m.resumeDownload(item.id)
-                            }
-                        } catch (e: Exception) {
-                            Log.e(TAG, "watchdog action failed: ${e.message}")
-                        }
-                    } else {
-                        stallCounts.remove(item.id)
-                    }
-                }
-                val ids = active.map { it.id }.toSet()
-                lastBytes = lastBytes.filterKeys { it in ids }.toMutableMap()
-            }
-        }
-    }
-
     // ------------------------------------------------------------------ metadata
 
     private fun metaFile(context: Context): File = File(context.filesDir, "download_meta.txt")
+
+    private fun encodeHeaders(headers: Map<String, String>): String =
+        headers.entries.joinToString("&") { (k, v) ->
+            URLEncoder.encode(k, "UTF-8") + "=" + URLEncoder.encode(v, "UTF-8")
+        }
+
+    private fun decodeHeaders(raw: String): Map<String, String> {
+        if (raw.isEmpty()) return emptyMap()
+        return try {
+            raw.split("&").mapNotNull { pair ->
+                val idx = pair.indexOf('=')
+                if (idx <= 0) null
+                else URLDecoder.decode(pair.substring(0, idx), "UTF-8") to
+                    URLDecoder.decode(pair.substring(idx + 1), "UTF-8")
+            }.toMap()
+        } catch (e: Exception) {
+            emptyMap()
+        }
+    }
 
     private fun loadMeta(context: Context) {
         try {
@@ -454,7 +611,15 @@ object DownloadsRepository {
             f.forEachLine { line ->
                 val parts = line.split("\u0001")
                 if (parts.size >= 6) {
-                    metadata[parts[0]] = Meta(parts[1], parts[2], parts[3], parts[4], parts[5])
+                    metadata[parts[0]] = Meta(
+                        contentId = parts[1],
+                        title = parts[2],
+                        poster = parts[3],
+                        contentType = parts[4],
+                        url = parts[5],
+                        headers = if (parts.size >= 7) decodeHeaders(parts[6]) else emptyMap(),
+                        exportedUri = if (parts.size >= 8) parts[7].ifEmpty { null } else null
+                    )
                 }
             }
         } catch (e: Exception) {
@@ -472,7 +637,9 @@ object DownloadsRepository {
                     .append(m.title.replace('\n', ' ')).append('\u0001')
                     .append(m.poster).append('\u0001')
                     .append(m.contentType).append('\u0001')
-                    .append(m.url).append('\n')
+                    .append(m.url).append('\u0001')
+                    .append(encodeHeaders(m.headers)).append('\u0001')
+                    .append(m.exportedUri ?: "").append('\n')
             }
             metaFile(ctx).writeText(sb.toString())
         } catch (e: Exception) {
