@@ -95,6 +95,7 @@ class PreferencesManager private constructor(private val context: Context) {
         private const val KEY_ACTIVE_PROFILE = "active_profile_id_v1"
         private const val KEY_KNOWN_UIDS = "known_account_uids_v1"
         private const val KEY_ACCOUNT_ID = "account_id_v1"
+        private const val KEY_PROFILE_EVER = "profile_ever_v1"
 
         private val KEY_USER_NAME = stringPreferencesKey("user_name")
         private val KEY_USER_LAST_NAME = stringPreferencesKey("user_last_name")
@@ -324,8 +325,14 @@ class PreferencesManager private constructor(private val context: Context) {
 
     fun saveProfiles(profiles: List<ViewingProfile>) {
         val json = gson.toJson(profiles)
-        sharedPreferences.edit().putString(KEY_VIEWING_PROFILES, json).apply()
+        val editor = sharedPreferences.edit().putString(KEY_VIEWING_PROFILES, json)
+        // أثر دائم: إن كان لهذا الجهاز ملف يوماً فلا يُعاد إنشاء ملف جهازي
+        // محذوف عند كل إقلاع بقائمة فارغة
+        if (profiles.isNotEmpty()) editor.putBoolean(KEY_PROFILE_EVER, true)
+        editor.apply()
     }
+
+    fun hasEverHadProfile(): Boolean = sharedPreferences.getBoolean(KEY_PROFILE_EVER, false)
 
     /**
      * تفعيل ملف: المعرّف أولاً لأن كل مفتاح يخصّ الشخص يتغيّر معه، ثم يُسقط
@@ -681,14 +688,9 @@ class PreferencesManager private constructor(private val context: Context) {
 
         if (lastCleanup == 0L || currentTime - lastCleanup >= sevenDaysInMillis) {
 
-            try {
-                val coilCache = context.cacheDir.resolve("image_cache")
-                if (coilCache.exists()) {
-                    coilCache.deleteRecursively()
-                }
-            } catch (e: Exception) {
-                // Ignore errors during cache deletion
-            }
+            // لا نمسّ cacheDir/image_cache: هو كاش Coil، وCoil يديره ويُخرج منه
+            // بنفسه. حذفه كل سبعة أيام كان يمحو الصور من تحت الـImageLoader
+            // الحي، فتعود الصور تُنزَّل من الشبكة بعد كل تنظيف
 
             sharedPreferences.edit().putLong(KEY_LAST_CLEANUP_TIME, currentTime).apply()
         }

@@ -64,6 +64,22 @@ object ImageUrls {
      * بخدمة خارجية ولا يمكن أن يجعل الصورة أسوأ. إطفاء الوكيل لا يُلغي تحسيناً
      * مجانياً.
      */
+    /**
+     * مفتاح الكاش لهذه الصورة عند هذه الشريحة: الرابط الذي نطلبه **والوكيل
+     * مفعّل**، لا الرابط الذي نُقل فعلاً.
+     *
+     * مفتاح Coil كان الرابط النهائي، فيتغيّر بتغيّر النقل لا الصورة: القاطع
+     * يُطفئ الوكيل عشر دقائق فيصير للصورة مفتاح ثانٍ، ومحاولة الإعادة تجلب
+     * الرابط الأصلي فتُخزَّن تحت مفتاح ثالث. وكل عودة إلى البطاقة تُخفق في
+     * الكاش فتُنزّل من جديد. بهذا المفتاح تبقى الصورة نسخة واحدة أيّاً كان
+     * الطريق الذي وصلت منه.
+     */
+    fun cacheKey(url: String?, widthPx: Int): String {
+        val raw = url?.trim().orEmpty()
+        if (raw.isEmpty()) return ""
+        return resolve(raw, widthPx, allowProxy = true) ?: raw
+    }
+
     fun resolve(url: String?, widthPx: Int, allowProxy: Boolean = true): String? {
         val raw = url?.trim().orEmpty()
         if (raw.isEmpty()) return null

@@ -64,7 +64,10 @@ class ProfileRepository private constructor(private val remote: ProfilesDataSour
      * واحدة. بلا هذا تظهر بوابة الزائر لمن له ملف على جهازه.
      */
     private suspend fun materializeLegacyProfile(prefs: PreferencesManager) {
-        if (prefs.getProfiles().isNotEmpty()) return
+        // لا يُعاد إنشاء ملف جهازي حُذف: القائمة الفارغة ليست دليل أول مرة
+        if (prefs.getProfiles().isNotEmpty() || prefs.hasEverHadProfile()) return
+        // هذه الـflows من نوع Flow<String?> والملف لا يقبل null: الغياب هنا
+        // يعني سلسلة فارغة، وهو نفس ما يفعله الملف في حقوله الغائبة
         val name = prefs.userNameFlow.first().orEmpty()
         if (name.isBlank()) return
 
@@ -83,13 +86,46 @@ class ProfileRepository private constructor(private val remote: ProfilesDataSour
     }
 
     /**
+     * ملف محلي من حقول الجهاز بعد تدفق الإعداد، بلا شرط «أول مرة»: هذا اختيار
+     * صريح من المستخدم الآن، لا استنتاج من قائمة فارغة.
+     */
+    suspend fun createLocalFromDevice(context: Context): ViewingProfile? =
+        withContext(Dispatchers.IO) {
+            val prefs = PreferencesManager.getInstance(context)
+            if (prefs.getProfiles().isNotEmpty()) return@withContext prefs.getProfiles().first()
+
+            val name = prefs.userNameFlow.first().orEmpty()
+            if (name.isBlank()) return@withContext null
+
+            create(
+                context = context,
+                uid = null,
+                name = name,
+                avatarUrl = prefs.userAvatarFlow.first().orEmpty(),
+                gender = prefs.userGenderFlow.first().orEmpty(),
+                birthYear = prefs.userBirthYearFlow.first().orEmpty(),
+                birthMonth = prefs.userBirthMonthFlow.first().orEmpty(),
+                isKids = false
+            ).getOrNull()
+        }
+
+    /**
      * ترقية ملف الجهاز إلى ملف أول للحساب — القاعدة المعتمدة: تُرقّى فقط حين
      * لا يملك الحساب ملفات. السجل والقائمة ينتقلان معه إلى المعرّف الجديد.
      */
-    suspend fun promoteLocalProfile(context: Context, uid: String): ViewingProfile? =
-        withContext(Dispatchers.IO) {
+    suspend fun promoteLocalProfile(
+        context: Context,
+        uid: String,
+        localProfileId: String?
+    ): ViewingProfile? = withContext(Dispatchers.IO) {
             val prefs = PreferencesManager.getInstance(context)
-            val local = prefs.getProfiles().firstOrNull { it.id.startsWith("local_") } ?: return@withContext null
+            // المعرّف يأتي من التدفق صراحةً، لا بالبحث عن أي ملف يبدأ بـlocal_:
+            // على جهاز مشترك كان البحث يمنح حساباً جديداً هوية من سبقه
+            if (localProfileId.isNullOrEmpty() || !localProfileId.startsWith("local_")) {
+                return@withContext null
+            }
+            val local = prefs.getProfiles().firstOrNull { it.id == localProfileId }
+                ?: return@withContext null
 
             val promoted = remote.createProfile(
                 uid,

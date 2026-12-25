@@ -138,6 +138,10 @@ class CinematixApplication : Application() {
                     .maxSizeBytes(50 * 1024 * 1024)
                     .build()
             }
+            // الملصقات ثابتة المحتوى: تُستبدل بصورة جديدة لا تُعدَّل في مكانها،
+            // وسياسة الأصل (تخزين Firebase الافتراضية تمنع الكاش) كانت تجعل
+            // كل عودة إلى البطاقة تنزيلاً جديداً
+            .respectCacheHeaders(false)
             .crossfade(true)
             // عنصر نائب موحّد: بطاقة بلا صورة تبدو الآن «صورة ناقصة» لا «بطاقة فارغة»
             .placeholder(R.drawable.ic_image_placeholder)

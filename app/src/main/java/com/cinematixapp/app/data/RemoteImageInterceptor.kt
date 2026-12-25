@@ -61,7 +61,18 @@ class RemoteImageInterceptor(
         val proxyAllowed = proxyEnabled && System.currentTimeMillis() >= disabledUntil.get()
         val target = url?.let { ImageUrls.resolve(it, width, proxyAllowed) }
 
-        val first = if (target != null) request.newBuilder().data(target).build() else request
+        // مفتاح واحد للصورة عند هذه الشريحة، أيّاً كان الطريق: الوكيل أو الأصل
+        val cacheKey = url?.let { ImageUrls.cacheKey(it, width) }.orEmpty()
+
+        val first = if (target != null) {
+            request.newBuilder()
+                .data(target)
+                .memoryCacheKey(cacheKey)
+                .diskCacheKey(cacheKey)
+                .build()
+        } else {
+            request
+        }
         val firstIsProxy = target != null && ImageUrls.isProxyUrl(target)
 
         val firstResult: ImageResult? = if (firstIsProxy) {
@@ -84,7 +95,13 @@ class RemoteImageInterceptor(
         // محاولة ثانية واحدة بعد مهلة قصيرة: قد يكون الفشل عابراً، وCoil لا
         // يعيد المحاولة بنفسه فيبقى العنصر نائباً بلا سبب ظاهر
         delay(RETRY_DELAY_MS)
-        val second = chain.proceed(request)
+        // الإعادة على الرابط الأصلي بنفس مفتاح الكاش: بلا هذا تُخزَّن الصورة
+        // تحت مفتاح ثانٍ فيعود الطلب من الشبكة كلما عُرضت البطاقة
+        val retry = request.newBuilder()
+            .memoryCacheKey(cacheKey)
+            .diskCacheKey(cacheKey)
+            .build()
+        val second = chain.proceed(retry)
         if (second !is ErrorResult) consecutiveFailures.set(0)
         return second
     }

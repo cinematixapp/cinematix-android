@@ -1,28 +1,45 @@
 package com.cinematixapp.app.ui.auth
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.cinematixapp.app.ui.theme.CinematixBackground
 import com.cinematixapp.app.ui.theme.CinematixCyan
 import com.cinematixapp.app.ui.theme.CinematixGradientGreen
 
+/**
+ * شاشة الدخول. الحقول في بطاقة واحدة، والخطأ داخلها، والإجراءات الثانوية
+ * هادئة — فلا تبدو الشاشة استمارة.
+ */
 @Composable
 fun LoginScreen(
     viewModel: AuthViewModel = viewModel(),
@@ -33,7 +50,8 @@ fun LoginScreen(
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     val authState by viewModel.authState.collectAsState()
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val resetMessage by viewModel.resetMessage.collectAsState()
+    val context = LocalContext.current
 
     LaunchedEffect(authState) {
         if (authState is AuthState.Success) {
@@ -42,159 +60,117 @@ fun LoginScreen(
         }
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .background(CinematixBackground)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            // ... (Logo part stays same) ...
-            Text(
-                text = buildAnnotatedString {
-                    withStyle(style = SpanStyle(color = Color.White)) {
-                        append("سينما")
-                    }
-                    withStyle(
-                        style = SpanStyle(
-                            brush = Brush.horizontalGradient(
-                                colors = listOf(CinematixCyan, CinematixGradientGreen)
-                            )
+    AuthBackdrop {
+        AuthColumn {
+            AuthTopBar(onBack = onBack)
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            AuthEntrance {
+                AuthWordmark(size = 30.sp)
+
+                Spacer(modifier = Modifier.height(28.dp))
+
+                Text(
+                    text = "أهلاً بعودتك",
+                    color = Color.White,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "سجّل الدخول لتكمل من حيث توقفت",
+                    color = Color.White.copy(alpha = 0.6f),
+                    fontSize = 14.sp,
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(modifier = Modifier.height(24.dp))
+
+                AuthCard {
+                    AuthField(
+                        value = email,
+                        onValueChange = { email = it.trim() },
+                        placeholder = "البريد الإلكتروني",
+                        keyboardType = KeyboardType.Email,
+                        imeAction = ImeAction.Next
+                    )
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    AuthField(
+                        value = password,
+                        onValueChange = { password = it },
+                        placeholder = "كلمة المرور",
+                        keyboardType = KeyboardType.Password,
+                        imeAction = ImeAction.Done,
+                        isPassword = true
+                    )
+
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        AuthInlineAction(
+                            text = "نسيت كلمة المرور؟",
+                            onClick = { viewModel.sendPasswordReset(email) }
                         )
-                    ) {
-                        append("تيكس")
                     }
-                },
-                fontSize = 48.sp,
-                fontWeight = FontWeight.Bold
-            )
-            
-            Spacer(modifier = Modifier.height(8.dp))
-            
-            Text(
-                text = "استمتع بعالم من الترفيه",
-                color = Color.Gray,
-                fontSize = 16.sp
-            )
-            
-            Spacer(modifier = Modifier.height(48.dp))
-            
-            TextField(
-                value = email,
-                onValueChange = { email = it },
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("البريد الإلكتروني", color = Color.Gray) },
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = Color.White.copy(alpha = 0.05f),
-                    unfocusedContainerColor = Color.White.copy(alpha = 0.05f),
-                    focusedIndicatorColor = CinematixCyan,
-                    unfocusedIndicatorColor = Color.Transparent,
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White
-                ),
-                shape = RoundedCornerShape(12.dp)
-            )
-            
-            Spacer(modifier = Modifier.height(16.dp))
-            
-            TextField(
-                value = password,
-                onValueChange = { password = it },
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("كلمة المرور", color = Color.Gray) },
-                visualTransformation = PasswordVisualTransformation(),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = Color.White.copy(alpha = 0.05f),
-                    unfocusedContainerColor = Color.White.copy(alpha = 0.05f),
-                    focusedIndicatorColor = CinematixCyan,
-                    unfocusedIndicatorColor = Color.Transparent,
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White
-                ),
-                shape = RoundedCornerShape(12.dp)
-            )
 
-            if (authState is AuthState.Error) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = (authState as AuthState.Error).message,
-                    color = Color.Red,
-                    fontSize = 12.sp
-                )
-            }
+                    // الخطأ أحمر، ورسالة إعادة التعيين ليست خطأً فلا تُعرض حمراء
+                    AuthErrorBanner(
+                        message = (authState as? AuthState.Error)?.message
+                    )
 
-            val resetMessage by viewModel.resetMessage.collectAsState()
-            resetMessage?.let { message ->
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = message,
-                    color = CinematixCyan,
-                    fontSize = 12.sp
-                )
-            }
+                    resetMessage?.let { message ->
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = message,
+                            color = CinematixCyan,
+                            fontSize = 12.sp,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
 
-            Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
 
-            TextButton(
-                onClick = { viewModel.sendPasswordReset(email) },
-                enabled = authState !is AuthState.Loading
-            ) {
-                Text(
-                    text = "نسيت كلمة السر؟",
-                    color = Color.Gray,
-                    fontSize = 13.sp
-                )
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Button(
-                onClick = {
-                    viewModel.clearResetMessage()
-                    viewModel.loginUser(context, email, password)
-                },
-                enabled = authState !is AuthState.Loading,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = CinematixCyan),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                if (authState is AuthState.Loading) {
-                    CircularProgressIndicator(modifier = Modifier.size(24.dp), color = Color.Black)
-                } else {
-                    Text("تسجيل الدخول", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    AuthPrimaryButton(
+                        text = "تسجيل الدخول",
+                        loading = authState is AuthState.Loading,
+                        enabled = authState !is AuthState.Loading &&
+                            email.isNotBlank() && password.isNotEmpty(),
+                        onClick = {
+                            viewModel.clearResetMessage()
+                            viewModel.loginUser(context, email, password)
+                        }
+                    )
                 }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "ليس لديك حساب؟",
+                        color = Color.White.copy(alpha = 0.55f),
+                        fontSize = 14.sp
+                    )
+                    AuthInlineAction(text = "أنشئ واحداً", onClick = onNavigateToSignup)
+                }
+
+                Spacer(modifier = Modifier.height(24.dp))
             }
-            
-            Spacer(modifier = Modifier.height(16.dp))
-            
-            TextButton(onClick = onNavigateToSignup) {
-                Text(
-                    text = "ليس لديك حساب؟ إنشاء حساب جديد",
-                    color = Color.Gray,
-                    fontSize = 14.sp
-                )
-            }
-        }
-        
-        IconButton(
-            onClick = onBack,
-            modifier = Modifier
-                .padding(16.dp)
-                .align(Alignment.TopEnd)
-        ) {
-            Icon(Icons.Default.Close, contentDescription = "Close", tint = Color.White)
         }
     }
 }
 
+/**
+ * التسجيل: الخطوة الأولى من اثنتين. الحساب يُنشأ هنا، والملف في الخطوة
+ * التالية — وإن فشلت الثانية فالحساب قائم وصفّ «أكمل إعداد ملفك» في شاشة
+ * الحساب يعيده، فلا يبقى على «1 من 2» بلا مخرج.
+ */
 @Composable
 fun SignupScreen(
     viewModel: AuthViewModel = viewModel(),
@@ -205,8 +181,10 @@ fun SignupScreen(
     var name by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf("") }
+    var localError by remember { mutableStateOf<String?>(null) }
     val authState by viewModel.authState.collectAsState()
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val context = LocalContext.current
 
     LaunchedEffect(authState) {
         if (authState is AuthState.Success) {
@@ -215,127 +193,207 @@ fun SignupScreen(
         }
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .background(CinematixBackground)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            // ... (Title part stays same) ...
-            Text(
-                text = "إنشاء حساب",
-                color = Color.White,
-                fontSize = 32.sp,
-                fontWeight = FontWeight.Bold
-            )
-            
-            Spacer(modifier = Modifier.height(48.dp))
-            
-            TextField(
-                value = name,
-                onValueChange = { name = it },
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("الاسم الكامل", color = Color.Gray) },
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = Color.White.copy(alpha = 0.05f),
-                    unfocusedContainerColor = Color.White.copy(alpha = 0.05f),
-                    focusedIndicatorColor = CinematixCyan,
-                    unfocusedIndicatorColor = Color.Transparent,
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White
-                ),
-                shape = RoundedCornerShape(12.dp)
-            )
-            
-            Spacer(modifier = Modifier.height(16.dp))
-            
-            TextField(
-                value = email,
-                onValueChange = { email = it },
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("البريد الإلكتروني", color = Color.Gray) },
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = Color.White.copy(alpha = 0.05f),
-                    unfocusedContainerColor = Color.White.copy(alpha = 0.05f),
-                    focusedIndicatorColor = CinematixCyan,
-                    unfocusedIndicatorColor = Color.Transparent,
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White
-                ),
-                shape = RoundedCornerShape(12.dp)
-            )
-            
-            Spacer(modifier = Modifier.height(16.dp))
-            
-            TextField(
-                value = password,
-                onValueChange = { password = it },
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("كلمة المرور", color = Color.Gray) },
-                visualTransformation = PasswordVisualTransformation(),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = Color.White.copy(alpha = 0.05f),
-                    unfocusedContainerColor = Color.White.copy(alpha = 0.05f),
-                    focusedIndicatorColor = CinematixCyan,
-                    unfocusedIndicatorColor = Color.Transparent,
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White
-                ),
-                shape = RoundedCornerShape(12.dp)
-            )
+    // ما يفرضه التطبيق فعلاً: طول لا يقل عن حد Firebase، وتأكيد مطابق.
+    // لا نضيف شرطاً لا يفرضه الخادم، ولا نُعلن شرطاً لا نفحصه
+    val lengthOk = password.length >= MIN_PASSWORD
+    val confirmOk = confirm.isNotEmpty() && confirm == password
+    val canSubmit = name.isNotBlank() && email.isNotBlank() && lengthOk && confirmOk
 
-            if (authState is AuthState.Error) {
-                Spacer(modifier = Modifier.height(8.dp))
+    AuthBackdrop {
+        AuthColumn {
+            AuthTopBar(onBack = onBack)
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            AuthEntrance {
+                StepIndicator(step = 1, total = 2)
+
+                Spacer(modifier = Modifier.height(20.dp))
+
                 Text(
-                    text = (authState as AuthState.Error).message,
-                    color = Color.Red,
-                    fontSize = 12.sp
+                    text = "أنشئ حسابك",
+                    color = Color.White,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold
                 )
-            }
-            
-            Spacer(modifier = Modifier.height(24.dp))
-            
-            Button(
-                onClick = { viewModel.signupUser(context, name, email, password) },
-                enabled = authState !is AuthState.Loading,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = CinematixCyan),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                if (authState is AuthState.Loading) {
-                    CircularProgressIndicator(modifier = Modifier.size(24.dp), color = Color.Black)
-                } else {
-                    Text("إنشاء الحساب", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "خطوة واحدة، ثم نجهّز ملفك",
+                    color = Color.White.copy(alpha = 0.6f),
+                    fontSize = 14.sp,
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(modifier = Modifier.height(20.dp))
+
+                AuthCard {
+                    AuthField(
+                        value = name,
+                        onValueChange = { name = it; localError = null },
+                        placeholder = "الاسم الكامل",
+                        imeAction = ImeAction.Next
+                    )
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    AuthField(
+                        value = email,
+                        onValueChange = { email = it.trim(); localError = null },
+                        placeholder = "البريد الإلكتروني",
+                        keyboardType = KeyboardType.Email,
+                        imeAction = ImeAction.Next
+                    )
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    AuthField(
+                        value = password,
+                        onValueChange = { password = it; localError = null },
+                        placeholder = "كلمة المرور",
+                        keyboardType = KeyboardType.Password,
+                        imeAction = ImeAction.Next,
+                        isPassword = true
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    ChecklistRow(
+                        checked = lengthOk,
+                        text = "$MIN_PASSWORD أحرف على الأقل"
+                    )
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    AuthField(
+                        value = confirm,
+                        onValueChange = { confirm = it; localError = null },
+                        placeholder = "تأكيد كلمة المرور",
+                        keyboardType = KeyboardType.Password,
+                        imeAction = ImeAction.Done,
+                        isPassword = true
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    ChecklistRow(
+                        checked = confirmOk,
+                        text = "تأكيد كلمة المرور مطابق"
+                    )
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    AuthErrorBanner(
+                        message = localError
+                            ?: (authState as? AuthState.Error)?.message
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    AuthPrimaryButton(
+                        text = "إنشاء الحساب",
+                        loading = authState is AuthState.Loading,
+                        enabled = canSubmit && authState !is AuthState.Loading,
+                        onClick = {
+                            localError = null
+                            when {
+                                name.isBlank() -> localError = "اكتب اسمك الكامل"
+                                !email.contains("@") -> localError = "بريد إلكتروني غير صالح"
+                                !lengthOk -> localError = "كلمة المرور قصيرة جداً"
+                                !confirmOk -> localError = "تأكيد كلمة المرور غير مطابق"
+                                else -> viewModel.signupUser(context, name, email, password)
+                            }
+                        }
+                    )
                 }
-            }
-            
-            Spacer(modifier = Modifier.height(16.dp))
-            
-            TextButton(onClick = onNavigateToLogin) {
-                Text(
-                    text = "لديك حساب بالفعل؟ تسجيل الدخول",
-                    color = Color.Gray,
-                    fontSize = 14.sp
-                )
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "لديك حساب؟",
+                        color = Color.White.copy(alpha = 0.55f),
+                        fontSize = 14.sp
+                    )
+                    AuthInlineAction(text = "سجّل الدخول", onClick = onNavigateToLogin)
+                }
+
+                Spacer(modifier = Modifier.height(24.dp))
             }
         }
-        
-        IconButton(
-            onClick = onBack,
+    }
+}
+
+/**
+ * حد كلمة المرور الذي يفرضه Firebase فعلاً. لا يفرض التطبيق أي شرط إضافي،
+ * ولا يُعرض في القائمة شرط لا يفحصه الكود.
+ */
+private const val MIN_PASSWORD = 6
+
+@Composable
+private fun AuthTopBar(onBack: () -> Unit) {
+    Row(modifier = Modifier.fillMaxWidth()) {
+        IconButton(onClick = onBack) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = "رجوع",
+                tint = Color.White
+            )
+        }
+    }
+}
+
+@Composable
+private fun StepIndicator(step: Int, total: Int) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        repeat(total) { index ->
+            Box(
+                modifier = Modifier
+                    .padding(horizontal = 3.dp)
+                    .size(width = if (index + 1 == step) 22.dp else 8.dp, height = 8.dp)
+                    .background(
+                        if (index + 1 == step) CinematixCyan
+                        else Color.White.copy(alpha = 0.18f),
+                        CircleShape
+                    )
+            )
+        }
+        Spacer(modifier = Modifier.size(8.dp))
+        Text(
+            text = "$step من $total",
+            color = Color.White.copy(alpha = 0.55f),
+            fontSize = 12.sp
+        )
+    }
+}
+
+@Composable
+private fun ChecklistRow(checked: Boolean, text: String) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Box(
             modifier = Modifier
-                .padding(16.dp)
-                .align(Alignment.TopEnd)
-        ) {
-            Icon(Icons.Default.Close, contentDescription = "Close", tint = Color.White)
-        }
+                .size(14.dp)
+                .background(
+                    if (checked) CinematixGradientGreen.copy(alpha = 0.25f)
+                    else Color.White.copy(alpha = 0.06f),
+                    CircleShape
+                )
+        )
+        Spacer(modifier = Modifier.size(8.dp))
+        Text(
+            text = text,
+            color = if (checked) Color.White.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.45f),
+            fontSize = 12.sp
+        )
     }
 }

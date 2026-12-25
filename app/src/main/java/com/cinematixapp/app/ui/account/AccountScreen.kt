@@ -54,6 +54,7 @@ import com.cinematixapp.app.data.Content
 import com.cinematixapp.app.data.PlaybackProgress
 import com.cinematixapp.app.PreferencesManager
 import com.cinematixapp.app.data.ProfileRepository
+import com.cinematixapp.app.ui.auth.AccountGateScreen
 import kotlinx.coroutines.launch
 import com.cinematixapp.app.ui.theme.CairoFontFamily
 import com.cinematixapp.app.ui.theme.CinematixCyan
@@ -108,9 +109,19 @@ fun AccountScreen(
             ProfileRepository.getInstance().activeProfile(PreferencesManager.getInstance(context))
         )
     }
+    // لا تُعرض شاشة «أنشئ ملفك الأول» قبل أن تُقرأ الملفات: كانت تظهر لحظة
+    // بين عودة الدخول وانتهاء الجلب، فيُنشئ المستخدم ملفاً ثانياً بلا قصد
+    var profilesLoaded by remember { mutableStateOf(false) }
+
     LaunchedEffect(accountEmail, profilesVersion) {
+        profilesLoaded = false
+        ProfileRepository.getInstance().bootstrap(
+            context,
+            com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid
+        )
         activeProfile = ProfileRepository.getInstance()
             .activeProfile(PreferencesManager.getInstance(context))
+        profilesLoaded = true
     }
 
     val emailVerified = remember(accountEmail) {
@@ -129,92 +140,24 @@ fun AccountScreen(
         viewModel.loadProfileData(context)
     }
 
-    if (isInitialLoading) {
+    if (isInitialLoading || !profilesLoaded) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(PremiumBackgroundGradient)
-        )
-    } else if (accountEmail == null && activeProfile == null && !showVisitorSetup) {
-        // Visitor Page
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
                 .background(PremiumBackgroundGradient),
             contentAlignment = Alignment.Center
         ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.padding(24.dp)
-            ) {
-                Icon(
-                    Icons.Default.Person,
-                    contentDescription = null,
-                    tint = CinematixCyan.copy(alpha = 0.5f),
-                    modifier = Modifier.size(120.dp)
-                )
-                Spacer(modifier = Modifier.height(24.dp))
-                Text(
-                    text = buildAnnotatedString {
-                        withStyle(style = SpanStyle(color = Color.White)) {
-                            append("مرحباً بك في سينما")
-                        }
-                        withStyle(
-                            style = SpanStyle(
-                                brush = Brush.horizontalGradient(
-                                    colors = listOf(CinematixCyan, CinematixGradientGreen)
-                                )
-                            )
-                        ) {
-                            append("تيكس")
-                        }
-                    },
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = "أنشئ ملفك الشخصي لتجربة مشاهدة مخصصة",
-                    color = Color.White.copy(alpha = 0.6f),
-                    fontSize = 16.sp,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(modifier = Modifier.height(40.dp))
-                CinematixPrimaryButton(
-                    text = "إنشاء ملف شخصي",
-                    onClick = { 
-                        showVisitorSetup = true 
-                        onSetupToggle(true)
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                // المدخل الوحيد إلى شاشة الدخول: كان التطبيق يصل إليها من شاشة
-                // إنشاء الحساب فقط، فلا يجدها من يملك حساباً بالفعل
-                TextButton(onClick = { onNavigate("login") }) {
-                    Text(
-                        text = "لدي حساب — تسجيل الدخول",
-                        color = CinematixCyan,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
-
-                TextButton(onClick = { onNavigate("home") }) {
-                    Text(
-                        text = "إلغاء",
-                        color = Color.White.copy(alpha = 0.6f),
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
-            }
+            CircularProgressIndicator(color = CinematixCyan, strokeWidth = 2.dp)
         }
+    } else if (accountEmail == null && activeProfile == null && !showVisitorSetup) {
+        AccountGateScreen(
+            onSignUp = { onNavigate("signup") },
+            onSignIn = { onNavigate("login") },
+            onContinueWithoutAccount = {
+                showVisitorSetup = true
+                onSetupToggle(true)
+            }
+        )
     } else if (accountEmail == null && activeProfile == null && showVisitorSetup) {
         ProfileSetupFlow(
             onComplete = { 
@@ -222,7 +165,7 @@ fun AccountScreen(
                 onSetupToggle(false)
                 viewModel.loadProfileData(context)
                 scope.launch {
-                    ProfileRepository.getInstance().bootstrap(context, null)
+                    ProfileRepository.getInstance().createLocalFromDevice(context)
                     profilesVersion += 1
                 }
             },

@@ -37,6 +37,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import com.cinematixapp.app.ui.auth.AuthGlow
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -128,6 +129,7 @@ fun ProfilePickerScreen(
             .statusBarsPadding()
             .background(PremiumBackgroundGradient)
     ) {
+        AuthGlow()
         Column(modifier = Modifier.fillMaxSize()) {
 
             Row(

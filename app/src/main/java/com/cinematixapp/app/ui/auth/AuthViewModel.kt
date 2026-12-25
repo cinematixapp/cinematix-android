@@ -131,7 +131,10 @@ class AuthViewModel : ViewModel() {
                 // للأطفال مع الحساب. وإن كان على الجهاز ملف جهازي فهو يُرقّى
                 // إلى الملف الأول بدل إنشاء ملف ثانٍ يحمل اسمه
                 val profiles = ProfileRepository.getInstance()
-                val promoted = profiles.promoteLocalProfile(context, newUser.uid)
+                // ملف الضيف يُرقّى فقط إن كان هو الملف النشط في هذه الجلسة،
+                // ويُمرَّر معرّفه صراحةً بدل البحث عن أي ملف محلي
+                val localProfileId = prefs.activeProfileId().takeIf { it.startsWith("local_") }
+                val promoted = profiles.promoteLocalProfile(context, newUser.uid, localProfileId)
                 if (promoted == null) {
                     profiles.create(
                         context = context,
@@ -224,7 +227,12 @@ class AuthViewModel : ViewModel() {
             code.contains("TOO_MANY_REQUESTS") -> "محاولات كثيرة، حاول بعد قليل"
             e.message?.contains("profile-create-failed") == true ->
                 "تم إنشاء الحساب لكن تعذّر حفظ ملفك الشخصي. سجّل الدخول وسيُستكمل تلقائياً"
-            else -> "حدث خطأ غير متوقع: ${e.localizedMessage}"
+            else -> {
+                // لا يُلحق نص Firebase الإنجليزي برسالة عربية: كان يظهر
+                // للمستخدم في كل خطأ غير مصنّف
+                android.util.Log.e("AuthViewModel", "Unmapped auth error: ${e.localizedMessage}")
+                "تعذّر إتمام العملية. تحقّق من الاتصال وحاول مرة أخرى"
+            }
         }
     }
 
