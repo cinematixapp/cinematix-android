@@ -65,6 +65,26 @@ class CinematixApplication : Application() {
         }
     }
 
+    /**
+     * وكيل الصور مفعّل ما لم تُضبط القيمة في اللوحة على false.
+     * بلا قيمة في اللوحة (VALUE_SOURCE_STATIC) يبقى مفعّلاً: هو الافتراضي،
+     * والإطفاء قرار يُتخذ هناك لا في الكود.
+     */
+    private fun imageProxyEnabled(): Boolean = try {
+        val rc = com.google.firebase.remoteconfig.FirebaseRemoteConfig.getInstance()
+        val value = rc.getValue(KEY_USE_IMAGE_PROXY)
+        if (value.source ==
+            com.google.firebase.remoteconfig.FirebaseRemoteConfig.VALUE_SOURCE_STATIC
+        ) {
+            true
+        } else {
+            rc.getBoolean(KEY_USE_IMAGE_PROXY)
+        }
+    } catch (e: Exception) {
+        Log.w("CinematixApp", "Image proxy flag unreadable, assuming on: ${e.message}")
+        true
+    }
+
     private fun setupCoil() {
         val okHttpClient = OkHttpClient.Builder()
             .connectTimeout(30, TimeUnit.SECONDS)
@@ -75,7 +95,10 @@ class CinematixApplication : Application() {
         val imageLoader = ImageLoader.Builder(this)
             .okHttpClient(okHttpClient)
             // كل صورة بعيدة تمرّ من هنا: العرض والتحويل إلى wsrv في مكان واحد
-            .components { add(WsrvImageInterceptor()) }
+            .components {
+                // مفتاح إطفاء من Remote Config: سوق يقيّد wsrv لا ينتظر إصداراً
+                if (imageProxyEnabled()) add(WsrvImageInterceptor())
+            }
             .memoryCache { MemoryCache.Builder(this).maxSizePercent(0.40).build() }
             .diskCache {
                 DiskCache.Builder()
@@ -87,5 +110,9 @@ class CinematixApplication : Application() {
             .crossfade(true)
             .build()
         Coil.setImageLoader(imageLoader)
+    }
+
+    private companion object {
+        const val KEY_USE_IMAGE_PROXY = "use_image_proxy"
     }
 }

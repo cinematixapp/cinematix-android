@@ -3,9 +3,12 @@ package com.cinematixapp.app.data
 import android.net.Uri
 import android.util.Log
 import coil.intercept.Interceptor
+import coil.network.HttpException
 import coil.request.ErrorResult
 import coil.request.ImageResult
 import coil.size.pxOrElse
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
@@ -19,9 +22,13 @@ import java.util.concurrent.atomic.AtomicLong
  * الكاش: الرابط الملفوف هو مفتاح الكاش على القرص وفي الذاكرة، لأن Coil يقرأ
  * الكاش بعد هذا الاعتراض لا قبله.
  *
- * الفشل: إن لم يستجب wsrv تُعاد الصورة الأصلية، فلا تظهر شاشة فارغة. وبعد
- * ثلاثة إخفاقات متتالية يتوقف اللفّ عشر دقائق، حتى لا يدفع كل جهاز محجوب
- * ثمن محاولة فاشلة مع كل صورة.
+ * الزمن: للوكيل سقف خاص به أقصر من مهلة عميل الصور (30 ثانية). خدمة تقبل
+ * الطلب ثم تسكت ليست أسوأ من خدمة ساقطة فقط، بل أسوأ: كل صورة تنتظر السقف
+ * قبل أن تعود إلى أصلها.
+ *
+ * الفشل: 4xx يعني أن هذه الصورة بالذات ميتة، فلا يُحتسب في القاطع. يُحتسب
+ * IOException و5xx فقط، أي أن الوكيل نفسه هو المتعطّل. وبعد ثلاثة إخفاقات
+ * متتالية يتوقف اللفّ عشر دقائق.
  */
 class WsrvImageInterceptor : Interceptor {
 
@@ -41,16 +48,41 @@ class WsrvImageInterceptor : Interceptor {
         val width = chain.size.width.pxOrElse { ImageUrls.DEFAULT_WIDTH }
         val wrapped = ImageUrls.wrap(url, width) ?: return chain.proceed(request)
 
-        val result = chain.proceed(request.newBuilder().data(wrapped).build())
+        val result = withTimeoutOrNull(WSRV_TIMEOUT_MS) {
+            chain.proceed(request.newBuilder().data(wrapped).build())
+        }
+        if (result == null) {
+            // إلغاء المهلة يلغي نداء OkHttp نفسه، فلا يبقى طلب معلّق في الخلفية
+            onFailure()
+            Log.w(TAG, "wsrv timed out after ${WSRV_TIMEOUT_MS}ms, original URL instead")
+            return chain.proceed(request)
+        }
         if (result !is ErrorResult) {
             consecutiveFailures.set(0)
             return result
         }
-
-        // wsrv لم يستجب: الأصلية بدل لا شيء
-        onFailure()
+        if (isProxyDown(result.throwable)) {
+            onFailure()
+        } else {
+            // الوكيل ردّ (4xx): هو حيّ، وهذه الصورة هي الميتة
+            consecutiveFailures.set(0)
+        }
         Log.w(TAG, "wsrv failed, original URL instead: ${result.throwable.message}")
         return chain.proceed(request)
+    }
+
+    /** هل الخطأ يعني أن الوكيل ساقط، لا أن الصورة نفسها مفقودة؟ */
+    private fun isProxyDown(error: Throwable?): Boolean {
+        var cause: Throwable? = error
+        var depth = 0
+        while (cause != null && depth < 5) {
+            // قبل IOException: HttpException يرثها، و4xx منها ليس سقوطاً
+            if (cause is HttpException) return cause.response.code in 500..599
+            if (cause is IOException) return true
+            cause = cause.cause.takeIf { it !== cause }
+            depth++
+        }
+        return false
     }
 
     private fun onFailure() {
@@ -62,6 +94,10 @@ class WsrvImageInterceptor : Interceptor {
 
     private companion object {
         const val TAG = "WsrvImage"
+
+        /** أقصر من مهلة عميل الصور (30 ثانية) بفارق واضح */
+        const val WSRV_TIMEOUT_MS = 8_000L
+
         const val FAILURES_BEFORE_DISABLE = 3
         const val DISABLE_MS = 10 * 60 * 1000L
     }

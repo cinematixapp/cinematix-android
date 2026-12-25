@@ -392,7 +392,6 @@ class HomeViewModel : ViewModel() {
                     }
                     _dynamicSections.value = sections
                     _isDynamicLoading.value = false
-                    preloadSectionImages(sections)
                 } else if (!isFromCache) {
                     _isDynamicLoading.value = false
                 }
@@ -429,64 +428,6 @@ class HomeViewModel : ViewModel() {
         }
     }
 
-    private fun preloadSectionImages(sections: List<com.cinematixapp.app.data.ResolvedCarousel>) {
-        val context = prefs?.getContext() ?: return
-        viewModelScope.launch(Dispatchers.IO) {
-            // جلب الأقسام بالأولوية (Lazy Loading): معالجة وتحميل الأقسام المرئية الأولى أولاً (أول 3 أقسام)
-            val prioritySections = sections.take(3)
-            val remainingSections = sections.drop(3)
-
-            prioritySections.forEach { section ->
-                section.items.take(4).forEach { content ->
-                    val posterUrl = prefetchUrl(
-                        ImageUtils.optimizePosterUrl(content.poster),
-                        ImageUrls.WIDTH_POSTER
-                    )
-                    if (posterUrl.isNotEmpty()) {
-                        val request = coil.request.ImageRequest.Builder(context)
-                            .data(posterUrl)
-                            .precision(coil.size.Precision.INEXACT)
-                            .diskCachePolicy(coil.request.CachePolicy.ENABLED)
-                            .memoryCachePolicy(coil.request.CachePolicy.ENABLED)
-                            .build()
-                        coil.Coil.imageLoader(context).enqueue(request)
-                    }
-
-                    if (section.displayType == "horizontal_card" || section.displayType == "hybrid") {
-                        val backdropUrl = prefetchUrl(
-                            ImageUtils.optimizeBackdropUrl(content.displayBackdrop),
-                            ImageUrls.WIDTH_BACKDROP
-                        )
-                        if (backdropUrl.isNotEmpty()) {
-                            val request = coil.request.ImageRequest.Builder(context)
-                                .data(backdropUrl)
-                                .precision(coil.size.Precision.INEXACT)
-                                .build()
-                            coil.Coil.imageLoader(context).enqueue(request)
-                        }
-                    }
-                }
-            }
-
-            // تحميل باقي الأقسام في الخلفية لاحقاً بدون تأخير الجزء المرئي
-            remainingSections.forEach { section ->
-                section.items.take(3).forEach { content ->
-                    val posterUrl = prefetchUrl(
-                        ImageUtils.optimizePosterUrl(content.poster),
-                        ImageUrls.WIDTH_POSTER
-                    )
-                    if (posterUrl.isNotEmpty()) {
-                        val request = coil.request.ImageRequest.Builder(context)
-                            .data(posterUrl)
-                            .precision(coil.size.Precision.INEXACT)
-                            .build()
-                        coil.Coil.imageLoader(context).enqueue(request)
-                    }
-                }
-            }
-        }
-    }
-
     /**
      * رابط التسخين المسبق: ملفوف بعرض الشريحة نفسها حتى يصيب الكاش الذي
      * ستقرأه البطاقة. لو لفّ كل طلب بعرضه الخاص لنزّلت البطاقة صورتها مرة ثانية.
@@ -495,11 +436,15 @@ class HomeViewModel : ViewModel() {
 
     private fun preloadHeroImages(items: List<Content>) {
         val context = prefs?.getContext() ?: return
+        // الهيرو بعرض الشاشة نفسه: الطلب والتسخين يقعان في دلو العرض ذاته على
+        // أي جهاز، بدل ثابت قد يخالف ما تحسبه الشريحة
+        val dm = context.resources.displayMetrics
+        val heroWidth = (context.resources.configuration.screenWidthDp * dm.density).toInt()
         viewModelScope.launch(Dispatchers.IO) {
             items.take(3).forEach { content ->
                 val backdropUrl = prefetchUrl(
                     ImageUtils.optimizeHeroUrl(content.displayBackdrop),
-                    ImageUrls.WIDTH_HERO
+                    heroWidth
                 )
                 if (backdropUrl.isNotEmpty()) {
                     val request = coil.request.ImageRequest.Builder(context)
