@@ -4,6 +4,7 @@ import android.util.Log
 import com.cinematixapp.app.network.PlayerNetworkManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -180,9 +181,10 @@ object YouTubeStreams {
             value.contains("music.youtube.com/watch")
     }
 
-    /** معرّف الفيديو من أي صيغة رابط يوتيوب معروفة. */
-    fun videoId(url: String): String? {
-        val value = url.trim()
+    /** معرّف الفيديو من أي صيغة رابط يوتيوب معروفة، أو null لرابط غائب أو فارغ. */
+    fun videoId(url: String?): String? {
+        val value = url?.trim().orEmpty()
+        if (value.isEmpty()) return null
         val patterns = listOf(
             Regex("[?&]v=([A-Za-z0-9_-]{11})"),
             Regex("youtu\\.be/([A-Za-z0-9_-]{11})"),
@@ -420,6 +422,9 @@ object YouTubeStreams {
      */
     private fun watchPageCall(videoId: String, attempt: Attempt): PlayerResult {
         val label = attempt.label
+        // الكوكيز أولاً في وعاء العميل: OkHttp يستبدل أي رأس Cookie بما في الوعاء،
+        // فبذور PREF/SOCS/GPS لا تصل إلا إن كانت في الوعاء نفسه
+        val seeded = seedWatchCookies()
         return try {
             val request = Request.Builder()
                 .url("https://www.youtube.com/watch?v=$videoId&bpctr=9999999999&has_verified=1&hl=en")
@@ -427,7 +432,7 @@ object YouTubeStreams {
                 .header("accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
                 .header("accept-language", "en-us,en;q=0.5")
                 .header("sec-fetch-mode", "navigate")
-                .header("cookie", WATCH_COOKIES)
+                .apply { if (!seeded) header("cookie", WATCH_COOKIES) }
                 .build()
 
             PlayerNetworkManager.okHttpClient.newCall(request).execute().use { response ->
@@ -438,13 +443,14 @@ object YouTubeStreams {
                 if (html.isEmpty()) {
                     return PlayerResult(attempt.client, label, error = "$label: watch-page empty")
                 }
-                val cookies = mergeCookies(response.headers.values("set-cookie"))
                 val visitor = ytcfgValue(html, "VISITOR_DATA")
                 val sts = ytcfgNumber(html, "STS")
-                if (visitor.isNullOrEmpty() || sts == null) {
+                val pageVersion = ytcfgValue(html, "INNERTUBE_CLIENT_VERSION")
+                if (visitor.isNullOrEmpty() || sts == null || pageVersion.isNullOrEmpty()) {
                     val missing = buildList {
                         if (visitor.isNullOrEmpty()) add("visitorData")
                         if (sts == null) add("STS")
+                        if (pageVersion.isNullOrEmpty()) add("INNERTUBE_CLIENT_VERSION")
                     }
                     return PlayerResult(
                         attempt.client,
@@ -452,12 +458,49 @@ object YouTubeStreams {
                         error = "$label: watch-page no-ytcfg (missing ${missing.joinToString("+")})"
                     )
                 }
-                playerCall(videoId, attempt, visitor, cookies, sts)
+                // هوية الزائر أصدرتها جلسة ويب، فتُقرن بالعميل WEB نفسه، ونسخته
+                // من الصفحة لا من ثابت عندنا: زائر ويب مع عميل أندرويد قرانٌ خاطئ
+                val webClient = YtClient(
+                    name = "WEB",
+                    number = "1",
+                    version = pageVersion,
+                    userAgent = DESKTOP_USER_AGENT,
+                    extra = emptyMap()
+                )
+                playerCall(videoId, Attempt(label, webClient, watchPage = true), visitor, WATCH_COOKIES.takeIf { !seeded }, sts)
             }
         } catch (e: Exception) {
             Log.w(TAG, "$label watch page failed: ${e.javaClass.name}: ${e.message}")
             PlayerResult(attempt.client, label, error = "$label: ${e.javaClass.simpleName}: ${e.message}")
         }
+    }
+
+    /**
+     * يزرع كوكيز البداية في وعاء عميل OkHttp. لا يُفشل المحاولة إن فشل:
+     * عندها تُرسل الكوكيز كرأس مباشرة كما كان
+     */
+    private fun seedWatchCookies(): Boolean = try {
+        val jar = PlayerNetworkManager.okHttpClient.cookieJar
+        val url = "https://www.youtube.com/".toHttpUrl()
+        val cookies = WATCH_COOKIES.split(';').mapNotNull { raw ->
+            val pair = raw.trim()
+            val eq = pair.indexOf('=')
+            if (eq <= 0) {
+                null
+            } else {
+                okhttp3.Cookie.Builder()
+                    .domain("youtube.com")
+                    .path("/")
+                    .name(pair.substring(0, eq))
+                    .value(pair.substring(eq + 1))
+                    .build()
+            }
+        }
+        jar.saveFromResponse(url, cookies)
+        true
+    } catch (e: Exception) {
+        Log.w(TAG, "watch cookie seeding failed: ${e.javaClass.name}: ${e.message}")
+        false
     }
 
     /** قيمة نصية من ‎ytcfg.set({...}) في صفحة المشاهدة. */
@@ -467,17 +510,6 @@ object YouTubeStreams {
     /** قيمة رقمية من ‎ytcfg.set({...})، مثل STS. */
     private fun ytcfgNumber(html: String, key: String): Int? =
         Regex("\"$key\"\\s*:\\s*\"?(\\d+)\"?").find(html)?.groupValues?.getOrNull(1)?.toIntOrNull()
-
-    /** كوكيز الصفحة: البداية، ثم ما ضبطه الردّ، والأخير يفوز عند التكرار. */
-    private fun mergeCookies(setCookies: List<String>): String {
-        val jar = LinkedHashMap<String, String>()
-        (WATCH_COOKIES.split(';') + setCookies.map { it.substringBefore(';') }).forEach { raw ->
-            val pair = raw.trim()
-            val eq = pair.indexOf('=')
-            if (eq > 0) jar[pair.substring(0, eq)] = pair.substring(eq + 1)
-        }
-        return jar.entries.joinToString("; ") { "${it.key}=${it.value}" }
-    }
 
     /** يقرأ ردّ المشغّل: الحالة، ثم المسارات، ثم الترجمات. */
     private fun readResponse(attempt: Attempt, text: String): PlayerResult {
