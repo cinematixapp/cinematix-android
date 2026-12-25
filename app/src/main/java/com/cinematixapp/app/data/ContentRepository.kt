@@ -1607,12 +1607,10 @@ class ContentRepository private constructor() {
      * Toggles a content item in the user's Firestore watchlist.
      * If it exists, it removes it. If not, it adds it.
      */
-    suspend fun toggleWatchlist(userId: String, content: Content): Result<Unit> = try {
-        if (userId.isEmpty()) throw Exception("User not logged in")
+    suspend fun toggleWatchlist(userId: String, profileId: String, content: Content): Result<Unit> = try {
+        if (userId.isEmpty() || profileId.isEmpty()) throw Exception("User or profile not selected")
         
-        val watchlistRef = firestore.collection("users_data")
-            .document(userId)
-            .collection("watchlist")
+        val watchlistRef = profileWatchlist(userId, profileId)
             .document(content.safeId)
 
         val doc = watchlistRef.get().await()
@@ -1637,11 +1635,50 @@ class ContentRepository private constructor() {
     }
 
     /** إضافة صريحة (لا قلب) — تستخدمها الكتابة من الواجهة والهجرة. */
-    suspend fun addToWatchlist(userId: String, content: Content): Result<Unit> = try {
-        if (userId.isEmpty()) throw Exception("User not logged in")
+    /**
+     * قائمة الحساب صارت لكل ملف: users_data/{uid}/profiles/{pid}/watchlist.
+     * بلا معرّف ملف صالح لا يوجد مسار، والكتابة تُرفض بدل أن تسقط على مسار
+     * مشترك بين الملفات — وهو الكسر الذي جعل قائمة ملف تظهر في ملف آخر.
+     */
+    private fun profileWatchlist(userId: String, profileId: String) =
         firestore.collection("users_data")
             .document(userId)
+            .collection("profiles")
+            .document(profileId)
             .collection("watchlist")
+
+    /**
+     * مرة واحدة عند الترقية: القائمة التي كانت على مستوى الحساب قبل الملفات
+     * تُنسخ إلى قائمة الملف النشط. لا تُحذف من مكانها القديم: النسخ لا يستحق
+     * حذف بيانات، والمسار القديم يُغلق بعد أن يستقر التحديث عند الناس.
+     */
+    suspend fun migrateAccountWatchlistToProfile(userId: String, profileId: String): Int = try {
+        if (userId.isEmpty() || profileId.isEmpty()) 0
+        else {
+            val legacy = firestore.collection("users_data")
+                .document(userId)
+                .collection("watchlist")
+                .get()
+                .await()
+            val target = profileWatchlist(userId, profileId)
+            val existing = target.get().await()
+            if (legacy.isEmpty || !existing.isEmpty) {
+                0
+            } else {
+                legacy.documents.forEach { document ->
+                    target.document(document.id).set(document.data ?: emptyMap<String, Any>()).await()
+                }
+                legacy.size()
+            }
+        }
+    } catch (e: Exception) {
+        android.util.Log.e("ContentRepository", "Watchlist profile migration failed: ${e.message}")
+        0
+    }
+
+    suspend fun addToWatchlist(userId: String, profileId: String, content: Content): Result<Unit> = try {
+        if (userId.isEmpty() || profileId.isEmpty()) throw Exception("User or profile not selected")
+        profileWatchlist(userId, profileId)
             .document(content.safeId)
             .set(
                 hashMapOf(
@@ -1661,11 +1698,9 @@ class ContentRepository private constructor() {
     }
 
     /** إزالة صريحة بالمعرّف — لا تحتاج وثيقة كاملة. */
-    suspend fun removeFromWatchlist(userId: String, contentId: String): Result<Unit> = try {
-        if (userId.isEmpty()) throw Exception("User not logged in")
-        firestore.collection("users_data")
-            .document(userId)
-            .collection("watchlist")
+    suspend fun removeFromWatchlist(userId: String, profileId: String, contentId: String): Result<Unit> = try {
+        if (userId.isEmpty() || profileId.isEmpty()) throw Exception("User or profile not selected")
+        profileWatchlist(userId, profileId)
             .document(contentId)
             .delete()
             .await()
@@ -1678,16 +1713,14 @@ class ContentRepository private constructor() {
     /**
      * Listens to the user's watchlist from Firestore in real-time.
      */
-    fun getWatchlistFlow(userId: String): Flow<List<Content>> = callbackFlow {
-        if (userId.isEmpty()) {
+    fun getWatchlistFlow(userId: String, profileId: String): Flow<List<Content>> = callbackFlow {
+        if (userId.isEmpty() || profileId.isEmpty()) {
             trySend(emptyList())
             close()
             return@callbackFlow
         }
 
-        val listener = firestore.collection("users_data")
-            .document(userId)
-            .collection("watchlist")
+        val listener = profileWatchlist(userId, profileId)
             .orderBy("addedAt", Query.Direction.DESCENDING)
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
@@ -1725,7 +1758,8 @@ class ContentRepository private constructor() {
             email = doc.getString("email") ?: "",
             avatarUrl = doc.getString("avatarUrl") ?: doc.getString("avatar") ?: "",
             isAdmin = doc.getBoolean("isAdmin") ?: false,
-            userName = doc.getString("userName") ?: ""
+            userName = doc.getString("userName") ?: "",
+            setupCompleted = doc.getBoolean("setupCompleted") ?: true
         )
     }
 
@@ -1739,6 +1773,10 @@ class ContentRepository private constructor() {
             val data = hashMapOf<String, Any>(
                 "firstName" to firstName,
                 "email" to email,
+                // دور صريح وحالة إعداد: التوجيه بعد التسجيل يقرأها ليعرف
+                // هل أكمل صاحبها أم تخطّى، بلا وثيقة ناقصة تُقرأ كحساب جديد
+                "role" to "user",
+                "setupCompleted" to false,
                 "createdAt" to com.google.firebase.Timestamp.now()
             )
             firestore.collection("users").document(uid)
@@ -1749,6 +1787,24 @@ class ContentRepository private constructor() {
             android.util.Log.e("ContentRepository", "createUserProfile failed: ${e.message}")
             false
         }
+    }
+
+    /** تُكتب عند إتمام التوجيه أو تخطّيه؛ الحقل الوحيد الذي تقرأه شاشة الحساب. */
+    suspend fun setSetupCompleted(uid: String, completed: Boolean): Boolean = try {
+        if (uid.isEmpty()) {
+            false
+        } else {
+            firestore.collection("users").document(uid)
+                .set(
+                    hashMapOf<String, Any>("setupCompleted" to completed),
+                    com.google.firebase.firestore.SetOptions.merge()
+                )
+                .await()
+            true
+        }
+    } catch (e: Exception) {
+        android.util.Log.e("ContentRepository", "setSetupCompleted failed: ${e.message}")
+        false
     }
 
     suspend fun updateUserProfile(
@@ -1839,16 +1895,14 @@ class ContentRepository private constructor() {
         Result.failure(e)
     }
 
-    fun isContentInWatchlistFlow(userId: String, contentId: String): Flow<Boolean> = callbackFlow {
-        if (userId.isEmpty() || contentId.isEmpty()) {
+    fun isContentInWatchlistFlow(userId: String, profileId: String, contentId: String): Flow<Boolean> = callbackFlow {
+        if (userId.isEmpty() || profileId.isEmpty() || contentId.isEmpty()) {
             trySend(false)
             close()
             return@callbackFlow
         }
 
-        val listener = firestore.collection("users_data")
-            .document(userId)
-            .collection("watchlist")
+        val listener = profileWatchlist(userId, profileId)
             .document(contentId)
             .addSnapshotListener { snapshot, _ ->
                 trySend(snapshot?.exists() ?: false)

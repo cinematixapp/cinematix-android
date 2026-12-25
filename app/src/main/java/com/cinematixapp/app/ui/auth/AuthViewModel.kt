@@ -6,6 +6,8 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.UserProfileChangeRequest
 import com.cinematixapp.app.PreferencesManager
+import com.cinematixapp.app.data.ProfileRepository
+import com.google.firebase.messaging.FirebaseMessaging
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -74,7 +76,15 @@ class AuthViewModel : ViewModel() {
                 } else if (profileAbsent) {
                     prefs.saveAdminStatus(false)
                 }
-                
+                // أساس قاعدة الاستحواذ: جهاز دخل بحسابين لا يُنسب سجل مشاهدة
+                // واحد منهما لأول ملف أُنشئ عليه
+                prefs.markAccountSeen(user.uid)
+
+                // ملفات الحساب تُجلب عند الدخول: الشاشات تقرأ اسم الملف من
+                // الجهاز، وبلا هذا يبقى الاسم فارغاً على جهاز جديد فيظهر
+                // الحساب كأنه زائر
+                ProfileRepository.getInstance().refresh(context, user.uid)
+
                 _currentUser.value = user
                 _authState.value = AuthState.Success(user)
             } catch (e: CancellationException) {
@@ -115,6 +125,32 @@ class AuthViewModel : ViewModel() {
                 
                 val prefs = PreferencesManager.getInstance(context)
                 prefs.saveAdminStatus(false)
+                prefs.markAccountSeen(newUser.uid)
+
+                // ترتيب الموقع: الحساب أولاً، ثم ملف واحد افتراضي غير مخصص
+                // للأطفال مع الحساب. وإن كان على الجهاز ملف جهازي فهو يُرقّى
+                // إلى الملف الأول بدل إنشاء ملف ثانٍ يحمل اسمه
+                val profiles = ProfileRepository.getInstance()
+                val promoted = profiles.promoteLocalProfile(context, newUser.uid)
+                if (promoted == null) {
+                    profiles.create(
+                        context = context,
+                        uid = newUser.uid,
+                        name = name.trim().ifEmpty { email.substringBefore('@') }.take(30),
+                        avatarUrl = "",
+                        gender = "",
+                        birthYear = "",
+                        birthMonth = "",
+                        isKids = false
+                    )
+                }
+
+                // تحقق البريد يُرسل ولا يحجب: حساب ببريد غير مؤكد يعمل كاملاً
+                try {
+                    newUser.sendEmailVerification()
+                } catch (e: Exception) {
+                    android.util.Log.w("AuthViewModel", "Verification email not sent: ${e.message}")
+                }
 
                 _currentUser.value = auth.currentUser
                 _authState.value = AuthState.Success(auth.currentUser)
@@ -132,12 +168,29 @@ class AuthViewModel : ViewModel() {
      * على الجهاز بعد الخروج.
      */
     fun logoutUser(context: android.content.Context? = null) {
+        val previousUid = auth.currentUser?.uid
         auth.signOut()
         _currentUser.value = null
         _authState.value = AuthState.Idle
         val ctx = context ?: return
         viewModelScope.launch {
             try {
+                // الجهاز يفكّ ارتباطه بالإشعارات: بلا هذا تصل إشعارات الحساب
+                // السابق إلى من يستخدم الجهاز بعده. الجهاز الآخر للحساب نفسه
+                // يعيد تسجيل رمزه عند أول إقلاع، لأن الرمز يُزامن عند الإقلاع
+                if (!previousUid.isNullOrEmpty()) {
+                    try {
+                        repository.syncFcmToken(previousUid, "")
+                    } catch (e: Exception) {
+                        android.util.Log.w("AuthViewModel", "FCM detach failed: ${e.message}")
+                    }
+                }
+                try {
+                    FirebaseMessaging.getInstance().deleteToken()
+                } catch (e: Exception) {
+                    android.util.Log.w("AuthViewModel", "FCM token delete failed: ${e.message}")
+                }
+                PreferencesManager.getInstance(ctx).saveFcmToken("")
                 PreferencesManager.getInstance(ctx).clearAccountState()
             } catch (e: CancellationException) {
                 throw e
@@ -186,6 +239,21 @@ class AuthViewModel : ViewModel() {
             try {
                 auth.sendPasswordResetEmail(address).await()
                 _resetMessage.value = "أرسلنا رابط إعادة التعيين إلى $address"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _resetMessage.value = mapFirebaseError(e)
+            }
+        }
+    }
+
+    /** إعادة إرسال رابط التحقق. لا يحجب شيئاً، ولا يغيّر حالة الدخول. */
+    fun sendVerificationEmail() {
+        val user = auth.currentUser ?: return
+        viewModelScope.launch {
+            try {
+                user.sendEmailVerification()
+                _resetMessage.value = "أرسلنا رابط التحقق إلى ${user.email ?: "بريدك"}"
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

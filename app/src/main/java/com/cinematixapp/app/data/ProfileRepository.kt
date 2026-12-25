@@ -1,0 +1,277 @@
+package com.cinematixapp.app.data
+
+import android.content.Context
+import com.cinematixapp.app.PreferencesManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.util.UUID
+
+/**
+ * ملفات المشاهدة: الحدّ، والتحقق، والملف النشط، والنسخة المحلية التي تجعل
+ * التبديل بلا رحلة شبكة.
+ *
+ * القاعدة التي يحرسها هذا الملف: الملفات تُقرأ من الذاكرة المحلية دائماً،
+ * والشبكة تُحدّثها في الخلفية. منتقي الملفات لا ينتظر Firestore أبداً.
+ */
+class ProfileRepository private constructor(private val remote: ProfilesDataSource) {
+
+    companion object {
+        /**
+         * الحدّ في مكان واحد. الواجهة تُخفي زر الإضافة عند بلوغه، وهذا الفحص
+         * هو الحارس الفعلي — قواعد Firestore لا تستطيع عدّ الوثائق الشقيقة.
+         */
+        const val MAX_PROFILES = 5
+
+        @Volatile
+        private var instance: ProfileRepository? = null
+
+        fun getInstance(): ProfileRepository =
+            instance ?: synchronized(this) {
+                instance ?: ProfileRepository(FirestoreProfilesDataSource()).also { instance = it }
+            }
+    }
+
+    /** فشل مقروء بالعربية جاهز للعرض؛ لا رسالة Firebase خام تصل إلى المستخدم. */
+    class ProfileException(message: String) : Exception(message)
+
+    fun cachedProfiles(prefs: PreferencesManager): List<ViewingProfile> = prefs.getProfiles()
+
+    fun activeProfileId(prefs: PreferencesManager): String = prefs.activeProfileId()
+
+    fun activeProfile(prefs: PreferencesManager): ViewingProfile? {
+        val id = prefs.activeProfileId()
+        if (id.isEmpty()) return null
+        return prefs.getProfiles().firstOrNull { it.id == id }
+    }
+
+    fun canAddMore(prefs: PreferencesManager): Boolean = prefs.getProfiles().size < MAX_PROFILES
+
+    /**
+     * مسار التهيئة الوحيد: يُنادى مرة عند الإقلاع. يمنح الجهاز الذي كان له
+     * ملف قبل الملفات ملفاً محلياً واحداً، ثم يجلب ملفات الحساب إن وُجد حساب.
+     */
+    suspend fun bootstrap(context: Context, uid: String?): List<ViewingProfile> =
+        withContext(Dispatchers.IO) {
+            val prefs = PreferencesManager.getInstance(context)
+            materializeLegacyProfile(prefs)
+            if (!uid.isNullOrEmpty()) refresh(context, uid)
+            prefs.getProfiles()
+        }
+
+    /**
+     * جهاز قبل الملفات: اسمه وصورته يصيران ملفاً محلياً، وبياناته تُستحوذ مرة
+     * واحدة. بلا هذا تظهر بوابة الزائر لمن له ملف على جهازه.
+     */
+    private suspend fun materializeLegacyProfile(prefs: PreferencesManager) {
+        if (prefs.getProfiles().isNotEmpty()) return
+        val name = prefs.userNameFlow.first()
+        if (name.isBlank()) return
+
+        val profile = ViewingProfile(
+            id = "local_legacy",
+            name = name,
+            avatarUrl = prefs.userAvatarFlow.first(),
+            gender = prefs.userGenderFlow.first(),
+            birthYear = prefs.userBirthYearFlow.first(),
+            birthMonth = prefs.userBirthMonthFlow.first(),
+            createdAt = 0L
+        )
+        prefs.saveProfiles(listOf(profile))
+        prefs.adoptLegacyStoresInto(profile.id, dropAmbiguous = prefs.hasMultipleAccountsSeen())
+        prefs.setActiveProfile(profile.id)
+    }
+
+    /**
+     * ترقية ملف الجهاز إلى ملف أول للحساب — القاعدة المعتمدة: تُرقّى فقط حين
+     * لا يملك الحساب ملفات. السجل والقائمة ينتقلان معه إلى المعرّف الجديد.
+     */
+    suspend fun promoteLocalProfile(context: Context, uid: String): ViewingProfile? =
+        withContext(Dispatchers.IO) {
+            val prefs = PreferencesManager.getInstance(context)
+            val local = prefs.getProfiles().firstOrNull { it.id.startsWith("local_") } ?: return@withContext null
+
+            val promoted = remote.createProfile(
+                uid,
+                local.copy(id = "", createdAt = System.currentTimeMillis())
+            ).getOrElse { return@withContext null }
+
+            prefs.moveProfileStores(local.id, promoted.id)
+            prefs.saveProfiles(prefs.getProfiles().filterNot { it.id == local.id } + promoted)
+            activate(prefs, promoted)
+            promoted
+        }
+
+    /**
+     * يُنادى عند الإقلاع أو بعد الدخول: يجلب ملفات الحساب ويحدّث النسخة المحلية.
+     * بلا شبكة يبقى المحلي كما هو ويعمل المنتقي.
+     */
+    suspend fun refresh(context: Context, uid: String?): Result<List<ViewingProfile>> =
+        withContext(Dispatchers.IO) {
+            val prefs = PreferencesManager.getInstance(context)
+            if (uid.isNullOrEmpty()) return@withContext Result.success(prefs.getProfiles())
+
+            // الرمز مربوط بالحساب: يُسجَّل قبل أي قراءة له
+            prefs.setAccountId(uid)
+
+            val fetched = remote.listProfiles(uid).getOrElse {
+                return@withContext Result.success(prefs.getProfiles())
+            }
+            // ملف جهاز محلي يُستبدل بملفات الحساب: مخازنه تُمحى معه بدل أن
+            // تبقى على القرص بلا صاحب
+            val droppedLocals = prefs.getProfiles()
+                .filter { it.id.startsWith("local_") && fetched.none { f -> f.id == it.id } }
+            prefs.saveProfiles(fetched)
+            if (fetched.isNotEmpty()) droppedLocals.forEach { prefs.purgeProfileStores(it.id) }
+
+            if (fetched.isEmpty()) {
+                // حساب بلا ملفات لا يورّث ملفاً نشطاً من حساب سابق: بلا هذا
+                // يرى الحساب الجديد متابعة غيره ويُسأل عن رمز ليس رمزه.
+                // وإن كان على الجهاز ملف محلي فهو ملف صاحبه، يبقى حتى يُرقّى
+                if (prefs.getProfiles().isEmpty()) prefs.clearActiveProfile()
+            } else if (fetched.none { it.id == prefs.activeProfileId() }) {
+                prefs.setActiveProfile(fetched.first().id)
+            }
+            Result.success(fetched)
+        }
+
+    suspend fun create(
+        context: Context,
+        uid: String?,
+        name: String,
+        avatarUrl: String,
+        gender: String,
+        birthYear: String,
+        birthMonth: String,
+        isKids: Boolean
+    ): Result<ViewingProfile> = withContext(Dispatchers.IO) {
+        val prefs = PreferencesManager.getInstance(context)
+        val trimmed = name.trim()
+
+        if (trimmed.isEmpty()) {
+            return@withContext Result.failure(ProfileException("اكتب اسماً للملف"))
+        }
+        if (trimmed.length > ViewingProfile.MAX_NAME) {
+            return@withContext Result.failure(
+                ProfileException("الاسم أطول من ${ViewingProfile.MAX_NAME} حرفاً")
+            )
+        }
+        if (!canAddMore(prefs)) {
+            return@withContext Result.failure(
+                ProfileException("وصلت للحد الأقصى: $MAX_PROFILES ملفات لكل حساب")
+            )
+        }
+
+        val draft = ViewingProfile(
+            id = if (uid.isNullOrEmpty()) "local_${UUID.randomUUID().toString().take(12)}" else "",
+            name = trimmed,
+            avatarUrl = avatarUrl,
+            gender = gender,
+            birthYear = birthYear,
+            birthMonth = birthMonth,
+            isKids = isKids,
+            createdAt = System.currentTimeMillis()
+        )
+
+        val stored = if (uid.isNullOrEmpty()) {
+            draft
+        } else {
+            remote.createProfile(uid, draft).getOrElse {
+                return@withContext Result.failure(
+                    ProfileException("تعذّر حفظ الملف. تحقق من الاتصال وحاول مرة أخرى")
+                )
+            }
+        }
+
+        val wasEmpty = prefs.getProfiles().isEmpty()
+        prefs.saveProfiles(prefs.getProfiles() + stored)
+
+        if (wasEmpty) {
+            // أول ملف على الجهاز يستحوذ على بيانات ما قبل الملفات. وإن كان الجهاز
+            // قد دخل بحسابين فالسجل والرمز يُسقطان لا يُنسبان لأحد.
+            prefs.adoptLegacyStoresInto(stored.id, dropAmbiguous = prefs.hasMultipleAccountsSeen())
+        }
+
+        activate(prefs, stored)
+        Result.success(stored)
+    }
+
+    suspend fun update(context: Context, uid: String?, profile: ViewingProfile): Result<ViewingProfile> =
+        withContext(Dispatchers.IO) {
+            val prefs = PreferencesManager.getInstance(context)
+            val trimmed = profile.name.trim()
+            if (trimmed.isEmpty()) {
+                return@withContext Result.failure(ProfileException("اكتب اسماً للملف"))
+            }
+            if (trimmed.length > ViewingProfile.MAX_NAME) {
+                return@withContext Result.failure(
+                    ProfileException("الاسم أطول من ${ViewingProfile.MAX_NAME} حرفاً")
+                )
+            }
+            val edited = profile.copy(name = trimmed)
+
+            if (!uid.isNullOrEmpty()) {
+                remote.updateProfile(uid, edited).getOrElse {
+                    return@withContext Result.failure(
+                        ProfileException("تعذّر حفظ التعديل. تحقق من الاتصال وحاول مرة أخرى")
+                    )
+                }
+            }
+
+            prefs.saveProfiles(prefs.getProfiles().map { if (it.id == edited.id) edited else it })
+            if (prefs.activeProfileId() == edited.id) activate(prefs, edited)
+            Result.success(edited)
+        }
+
+    suspend fun delete(context: Context, uid: String?, profileId: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            val prefs = PreferencesManager.getInstance(context)
+            if (profileId.isEmpty()) return@withContext Result.failure(ProfileException("ملف غير معروف"))
+
+            if (!uid.isNullOrEmpty()) {
+                remote.deleteProfile(uid, profileId).getOrElse {
+                    return@withContext Result.failure(
+                        ProfileException("تعذّر حذف الملف. تحقق من الاتصال وحاول مرة أخرى")
+                    )
+                }
+            }
+
+            val remaining = prefs.getProfiles().filterNot { it.id == profileId }
+            prefs.saveProfiles(remaining)
+            prefs.purgeProfileStores(profileId)
+            if (prefs.activeProfileId() == profileId) {
+                val next = remaining.firstOrNull()
+                if (next == null) prefs.clearActiveProfile() else activate(prefs, next)
+            }
+            Result.success(Unit)
+        }
+
+    /** يُعلّم الحساب أن التوجيه انتهى — إتماماً كان أو تخطّياً. */
+    suspend fun markSetupCompleted(uid: String, completed: Boolean = true): Boolean =
+        DataSource.get().setSetupCompleted(uid, completed)
+
+    /** التبديل: كتابة مفتاح واحد ونسخ حقول الملف إلى واجهة الجهاز. صفر شبكة. */
+    suspend fun switchTo(context: Context, profileId: String): Result<ViewingProfile> =
+        withContext(Dispatchers.IO) {
+            val prefs = PreferencesManager.getInstance(context)
+            val target = prefs.getProfiles().firstOrNull { it.id == profileId }
+                ?: return@withContext Result.failure(ProfileException("ملف غير موجود"))
+            activate(prefs, target)
+            Result.success(target)
+        }
+
+    /**
+     * تفعيل ملف: يُكتب معرّفه أولاً (فيتغيّر مفتاح كل مخزن يخصّ الشخص)، ثم تُنسخ
+     * حقوله إلى مفاتيح الجهاز التي تقرأها الشاشات القائمة، فلا تتغيّر شاشة واحدة.
+     */
+    private suspend fun activate(prefs: PreferencesManager, profile: ViewingProfile) {
+        prefs.setActiveProfile(profile.id)
+
+        val parts = profile.name.trim().split(" ", limit = 2)
+        prefs.saveUserName(parts.getOrNull(0) ?: "")
+        prefs.saveUserLastName(parts.getOrNull(1) ?: "")
+        prefs.saveUserAvatar(profile.avatarUrl)
+        prefs.saveUserGender(profile.gender)
+        prefs.saveUserBirthYear(profile.birthYear)
+        prefs.saveUserBirthMonth(profile.birthMonth)
+    }
+}

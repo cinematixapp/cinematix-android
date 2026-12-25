@@ -98,10 +98,13 @@ class MyListViewModel(private val prefs: PreferencesManager) : ViewModel() {
             }
         }
         // والحساب يكتب فقط حين يصل غير فارغ: لقطة فارغة لا تُفرغ الشاشة
-        WatchlistSync.authUid()?.let { uid ->
-            viewModelScope.launch {
-                repository.getWatchlistFlow(uid).collect { remote ->
-                    if (remote.isNotEmpty()) _myList.value = remote
+        val profileId = prefs.activeProfileId()
+        if (profileId.isNotEmpty()) {
+            WatchlistSync.authUid()?.let { uid ->
+                viewModelScope.launch {
+                    repository.getWatchlistFlow(uid, profileId).collect { remote ->
+                        if (remote.isNotEmpty()) _myList.value = remote
+                    }
                 }
             }
         }
@@ -111,8 +114,9 @@ class MyListViewModel(private val prefs: PreferencesManager) : ViewModel() {
         // يتم في الخلفية، والواجهة ستتحدث تلقائياً بفضل الـ Flow
         viewModelScope.launch(Dispatchers.IO) {
             prefs.removeFromMyList(contentId)
+            val profileId = prefs.activeProfileId()
             WatchlistSync.authUid()?.let { uid ->
-                repository.removeFromWatchlist(uid, contentId)
+                if (profileId.isNotEmpty()) repository.removeFromWatchlist(uid, profileId, contentId)
             }
         }
     }

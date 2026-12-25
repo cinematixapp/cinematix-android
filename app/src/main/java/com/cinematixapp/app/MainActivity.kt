@@ -63,6 +63,8 @@ import com.cinematixapp.app.network.CinematixAnalytics
 import com.cinematixapp.app.ui.onboarding.OnboardingScreen
 import com.cinematixapp.app.ui.account.AccountManagementScreen
 import com.cinematixapp.app.ui.account.AccountScreen
+import com.cinematixapp.app.ui.account.ProfilePickerScreen
+import com.cinematixapp.app.ui.account.ProfileOnboardingScreen
 import com.cinematixapp.app.ui.account.ParentalControlScreen
 import com.cinematixapp.app.ui.auth.LoginScreen
 import com.cinematixapp.app.ui.auth.SignupScreen
@@ -1046,15 +1048,38 @@ fun CinematixApp(
                             composable("login") {
                                 LoginScreen(
                                     onNavigateToSignup = { navController.navigate("signup") },
-                                    onLoginSuccess = { navController.navigate("home") { popUpTo("login") { inclusive = true } } },
+                                    // الدخول يمرّ على «من يشاهد؟» كما في الموقع
+                                    onLoginSuccess = { navController.navigate("profiles") { popUpTo("login") { inclusive = true } } },
                                     onBack = { navController.popBackStack() }
                                 )
                             }
                             composable("signup") {
                                 SignupScreen(
                                     onNavigateToLogin = { navController.navigate("login") },
-                                    onSignupSuccess = { navController.navigate("home") { popUpTo("signup") { inclusive = true } } },
+                                    // التسجيل يمرّ على التوجيه ثم الرئيسية
+                                    onSignupSuccess = { navController.navigate("onboarding") { popUpTo("signup") { inclusive = true } } },
                                     onBack = { navController.popBackStack() }
+                                )
+                            }
+                            composable("onboarding") {
+                                ProfileOnboardingScreen(
+                                    onDone = {
+                                        navController.navigate("home") {
+                                            popUpTo("onboarding") { inclusive = true }
+                                        }
+                                    }
+                                )
+                            }
+                            // منتقي «من يشاهد؟». لا يفترض وجود ملف، ووصوله من شاشة
+                            // الحساب يُربط في الدفعة التالية مع بوابتها
+                            composable("profiles") {
+                                ProfilePickerScreen(
+                                    onBack = { navController.popBackStack() },
+                                    onSelected = {
+                                        navController.navigate("home") {
+                                            popUpTo("home") { inclusive = true }
+                                        }
+                                    }
                                 )
                             }
                             composable(

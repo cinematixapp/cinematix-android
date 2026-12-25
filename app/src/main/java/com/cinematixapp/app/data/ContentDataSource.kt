@@ -11,7 +11,9 @@ data class UserProfile(
     val email: String = "",
     val avatarUrl: String = "",
     val isAdmin: Boolean = false,
-    val userName: String = ""
+    val userName: String = "",
+    /** false = التوجيه لم يكتمل بعد. الغياب يُقرأ مكتملاً: حساب قديم بلا الحقل. */
+    val setupCompleted: Boolean = true
 ) {
     // نفس سلوك الشاشة السابق: الاسم الكامل، وإلا اسم المستخدم، وإلا "مستخدم"
     val displayName: String
@@ -144,19 +146,22 @@ interface ContentDataSource {
 
     fun incrementViews(id: String)
 
-    suspend fun toggleWatchlist(userId: String, content: Content): Result<Unit>
+    suspend fun toggleWatchlist(userId: String, profileId: String, content: Content): Result<Unit>
 
     /**
      * إضافة صريحة لا "قلب": من يكتب يعرف الحالة المطلوبة، وحالة الحساب قد تكون
      * مختلفة عن المحلية بعد تسجيل دخول جديد، فـ"القلب" يعكس النتيجة.
      */
-    suspend fun addToWatchlist(userId: String, content: Content): Result<Unit>
+    suspend fun addToWatchlist(userId: String, profileId: String, content: Content): Result<Unit>
 
-    suspend fun removeFromWatchlist(userId: String, contentId: String): Result<Unit>
+    suspend fun removeFromWatchlist(userId: String, profileId: String, contentId: String): Result<Unit>
 
-    fun getWatchlistFlow(userId: String): Flow<List<Content>>
+    fun getWatchlistFlow(userId: String, profileId: String): Flow<List<Content>>
 
-    fun isContentInWatchlistFlow(userId: String, contentId: String): Flow<Boolean>
+    /** مرة واحدة عند الترقية: قائمة الحساب القديمة تُنسخ إلى قائمة الملف النشط. */
+    suspend fun migrateAccountWatchlistToProfile(userId: String, profileId: String): Int
+
+    fun isContentInWatchlistFlow(userId: String, profileId: String, contentId: String): Flow<Boolean>
 
     // ---- المستخدم والطلبات والبلاغات: كلها خلف الواجهة، بلا Firestore ----
 
@@ -174,6 +179,8 @@ interface ContentDataSource {
     suspend fun fetchUserProfile(uid: String): UserProfile?
 
     suspend fun createUserProfile(uid: String, firstName: String, email: String): Boolean
+
+    suspend fun setSetupCompleted(uid: String, completed: Boolean): Boolean
 
     suspend fun updateUserProfile(
         uid: String,

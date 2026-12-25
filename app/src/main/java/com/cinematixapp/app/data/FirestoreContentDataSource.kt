@@ -99,17 +99,23 @@ class FirestoreContentDataSource(
 
     override fun incrementViews(id: String) { repo.incrementViews(id) }
 
-    override suspend fun toggleWatchlist(userId: String, content: Content): Result<Unit> = repo.toggleWatchlist(userId, content)
+    override suspend fun toggleWatchlist(userId: String, profileId: String, content: Content): Result<Unit> =
+        repo.toggleWatchlist(userId, profileId, content)
 
-    override suspend fun addToWatchlist(userId: String, content: Content): Result<Unit> =
-        repo.addToWatchlist(userId, content)
+    override suspend fun addToWatchlist(userId: String, profileId: String, content: Content): Result<Unit> =
+        repo.addToWatchlist(userId, profileId, content)
 
-    override suspend fun removeFromWatchlist(userId: String, contentId: String): Result<Unit> =
-        repo.removeFromWatchlist(userId, contentId)
+    override suspend fun removeFromWatchlist(userId: String, profileId: String, contentId: String): Result<Unit> =
+        repo.removeFromWatchlist(userId, profileId, contentId)
 
-    override fun getWatchlistFlow(userId: String): Flow<List<Content>> = repo.getWatchlistFlow(userId)
+    override fun getWatchlistFlow(userId: String, profileId: String): Flow<List<Content>> =
+        repo.getWatchlistFlow(userId, profileId)
 
-    override fun isContentInWatchlistFlow(userId: String, contentId: String): Flow<Boolean> = repo.isContentInWatchlistFlow(userId, contentId)
+    override suspend fun migrateAccountWatchlistToProfile(userId: String, profileId: String): Int =
+        repo.migrateAccountWatchlistToProfile(userId, profileId)
+
+    override fun isContentInWatchlistFlow(userId: String, profileId: String, contentId: String): Flow<Boolean> =
+        repo.isContentInWatchlistFlow(userId, profileId, contentId)
 
     override fun catalogStaleFlow(): StateFlow<Boolean> = repo.catalogStaleFlow()
 
@@ -117,6 +123,9 @@ class FirestoreContentDataSource(
 
     override suspend fun createUserProfile(uid: String, firstName: String, email: String): Boolean =
         repo.createUserProfile(uid, firstName, email)
+
+    override suspend fun setSetupCompleted(uid: String, completed: Boolean): Boolean =
+        repo.setSetupCompleted(uid, completed)
 
     override suspend fun updateUserProfile(
         uid: String,

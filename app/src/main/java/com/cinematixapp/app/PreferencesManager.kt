@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.cinematixapp.app.data.Content
 import com.cinematixapp.app.data.PlaybackProgress
+import com.cinematixapp.app.data.ViewingProfile
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.flow.Flow
@@ -36,6 +37,17 @@ class PreferencesManager private constructor(private val context: Context) {
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
     private val gson = Gson()
 
+    /**
+     * معرّف الملف النشط. فارغ = لا ملف على هذا الجهاز بعد، فتُقرأ المفاتيح
+     * القديمة بلا لاحقة كما كانت قبل الملفات. أول ملف يُنشأ يستحوذ عليها.
+     */
+    @Volatile
+    private var activeProfileIdValue: String = ""
+
+    /** uid الحساب الحالي. رمز الأبوين مربوط به، لا بالملف. */
+    @Volatile
+    private var accountIdValue: String = ""
+
     @Volatile
     private var watchHistoryCache: List<PlaybackProgress>? = null
 
@@ -52,6 +64,9 @@ class PreferencesManager private constructor(private val context: Context) {
     val externalWatchedIdsFlow: StateFlow<Set<String>> = _externalWatchedIdsFlow.asStateFlow()
 
     init {
+        // قبل بناء الكاشين: مفتاح كل مخزن يخصّ الشخص يعتمد على الملف النشط
+        activeProfileIdValue = sharedPreferences.getString(KEY_ACTIVE_PROFILE, "") ?: ""
+        accountIdValue = sharedPreferences.getString(KEY_ACCOUNT_ID, "") ?: ""
         _watchHistoryFlow.value = getWatchHistory()
         _myListFlow.value = getMyList()
         _externalWatchedIdsFlow.value = getExternalWatchedIds()
@@ -76,6 +91,10 @@ class PreferencesManager private constructor(private val context: Context) {
         private const val KEY_LAST_CACHE_MAX_UPDATED_AT = "last_cache_max_updated_at_v1"
         private const val KEY_IS_FIRST_LAUNCH = "is_first_launch_v1"
         private const val KEY_LAST_WATCHLIST_UID = "last_watchlist_uid_v1"
+        private const val KEY_VIEWING_PROFILES = "viewing_profiles_v1"
+        private const val KEY_ACTIVE_PROFILE = "active_profile_id_v1"
+        private const val KEY_KNOWN_UIDS = "known_account_uids_v1"
+        private const val KEY_ACCOUNT_ID = "account_id_v1"
 
         private val KEY_USER_NAME = stringPreferencesKey("user_name")
         private val KEY_USER_LAST_NAME = stringPreferencesKey("user_last_name")
@@ -110,11 +129,13 @@ class PreferencesManager private constructor(private val context: Context) {
     }
 
     fun setKidsModeActive(isActive: Boolean) {
-        sharedPreferences.edit().putBoolean(KEY_KIDS_MODE_ACTIVE, isActive).apply()
+        sharedPreferences.edit()
+            .putBoolean(profileScopedKey(KEY_KIDS_MODE_ACTIVE), isActive)
+            .apply()
     }
 
     fun isKidsModeActive(): Boolean {
-        return sharedPreferences.getBoolean(KEY_KIDS_MODE_ACTIVE, false)
+        return sharedPreferences.getBoolean(profileScopedKey(KEY_KIDS_MODE_ACTIVE), false)
     }
 
     /**
@@ -123,19 +144,19 @@ class PreferencesManager private constructor(private val context: Context) {
     fun saveParentalPin(pin: String) {
         val salt = UUID.randomUUID().toString()
         sharedPreferences.edit()
-            .putString(KEY_PARENTAL_PIN_SALT, salt)
-            .putString(KEY_PARENTAL_PIN_HASH, hashPin(pin, salt))
-            .remove(KEY_PARENTAL_PIN)
+            .putString(accountScopedKey(KEY_PARENTAL_PIN_SALT), salt)
+            .putString(accountScopedKey(KEY_PARENTAL_PIN_HASH), hashPin(pin, salt))
+            .remove(accountScopedKey(KEY_PARENTAL_PIN))
             .apply()
     }
 
     fun hasParentalPin(): Boolean =
-        !sharedPreferences.getString(KEY_PARENTAL_PIN_HASH, null).isNullOrEmpty() ||
-            !sharedPreferences.getString(KEY_PARENTAL_PIN, null).isNullOrEmpty()
+        !parentalPinValue(KEY_PARENTAL_PIN_HASH).isNullOrEmpty() ||
+            !parentalPinValue(KEY_PARENTAL_PIN).isNullOrEmpty()
 
     fun verifyParentalPin(pin: String): Boolean {
-        val salt = sharedPreferences.getString(KEY_PARENTAL_PIN_SALT, null)
-        val stored = sharedPreferences.getString(KEY_PARENTAL_PIN_HASH, null)
+        val salt = parentalPinValue(KEY_PARENTAL_PIN_SALT)
+        val stored = parentalPinValue(KEY_PARENTAL_PIN_HASH)
         if (!salt.isNullOrEmpty() && !stored.isNullOrEmpty()) {
             return MessageDigest.isEqual(
                 hashPin(pin, salt).toByteArray(Charsets.UTF_8),
@@ -143,7 +164,7 @@ class PreferencesManager private constructor(private val context: Context) {
             )
         }
         // ترحيل تلقائي من النسخة القديمة التي كانت تحفظ الرمز كنص صريح
-        val legacy = sharedPreferences.getString(KEY_PARENTAL_PIN, null) ?: return false
+        val legacy = parentalPinValue(KEY_PARENTAL_PIN) ?: return false
         if (legacy == pin) {
             saveParentalPin(pin)
             return true
@@ -171,7 +192,7 @@ class PreferencesManager private constructor(private val context: Context) {
     @Synchronized
     fun getMyList(): List<Content> {
         myListCache?.let { return it }
-        val json = sharedPreferences.getString(KEY_MY_LIST, null) ?: return emptyList()
+        val json = sharedPreferences.getString(profileScopedKey(KEY_MY_LIST), null) ?: return emptyList()
 
         val list = try {
             // التعديل: محاولة قراءة الكاش باستخدام الكلاس الآمن الجديد الذي لا يسبب أخطاء
@@ -242,16 +263,241 @@ class PreferencesManager private constructor(private val context: Context) {
         saveMyList(list)
     }
 
+    // --- ملفات المشاهدة ---
+    // لا علاقة لهذه الملفات بجدول `profiles` في Supabase: ذاك مفتاحه uid الحساب
+    // ويحمل رمز FCM وحده. هذه ملفات مشاهدة داخل الحساب الواحد، وتُكتب في
+    // users_data/{uid}/profiles/{pid} في Firestore.
+
+    fun activeProfileId(): String = activeProfileIdValue
+
+    fun accountId(): String = accountIdValue
+
+    fun setAccountId(uid: String) {
+        if (uid.isEmpty() || uid == accountIdValue) return
+        accountIdValue = uid
+        sharedPreferences.edit().putString(KEY_ACCOUNT_ID, uid).apply()
+    }
+
     /**
-     * خروج: لا يبقى على الجهاز معرّف ضيف ولا صفة أدمن ولا قائمة مستخدم سابق.
-     * الاسم والصورة يبقيان لأنهما ملف الجهاز لا ملف الحساب.
+     * رمز الأبوين على مستوى الحساب لا الملف: رمز واحد للبيت. مع مفتاح لكل ملف
+     * كان الرمز يُكتب في ملف ولي الأمر ويُقرأ في ملف الطفل — فلا يُسأل أحد.
+     */
+    fun accountScopedKey(base: String): String =
+        if (accountIdValue.isEmpty()) base else "${base}__acct_$accountIdValue"
+
+    /**
+     * قراءة الرمز من مكانه الحسابي، وإن لم يوجد يُتبنّى من مكانه القديم مرة
+     * واحدة (مفتاح الملف أولاً ثم المفتاح غير المُلحق) ويُكتب في مكانه الجديد.
+     */
+    private fun parentalPinValue(base: String): String? {
+        val key = accountScopedKey(base)
+        sharedPreferences.getString(key, null)?.let { if (it.isNotEmpty()) return it }
+        val candidates = listOf("${base}__$activeProfileIdValue", base) +
+            getProfiles().map { "${base}__${it.id}" }
+        for (candidate in candidates) {
+            val found = sharedPreferences.getString(candidate, null)
+            if (!found.isNullOrEmpty()) {
+                sharedPreferences.edit().putString(key, found).apply()
+                return found
+            }
+        }
+        return null
+    }
+
+    /**
+     * كل مخزن يخصّ الشخص — القائمة، السجل، رمز الأبوين، وضع الأطفال — يحمل
+     * معرّف الملف في مفتاحه. بلا هذا يشترك ملفان على جهاز واحد في السجل والرمز،
+     * وهو الكسر الذي وصفه التدقيق: الحساب الثاني يرث تاريخ الأول.
+     */
+    fun profileScopedKey(base: String): String =
+        if (activeProfileIdValue.isEmpty()) base else "${base}__$activeProfileIdValue"
+
+    fun getProfiles(): List<ViewingProfile> {
+        val json = sharedPreferences.getString(KEY_VIEWING_PROFILES, null) ?: return emptyList()
+        return try {
+            val type = object : TypeToken<List<ViewingProfile>>() {}.type
+            gson.fromJson<List<ViewingProfile>>(json, type) ?: emptyList()
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    fun saveProfiles(profiles: List<ViewingProfile>) {
+        val json = gson.toJson(profiles)
+        sharedPreferences.edit().putString(KEY_VIEWING_PROFILES, json).apply()
+    }
+
+    /**
+     * تفعيل ملف: المعرّف أولاً لأن كل مفتاح يخصّ الشخص يتغيّر معه، ثم يُسقط
+     * الكاشان ويُعاد بناؤهما من مفتاح الملف الجديد — وإلا بقي سجل الملف السابق
+     * معروضاً على الملف الجديد.
+     */
+    @Synchronized
+    /**
+     * نقل مخازن ملف إلى معرّف آخر: ترقية ملف الجهاز إلى ملف حساب تحمل نفس
+     * السجل والقائمة، بلا فقدان شيء عند التسجيل.
+     */
+    fun moveProfileStores(fromId: String, toId: String) {
+        if (fromId.isEmpty() || toId.isEmpty() || fromId == toId) return
+        val editor = sharedPreferences.edit()
+        listOf(KEY_MY_LIST, KEY_WATCH_HISTORY, KEY_EXTERNAL_WATCHED_IDS).forEach { base ->
+            val from = "${base}__$fromId"
+            val value = sharedPreferences.getString(from, null)
+            if (value != null) {
+                editor.putString("${base}__$toId", value)
+                editor.remove(from)
+            }
+        }
+        val kidsFrom = "${KEY_KIDS_MODE_ACTIVE}__$fromId"
+        if (sharedPreferences.getBoolean(kidsFrom, false)) {
+            editor.putBoolean("${KEY_KIDS_MODE_ACTIVE}__$toId", true)
+            editor.remove(kidsFrom)
+        }
+        editor.commit()
+    }
+
+    /** حذف ملف يمحو مخازنه: لا تبقى قائمة أو سجل لملف لم يعد موجوداً. */
+    fun purgeProfileStores(profileId: String) {
+        if (profileId.isEmpty()) return
+        sharedPreferences.edit().apply {
+            listOf(KEY_MY_LIST, KEY_WATCH_HISTORY, KEY_EXTERNAL_WATCHED_IDS).forEach { base ->
+                remove("${base}__$profileId")
+            }
+            remove("${KEY_KIDS_MODE_ACTIVE}__$profileId")
+        }.commit()
+    }
+
+    fun setActiveProfile(profileId: String) {
+        if (profileId == activeProfileIdValue) return
+        activeProfileIdValue = profileId
+        sharedPreferences.edit().putString(KEY_ACTIVE_PROFILE, profileId).apply()
+        myListCache = null
+        watchHistoryCache = null
+        _myListFlow.value = getMyList()
+        _watchHistoryFlow.value = getWatchHistory()
+        _externalWatchedIdsFlow.value = getExternalWatchedIds()
+    }
+
+    @Synchronized
+    fun clearActiveProfile() {
+        setActiveProfile("")
+        sharedPreferences.edit().remove(KEY_ACTIVE_PROFILE).apply()
+    }
+
+    fun knownAccountUids(): Set<String> =
+        sharedPreferences.getStringSet(KEY_KNOWN_UIDS, emptySet()) ?: emptySet()
+
+    /** يُسجَّل كل حساب يدخل هذا الجهاز، وأساس قاعدة الاستحواذ على البيانات القديمة. */
+    fun markAccountSeen(uid: String) {
+        if (uid.isEmpty()) return
+        val updated = knownAccountUids().toMutableSet().apply { add(uid) }
+        sharedPreferences.edit().putStringSet(KEY_KNOWN_UIDS, updated).apply()
+    }
+
+    fun hasMultipleAccountsSeen(): Boolean = knownAccountUids().size > 1
+
+    /**
+     * أول ملف على الجهاز يستحوذ على بيانات ما قبل الملفات.
+     *
+     * القاعدة: القائمة تُنسخ دائماً لأنها كاش لخادم الحساب ويُعاد بناؤه منه.
+     * السجل ورمز الأبوين ووضع الأطفال يُنسبون للملف الأول فقط إن كان هذا الجهاز
+     * لم يدخل بحسابين؛ وإن دخل، فبيانات من لا نعرفه تُسقط بدل أن تُسلَّم لشخص
+     * آخر — فقدان سجل جهاز مرة أهون من تسليمه لغير صاحبه.
+     */
+    fun adoptLegacyStoresInto(profileId: String, dropAmbiguous: Boolean) {
+        if (profileId.isEmpty()) return
+        val scoped = { base: String -> "${base}__$profileId" }
+        val editor = sharedPreferences.edit()
+
+        val legacyMyList = sharedPreferences.getString(KEY_MY_LIST, null)
+        if (legacyMyList != null && sharedPreferences.getString(scoped(KEY_MY_LIST), null) == null) {
+            editor.putString(scoped(KEY_MY_LIST), legacyMyList)
+        }
+
+        if (!dropAmbiguous) {
+            val legacyHistory = sharedPreferences.getString(KEY_WATCH_HISTORY, null)
+            if (legacyHistory != null && sharedPreferences.getString(scoped(KEY_WATCH_HISTORY), null) == null) {
+                editor.putString(scoped(KEY_WATCH_HISTORY), legacyHistory)
+            }
+            val legacyWatched = sharedPreferences.getStringSet(KEY_EXTERNAL_WATCHED_IDS, null)
+            if (legacyWatched != null && sharedPreferences.getStringSet(scoped(KEY_EXTERNAL_WATCHED_IDS), null) == null) {
+                editor.putStringSet(scoped(KEY_EXTERNAL_WATCHED_IDS), legacyWatched)
+            }
+            if (sharedPreferences.getBoolean(KEY_KIDS_MODE_ACTIVE, false)) {
+                editor.putBoolean(scoped(KEY_KIDS_MODE_ACTIVE), true)
+            }
+        }
+
+        // الرمز ينتقل إلى مفتاح الحساب في الحالتين: رمز البيت لا يُنسب لملف،
+        // وإسقاطه عند تعدّد الحسابات يفتح المحتوى بدل أن يحميه
+        listOf(KEY_PARENTAL_PIN_SALT, KEY_PARENTAL_PIN_HASH, KEY_PARENTAL_PIN).forEach { base ->
+            val legacy = sharedPreferences.getString(base, null)
+            if (!legacy.isNullOrEmpty()) {
+                val target = accountScopedKey(base)
+                if (sharedPreferences.getString(target, null).isNullOrEmpty()) {
+                    editor.putString(target, legacy)
+                }
+            }
+        }
+
+        // المفاتيح القديمة تُزال بعد النقل، إلا ما نُقل إلى مكانه نفسه
+        editor.remove(KEY_MY_LIST)
+            .remove(KEY_WATCH_HISTORY)
+            .remove(KEY_EXTERNAL_WATCHED_IDS)
+            .remove(KEY_KIDS_MODE_ACTIVE)
+        if (accountScopedKey(KEY_PARENTAL_PIN_HASH) != KEY_PARENTAL_PIN_HASH) {
+            editor.remove(KEY_PARENTAL_PIN_SALT)
+                .remove(KEY_PARENTAL_PIN_HASH)
+                .remove(KEY_PARENTAL_PIN)
+        }
+        editor.commit()
+    }
+
+    /**
+     * خروج: يُمحى كل ما يخصّ الشخص لا الجلسة وحدها — الملفات وكل مخزن يحمل
+     * معرّف أحدها، وسجل المشاهدة، ورمز الأبوين، ووضع الأطفال، والقائمة.
+     *
+     * بلا مسح الملف النشط كان الحساب التالي يرث الملف السابق: يرى متابعته،
+     * ويُسأل عن رمز ليس رمزه. الاسم والصورة يُمسحان في الدفعة التالية مع
+     * بوابة مبنية على الجلسة.
      */
     suspend fun clearAccountState() {
+        val clearedProfileIds = getProfiles().map { it.id }
+
         context.dataStore.edit { preferences ->
             preferences.remove(KEY_USER_ID)
             preferences.remove(KEY_USER_IS_ADMIN)
+            preferences.remove(KEY_USER_NAME)
+            preferences.remove(KEY_USER_LAST_NAME)
+            preferences.remove(KEY_USER_AVATAR)
+            preferences.remove(KEY_USER_GENDER)
+            preferences.remove(KEY_USER_BIRTH_YEAR)
+            preferences.remove(KEY_USER_BIRTH_MONTH)
+            preferences.remove(KEY_USER_EMAIL)
         }
-        replaceMyList(emptyList())
+
+        sharedPreferences.edit().apply {
+            clearedProfileIds.forEach { id ->
+                remove("${KEY_MY_LIST}__$id")
+                remove("${KEY_WATCH_HISTORY}__$id")
+                remove("${KEY_KIDS_MODE_ACTIVE}__$id")
+                remove("${KEY_EXTERNAL_WATCHED_IDS}__$id")
+            }
+            remove(accountScopedKey(KEY_PARENTAL_PIN_SALT))
+            remove(accountScopedKey(KEY_PARENTAL_PIN_HASH))
+            remove(accountScopedKey(KEY_PARENTAL_PIN))
+        }.commit()
+
+        saveProfiles(emptyList())
+        clearActiveProfile()
+        accountIdValue = ""
+        sharedPreferences.edit().remove(KEY_ACCOUNT_ID).apply()
+
+        myListCache = emptyList()
+        watchHistoryCache = emptyList()
+        _myListFlow.value = emptyList()
+        _watchHistoryFlow.value = emptyList()
+        _externalWatchedIdsFlow.value = emptySet()
         lastWatchlistUid = null
     }
 
@@ -272,14 +518,14 @@ class PreferencesManager private constructor(private val context: Context) {
         }
 
         val json = gson.toJson(safeListToCache)
-        sharedPreferences.edit().putString(KEY_MY_LIST, json).commit()
+        sharedPreferences.edit().putString(profileScopedKey(KEY_MY_LIST), json).commit()
     }
 
     // --- Continue Watching (Watch History) ---
     @Synchronized
     fun getWatchHistory(): List<PlaybackProgress> {
         watchHistoryCache?.let { return it }
-        val json = sharedPreferences.getString(KEY_WATCH_HISTORY, null) ?: return emptyList()
+        val json = sharedPreferences.getString(profileScopedKey(KEY_WATCH_HISTORY), null) ?: return emptyList()
         val type = object : TypeToken<List<PlaybackProgress>>() {}.type
         val history = try {
             gson.fromJson<List<PlaybackProgress>>(json, type) ?: emptyList()
@@ -338,13 +584,15 @@ class PreferencesManager private constructor(private val context: Context) {
     @Synchronized
     private fun saveWatchHistory(history: List<PlaybackProgress>) {
         val json = gson.toJson(history)
-        sharedPreferences.edit().putString(KEY_WATCH_HISTORY, json).commit()
+        sharedPreferences.edit().putString(profileScopedKey(KEY_WATCH_HISTORY), json).commit()
     }
 
     // --- External Watched Registry (Silent) ---
     @Synchronized
     fun getExternalWatchedIds(): Set<String> {
-        return sharedPreferences.getStringSet(KEY_EXTERNAL_WATCHED_IDS, emptySet()) ?: emptySet()
+        return sharedPreferences.getStringSet(
+            profileScopedKey(KEY_EXTERNAL_WATCHED_IDS), emptySet()
+        ) ?: emptySet()
     }
 
     @Synchronized
@@ -352,7 +600,9 @@ class PreferencesManager private constructor(private val context: Context) {
         if (contentId.isEmpty()) return
         val current = getExternalWatchedIds().toMutableSet()
         if (current.add(contentId)) {
-            sharedPreferences.edit().putStringSet(KEY_EXTERNAL_WATCHED_IDS, current).apply()
+            sharedPreferences.edit()
+                .putStringSet(profileScopedKey(KEY_EXTERNAL_WATCHED_IDS), current)
+                .apply()
             _externalWatchedIdsFlow.value = current
         }
     }

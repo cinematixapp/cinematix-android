@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.cinematixapp.app.PreferencesManager
+import com.cinematixapp.app.data.ProfileRepository
+import com.cinematixapp.app.data.ViewingProfile
 import com.cinematixapp.app.data.Content
 import com.cinematixapp.app.data.PlaybackProgress
 import com.cinematixapp.app.data.ContentDataSource
@@ -52,6 +54,9 @@ class ProfileViewModel : ViewModel() {
     private val _userEmail = MutableStateFlow<String?>(null)
     val userEmail: StateFlow<String?> = _userEmail.asStateFlow()
 
+    private val _setupCompleted = MutableStateFlow(true)
+    val setupCompleted: StateFlow<Boolean> = _setupCompleted.asStateFlow()
+
     private val _isInitialLoading = MutableStateFlow(true)
     val isInitialLoading: StateFlow<Boolean> = _isInitialLoading.asStateFlow()
 
@@ -89,6 +94,9 @@ class ProfileViewModel : ViewModel() {
                 try {
                     val profile = repository.fetchUserProfile(userId)
                     prefs.saveAdminStatus(profile?.isAdmin == true)
+                    // غياب الوثيقة أو غياب الحقل يُقرأ مكتملاً: حساب قديم لا يُطلب
+                    // منه التوجيه مرة أخرى
+                    _setupCompleted.value = profile?.setupCompleted ?: true
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -135,6 +143,7 @@ class ProfileViewModel : ViewModel() {
         viewModelScope.launch {
             val prefs = PreferencesManager.getInstance(context)
             prefs.saveUserName(name)
+            syncActiveProfile(prefs) { it.copy(name = name) }
         }
     }
 
@@ -142,6 +151,26 @@ class ProfileViewModel : ViewModel() {
         viewModelScope.launch {
             val prefs = PreferencesManager.getInstance(context)
             prefs.saveUserAvatar(url)
+            syncActiveProfile(prefs) { it.copy(avatarUrl = url) }
+        }
+    }
+
+    /**
+     * تعديل من شاشة الحساب يصل إلى سجل الملف النشط، في نفس النطاق الذي يكتب
+     * فيه باقي الحفظ حتى لا يُلغى بالخروج من الشاشة.
+     */
+    private fun syncActiveProfile(
+        prefs: PreferencesManager,
+        transform: (ViewingProfile) -> ViewingProfile
+    ) {
+        val active = ProfileRepository.getInstance().activeProfile(prefs) ?: return
+        val uid = FirebaseAuth.getInstance().currentUser?.uid
+        appWriteScope.launch {
+            ProfileRepository.getInstance().update(
+                context = prefs.getContext(),
+                uid = uid,
+                profile = transform(active)
+            )
         }
     }
 
@@ -164,6 +193,19 @@ class ProfileViewModel : ViewModel() {
             prefs.saveUserBirthMonth(month)
             prefs.saveUserEmail(email)
             avatar?.let { prefs.saveUserAvatar(it) }
+
+            // التعديل يجب أن يصل إلى سجل الملف أيضاً، وإلا عاد الاسم والصورة
+            // القديمان عند التبديل إلى ملف آخر ثم العودة
+            syncActiveProfile(prefs) {
+                it.copy(
+                    name = listOf(firstName, lastName).filter { part -> part.isNotBlank() }
+                        .joinToString(" ").ifBlank { it.name },
+                    gender = gender,
+                    birthYear = year,
+                    birthMonth = month,
+                    avatarUrl = avatar ?: it.avatarUrl
+                )
+            }
 
             // الحفظ يمر من واجهة البيانات، في نطاق يعيش مع العملية: الخروج من
             // الشاشة كان يلغي الكتابة قبل أن تصل

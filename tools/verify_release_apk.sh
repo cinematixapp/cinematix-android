@@ -1,58 +1,108 @@
 #!/usr/bin/env bash
-# حارس أصول حزمة الإصدار.
+# Release package guard.
 #
-# يفشل إن خرجت الحزمة بلا مورد يحتاجه التطبيق فعلاً ولا يمكن أن يعمل بدونه.
-# هذه الموارد تُطلب في الكود، وحذفها لا يظهر في أي سجل بناء: يظهر على الجهاز
-# فقط، كشاشة سوداء أو صورة غائبة.
+# Fails when the package is missing an asset the app cannot work without.
+# These assets are requested by code, and losing one shows up on a device as a
+# black screen or a missing image, never in a build log.
 #
-# الاستخدام:
-#   tools/verify_release_apk.sh app/build/outputs/apk/release/app-release.apk
+# The check is deliberately independent of how the build packs the APK:
+#   1. every required resource NAME must be in resources.arsc. Names survive
+#      path shortening, so this still works when AGP renames files.
+#   2. the bytes must actually be in the package: one entry near the splash
+#      video's size, and five entries matching the onboarding image sizes.
 #
-# الخروج: 0 سليم، 1 مورد مفقود، 2 الحزمة غير قابلة للقراءة.
+# Usage: tools/verify_release_apk.sh <path-to-apk>
+# Exit: 0 good, 1 asset missing, 2 the package cannot be read.
+
 set -u
 
 APK="${1:-}"
 if [ -z "$APK" ] || [ ! -f "$APK" ]; then
-  echo "الاستخدام: $0 <path-to-apk>" >&2
+  echo "usage: $0 <path-to-apk>" >&2
   exit 2
 fi
 
-if command -v unzip >/dev/null 2>&1; then
-  ENTRIES="$(unzip -Z1 "$APK" 2>/dev/null)"
-else
-  ENTRIES="$(jar tf "$APK" 2>/dev/null)"
-fi
+python3 - "$APK" <<'PY'
+import sys
+import zipfile
 
-if [ -z "$ENTRIES" ]; then
-  echo "تعذّرت قراءة محتويات الحزمة: $APK" >&2
-  exit 2
-fi
+apk = sys.argv[1]
 
-MISSING=""
-for prefix in \
-  res/raw/splash_video \
-  res/drawable-nodpi/onboarding_1 \
-  res/drawable-nodpi/onboarding_2 \
-  res/drawable-nodpi/onboarding_3 \
-  res/drawable-nodpi/onboarding_4 \
-  res/drawable-nodpi/onboarding_5 \
-  res/drawable/ic_notification \
-  res/mipmap-anydpi-v26/cinematix_logo
-do
-  if ! printf '%s\n' "$ENTRIES" | grep -q "^${prefix}"; then
-    MISSING="$MISSING $prefix"
-  fi
-done
+# Names the app asks for through R.*, so the shrinker must keep them.
+REQUIRED_NAMES = [
+    "splash_video",
+    "onboarding_1",
+    "onboarding_2",
+    "onboarding_3",
+    "onboarding_4",
+    "onboarding_5",
+    "ic_notification",
+    "cinematix_logo",
+]
 
-if [ -n "$MISSING" ]; then
-  echo "" >&2
-  echo "RELEASE BLOCKED — موارد مفقودة من الحزمة:$MISSING" >&2
-  echo "الحزمة: $APK" >&2
-  echo "" >&2
-  echo "السبب الغالب: المورد مطلوب باسمه النصي داخل الكود بدل R.* فيُحذف" >&2
-  echo "مع تصغير الموارد. اربطه بـ R.* أو أضفه إلى قواعد الحفظ." >&2
-  exit 1
-fi
+# Byte sizes in the source tree. WebP and MP4 are copied verbatim into the
+# package, so their packed size matches. PNG may be re-encoded by the build, so
+# ic_notification is verified by name only.
+SPLASH_MP4_SIZE = 318367
+ONBOARDING_WEBP_SIZES = [156720, 47970, 161344, 168826, 77378]
+TOLERANCE = 0.02  # 2 percent
 
-COUNT="$(printf '%s\n' "$ENTRIES" | wc -l | tr -d ' ')"
-echo "verify_release_apk: ok — $COUNT entries، فيديو البداية وأصول الاستعراض موجودة"
+try:
+    zf = zipfile.ZipFile(apk)
+except Exception as exc:  # noqa: BLE001
+    print(f"cannot read the package: {apk}: {exc}", file=sys.stderr)
+    sys.exit(2)
+
+infos = zf.infolist()
+sizes = {i.filename: i.file_size for i in infos}
+
+try:
+    arsc = zf.read("resources.arsc")
+except KeyError:
+    print("cannot read resources.arsc: not a packaged Android app", file=sys.stderr)
+    sys.exit(2)
+
+problems = []
+
+missing_names = [n for n in REQUIRED_NAMES if arsc.count(n.encode("utf-8")) == 0]
+if missing_names:
+    problems.append(
+        "resource names missing from resources.arsc: " + ", ".join(missing_names)
+    )
+
+def near(value, target):
+    return abs(value - target) <= target * TOLERANCE
+
+mp4_ok = any(n.endswith(".mp4") and near(s, SPLASH_MP4_SIZE) for n, s in sizes.items())
+if not mp4_ok:
+    biggest = max((s for n, s in sizes.items() if n.endswith(".mp4")), default=None)
+    problems.append(
+        "no mp4 entry near %d bytes (the splash video); largest mp4 found: %s"
+        % (SPLASH_MP4_SIZE, biggest if biggest is not None else "none")
+    )
+
+webp_sizes = sorted(s for n, s in sizes.items() if n.endswith(".webp"))
+for target in ONBOARDING_WEBP_SIZES:
+    if not any(near(s, target) for s in webp_sizes):
+        problems.append("no webp entry near %d bytes (an onboarding image)" % target)
+
+if problems:
+    print("", file=sys.stderr)
+    print("RELEASE BLOCKED — the package is missing an asset the app needs:", file=sys.stderr)
+    for p in problems:
+        print("  - " + p, file=sys.stderr)
+    print("package: " + apk, file=sys.stderr)
+    print("", file=sys.stderr)
+    print(
+        "Usual cause: the asset is requested by a text name instead of R.*, so the "
+        "resource shrinker drops it.",
+        file=sys.stderr,
+    )
+    sys.exit(1)
+
+print(
+    "verify_release_apk: ok — %d entries, all %d required resources present in the "
+    "resource table, splash video and five onboarding images present in the package"
+    % (len(infos), len(REQUIRED_NAMES))
+)
+PY

@@ -52,9 +52,13 @@ import com.cinematixapp.app.ui.components.CinematixBottomNavigation
 import com.cinematixapp.app.ui.components.CinematixPrimaryButton
 import com.cinematixapp.app.data.Content
 import com.cinematixapp.app.data.PlaybackProgress
+import com.cinematixapp.app.PreferencesManager
+import com.cinematixapp.app.data.ProfileRepository
+import kotlinx.coroutines.launch
 import com.cinematixapp.app.ui.theme.CairoFontFamily
 import com.cinematixapp.app.ui.theme.CinematixCyan
 import com.cinematixapp.app.ui.theme.CinematixGradientGreen
+import com.cinematixapp.app.ui.theme.CinematixYellow
 import com.cinematixapp.app.utils.FormatUtils
 import com.cinematixapp.app.utils.PremiumBackgroundGradient
 import com.cinematixapp.app.utils.ShahidDividerColor
@@ -77,6 +81,7 @@ fun AccountScreen(
     val userAvatar by viewModel.userAvatar.collectAsState()
     val isInitialLoading by viewModel.isInitialLoading.collectAsState()
     val selectedTab by viewModel.selectedTab.collectAsState()
+    val setupCompleted by viewModel.setupCompleted.collectAsState()
 
     // حساب Firebase هو مصدر الحالة الحقيقية، لا ملف الضيف المحلي.
     // نستمع لا نقرأ مرة: الدخول والخروج يغيّرانها من شاشة أخرى
@@ -92,6 +97,25 @@ fun AccountScreen(
         onDispose { auth.removeAuthStateListener(listener) }
     }
     val authViewModel: com.cinematixapp.app.ui.auth.AuthViewModel = viewModel()
+
+    val scope = rememberCoroutineScope()
+
+    // الملف النشط هو مفتاح هذه الشاشة، لا اسم الجهاز: حساب مسجَّل بلا ملف
+    // ليس زائراً، وزائر له ملف ليس حساباً. كلٌّ له شاشته.
+    var profilesVersion by remember { mutableStateOf(0) }
+    var activeProfile by remember {
+        mutableStateOf(
+            ProfileRepository.getInstance().activeProfile(PreferencesManager.getInstance(context))
+        )
+    }
+    LaunchedEffect(accountEmail, profilesVersion) {
+        activeProfile = ProfileRepository.getInstance()
+            .activeProfile(PreferencesManager.getInstance(context))
+    }
+
+    val emailVerified = remember(accountEmail) {
+        auth.currentUser?.isEmailVerified ?: true
+    }
 
     var showEditMenu by remember { mutableStateOf(false) }
     var showAvatarSheet by remember { mutableStateOf(false) }
@@ -111,7 +135,7 @@ fun AccountScreen(
                 .fillMaxSize()
                 .background(PremiumBackgroundGradient)
         )
-    } else if (userName.isNullOrEmpty() && !showVisitorSetup) {
+    } else if (accountEmail == null && activeProfile == null && !showVisitorSetup) {
         // Visitor Page
         Box(
             modifier = Modifier
@@ -191,17 +215,27 @@ fun AccountScreen(
                 }
             }
         }
-    } else if (userName.isNullOrEmpty() && showVisitorSetup) {
+    } else if (accountEmail == null && activeProfile == null && showVisitorSetup) {
         ProfileSetupFlow(
             onComplete = { 
                 showVisitorSetup = false
                 onSetupToggle(false)
-                viewModel.loadProfileData(context) 
+                viewModel.loadProfileData(context)
+                scope.launch {
+                    ProfileRepository.getInstance().bootstrap(context, null)
+                    profilesVersion += 1
+                }
             },
             onBack = {
                 showVisitorSetup = false
                 onSetupToggle(false)
             }
+        )
+    } else if (activeProfile == null) {
+        NoProfileSignedInScreen(
+            email = accountEmail,
+            onOpenProfiles = { onNavigate("profiles") },
+            onSignOut = { authViewModel.logoutUser(context) }
         )
     } else {
         Box(
@@ -259,6 +293,24 @@ fun AccountScreen(
                     email = accountEmail,
                     onSignIn = { onNavigate("login") },
                     onSignOut = { authViewModel.logoutUser(context) }
+                )
+
+                // المدخل إلى منتقي الملفات: بلا هذا يبقى النموذج كله غير مرئي
+                activeProfile?.let { profile ->
+                    ProfileSwitchRow(
+                        name = profile.name,
+                        isKids = profile.isKids,
+                        onClick = { onNavigate("profiles") }
+                    )
+                }
+
+                // التوجيه قابل للاستئناف من هنا لمن خرج قبل أن يتمّه،
+                // والبريد غير المؤكد لا يحجب شيئاً لكن يُذكّر مرة
+                AccountNoticeRow(
+                    showCompleteSetup = !setupCompleted,
+                    showVerify = accountEmail != null && !emailVerified,
+                    onCompleteSetup = { onNavigate("onboarding") },
+                    onVerify = { authViewModel.sendVerificationEmail() }
                 )
 
                 // Profile Image (Glass Profile)
@@ -1308,6 +1360,99 @@ private fun AccountSessionCard(
         TextButton(onClick = if (email == null) onSignIn else onSignOut) {
             Text(
                 text = if (email == null) "تسجيل الدخول" else "خروج",
+                color = CinematixCyan,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
+@Composable
+private fun ProfileSwitchRow(name: String, isKids: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.White.copy(alpha = 0.04f))
+            .clickable { onClick() }
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = Icons.Default.SwitchAccount,
+            contentDescription = null,
+            tint = CinematixCyan,
+            modifier = Modifier.size(20.dp)
+        )
+        Spacer(modifier = Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = name,
+                color = Color.White,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = if (isKids) "ملف أطفال" else "تبديل الملف",
+                color = Color.White.copy(alpha = 0.6f),
+                fontSize = 12.sp
+            )
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.7f),
+            modifier = Modifier.size(18.dp)
+        )
+    }
+}
+
+@Composable
+private fun AccountNoticeRow(
+    showCompleteSetup: Boolean,
+    showVerify: Boolean,
+    onCompleteSetup: () -> Unit,
+    onVerify: () -> Unit
+) {
+    if (!showCompleteSetup && !showVerify) return
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.White.copy(alpha = 0.04f))
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = Icons.Default.Info,
+            contentDescription = null,
+            tint = CinematixYellow,
+            modifier = Modifier.size(20.dp)
+        )
+        Spacer(modifier = Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = if (showCompleteSetup) "أكمل إعداد ملفك" else "بريدك غير مؤكَّد",
+                color = Color.White,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = if (showCompleteSetup) "الاسم والصورة، أو تخطَّ الآن"
+                else "أرسلنا رابطاً عند التسجيل، ويمكن إرساله مرة أخرى",
+                color = Color.White.copy(alpha = 0.6f),
+                fontSize = 12.sp
+            )
+        }
+        TextButton(onClick = if (showCompleteSetup) onCompleteSetup else onVerify) {
+            Text(
+                text = if (showCompleteSetup) "أكمل" else "أرسل",
                 color = CinematixCyan,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold

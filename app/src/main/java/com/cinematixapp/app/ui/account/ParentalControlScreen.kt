@@ -30,6 +30,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.cinematixapp.app.data.ProfileRepository
+import com.google.firebase.auth.FirebaseAuth
+import kotlinx.coroutines.launch
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.cinematixapp.app.*
@@ -56,6 +59,7 @@ fun ParentalControlScreen(
 ) {
     val context = LocalContext.current
     val prefs = remember { PreferencesManager.getInstance(context) }
+    val scope = rememberCoroutineScope()
     var currentState by remember {
         mutableStateOf(if (prefs.isKidsModeActive()) ParentalState.KidsHome else ParentalState.Intro)
     }
@@ -126,6 +130,18 @@ fun ParentalControlScreen(
                     )
                     ParentalState.ForgotPinWarning -> ForgotPinScreen(
                         onBack = { currentState = ParentalState.UnlockVerify },
+                        onDeleteProfile = {
+                            // الاستعادة بحذف ملف الأطفال من الحساب: أرخص من
+                            // مسح بيانات التطبيق، ولا يمسّ بقية ملفات البيت
+                            val active = ProfileRepository.getInstance().activeProfile(prefs)
+                            val uid = FirebaseAuth.getInstance().currentUser?.uid
+                            if (active != null) {
+                                scope.launch {
+                                    ProfileRepository.getInstance().delete(context, uid, active.id)
+                                    onBack()
+                                }
+                            }
+                        },
                         onOpenSettings = {
                             val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
                                 data = Uri.fromParts("package", context.packageName, null)
@@ -585,7 +601,11 @@ fun KidsSearchView() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ForgotPinScreen(onBack: () -> Unit, onOpenSettings: () -> Unit) {
+fun ForgotPinScreen(
+    onBack: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onDeleteProfile: (() -> Unit)? = null
+) {
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
@@ -608,10 +628,16 @@ fun ForgotPinScreen(onBack: () -> Unit, onOpenSettings: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Icon(Icons.Default.Settings, contentDescription = null, tint = Color.Gray, modifier = Modifier.size(80.dp))
+            Icon(
+                imageVector = if (onDeleteProfile != null) Icons.Default.LockOpen else Icons.Default.Settings,
+                contentDescription = null,
+                tint = Color.Gray,
+                modifier = Modifier.size(80.dp)
+            )
             Spacer(modifier = Modifier.height(32.dp))
             Text(
-                "لاستعادة تطبيق Cinematix إلى الوضع الافتراضي، يجب مسح ذاكرة التخزين المؤقت والبيانات.",
+                text = if (onDeleteProfile != null) "لا يمكنك تذكّر الرمز؟"
+                else "لاستعادة تطبيق Cinematix إلى الوضع الافتراضي، يجب مسح بيانات التطبيق.",
                 color = Color.White,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
@@ -619,12 +645,28 @@ fun ForgotPinScreen(onBack: () -> Unit, onOpenSettings: () -> Unit) {
             )
             Spacer(modifier = Modifier.height(16.dp))
             Text(
-                "To restore Cinematix to normal mode, you must clear storage data.",
-                color = Color.White.copy(0.6f),
-                fontSize = 16.sp,
+                text = if (onDeleteProfile != null)
+                    "حذف ملف الأطفال من الحساب يفتح الوصول فوراً ولا يمسّ بقية ملفاتك. وإن لم يكن هناك حساب على هذا الجهاز فالحل الأخير مسح بيانات التطبيق."
+                else "To restore Cinematix to normal mode, you must clear storage data.",
+                color = Color.White.copy(alpha = 0.6f),
+                fontSize = 15.sp,
                 textAlign = TextAlign.Center
             )
-            Spacer(modifier = Modifier.height(48.dp))
+            Spacer(modifier = Modifier.height(40.dp))
+
+            if (onDeleteProfile != null) {
+                Button(
+                    onClick = onDeleteProfile,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(56.dp)
+                        .glassMorphism(RoundedCornerShape(28.dp), baseAlpha = 0.3f),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent)
+                ) {
+                    Text("احذف ملف الأطفال من الحساب", color = Color.White, fontWeight = FontWeight.Bold)
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+            }
 
             Button(
                 onClick = onOpenSettings,
@@ -634,7 +676,12 @@ fun ForgotPinScreen(onBack: () -> Unit, onOpenSettings: () -> Unit) {
                     .glassMorphism(RoundedCornerShape(28.dp), baseAlpha = 0.3f),
                 colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent)
             ) {
-                Text("الانتقال لإعدادات التطبيق لمسح البيانات", color = Color.White, fontWeight = FontWeight.Bold)
+                Text(
+                    text = if (onDeleteProfile != null) "مسح بيانات التطبيق من الإعدادات"
+                    else "الانتقال لإعدادات التطبيق لمسح البيانات",
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
     }

@@ -41,6 +41,19 @@ class CinematixApplication : Application() {
                 AdController.provider.loadRewarded(this@CinematixApplication)
             }
             step("downloads") { DownloadsRepository.init(applicationContext) }
+            // مسار التهيئة الوحيد للملفات: ملف الجهاز القديم يصير ملفاً محلياً
+            // مرة واحدة، ثم تُجلب ملفات الحساب إن كان هناك حساب. يسبق هجرة
+            // القائمة لأنها تحتاج ملفاً نشطاً
+            step("profiles") {
+                try {
+                    com.cinematixapp.app.data.ProfileRepository.getInstance().bootstrap(
+                        this@CinematixApplication,
+                        com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid
+                    )
+                } catch (e: Exception) {
+                    Log.w("CinematixApp", "Profile bootstrap skipped: ${e.message}")
+                }
+            }
             // هجرة قائمة الجهاز إلى الحساب مرة واحدة في عمر الجهاز (انظر WatchlistSync)
             step("watchlist") {
                 applicationScope.launch {

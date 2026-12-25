@@ -27,6 +27,12 @@ object WatchlistSync {
     }
 
     /**
+     * وجهة الكتابة في الحساب: الملف النشط. قائمة الحساب صارت لكل ملف، فبلا
+     * معرّف ملف لا كتابة عن بُعد — والقائمة المحلية وحدها تبقى صحيحة.
+     */
+    fun profileId(prefs: PreferencesManager?): String = prefs?.activeProfileId() ?: ""
+
+    /**
      * يقلب العضوية محلياً ثم يكتب الحالة الناتجة نفسها إلى الحساب.
      * الحساب قد يكون في حالة مختلفة (تسجيل دخول جديد، جهاز آخر)، فإرسال
      * "اقلب" إليه كان سيعكس النتيجة بدل أن يطابقها.
@@ -42,39 +48,52 @@ object WatchlistSync {
         if (nowInList) local.addToMyList(content) else local.removeFromMyList(content.safeId)
 
         val uid = authUid() ?: return nowInList
+        val profileId = profileId(local)
+        if (profileId.isEmpty()) return nowInList
         scope.launch(Dispatchers.IO) {
             if (nowInList) {
-                repository.addToWatchlist(uid, content)
+                repository.addToWatchlist(uid, profileId, content)
             } else {
-                repository.removeFromWatchlist(uid, content.safeId)
+                repository.removeFromWatchlist(uid, profileId, content.safeId)
             }
         }
         return nowInList
     }
 
-    /** تُنادى مرة عند الإقلاع: تهاجر قائمة الجهاز إلى الحساب إن كانت هذه أول مرة. */
+    /**
+     * تُنادى مرة عند الإقلاع: قائمة الحساب القديمة تُنسخ إلى الملف النشط، ثم
+     * تُرفع قائمة الجهاز إن كان هذا الملف لم يزامن على هذا الجهاز من قبل.
+     *
+     * كانت الحماية القديمة «لا ترفع قائمة غيرنا» شرطاً على آخر uid. صارت
+     * بنيوية: مفتاح القائمة المحلية يحمل معرّف الملف، والقائمة تُمحى عند
+     * الخروج، فما يُرفع هنا يخصّ هذا الملف دائماً. الشرط الباقي يحمي حالة
+     * واحدة: حساب دخل على جهاز سبق أن دخل بحساب آخر.
+     */
     suspend fun migrateIfNeeded(prefs: PreferencesManager, repository: ContentDataSource) {
         val uid = authUid() ?: return
-        val lastUid = prefs.lastWatchlistUid
-        if (lastUid == uid) return
+        val profileId = prefs.activeProfileId()
+        if (profileId.isEmpty()) return
 
-        if (lastUid != null) {
-            // جهاز سبق أن دخل بحساب آخر: لا نرفع قائمة غيره إلى هذا الحساب
-            prefs.lastWatchlistUid = uid
-            return
-        }
+        val marker = "$uid/$profileId"
+        if (prefs.lastWatchlistUid == marker) return
+
+        // 1) القائمة التي كانت على مستوى الحساب قبل الملفات تُنسخ لهذا الملف مرة واحدة
+        repository.migrateAccountWatchlistToProfile(uid, profileId)
+
+        val previousMarker = prefs.lastWatchlistUid
+        val sameAccount = previousMarker != null && previousMarker.substringBefore('/') == uid
 
         val local = prefs.getMyList()
-        val remote = withTimeoutOrNull(8000) { repository.getWatchlistFlow(uid).first() }
+        val remote = withTimeoutOrNull(8000) { repository.getWatchlistFlow(uid, profileId).first() }
         if (remote == null) {
             // بلا شبكة ولا كاش: نؤجل، ولا نكتب شيئاً كي لا نفقد القائمة
             return
         }
-        if (remote.isEmpty() && local.isNotEmpty()) {
-            local.forEach { repository.addToWatchlist(uid, it) }
+        if (remote.isEmpty() && local.isNotEmpty() && (previousMarker == null || sameAccount)) {
+            local.forEach { repository.addToWatchlist(uid, profileId, it) }
         } else if (remote.isNotEmpty()) {
             prefs.replaceMyList(remote)
         }
-        prefs.lastWatchlistUid = uid
+        prefs.lastWatchlistUid = marker
     }
 }
