@@ -53,6 +53,7 @@ class ContentRepository private constructor() {
         // قرار النافذة يُحفظ بين التشغيلات حتى لا ينتظر أول إطار عدّاداً على الشبكة
         private const val PREFS_NAME = "catalog_state"
         private const val KEY_WINDOWED = "windowed"
+        private const val KEY_HAD_SNAPSHOT = "had_snapshot"
 
         private val firestoreInstance: FirebaseFirestore by lazy {
             FirebaseFirestore.getInstance().apply {
@@ -340,6 +341,9 @@ class ContentRepository private constructor() {
                     if (snapshot == null) return@addSnapshotListener
                     catalogSnapshots++
                     if (_catalogStale.value) _catalogStale.value = false
+                    if (catalogPrefs?.getBoolean(KEY_HAD_SNAPSHOT, false) != true) {
+                        catalogPrefs?.edit()?.putBoolean(KEY_HAD_SNAPSHOT, true)?.apply()
+                    }
                     val list = snapshot.documents.mapNotNull { doc ->
                         try {
                             doc.toObject(Content::class.java)?.apply {
@@ -362,25 +366,24 @@ class ContentRepository private constructor() {
     }
 
     /**
-     * محاولة واحدة: إن لم تصل أي لقطة خلال ثماني ثوانٍ فالكتالوج المعروض
-     * من القرص لا يتحدث. نعلّم الحالة ونعيد الربط مرة واحدة فقط.
+     * تنبيه فقط، وبلا فصل للمستمع: أول لقطة في تثبيت جديد هي الكتالوج كله،
+     * وهي أبطأ لقطة في عمر التطبيق. فصلها وإعادة ربطها كان يرميها ويبدأ من
+     * جديد. لذلك نترك المستمع مربوطاً ونعلّم الحالة، واللقطة تصل متى وصلت.
+     * ولا يُسلَّح المؤقّت إلا لعملية لم تنجح لها لقطة قط (تثبيت أول أو بيانات
+     * ممسوحة)؛ من نجحت له لقطة قبل اليوم يُفترض بطء أول لقطة عنده.
      */
     private fun armListenerWatchdog() {
         if (catalogRetried) return
+        if (catalogPrefs?.getBoolean(KEY_HAD_SNAPSHOT, false) == true) return
+        catalogRetried = true
         repositoryScope.launch {
-            delay(8000)
+            delay(12000)
             if (catalogSnapshots > 0) return@launch
-            catalogRetried = true
             _catalogStale.value = true
             android.util.Log.w(
                 "ContentRepository",
-                "No catalog snapshot after 8s; retrying the listener once"
+                "No catalog snapshot yet on a fresh install; showing the stale banner"
             )
-            synchronized(this@ContentRepository) {
-                catalogListener?.remove()
-                catalogListener = null
-            }
-            ensureCatalogListener()
         }
     }
 

@@ -35,8 +35,13 @@ class CinematixDownloadService : DownloadService(
      * الخدمة، وتُستأنف عند فتح التطبيق.
      */
     override fun onTimeout(startId: Int, fgsType: Int) {
-        DownloadsRepository.onSystemTimeout()
-        super.onTimeout(startId, fgsType)
+        // super في finally: لو رمى تسجيلنا استثناءً ولم تُغلق الخدمة، عاد
+        // الـ RemoteServiceException الذي نمنعه أصلاً
+        try {
+            DownloadsRepository.onSystemTimeout()
+        } finally {
+            super.onTimeout(startId, fgsType)
+        }
     }
 
     override fun getForegroundNotification(

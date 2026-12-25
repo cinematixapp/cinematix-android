@@ -1200,13 +1200,19 @@ fun CinematixApp(
                 }
             }
 
-            // كتالوج من القرص لا يتحدث: تنبيه صغير بدل الصمت
-            if (catalogStale) {
+            // كتالوج من القرص لا يتحدث: تنبيه صغير بدل الصمت.
+            // على شاشات التصفح فقط، وفي الأسفل فوق شريط التنقل: لا يغطي
+            // واجهة الفيلم ولا يظهر فوق المشغل إطلاقاً
+            if (catalogStale && currentRoute in topLevelRoutes) {
                 Box(
                     modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .statusBarsPadding()
-                        .padding(top = 6.dp, start = 16.dp, end = 16.dp)
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(
+                            start = 16.dp,
+                            end = 16.dp,
+                            bottom = if (showBottomBar) 88.dp else 16.dp
+                        )
                         .background(Color(0xE61A1A1A), RoundedCornerShape(8.dp))
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                 ) {

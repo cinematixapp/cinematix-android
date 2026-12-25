@@ -112,8 +112,10 @@ fun DownloadsScreen(
                             onResume = { DownloadsRepository.resume(item.id) },
                             onRemove = { DownloadsRepository.remove(item.id) },
                             onPlay = {
+                                val exportable = !item.url.contains(".m3u8", ignoreCase = true) &&
+                                    !item.url.contains(".mpd", ignoreCase = true)
                                 if (item.isComplete && item.exportedUri == null &&
-                                    item.failureNote != null
+                                    item.failureNote != null && exportable
                                 ) {
                                     // مساحة تحررت؟ نعيد النسخ فوراً بدل انتظار إقلاع جديد
                                     DownloadsRepository.retryExport(item.id)

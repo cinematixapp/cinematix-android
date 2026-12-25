@@ -420,17 +420,14 @@ object DownloadsRepository {
             future.addListener({
                 try {
                     val cursor = future.get()
-                    var needsResume = false
                     val timedOut = mutableListOf<String>()
                     try {
                         while (cursor.moveToNext()) {
                             val download = cursor.download
-                            val state = download.state
-                            if (state == Download.STATE_QUEUED || state == Download.STATE_DOWNLOADING) {
-                                needsResume = true
-                            }
-                            // ما أوقفه النظام بمهلته يُستأنف تلقائياً، بخلاف ما أوقفه المستخدم
-                            if (state == Download.STATE_STOPPED &&
+                            // ما أوقفه النظام بمهلته يُستأنف تلقائياً، بخلاف ما أوقفه المستخدم.
+                            // وعدم استئنافه هنا لا يعني أنه ضاع: syncTasks عند التهيئة
+                            // يعيد تشغيل المهام المعلّقة.
+                            if (download.state == Download.STATE_STOPPED &&
                                 download.stopReason == STOP_REASON_SYSTEM_TIMEOUT
                             ) {
                                 timedOut.add(download.request.id)
@@ -439,13 +436,29 @@ object DownloadsRepository {
                     } finally {
                         cursor.close()
                     }
-                    timedOut.forEach { id ->
-                        failureNotes.remove(id)
-                        m.setStopReason(id, Download.STOP_REASON_NONE)
-                    }
-                    if (needsResume) {
-                        Log.d(TAG, "Resuming interrupted downloads")
-                        m.resumeDownloads()
+                    // عبر الخدمة وبواجهة أمامية: استئناف بلا خدمة أمامية يُقتل
+                    // بمجرد خروج المستخدم من التطبيق، فيصير التعافي شكلياً
+                    val ctx = appContext
+                    if (ctx != null) {
+                        timedOut.forEach { id ->
+                            failureNotes.remove(id)
+                            try {
+                                DownloadService.sendSetStopReason(
+                                    ctx,
+                                    CinematixDownloadService::class.java,
+                                    id,
+                                    Download.STOP_REASON_NONE,
+                                    true
+                                )
+                            } catch (e: Exception) {
+                                Log.w(TAG, "service resume refused (${e.message}), direct")
+                                try {
+                                    m.setStopReason(id, Download.STOP_REASON_NONE)
+                                } catch (e2: Exception) {
+                                    Log.e(TAG, "direct resume failed: ${e2.message}")
+                                }
+                            }
+                        }
                     }
                 } catch (e: Exception) {
                     Log.e(TAG, "resumePending failed: ${e.message}")
@@ -745,14 +758,24 @@ object DownloadsRepository {
                     file.absolutePath
                 }
 
-                if (!metadata.containsKey(id)) {
+                // compute ذرّية: containsKey ثم put كانت تسمح لحذف يقع بينهما
+                // فيعيد الصف المحذوف نفسه
+                val resurrected = java.util.concurrent.atomic.AtomicBoolean(false)
+                metadata.compute(id) { _, old ->
+                    if (old == null) {
+                        resurrected.set(true)
+                        null
+                    } else {
+                        old.copy(exportedUri = exportedUri)
+                    }
+                }
+                if (resurrected.get()) {
                     // الصف حُذف أثناء النسخ: لا نعيده ولا نترك الملف يتيماً في المعرض
                     Log.w(TAG, "Row removed during export, deleting the copy: $exportedUri")
                     deleteExportedCopy(ctx, exportedUri)
                     refresh()
                     return@launch
                 }
-                metadata[id] = meta.copy(exportedUri = exportedUri)
                 persistMeta()
                 Log.d(TAG, "Exported: $exportedUri")
 
