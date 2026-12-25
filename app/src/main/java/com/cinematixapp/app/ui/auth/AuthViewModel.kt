@@ -1,0 +1,121 @@
+package com.cinematixapp.app.ui.auth
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.UserProfileChangeRequest
+import com.google.firebase.firestore.FirebaseFirestore
+import com.cinematixapp.app.PreferencesManager
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
+
+sealed class AuthState {
+    object Idle : AuthState()
+    object Loading : AuthState()
+    data class Success(val user: FirebaseUser?) : AuthState()
+    data class Error(val message: String) : AuthState()
+}
+
+class AuthViewModel : ViewModel() {
+    private val auth = FirebaseAuth.getInstance()
+
+    private val _authState = MutableStateFlow<AuthState>(AuthState.Idle)
+    val authState: StateFlow<AuthState> = _authState.asStateFlow()
+
+    private val _currentUser = MutableStateFlow<FirebaseUser?>(auth.currentUser)
+    val currentUser: StateFlow<FirebaseUser?> = _currentUser.asStateFlow()
+
+    fun loginUser(context: android.content.Context, email: String, pass: String) {
+        if (email.isBlank() || pass.isEmpty()) {
+            _authState.value = AuthState.Error("يرجى إدخال البريد الإلكتروني وكلمة المرور")
+            return
+        }
+
+        viewModelScope.launch {
+            _authState.value = AuthState.Loading
+            try {
+                val result = auth.signInWithEmailAndPassword(email, pass).await()
+                
+                // Fetch Admin Status from Firestore
+                val userDoc = FirebaseFirestore.getInstance().collection("users").document(result.user!!.uid).get().await()
+                val isAdmin = userDoc.getBoolean("isAdmin") ?: false
+                val prefs = PreferencesManager.getInstance(context)
+                prefs.saveAdminStatus(isAdmin)
+                
+                _currentUser.value = result.user
+                _authState.value = AuthState.Success(result.user)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _authState.value = AuthState.Error(mapFirebaseError(e))
+            }
+        }
+    }
+
+    fun signupUser(context: android.content.Context, name: String, email: String, pass: String) {
+        if (name.isBlank() || email.isBlank() || pass.isEmpty()) {
+            _authState.value = AuthState.Error("يرجى ملء جميع الحقول")
+            return
+        }
+
+        viewModelScope.launch {
+            _authState.value = AuthState.Loading
+            try {
+                val result = auth.createUserWithEmailAndPassword(email, pass).await()
+                
+                // Update display name
+                val profileUpdates = UserProfileChangeRequest.Builder()
+                    .setDisplayName(name)
+                    .build()
+                result.user?.updateProfile(profileUpdates)?.await()
+
+                // Create user document in Firestore
+                val userData = hashMapOf(
+                    "firstName" to name,
+                    "email" to email,
+                    "isAdmin" to false, // Default for new users
+                    "createdAt" to com.google.firebase.Timestamp.now()
+                )
+                FirebaseFirestore.getInstance().collection("users").document(result.user!!.uid).set(userData).await()
+                
+                val prefs = PreferencesManager.getInstance(context)
+                prefs.saveAdminStatus(false)
+
+                _currentUser.value = auth.currentUser
+                _authState.value = AuthState.Success(auth.currentUser)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _authState.value = AuthState.Error(mapFirebaseError(e))
+            }
+        }
+    }
+
+    fun logoutUser() {
+        auth.signOut()
+        _currentUser.value = null
+        _authState.value = AuthState.Idle
+    }
+
+    fun resetAuthState() {
+        _authState.value = AuthState.Idle
+    }
+
+    private fun mapFirebaseError(e: Exception): String {
+        val message = e.message ?: ""
+        return when {
+            message.contains("network-request-failed") -> "خطأ في الاتصال بالإنترنت"
+            message.contains("user-not-found") -> "المستخدم غير موجود"
+            message.contains("wrong-password") -> "كلمة المرور غير صحيحة"
+            message.contains("email-already-in-use") -> "البريد الإلكتروني مستخدم بالفعل"
+            message.contains("invalid-email") -> "بريد إلكتروني غير صالح"
+            message.contains("weak-password") -> "كلمة المرور ضعيفة جداً"
+            else -> "حدث خطأ غير متوقع: ${e.localizedMessage}"
+        }
+    }
+}

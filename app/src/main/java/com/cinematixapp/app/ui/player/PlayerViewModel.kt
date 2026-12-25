@@ -1,0 +1,649 @@
+package com.cinematixapp.app.ui.player
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.net.Uri
+import android.os.Environment
+import android.util.Log
+import androidx.core.net.toUri
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.cinematixapp.app.PreferencesManager
+import com.cinematixapp.app.R
+import com.cinematixapp.app.data.Content
+import com.cinematixapp.app.data.ContentRepository
+import com.cinematixapp.app.data.Episode
+import com.cinematixapp.app.data.PlaybackProgress
+import com.cinematixapp.app.data.Server
+import com.cinematixapp.app.ui.home.HomeViewModel
+import com.cinematixapp.app.ui.home.PlaybackSessionData
+import com.cinematixapp.app.utils.GlobalPriorityManager
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+sealed class PlayerUiState {
+    object Idle : PlayerUiState()
+    object Loading : PlayerUiState()
+    data class Success(
+        val contentId: String,
+        val videoUrl: String,
+        val title: String,
+        val subtitle: String,
+        val poster: String = "",
+        val backdrop: String = "",
+        val logoUrl: String = "",
+        val type: String = "movie",
+        val isExternal: Boolean = false,
+        val badgeText: String = "",
+        val isLastEpisode: Boolean = false,
+        val initialPosition: Long = 0L,
+        val initialDuration: Long = 0L,
+        val initialQuality: Int? = null,
+        val episodeInfo: String? = null,
+        val categories: List<String> = emptyList(),
+        val note: String = "",
+        val allCategories: List<String> = emptyList(),
+        val episodes: List<Episode> = emptyList(),
+        val currentEpisode: Episode? = null,
+        val servers: List<Server> = emptyList(),
+        val headers: Map<String, String> = emptyMap()
+    ) : PlayerUiState()
+    data class Error(val message: String, val cause: String? = null) : PlayerUiState()
+}
+
+@SuppressLint("StaticFieldLeak") // تم السماح بها لأننا نستخدم Application Context فقط
+class PlayerViewModel : ViewModel() {
+    private val repository = ContentRepository.getInstance()
+    private var prefs: PreferencesManager? = null
+    private var appContext: Context? = null
+
+    private val _uiState = MutableStateFlow<PlayerUiState>(PlayerUiState.Idle)
+    val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
+
+    private fun getString(resId: Int, vararg formatArgs: Any): String {
+        return appContext?.getString(resId, *formatArgs) ?: ""
+    }
+
+    private fun getSavedQuality(contentId: String, seriesId: String? = null): Int? {
+        val context = appContext ?: return null
+        val sharedPrefs = context.getSharedPreferences("cinematix_player_prefs", Context.MODE_PRIVATE)
+        if (!seriesId.isNullOrEmpty()) {
+            val seriesQuality = sharedPrefs.getInt("quality_$seriesId", -1)
+            if (seriesQuality > 0) return seriesQuality
+        }
+        val contentQuality = sharedPrefs.getInt("quality_$contentId", -1)
+        return if (contentQuality > 0) contentQuality else null
+    }
+
+    private fun saveQualityToPrefs(contentId: String, quality: Int, seriesId: String? = null) {
+        val context = appContext ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            val sharedPrefs = context.getSharedPreferences("cinematix_player_prefs", Context.MODE_PRIVATE)
+            val editor = sharedPrefs.edit()
+            editor.putInt("quality_$contentId", quality)
+            if (!seriesId.isNullOrEmpty()) {
+                editor.putInt("quality_$seriesId", quality)
+            }
+            editor.apply()
+            Log.d("PlayerViewModel", "Quality saved to prefs: ${quality}p (ID: $contentId, Series: $seriesId)")
+        }
+    }
+
+    fun saveManualQuality(quality: Int) {
+        val state = _uiState.value
+        if (state is PlayerUiState.Success) {
+            val seriesId = state.currentEpisode?.safeSeriesId
+            saveQualityToPrefs(state.contentId, quality, seriesId)
+            Log.d("PlayerViewModel", "Manual quality saved: ${quality}p for ${state.contentId} (Series: $seriesId)")
+        }
+    }
+
+
+    @Suppress("SpellCheckingInspection")
+    private fun getBypassHeaders(url: String, existingHeaders: Map<String, String>? = null): Map<String, String> {
+        val headers = mutableMapOf<String, String>()
+
+        if (existingHeaders != null) {
+            headers.putAll(existingHeaders)
+        }
+
+        headers.remove("user-agent")
+        headers["User-Agent"] = "TDMuaNEW999"
+
+        headers["Sec-Fetch-Dest"] = "video"
+        headers["Sec-Fetch-Mode"] = "no-cors"
+        headers["Sec-Fetch-Site"] = "cross-site"
+
+        // التعديل الجذري هنا:
+        // حذف أي Referer قديم وإجباره على أن يكون فارغاً تماماً كما يطلب السيرفر
+        headers.remove("Referer")
+        headers.remove("referer")
+        headers["Referer"] = ""
+
+        // إضافة هذا السطر كما ظهر في فحص Reqable لضمان التطابق
+        headers["Accept-Encoding"] = "identity"
+
+        return headers
+    }
+
+    private fun findBestServer(servers: List<Server>, savedQuality: Int?, isResume: Boolean): Server? {
+        if (servers.isEmpty()) return null
+
+        if (savedQuality != null && savedQuality > 0) {
+            val targetStr = "${savedQuality}p"
+            val matched = servers.find { it.name.contains(targetStr, ignoreCase = true) }
+            if (matched != null) return matched
+        }
+
+        if (isResume || savedQuality != null) {
+            val fallbacks = listOf("480p", "480", "360p", "360", "720p", "720")
+            for (f in fallbacks) {
+                val found = servers.find { it.name.contains(f, ignoreCase = true) }
+                if (found != null) return found
+            }
+
+            val sortedByQuality = servers.filter { it.name.contains("p", true) }
+                .mapNotNull { server ->
+                    val h = server.name.filter { it.isDigit() }.toIntOrNull()
+                    if (h != null) server to h else null
+                }.sortedBy { it.second }
+
+            if (sortedByQuality.isNotEmpty()) return sortedByQuality.first().first
+        }
+
+        return servers.firstOrNull()
+    }
+
+    private fun isExternalUrl(url: String): Boolean {
+        val lowerUrl = url.lowercase()
+        return !lowerUrl.contains(".mp4") &&
+                !lowerUrl.contains(".m3u8") &&
+                !lowerUrl.contains(".mpd") &&
+                !lowerUrl.contains(".m4v")
+    }
+
+    fun loadVideo(context: Context, id: String, type: String, videoUrl: String? = null, isResume: Boolean = false) {
+        GlobalPriorityManager.setPlayerActive(true)
+        appContext = context.applicationContext
+        val prefsManager = PreferencesManager.getInstance(context)
+        this.prefs = prefsManager
+        val savedProgress = prefsManager.getProgressForContent(id)
+
+        viewModelScope.launch {
+            val isAdmin = PreferencesManager.getInstance(context).isAdminFlow.first()
+            _uiState.value = PlayerUiState.Loading
+
+            val sharedData = HomeViewModel.currentPlaybackData.value
+            if (sharedData != null && handleSharedDataPlayback(id, type, videoUrl, isResume, sharedData, savedProgress)) {
+                return@launch
+            }
+
+            try {
+                if (handleLocalFilePlayback(id, savedProgress)) {
+                    return@launch
+                }
+
+                if (handleRepositoryPlayback(id, type, videoUrl, isResume, isAdmin, savedProgress)) {
+                    return@launch
+                }
+
+                _uiState.value = PlayerUiState.Error(getString(R.string.player_error_content_not_found))
+
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("PlayerViewModel", "Error loading video: ${e.message}")
+                _uiState.value = PlayerUiState.Error(getString(R.string.player_error_loading), e.localizedMessage)
+            }
+        }
+    }
+
+    private fun handleSharedDataPlayback(
+        id: String,
+        type: String,
+        videoUrl: String?,
+        isResume: Boolean,
+        sharedData: PlaybackSessionData,
+        savedProgress: PlaybackProgress?
+    ): Boolean {
+        val content = sharedData.content
+
+        if (type == "trailer" && (content.safeId == id || sharedData.trailerUrl == videoUrl)) {
+            val finalUrl = sharedData.trailerUrl ?: videoUrl ?: content.trailerUrl
+            if (!finalUrl.isNullOrEmpty()) {
+                _uiState.value = PlayerUiState.Success(
+                    contentId = id,
+                    videoUrl = finalUrl,
+                    title = content.title,
+                    subtitle = getString(R.string.player_trailer_subtitle),
+                    poster = content.poster,
+                    backdrop = content.backdrop,
+                    logoUrl = content.logoUrl,
+                    type = "trailer",
+                    categories = content.displayCategories + content.displayGenres,
+                    note = content.bannerNote,
+                    allCategories = content.categories + content.genres,
+                    initialPosition = 0L,
+                    initialQuality = getSavedQuality(id),
+                    headers = getBypassHeaders(finalUrl)
+                )
+                return true
+            }
+        }
+
+        if (type == "episode") {
+            var currentEp = sharedData.episodes.find { it.safeId == id }
+
+            if (currentEp == null) {
+                val seriesId = sharedData.content.safeId
+                currentEp = repository.getEpisodesFromCache(seriesId)?.find { it.safeId == id }
+            }
+
+            if (currentEp != null) {
+                val savedQuality = getSavedQuality(id, currentEp.safeSeriesId)
+                val server = if (videoUrl != null) {
+                    currentEp.servers.find { it.url == videoUrl } ?: currentEp.servers.firstOrNull()
+                } else {
+                    findBestServer(currentEp.servers, savedQuality, isResume) ?: currentEp.servers.firstOrNull()
+                }
+
+                val finalUrl = videoUrl ?: server?.url
+                if (!finalUrl.isNullOrEmpty()) {
+                    val displaySeason = if (currentEp.safeSeasonNumber > 0) {
+                        currentEp.safeSeasonNumber
+                    } else {
+                        content.seasons.find { s -> s.episodes.any { it.safeId == id } }?.safeSeasonNumber?.takeIf { it > 0 } ?: 1
+                    }
+                    val correctedEp = currentEp.copy(
+                        seasonNumber = displaySeason,
+                        seriesId = currentEp.seriesId ?: content.id
+                    )
+
+                    val seasonEpisodes = sharedData.episodes.filter { epItem ->
+                        val sNum = if (epItem.safeSeasonNumber > 0) epItem.safeSeasonNumber else content.seasons.find { s -> s.episodes.any { it.safeId == epItem.safeId } }?.safeSeasonNumber ?: 1
+                        sNum == displaySeason
+                    }.sortedBy { it.safeEpisodeNumber }
+                    val epIndex = seasonEpisodes.indexOfFirst { it.safeId == id }
+                    val calculatedNum = if (epIndex != -1) epIndex + 1 else correctedEp.safeEpisodeNumber
+
+                    val episodeLabel = correctedEp.title.ifEmpty { getString(R.string.player_episode_default_title, calculatedNum) }
+                    val subtitleText = getString(R.string.player_episode_subtitle, displaySeason, episodeLabel)
+
+                    _uiState.value = PlayerUiState.Success(
+                        contentId = id,
+                        videoUrl = finalUrl,
+                        title = content.title,
+                        subtitle = subtitleText,
+                        poster = correctedEp.thumbnail.ifEmpty { content.poster },
+                        backdrop = content.backdrop,
+                        logoUrl = content.logoUrl,
+                        type = "episode",
+                        categories = content.displayCategories + content.displayGenres,
+                        note = content.bannerNote,
+                        allCategories = content.categories + content.genres,
+                        isExternal = isExternalUrl(finalUrl),
+                        badgeText = correctedEp.badgeText,
+                        isLastEpisode = correctedEp.isLastEpisode,
+                        initialPosition = savedProgress?.position ?: 0L,
+                        initialDuration = savedProgress?.duration ?: 0L,
+                        initialQuality = savedQuality,
+                        episodeInfo = subtitleText,
+                        episodes = sharedData.episodes,
+                        currentEpisode = correctedEp,
+                        servers = if (correctedEp.servers.isNotEmpty()) correctedEp.servers else sharedData.selectedServers,
+                        headers = getBypassHeaders(finalUrl, server?.headers)
+                    )
+                    return true
+                }
+            }
+        }
+
+        if (type == "movie" && content.safeId == id) {
+            val savedQuality = getSavedQuality(id)
+            val server = if (videoUrl != null) {
+                sharedData.selectedServers.find { it.url == videoUrl }
+                    ?: sharedData.selectedServers.firstOrNull()
+                    ?: content.servers.find { it.url == videoUrl }
+                    ?: content.servers.firstOrNull()
+            } else {
+                val combinedServers = sharedData.selectedServers.ifEmpty { content.servers }
+                findBestServer(combinedServers, savedQuality, isResume)
+            }
+
+            val finalUrl = videoUrl ?: server?.url
+            if (!finalUrl.isNullOrEmpty()) {
+                _uiState.value = PlayerUiState.Success(
+                    contentId = id,
+                    videoUrl = finalUrl,
+                    title = content.title,
+                    subtitle = content.displayCategories.firstOrNull() ?: "",
+                    poster = content.poster,
+                    backdrop = content.backdrop,
+                    logoUrl = content.logoUrl,
+                    type = "movie",
+                    categories = content.displayCategories + content.displayGenres,
+                    note = content.bannerNote,
+                    allCategories = content.categories + content.genres,
+                    isExternal = isExternalUrl(finalUrl),
+                    initialPosition = savedProgress?.position ?: 0L,
+                    initialDuration = savedProgress?.duration ?: 0L,
+                    initialQuality = savedQuality,
+                    servers = sharedData.selectedServers.ifEmpty { content.servers },
+                    headers = getBypassHeaders(finalUrl, server?.headers)
+                )
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun handleLocalFilePlayback(id: String, savedProgress: PlaybackProgress?): Boolean {
+        val context = appContext ?: return false
+        val dir = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES)
+        val videoFile = File(dir, "$id.mp4")
+        if (videoFile.exists() && videoFile.length() > 0) {
+            val exactLocalUri = Uri.fromFile(videoFile).toString()
+            _uiState.value = PlayerUiState.Success(
+                contentId = id,
+                videoUrl = exactLocalUri,
+                title = getString(R.string.player_offline_title),
+                subtitle = getString(R.string.player_offline_subtitle),
+                logoUrl = savedProgress?.logoUrl ?: "",
+                isExternal = false,
+                initialPosition = savedProgress?.position ?: 0L,
+                initialDuration = savedProgress?.duration ?: 0L,
+                initialQuality = getSavedQuality(id)
+            )
+            return true
+        }
+        return false
+    }
+
+    private suspend fun handleRepositoryPlayback(
+        id: String,
+        type: String,
+        videoUrl: String?,
+        isResume: Boolean,
+        isAdmin: Boolean,
+        savedProgress: PlaybackProgress?
+    ): Boolean {
+        if (type == "trailer") {
+            val content = withContext(Dispatchers.IO) { repository.fetchContentById(id, isAdmin) }
+            val finalUrl = if (!videoUrl.isNullOrEmpty()) videoUrl else if (id.startsWith("http")) id else content?.trailerUrl
+            if (!finalUrl.isNullOrEmpty()) {
+                _uiState.value = PlayerUiState.Success(
+                    contentId = id,
+                    videoUrl = finalUrl,
+                    title = content?.title ?: getString(R.string.player_trailer_subtitle),
+                    subtitle = "",
+                    poster = content?.poster ?: "",
+                    backdrop = content?.backdrop ?: "",
+                    logoUrl = content?.logoUrl ?: "",
+                    type = "trailer",
+                    categories = (content?.displayCategories ?: emptyList()) + (content?.displayGenres ?: emptyList()),
+                    note = content?.bannerNote ?: "",
+                    allCategories = (content?.categories ?: emptyList()) + (content?.genres ?: emptyList()),
+                    isExternal = false,
+                    initialPosition = 0L,
+                    initialQuality = getSavedQuality(id),
+                    headers = getBypassHeaders(finalUrl)
+                )
+                return true
+            } else {
+                _uiState.value = PlayerUiState.Error(getString(R.string.player_error_trailer_unavailable))
+                return true
+            }
+        }
+
+        if (type == "episode") {
+            var currentEp = withContext(Dispatchers.IO) { repository.fetchEpisodeById(id, isAdmin) }
+            var parentContent: Content? = null
+
+            if (currentEp == null) {
+                // تعديل هام: استخدام Dispatchers.IO لجلب البيانات بدلاً من Default
+                val allContent = withContext(Dispatchers.IO) { repository.fetchAllActiveContent(isAdmin) }
+                for (c in allContent) {
+                    for (s in c.seasons) {
+                        val foundEp = s.episodes.find { it.safeId == id }
+                        if (foundEp != null) {
+                            currentEp = foundEp
+                            parentContent = c
+                            break
+                        }
+                    }
+                    if (currentEp != null) break
+                }
+            } else {
+                val ep = currentEp
+                if (ep != null) {
+                    parentContent = repository.getContentFromCache(ep.safeSeriesId)
+                        ?: withContext(Dispatchers.IO) { repository.fetchContentById(ep.safeSeriesId, isAdmin) }
+                }
+            }
+
+            val ep = currentEp
+            if (ep != null && parentContent != null) {
+                val savedQuality = getSavedQuality(id, ep.safeSeriesId)
+                val cachedEpisodes = repository.getEpisodesFromCache(parentContent.safeId) ?: emptyList()
+
+                val embeddedEpisodes = parentContent.seasons.flatMap { season ->
+                    season.episodes.map { episodeItem ->
+                        if (episodeItem.seasonNumber == null || episodeItem.safeSeasonNumber == 0) {
+                            episodeItem.copy(seasonNumber = season.seasonNumber)
+                        } else episodeItem
+                    }
+                }.filter { it.shouldDisplay(isAdmin) }
+
+                val allEpisodesMap = (embeddedEpisodes + cachedEpisodes).associateBy { it.safeId }
+                val allEpisodes = allEpisodesMap.values.toList().sortedWith(
+                    compareBy<Episode> { it.safeSeasonNumber }.thenBy { it.safeEpisodeNumber }
+                )
+
+                val accurateEp = allEpisodesMap[ep.safeId] ?: ep
+                val displaySeason = if (accurateEp.safeSeasonNumber > 0) {
+                    accurateEp.safeSeasonNumber
+                } else {
+                    allEpisodesMap[accurateEp.safeId]?.safeSeasonNumber?.takeIf { it > 0 } ?: 1
+                }
+
+                val correctedEp = accurateEp.copy(
+                    seasonNumber = displaySeason,
+                    seriesId = accurateEp.seriesId ?: parentContent.id
+                )
+
+                val seasonEpisodes = allEpisodes.filter { it.safeSeasonNumber == displaySeason }
+                val epIndex = seasonEpisodes.indexOfFirst { it.safeId == id }
+                val calculatedNum = if (epIndex != -1) epIndex + 1 else correctedEp.safeEpisodeNumber
+
+                val server = if (videoUrl != null) {
+                    correctedEp.servers.find { it.url == videoUrl } ?: correctedEp.servers.firstOrNull()
+                } else {
+                    findBestServer(correctedEp.servers, savedQuality, isResume)
+                }
+
+                val finalUrl = if (!videoUrl.isNullOrEmpty()) videoUrl else server?.url
+                val episodeLabel = correctedEp.title.ifEmpty { getString(R.string.player_episode_default_title, calculatedNum) }
+                val subtitleText = getString(R.string.player_episode_subtitle, displaySeason, episodeLabel)
+
+                if (!finalUrl.isNullOrEmpty()) {
+                    _uiState.value = PlayerUiState.Success(
+                        contentId = id,
+                        videoUrl = finalUrl,
+                        title = parentContent.title,
+                        subtitle = subtitleText,
+                        poster = correctedEp.thumbnail.ifEmpty { parentContent.poster },
+                        backdrop = parentContent.backdrop,
+                        logoUrl = parentContent.logoUrl,
+                        type = "episode",
+                        categories = parentContent.displayCategories + parentContent.displayGenres,
+                        note = parentContent.bannerNote,
+                        allCategories = parentContent.categories + parentContent.genres,
+                        isExternal = isExternalUrl(finalUrl),
+                        badgeText = correctedEp.badgeText,
+                        isLastEpisode = correctedEp.isLastEpisode,
+                        initialPosition = savedProgress?.position ?: 0L,
+                        initialDuration = savedProgress?.duration ?: 0L,
+                        initialQuality = savedQuality,
+                        episodeInfo = subtitleText,
+                        episodes = allEpisodes,
+                        currentEpisode = correctedEp,
+                        servers = correctedEp.servers,
+                        headers = getBypassHeaders(finalUrl, server?.headers)
+                    )
+                    return true
+                }
+            }
+
+            if (!videoUrl.isNullOrEmpty()) {
+                val savedQuality = getSavedQuality(id, ep?.safeSeriesId)
+                _uiState.value = PlayerUiState.Success(
+                    contentId = id,
+                    videoUrl = videoUrl,
+                    title = getString(R.string.player_episode_generic_title),
+                    subtitle = "",
+                    type = "episode",
+                    logoUrl = ep?.let { it.poster } ?: parentContent?.logoUrl ?: savedProgress?.logoUrl ?: "",
+                    isExternal = isExternalUrl(videoUrl),
+                    initialPosition = savedProgress?.position ?: 0L,
+                    initialDuration = savedProgress?.duration ?: 0L,
+                    initialQuality = savedQuality,
+                    currentEpisode = ep,
+                    headers = getBypassHeaders(videoUrl)
+                )
+                return true
+            } else {
+                _uiState.value = PlayerUiState.Error(getString(R.string.player_error_episode_not_found))
+                return true
+            }
+        }
+
+        val content = withContext(Dispatchers.IO) { repository.fetchContentById(id, isAdmin) }
+        val savedQuality = getSavedQuality(id)
+        val server = if (videoUrl != null) {
+            content?.servers?.find { it.url == videoUrl } ?: content?.servers?.firstOrNull()
+        } else {
+            findBestServer(content?.servers ?: emptyList(), savedQuality, isResume)
+        }
+
+        val finalUrl = if (!videoUrl.isNullOrEmpty()) videoUrl else server?.url
+
+        if (content != null && !finalUrl.isNullOrEmpty()) {
+            _uiState.value = PlayerUiState.Success(
+                contentId = id,
+                videoUrl = finalUrl,
+                title = content.title,
+                subtitle = content.displayCategories.firstOrNull() ?: "",
+                poster = content.poster,
+                backdrop = content.backdrop,
+                logoUrl = content.logoUrl,
+                type = "movie",
+                categories = content.displayCategories + content.displayGenres,
+                note = content.bannerNote,
+                allCategories = content.categories + content.genres,
+                isExternal = isExternalUrl(finalUrl),
+                initialPosition = savedProgress?.position ?: 0L,
+                initialDuration = savedProgress?.duration ?: 0L,
+                initialQuality = savedQuality,
+                servers = content.servers,
+                headers = getBypassHeaders(finalUrl, server?.headers)
+            )
+            return true
+        } else if (!videoUrl.isNullOrEmpty()) {
+            _uiState.value = PlayerUiState.Success(
+                contentId = id,
+                videoUrl = videoUrl,
+                title = getString(R.string.player_movie_default_title),
+                subtitle = "",
+                type = "movie",
+                logoUrl = savedProgress?.logoUrl ?: "",
+                isExternal = isExternalUrl(videoUrl),
+                initialPosition = savedProgress?.position ?: 0L,
+                initialDuration = savedProgress?.duration ?: 0L,
+                initialQuality = savedQuality,
+                headers = getBypassHeaders(videoUrl)
+            )
+            return true
+        }
+
+        return false
+    }
+
+    fun markAsWatched(id: String) {
+        if (id.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            // repository.incrementViews(id) // تم الإلغاء: يتم التسجيل الآن حصرياً عند الضغط في صفحة التفاصيل
+            Log.d("PlayerViewModel", "Content $id marked as watched after threshold (View increment skipped as per new logic).")
+        }
+    }
+
+    fun savePlaybackProgress(position: Long, duration: Long, quality: Int? = null) {
+        val state = _uiState.value
+        if (state is PlayerUiState.Success) {
+            if (position < 10000L && state.initialPosition == 0L) {
+                Log.d("PlayerViewModel", "Skipping save: position $position is below 10s threshold for new session.")
+                return
+            }
+
+            val safeDuration = if (duration <= position || duration < 1000L) {
+                if (state.initialDuration > position) state.initialDuration else (position + 2000L)
+            } else {
+                duration
+            }
+
+            if (safeDuration <= 0L) return
+
+            val seriesId = state.currentEpisode?.safeSeriesId
+                ?: prefs?.getProgressForContent(state.contentId)?.seriesId
+
+            if (quality != null && quality > 0) {
+                saveQualityToPrefs(state.contentId, quality, seriesId)
+            }
+
+            viewModelScope.launch(Dispatchers.IO) {
+                val progress = PlaybackProgress(
+                    contentId = state.contentId,
+                    title = state.title,
+                    poster = state.poster,
+                    type = state.type,
+                    position = position,
+                    duration = safeDuration,
+                    episodeInfo = state.episodeInfo,
+                    logoUrl = state.logoUrl,
+                    seriesId = seriesId,
+                    backdrop = state.backdrop
+                )
+                withContext(kotlinx.coroutines.NonCancellable) {
+                    prefs?.savePlaybackProgress(progress)
+                }
+            }
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        GlobalPriorityManager.setPlayerActive(false)
+    }
+
+    fun switchServer(newUrl: String) {
+        val currentState = _uiState.value
+        if (currentState is PlayerUiState.Success) {
+            val server = currentState.servers.find { it.url == newUrl }
+            _uiState.value = currentState.copy(
+                videoUrl = newUrl,
+                isExternal = isExternalUrl(newUrl),
+                headers = getBypassHeaders(newUrl, server?.headers)
+            )
+        }
+    }
+
+    fun setPlaybackError(message: String, cause: String? = null) {
+        _uiState.value = PlayerUiState.Error(message, cause)
+    }
+}

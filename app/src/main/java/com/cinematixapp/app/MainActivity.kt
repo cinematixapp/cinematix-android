@@ -1,0 +1,1399 @@
+package com.cinematixapp.app
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.util.Log
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.annotation.OptIn
+import androidx.compose.animation.*
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
+import androidx.navigation.NavController
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.cinematixapp.app.network.CinematixAnalytics
+import com.cinematixapp.app.ui.onboarding.OnboardingScreen
+import com.cinematixapp.app.ui.account.AccountManagementScreen
+import com.cinematixapp.app.ui.account.AccountScreen
+import com.cinematixapp.app.ui.account.ParentalControlScreen
+import com.cinematixapp.app.ui.auth.LoginScreen
+import com.cinematixapp.app.ui.auth.SignupScreen
+import com.cinematixapp.app.ui.coming_soon.ComingSoonScreen
+import com.cinematixapp.app.ui.components.CinematixBottomNavigation
+import com.cinematixapp.app.ui.components.CinematixSideMenu
+import com.cinematixapp.app.ui.components.NoInternetScreen
+import com.cinematixapp.app.ui.details.DetailsScreen
+import com.cinematixapp.app.ui.details.DetailsViewModel
+import com.cinematixapp.app.ui.details.DetailsViewModelFactory
+import com.cinematixapp.app.ui.exploremore.ExploreMoreScreen
+import com.cinematixapp.app.ui.home.HomeScreen
+import com.cinematixapp.app.ui.home.HomeViewModel
+import com.cinematixapp.app.ui.home.SpecialFeaturesScreen
+import com.cinematixapp.app.ui.kids.KidsScreen
+import com.cinematixapp.app.ui.movies.MoviesScreen
+import com.cinematixapp.app.ui.mylist.MyListScreen
+import com.cinematixapp.app.ui.notifications.NotificationDetailScreen
+import com.cinematixapp.app.ui.notifications.NotificationsScreen
+import com.cinematixapp.app.ui.notifications.NotificationsViewModel
+import com.cinematixapp.app.ui.player.PlayerScreen
+import com.cinematixapp.app.ui.ramadan.RamadanScreen
+import com.cinematixapp.app.ui.search.SearchScreen
+import com.cinematixapp.app.ui.series.SeriesScreen
+import com.cinematixapp.app.ui.settings_and_info.AboutScreen
+import com.cinematixapp.app.ui.settings_and_info.ContactUsScreen
+import com.cinematixapp.app.ui.settings_and_info.DeviceManagementScreen
+import com.cinematixapp.app.ui.settings_and_info.DisclaimerScreen
+import com.cinematixapp.app.ui.settings_and_info.HelpCenterScreen
+import com.cinematixapp.app.ui.settings_and_info.PrivacyTermsScreen
+import com.cinematixapp.app.ui.settings_and_info.SettingsScreen
+import com.cinematixapp.app.ui.support.RequestContentScreen
+import com.cinematixapp.app.ui.system.MaintenanceScreen
+import com.cinematixapp.app.ui.system.UpdateScreen
+import com.cinematixapp.app.ui.theme.CinematixBackground
+import com.cinematixapp.app.ui.theme.CinematixTheme
+import com.cinematixapp.app.ui.viewall.ViewAllScreen
+import com.cinematixapp.app.utils.ConnectivityObserver
+import com.cinematixapp.app.utils.GlobalPriorityManager
+import com.cinematixapp.app.utils.NetworkConnectivityObserver
+import com.google.firebase.messaging.FirebaseMessaging
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+class MainActivity : ComponentActivity() {
+
+    // متغير لتتبع ما إذا كان المشغل قيد العرض حالياً
+    var isPlayerScreenActive = false
+
+    private var isVideoReady by mutableStateOf(false)
+    private var isInitialDataLoaded by mutableStateOf(false)
+    var isVideoPlaying by mutableStateOf(false)
+    private var splashPlayer: ExoPlayer? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        val splashScreen = installSplashScreen()
+
+        if (savedInstanceState == null) {
+            prepareSplashPlayer()
+        }
+
+        super.onCreate(savedInstanceState)
+
+        val homeViewModel: HomeViewModel by viewModels()
+
+        lifecycleScope.launch(Dispatchers.IO) {
+            homeViewModel.setPreferencesManager(PreferencesManager.getInstance(applicationContext))
+            homeViewModel.checkConnectivity(applicationContext)
+            try {
+                withTimeoutOrNull(10.seconds) { // Increased timeout for fresh data
+                    homeViewModel.fetchFreshHomeData()
+                }
+            } finally {
+                isInitialDataLoaded = true
+                Log.d("MainActivity", "Initial data loading complete (or timeout)")
+                homeViewModel.prefetchAll(applicationContext)
+            }
+        }
+
+        if (savedInstanceState == null) {
+            splashScreen.setKeepOnScreenCondition { !isVideoReady }
+            splashScreen.setOnExitAnimationListener { splashScreenViewProvider ->
+                splashScreenViewProvider.remove()
+                splashPlayer?.let { player ->
+                    player.seekTo(0)
+                    player.volume = 0.4f
+                    player.playWhenReady = true
+                }
+            }
+        } else {
+            isVideoReady = true
+        }
+
+        enableEdgeToEdge()
+
+        setContent {
+            CinematixTheme(darkTheme = true) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = CinematixBackground
+                ) {
+                    CinematixApp(
+                        onVideoReady = { isVideoReady = true },
+                        isInitialDataLoaded = isInitialDataLoaded,
+                        splashPlayer = splashPlayer,
+                        onSplashFinished = {
+                            lifecycleScope.launch {
+                                delay(850.milliseconds)
+                                splashPlayer?.stop()
+                                splashPlayer?.release()
+                                splashPlayer = null
+                            }
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        splashPlayer?.play()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        splashPlayer?.pause()
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun prepareSplashPlayer() {
+        val player = ExoPlayer.Builder(this).build().apply {
+            val videoUri = "android.resource://$packageName/raw/splash_video".toUri()
+            val mediaItem = MediaItem.fromUri(videoUri)
+            setMediaItem(mediaItem)
+            repeatMode = Player.REPEAT_MODE_OFF
+            videoScalingMode = C.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING
+
+            addListener(object : Player.Listener {
+                override fun onRenderedFirstFrame() {
+                    isVideoReady = true
+                }
+
+                override fun onPlayerError(error: PlaybackException) {
+                    Log.e("MainActivity", "Splash video error: ${error.message}")
+                    isVideoReady = true
+                    isInitialDataLoaded = true
+                }
+            })
+
+            prepare()
+            volume = 0f
+            playWhenReady = false
+        }
+        splashPlayer = player
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        splashPlayer?.release()
+        splashPlayer = null
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+    }
+}
+
+@Composable
+fun CinematixApp(onVideoReady: () -> Unit, isInitialDataLoaded: Boolean, splashPlayer: ExoPlayer?, onSplashFinished: () -> Unit) {
+    val context = LocalContext.current
+    val navController = rememberNavController()
+    val scope = rememberCoroutineScope()
+
+    var showSplash by remember { mutableStateOf(splashPlayer != null) }
+    val preferencesManager = remember { PreferencesManager.getInstance(context) }
+    var showOnboarding by remember { mutableStateOf(false) }
+    var isFirstLaunch by remember { mutableStateOf(preferencesManager.isFirstLaunch()) }
+    val isOverlayVisible = showSplash || showOnboarding
+    var hasVideoStarted by remember { mutableStateOf(false) }
+
+    val connectivityObserver = remember { NetworkConnectivityObserver(context) }
+    val networkStatus by connectivityObserver.observe().collectAsState(
+        initial = ConnectivityObserver.Status.Available
+    )
+
+    var lastDisconnectTime by remember { mutableLongStateOf(0L) }
+    var showNoInternetScreen by remember { mutableStateOf(false) }
+
+    var isProfileSetupActive by remember { mutableStateOf(false) }
+
+    val homeViewModel: HomeViewModel = viewModel(viewModelStoreOwner = LocalActivity.current as ComponentActivity)
+
+    val maintenanceConfig by homeViewModel.maintenanceConfig.collectAsState()
+
+    LaunchedEffect(hasVideoStarted) {
+        if (!hasVideoStarted) {
+            delay(10.seconds) // زيادة المهلة لتجنب الإغلاق المبكر في الأجهزة الضعيفة
+            if (showSplash && !hasVideoStarted) {
+                Log.w("CinematixApp", "Splash safety timeout reached, finishing splash قسرياً")
+                showSplash = false
+                if (isFirstLaunch) {
+                    showOnboarding = true
+                } else {
+                    onSplashFinished()
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(maintenanceConfig) {
+        if (maintenanceConfig?.isMaintenance == true) {
+            showSplash = false
+            onSplashFinished()
+        }
+    }
+
+    LaunchedEffect(networkStatus) {
+        if (networkStatus == ConnectivityObserver.Status.Lost ||
+            networkStatus == ConnectivityObserver.Status.Unavailable) {
+            if (lastDisconnectTime == 0L) {
+                lastDisconnectTime = System.currentTimeMillis()
+            }
+            delay(5.seconds)
+            showNoInternetScreen = true
+        } else {
+            lastDisconnectTime = 0L
+            showNoInternetScreen = false
+        }
+    }
+
+    val activity = context as? ComponentActivity
+
+    DisposableEffect(navController) {
+        val listener = NavController.OnDestinationChangedListener { _, destination, arguments ->
+            val route = destination.route ?: "home"
+            val screenKey = when {
+                route.startsWith("details_screen") -> {
+                    val contentId = arguments?.getString("contentId") ?: ""
+                    "details_$contentId"
+                }
+                else -> route
+            }
+            GlobalPriorityManager.setActiveScreen(screenKey)
+
+            val currentUserId = homeViewModel.userId.value ?: "guest"
+            scope.launch {
+                val currentUserName = homeViewModel.userNameFlow.firstOrNull() ?: "زائر التطبيق"
+                CinematixAnalytics.sendHeartbeat(
+                    context = context,
+                    userId = currentUserId,
+                    userName = currentUserName,
+                    currentScreenName = screenKey
+                )
+            }
+        }
+        navController.addOnDestinationChangedListener(listener)
+        onDispose {
+            navController.removeOnDestinationChangedListener(listener)
+        }
+    }
+
+    LaunchedEffect(activity?.intent) {
+        activity?.intent?.let { intent ->
+            val contentId = intent.getStringExtra("CONTENT_ID")
+            if (!contentId.isNullOrEmpty()) {
+                val openComments = intent.getBooleanExtra("OPEN_COMMENTS", false)
+                val parentCommentId = intent.getStringExtra("PARENT_COMMENT_ID")
+
+                delay(1200.milliseconds)
+                val encodedId = Uri.encode(contentId)
+                var route = "details_screen/$encodedId"
+                if (openComments) {
+                    route += "?openComments=true"
+                    if (!parentCommentId.isNullOrEmpty()) {
+                        route += "&parentCommentId=$parentCommentId"
+                    }
+                }
+
+                navController.navigate(route) {
+                    popUpTo("home") { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
+                }
+                intent.removeExtra("CONTENT_ID")
+                intent.removeExtra("OPEN_COMMENTS")
+                intent.removeExtra("PARENT_COMMENT_ID")
+            }
+        }
+    }
+
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        var hasNotificationPermission by remember {
+            mutableStateOf(
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) == PackageManager.PERMISSION_GRANTED
+            )
+        }
+
+        val permissionLauncher = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.RequestPermission(),
+            onResult = { isGranted ->
+                hasNotificationPermission = isGranted
+                if (isGranted) {
+                    FirebaseMessaging.getInstance().subscribeToTopic("all_users")
+                }
+            }
+        )
+
+        LaunchedEffect(Unit) {
+            if (!hasNotificationPermission) {
+                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                FirebaseMessaging.getInstance().subscribeToTopic("all_users")
+            }
+        }
+    } else {
+        LaunchedEffect(Unit) {
+            FirebaseMessaging.getInstance().subscribeToTopic("all_users")
+        }
+    }
+
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        val navBackStackEntry by navController.currentBackStackEntryAsState()
+        val currentRoute = navBackStackEntry?.destination?.route ?: "home"
+
+        val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+
+        val notificationsViewModel: NotificationsViewModel = viewModel()
+
+        val userId by homeViewModel.userId.collectAsState()
+        val fcmToken by homeViewModel.fcmToken.collectAsState()
+        val userName by homeViewModel.userNameFlow.collectAsState(initial = "زائر التطبيق")
+
+        LaunchedEffect(maintenanceConfig) {
+            maintenanceConfig?.let { config ->
+                if (config.isMaintenance) {
+                    if (currentRoute != "maintenance") {
+                        navController.navigate("maintenance") {
+                            popUpTo(0) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    }
+                } else {
+                    if (currentRoute == "maintenance") {
+                        navController.navigate("home") {
+                            popUpTo("maintenance") { inclusive = true }
+                        }
+                    }
+                }
+            }
+        }
+
+        LaunchedEffect(userId, userName) {
+            while (true) {
+                CinematixAnalytics.sendHeartbeat(
+                    context = context,
+                    userId = userId ?: "guest",
+                    userName = userName ?: "زائر التطبيق"
+                )
+                delay(30.seconds)
+            }
+        }
+
+        LaunchedEffect(userId, fcmToken) {
+            if (!userId.isNullOrEmpty() && !fcmToken.isNullOrEmpty()) {
+                homeViewModel.syncFcmToken(userId!!, fcmToken!!)
+            }
+        }
+
+        val onNavigateToDestination: (String) -> Unit = remember(navController) {
+            { route ->
+                val topTabs = listOf("home", "movies", "series", "search", "account")
+                if (route in topTabs) {
+                    navController.navigate(route) {
+                        popUpTo("home") {
+                            saveState = true
+                        }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                } else {
+                    navController.navigate(route)
+                }
+            }
+        }
+
+        val onNavigateFromSearch: (String) -> Unit = remember(navController, onNavigateToDestination) {
+            { route ->
+                val subPagesFromSearch = listOf("explore_more", "view_all", "kids", "ramadan", "coming_soon")
+                val topLevelRoutes = listOf("home", "movies", "series", "account")
+
+                if (subPagesFromSearch.any { route.startsWith(it) }) {
+                    navController.navigate(route)
+                } else if (topLevelRoutes.contains(route)) {
+                    onNavigateToDestination(route)
+                } else {
+                    navController.navigate(route)
+                }
+            }
+        }
+
+        var canShowUpdate by remember { mutableStateOf(false) }
+        LaunchedEffect(currentRoute, isOverlayVisible) {
+            if (!isOverlayVisible && currentRoute == "home") {
+                delay(1.seconds)
+                canShowUpdate = true
+            }
+        }
+
+        LaunchedEffect(Unit) {
+            try {
+                val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
+                homeViewModel.checkForAppUpdate(packageInfo.versionName ?: "")
+            } catch (e: Exception) {
+                Log.e("CinematixApp", "Error checking for update: ${e.message}")
+            }
+        }
+
+        val topLevelRoutes = listOf("home", "movies", "series", "search", "account")
+        val isProfileOrSubPage = currentRoute.contains("profile", ignoreCase = true) ||
+                currentRoute.contains("create", ignoreCase = true) ||
+                currentRoute.contains("edit", ignoreCase = true) ||
+                currentRoute.contains("manage", ignoreCase = true) ||
+                currentRoute.contains("step", ignoreCase = true)
+
+        val showBottomBar = !isOverlayVisible &&
+                currentRoute in topLevelRoutes &&
+                !isProfileOrSubPage &&
+                !isProfileSetupActive
+
+        Box(modifier = Modifier.fillMaxSize()) {
+            ModalNavigationDrawer(
+                drawerState = drawerState,
+                gesturesEnabled = !isOverlayVisible && currentRoute in listOf("home", "movies", "series", "kids", "ramadan"),
+                scrimColor = Color.Transparent,
+                drawerContent = {
+                    CinematixSideMenu(
+                        currentRoute = currentRoute,
+                        onNavigate = { route ->
+                            scope.launch { drawerState.close() }
+                            onNavigateToDestination(route)
+                        },
+                        onClose = { scope.launch { drawerState.close() } }
+                    )
+                }
+            ) {
+                Scaffold(
+                    containerColor = CinematixBackground,
+                    contentWindowInsets = WindowInsets(0, 0, 0, 0)
+                ) { innerPadding ->
+                    Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+                        val topTabs = listOf("home", "movies", "series", "search", "account")
+                        NavHost(
+                            navController = navController,
+                            startDestination = "home",
+                            modifier = Modifier.fillMaxSize(),
+                            enterTransition = {
+                                val target = targetState.destination.route
+                                val initial = initialState.destination.route
+                                if (target in topTabs && initial in topTabs) {
+                                    fadeIn(animationSpec = tween(150))
+                                } else {
+                                    slideInHorizontally(initialOffsetX = { it }, animationSpec = tween(300)) + fadeIn(animationSpec = tween(300))
+                                }
+                            },
+                            exitTransition = {
+                                val target = targetState.destination.route
+                                val initial = initialState.destination.route
+                                if (target in topTabs && initial in topTabs) {
+                                    fadeOut(animationSpec = tween(150))
+                                } else {
+                                    slideOutHorizontally(targetOffsetX = { -it }, animationSpec = tween(300)) + fadeOut(animationSpec = tween(300))
+                                }
+                            },
+                            popEnterTransition = {
+                                val target = targetState.destination.route
+                                val initial = initialState.destination.route
+                                if (target in topTabs && initial in topTabs) {
+                                    fadeIn(animationSpec = tween(150))
+                                } else {
+                                    slideInHorizontally(initialOffsetX = { -it }, animationSpec = tween(300)) + fadeIn(animationSpec = tween(300))
+                                }
+                            },
+                            popExitTransition = {
+                                val target = targetState.destination.route
+                                val initial = initialState.destination.route
+                                if (target in topTabs && initial in topTabs) {
+                                    fadeOut(animationSpec = tween(150))
+                                } else {
+                                    slideOutHorizontally(targetOffsetX = { it }, animationSpec = tween(300)) + fadeOut(animationSpec = tween(300))
+                                }
+                            }
+                        ) {
+                            composable("home") {
+                                HomeScreen(
+                                    onNavigate = onNavigateToDestination,
+                                    onItemClick = { id, type ->
+                                        if (id.isNotEmpty()) {
+                                            val encodedId = Uri.encode(id)
+                                            val encodedType = Uri.encode(type)
+                                            navController.navigate("details_screen/$encodedId?contentType=$encodedType") {
+                                                launchSingleTop = true
+                                            }
+                                        }
+                                    },
+                                    onDetailsClick = { id, type ->
+                                        if (id.isNotEmpty()) {
+                                            val encodedId = Uri.encode(id)
+                                            val encodedType = Uri.encode(type)
+                                            navController.navigate("details_screen/$encodedId?contentType=$encodedType") {
+                                                launchSingleTop = true
+                                            }
+                                        }
+                                    },
+                                    onPlayClick = { id, type ->
+                                        if (id.isNotEmpty()) {
+                                            val encodedId = Uri.encode(id)
+                                            navController.navigate("player/$encodedId/$type?resume=true") {
+                                                launchSingleTop = true
+                                            }
+                                        }
+                                    },
+                                    onViewAllClick = { title, type, category, kids, ramadan, showBadge, items, sourceType, contentType, selectedContentIds ->
+                                        homeViewModel.setSelectedSectionItems(items)
+                                        val encodedTitle = Uri.encode(title)
+                                        val encodedType = Uri.encode(type)
+                                        val encodedCategory = Uri.encode(category)
+                                        val encodedSourceType = Uri.encode(sourceType ?: "latest")
+                                        val encodedContentType = Uri.encode(contentType ?: "automatic")
+                                        val encodedIds = Uri.encode(if (!selectedContentIds.isNullOrEmpty()) selectedContentIds.joinToString(",") else "none")
+                                        navController.navigate("view_all/$encodedTitle/$encodedType/$encodedCategory?kids=$kids&ramadan=$ramadan&showBadge=$showBadge&sourceType=$encodedSourceType&contentType=$encodedContentType&selectedContentIds=$encodedIds") {
+                                            launchSingleTop = true
+                                        }
+                                    },
+                                    onMenuClick = { scope.launch { drawerState.open() } }
+                                )
+                            }
+                            composable("movies") {
+                                MoviesScreen(
+                                    onItemClick = { id, type ->
+                                        if (id.isNotEmpty()) {
+                                            val encodedId = Uri.encode(id)
+                                            val encodedType = Uri.encode(type)
+                                            navController.navigate("details_screen/$encodedId?contentType=$encodedType") {
+                                                launchSingleTop = true
+                                            }
+                                        }
+                                    },
+                                    onPlayClick = { id, type ->
+                                        if (id.isNotEmpty()) {
+                                            val encodedId = Uri.encode(id)
+                                            navController.navigate("player/$encodedId/$type?resume=true") {
+                                                launchSingleTop = true
+                                            }
+                                        }
+                                    },
+                                    onDetailsClick = { id, type ->
+                                        if (id.isNotEmpty()) {
+                                            val encodedId = Uri.encode(id)
+                                            val encodedType = Uri.encode(type)
+                                            navController.navigate("details_screen/$encodedId?contentType=$encodedType") {
+                                                launchSingleTop = true
+                                            }
+                                        }
+                                    },
+                                    onViewAllClick = { title, type, category, kids, ramadan, showBadge, items, sourceType, contentType, selectedContentIds ->
+                                        homeViewModel.setSelectedSectionItems(items)
+                                        val encodedTitle = Uri.encode(title)
+                                        val encodedType = Uri.encode(type)
+                                        val encodedCategory = Uri.encode(category)
+                                        val encodedSourceType = Uri.encode(sourceType ?: "latest")
+                                        val encodedContentType = Uri.encode(contentType ?: "automatic")
+                                        val encodedIds = Uri.encode(if (!selectedContentIds.isNullOrEmpty()) selectedContentIds.joinToString(",") else "none")
+                                        navController.navigate("view_all/$encodedTitle/$encodedType/$encodedCategory?kids=$kids&ramadan=$ramadan&showBadge=$showBadge&sourceType=$encodedSourceType&contentType=$encodedContentType&selectedContentIds=$encodedIds") {
+                                            launchSingleTop = true
+                                        }
+                                    },
+                                    onNavigate = onNavigateToDestination,
+                                    onMenuClick = { scope.launch { drawerState.open() } }
+                                )
+                            }
+                            composable("series") {
+                                SeriesScreen(
+                                    onItemClick = { id, type ->
+                                        if (id.isNotEmpty()) {
+                                            val encodedId = Uri.encode(id)
+                                            val encodedType = Uri.encode(type)
+                                            navController.navigate("details_screen/$encodedId?contentType=$encodedType") {
+                                                launchSingleTop = true
+                                            }
+                                        }
+                                    },
+                                    onPlayClick = { id, type ->
+                                        if (id.isNotEmpty()) {
+                                            val encodedId = Uri.encode(id)
+                                            navController.navigate("player/$encodedId/$type?resume=true") {
+                                                launchSingleTop = true
+                                            }
+                                        }
+                                    },
+                                    onDetailsClick = { id, type ->
+                                        if (id.isNotEmpty()) {
+                                            val encodedId = Uri.encode(id)
+                                            val encodedType = Uri.encode(type)
+                                            navController.navigate("details_screen/$encodedId?contentType=$encodedType") {
+                                                launchSingleTop = true
+                                            }
+                                        }
+                                    },
+                                    onViewAllClick = { title, type, category, kids, ramadan, showBadge, items, sourceType, contentType, selectedContentIds ->
+                                        homeViewModel.setSelectedSectionItems(items)
+                                        val encodedTitle = Uri.encode(title)
+                                        val encodedType = Uri.encode(type)
+                                        val encodedCategory = Uri.encode(category)
+                                        val encodedSourceType = Uri.encode(sourceType ?: "latest")
+                                        val encodedContentType = Uri.encode(contentType ?: "automatic")
+                                        val encodedIds = Uri.encode(if (!selectedContentIds.isNullOrEmpty()) selectedContentIds.joinToString(",") else "none")
+                                        navController.navigate("view_all/$encodedTitle/$encodedType/$encodedCategory?kids=$kids&ramadan=$ramadan&showBadge=$showBadge&sourceType=$encodedSourceType&contentType=$encodedContentType&selectedContentIds=$encodedIds") {
+                                            launchSingleTop = true
+                                        }
+                                    },
+                                    onNavigate = onNavigateToDestination,
+                                    onMenuClick = { scope.launch { drawerState.open() } }
+                                )
+                            }
+                            composable("search") {
+                                SearchScreen(
+                                    onItemClick = { id, type ->
+                                        if (id.isNotEmpty()) {
+                                            val encodedId = Uri.encode(id)
+                                            val encodedType = Uri.encode(type)
+                                            navController.navigate("details_screen/$encodedId?contentType=$encodedType") {
+                                                launchSingleTop = true
+                                            }
+                                        }
+                                    },
+                                    onBack = { navController.popBackStack() },
+                                    onNavigate = onNavigateFromSearch
+                                )
+                            }
+                            composable(
+                                route = "search?fromSpecialPage={fromSpecialPage}",
+                                arguments = listOf(
+                                    navArgument("fromSpecialPage") { type = NavType.BoolType; defaultValue = false }
+                                )
+                            ) { backStackEntry ->
+                                val fromSpecialPage = backStackEntry.arguments?.getBoolean("fromSpecialPage") ?: false
+                                SearchScreen(
+                                    hideBottomBar = fromSpecialPage,
+                                    onItemClick = { id, type ->
+                                        if (id.isNotEmpty()) {
+                                            val encodedId = Uri.encode(id)
+                                            val encodedType = Uri.encode(type)
+                                            navController.navigate("details_screen/$encodedId?contentType=$encodedType") {
+                                                launchSingleTop = true
+                                            }
+                                        }
+                                    },
+                                    onBack = { navController.popBackStack() },
+                                    onNavigate = onNavigateFromSearch
+                                )
+                            }
+                            composable(
+                                route = "explore_more/{title}/{type}/{category}?kids={kids}&ramadan={ramadan}",
+                                arguments = listOf(
+                                    navArgument("title") { type = NavType.StringType },
+                                    navArgument("type") { type = NavType.StringType },
+                                    navArgument("category") { type = NavType.StringType },
+                                    navArgument("kids") { type = NavType.BoolType; defaultValue = false },
+                                    navArgument("ramadan") { type = NavType.BoolType; defaultValue = false }
+                                )
+                            ) { backStackEntry ->
+                                val title = backStackEntry.arguments?.getString("title") ?: ""
+                                val type = backStackEntry.arguments?.getString("type")
+                                val category = backStackEntry.arguments?.getString("category")
+                                val kids = backStackEntry.arguments?.getBoolean("kids") ?: false
+                                val ramadan = backStackEntry.arguments?.getBoolean("ramadan") ?: false
+
+                                ExploreMoreScreen(
+                                    title = title,
+                                    type = type,
+                                    category = category,
+                                    kidsMode = kids,
+                                    ramadanMode = ramadan,
+                                    onBackClick = { navController.popBackStack() },
+                                    onItemClick = { id, typeParam ->
+                                        val encodedId = Uri.encode(id)
+                                        val encodedType = Uri.encode(typeParam)
+                                        navController.navigate("details_screen/$encodedId?contentType=$encodedType") {
+                                            launchSingleTop = true
+                                        }
+                                    }
+                                )
+                            }
+                            composable("coming_soon") {
+                                ComingSoonScreen(
+                                    onNavigate = { route ->
+                                        when (route) {
+                                            "search" -> navController.navigate("search?fromSpecialPage=true") {
+                                                launchSingleTop = true
+                                            }
+                                            "back" -> navController.popBackStack()
+                                            else -> onNavigateToDestination(route)
+                                        }
+                                    },
+                                    onItemClick = { id, type ->
+                                        val encodedId = Uri.encode(id)
+                                        val encodedType = Uri.encode(type)
+                                        navController.navigate("details_screen/$encodedId?contentType=$encodedType") {
+                                            launchSingleTop = true
+                                        }
+                                    },
+                                    onPlayClick = { id, type ->
+                                        val encodedId = Uri.encode(id)
+                                        navController.navigate("player/$encodedId/$type") {
+                                            launchSingleTop = true
+                                        }
+                                    },
+                                    onDetailsClick = { id, type ->
+                                        val encodedId = Uri.encode(id)
+                                        val encodedType = Uri.encode(type)
+                                        navController.navigate("details_screen/$encodedId?contentType=$encodedType") {
+                                            launchSingleTop = true
+                                        }
+                                    },
+                                    onViewAllClick = { title, type, category, kids, ramadan, showBadge, items, sourceType, contentType, selectedContentIds ->
+                                        homeViewModel.setSelectedSectionItems(items)
+                                        val encodedTitle = Uri.encode(title)
+                                        val encodedType = Uri.encode(type)
+                                        val encodedCategory = Uri.encode(category)
+                                        val encodedSourceType = Uri.encode(sourceType ?: "latest")
+                                        val encodedContentType = Uri.encode(contentType ?: "automatic")
+                                        val encodedIds = Uri.encode(if (!selectedContentIds.isNullOrEmpty()) selectedContentIds.joinToString(",") else "none")
+                                        navController.navigate("view_all/$encodedTitle/$encodedType/$encodedCategory?kids=$kids&ramadan=$ramadan&showBadge=$showBadge&sourceType=$encodedSourceType&contentType=$encodedContentType&selectedContentIds=$encodedIds") {
+                                            launchSingleTop = true
+                                        }
+                                    },
+                                    onMenuClick = { scope.launch { drawerState.open() } }
+                                )
+                            }
+                            composable("account") {
+                                AccountScreen(
+                                    onNavigate = onNavigateToDestination,
+                                    onPlayClick = { id, type ->
+                                        if (id.isNotEmpty()) {
+                                            val encodedId = Uri.encode(id)
+                                            navController.navigate("player/$encodedId/$type?resume=true") {
+                                                launchSingleTop = true
+                                            }
+                                        }
+                                    },
+                                    onSetupToggle = { isActive -> isProfileSetupActive = isActive }
+                                )
+                            }
+                            composable("request_content") {
+                                RequestContentScreen(
+                                    onBack = { navController.popBackStack() },
+                                    onNavigateToProfile = {
+                                        navController.navigate("account") {
+                                            popUpTo("home") { saveState = true }
+                                        }
+                                    }
+                                )
+                            }
+                            composable("ramadan") {
+                                RamadanScreen(
+                                    onNavigate = { route ->
+                                        when (route) {
+                                            "search" -> navController.navigate("search?fromSpecialPage=true") {
+                                                launchSingleTop = true
+                                            }
+                                            "back" -> navController.popBackStack()
+                                            else -> onNavigateToDestination(route)
+                                        }
+                                    },
+                                    onItemClick = { id, type ->
+                                        val encodedId = Uri.encode(id)
+                                        val encodedType = Uri.encode(type)
+                                        navController.navigate("details_screen/$encodedId?contentType=$encodedType") {
+                                            launchSingleTop = true
+                                        }
+                                    },
+                                    onPlayClick = { id, type ->
+                                        val encodedId = Uri.encode(id)
+                                        navController.navigate("player/$encodedId/$type") {
+                                            launchSingleTop = true
+                                        }
+                                    },
+                                    onDetailsClick = { id, type ->
+                                        val encodedId = Uri.encode(id)
+                                        val encodedType = Uri.encode(type)
+                                        navController.navigate("details_screen/$encodedId?contentType=$encodedType") {
+                                            launchSingleTop = true
+                                        }
+                                    },
+                                    onViewAllClick = { title, type, category, kids, ramadan, showBadge, items, sourceType, contentType, selectedContentIds ->
+                                        homeViewModel.setSelectedSectionItems(items)
+                                        val encodedTitle = Uri.encode(title)
+                                        val encodedType = Uri.encode(type)
+                                        val encodedCategory = Uri.encode(category)
+                                        val encodedSourceType = Uri.encode(sourceType ?: "latest")
+                                        val encodedContentType = Uri.encode(contentType ?: "automatic")
+                                        val encodedIds = Uri.encode(if (!selectedContentIds.isNullOrEmpty()) selectedContentIds.joinToString(",") else "none")
+                                        navController.navigate("view_all/$encodedTitle/$encodedType/$encodedCategory?kids=$kids&ramadan=$ramadan&showBadge=$showBadge&sourceType=$encodedSourceType&contentType=$encodedContentType&selectedContentIds=$encodedIds") {
+                                            launchSingleTop = true
+                                        }
+                                    },
+                                    onMenuClick = { scope.launch { drawerState.open() } }
+                                )
+                            }
+                            composable("kids") {
+                                KidsScreen(
+                                    onNavigate = { route ->
+                                        when (route) {
+                                            "search" -> navController.navigate("search?fromSpecialPage=true") {
+                                                launchSingleTop = true
+                                            }
+                                            "back" -> navController.popBackStack()
+                                            else -> onNavigateToDestination(route)
+                                        }
+                                    },
+                                    onItemClick = { id, type ->
+                                        val encodedId = Uri.encode(id)
+                                        val encodedType = Uri.encode(type)
+                                        navController.navigate("details_screen/$encodedId?contentType=$encodedType") {
+                                            launchSingleTop = true
+                                        }
+                                    },
+                                    onPlayClick = { id, type ->
+                                        val encodedId = Uri.encode(id)
+                                        navController.navigate("player/$encodedId/$type") {
+                                            launchSingleTop = true
+                                        }
+                                    },
+                                    onDetailsClick = { id, type ->
+                                        val encodedId = Uri.encode(id)
+                                        val encodedType = Uri.encode(type)
+                                        navController.navigate("details_screen/$encodedId?contentType=$encodedType") {
+                                            launchSingleTop = true
+                                        }
+                                    },
+                                    onViewAllClick = { title, type, category, kids, ramadan, showBadge, items, sourceType, contentType, selectedContentIds ->
+                                        homeViewModel.setSelectedSectionItems(items)
+                                        val encodedTitle = Uri.encode(title)
+                                        val encodedType = Uri.encode(type)
+                                        val encodedCategory = Uri.encode(category)
+                                        val encodedSourceType = Uri.encode(sourceType ?: "latest")
+                                        val encodedContentType = Uri.encode(contentType ?: "automatic")
+                                        val encodedIds = Uri.encode(if (!selectedContentIds.isNullOrEmpty()) selectedContentIds.joinToString(",") else "none")
+                                        navController.navigate("view_all/$encodedTitle/$encodedType/$encodedCategory?kids=$kids&ramadan=$ramadan&showBadge=$showBadge&sourceType=$encodedSourceType&contentType=$encodedContentType&selectedContentIds=$encodedIds") {
+                                            launchSingleTop = true
+                                        }
+                                    },
+                                    onMenuClick = { scope.launch { drawerState.open() } }
+                                )
+                            }
+                            composable("my_list") {
+                                MyListScreen(
+                                    onBack = { navController.popBackStack() },
+                                    onItemClick = { id, type ->
+                                        val encodedId = Uri.encode(id)
+                                        val encodedType = Uri.encode(type)
+                                        navController.navigate("details_screen/$encodedId?contentType=$encodedType") {
+                                            launchSingleTop = true
+                                        }
+                                    },
+                                    onExploreClick = {
+                                        navController.navigate("home") {
+                                            popUpTo("home") { inclusive = true }
+                                        }
+                                    }
+                                )
+                            }
+                            composable("notifications") {
+                                NotificationsScreen(
+                                    viewModel = notificationsViewModel,
+                                    onBack = { navController.popBackStack() },
+                                    onNotificationClick = { id ->
+                                        navController.navigate("notification_detail/$id")
+                                    }
+                                )
+                            }
+                            composable(
+                                route = "notification_detail/{notificationId}",
+                                arguments = listOf(navArgument("notificationId") { type = NavType.IntType })
+                            ) { backStackEntry ->
+                                val id = backStackEntry.arguments?.getInt("notificationId") ?: 0
+                                NotificationDetailScreen(
+                                    notificationId = id,
+                                    viewModel = notificationsViewModel,
+                                    onBack = { navController.popBackStack() }
+                                )
+                            }
+                            composable("account_management") {
+                                AccountManagementScreen(onBackClick = { navController.popBackStack() })
+                            }
+                            composable("settings") {
+                                SettingsScreen(onBack = { navController.popBackStack() })
+                            }
+                            composable("device_management") {
+                                DeviceManagementScreen(onBack = { navController.popBackStack() })
+                            }
+                            composable("parental_control") {
+                                ParentalControlScreen(onBack = { navController.popBackStack() })
+                            }
+                            composable("special_features") {
+                                SpecialFeaturesScreen(onBack = { navController.popBackStack() })
+                            }
+                            composable("contact_us") {
+                                ContactUsScreen(onBack = { navController.popBackStack() })
+                            }
+                            composable("help_center") {
+                                HelpCenterScreen(onBack = { navController.popBackStack() })
+                            }
+                            composable("privacy_policy") {
+                                PrivacyTermsScreen(onBack = { navController.popBackStack() })
+                            }
+                            composable("terms_conditions") {
+                                PrivacyTermsScreen(onBack = { navController.popBackStack() })
+                            }
+                            composable("about_us") {
+                                AboutScreen(onBack = { navController.popBackStack() })
+                            }
+                            composable("disclaimer") {
+                                DisclaimerScreen(onBack = { navController.popBackStack() })
+                            }
+                            composable("maintenance") {
+                                MaintenanceScreen(
+                                    onRefresh = { homeViewModel.refreshContent() },
+                                    onBack = { /* Disabled in maintenance */ }
+                                )
+                            }
+                            composable("login") {
+                                LoginScreen(
+                                    onNavigateToSignup = { navController.navigate("signup") },
+                                    onLoginSuccess = { navController.navigate("home") { popUpTo("login") { inclusive = true } } },
+                                    onBack = { navController.popBackStack() }
+                                )
+                            }
+                            composable("signup") {
+                                SignupScreen(
+                                    onNavigateToLogin = { navController.navigate("login") },
+                                    onSignupSuccess = { navController.navigate("home") { popUpTo("signup") { inclusive = true } } },
+                                    onBack = { navController.popBackStack() }
+                                )
+                            }
+                            composable(
+                                route = "view_all/{title}/{type}/{category}?kids={kids}&ramadan={ramadan}&showBadge={showBadge}&sourceType={sourceType}&contentType={contentType}&selectedContentIds={selectedContentIds}",
+                                arguments = listOf(
+                                    navArgument("title") { type = NavType.StringType },
+                                    navArgument("type") { type = NavType.StringType },
+                                    navArgument("category") { type = NavType.StringType },
+                                    navArgument("kids") { type = NavType.BoolType; defaultValue = false },
+                                    navArgument("ramadan") { type = NavType.BoolType; defaultValue = false },
+                                    navArgument("showBadge") { type = NavType.BoolType; defaultValue = false },
+                                    navArgument("sourceType") { type = NavType.StringType; defaultValue = "latest" },
+                                    navArgument("contentType") { type = NavType.StringType; defaultValue = "automatic" },
+                                    navArgument("selectedContentIds") { type = NavType.StringType; defaultValue = "none" }
+                                )
+                            ) { backStackEntry ->
+                                val title = backStackEntry.arguments?.getString("title") ?: ""
+                                val type = backStackEntry.arguments?.getString("type")
+                                val category = backStackEntry.arguments?.getString("category")
+                                val kids = backStackEntry.arguments?.getBoolean("kids") ?: false
+                                val ramadan = backStackEntry.arguments?.getBoolean("ramadan") ?: false
+                                val showBadge = backStackEntry.arguments?.getBoolean("showBadge") ?: false
+                                val sourceType = backStackEntry.arguments?.getString("sourceType") ?: "latest"
+                                val contentType = backStackEntry.arguments?.getString("contentType") ?: "automatic"
+                                val selectedContentIds = backStackEntry.arguments?.getString("selectedContentIds")
+                                val initialContent by homeViewModel.selectedSectionItems.collectAsState()
+
+                                ViewAllScreen(
+                                    title = title,
+                                    type = type,
+                                    category = category,
+                                    kidsMode = kids,
+                                    ramadanMode = ramadan,
+                                    showEpisodeBadge = showBadge,
+                                    sourceType = sourceType,
+                                    initialContent = initialContent,
+                                    contentType = contentType,
+                                    selectedContentIdsCsv = selectedContentIds,
+                                    onBackClick = { navController.popBackStack() },
+                                    onItemClick = { id, typeParam ->
+                                        val encodedId = Uri.encode(id)
+                                        val encodedType = Uri.encode(typeParam)
+                                        navController.navigate("details_screen/$encodedId?contentType=$encodedType")
+                                    }
+                                )
+                            }
+                            composable(
+                                route = "details_screen/{contentId}?openComments={openComments}&parentCommentId={parentCommentId}&contentType={contentType}",
+                                arguments = listOf(
+                                    navArgument("contentId") { type = NavType.StringType },
+                                    navArgument("openComments") {
+                                        type = NavType.BoolType
+                                        defaultValue = false
+                                    },
+                                    navArgument("parentCommentId") {
+                                        type = NavType.StringType
+                                        nullable = true
+                                        defaultValue = null
+                                    },
+                                    navArgument("contentType") {
+                                        type = NavType.StringType
+                                        nullable = true
+                                        defaultValue = null
+                                    }
+                                )
+                            ) { backStackEntry ->
+                                val contentId = backStackEntry.arguments?.getString("contentId") ?: ""
+                                val contentType = backStackEntry.arguments?.getString("contentType")
+                                val detailsViewModel: DetailsViewModel = viewModel(
+                                    factory = DetailsViewModelFactory(context, contentId)
+                                )
+                                DetailsScreen(
+                                    contentId = contentId,
+                                    viewModel = detailsViewModel,
+                                    contentType = contentType,
+                                    onBackClick = { navController.popBackStack() },
+                                    onContentClick = { id, type ->
+                                        val encodedId = Uri.encode(id)
+                                        val encodedType = Uri.encode(type)
+                                        navController.navigate("details_screen/$encodedId?contentType=$encodedType")
+                                    },
+                                    onPlayClick = { id, type, url, isResume, _ ->
+                                        val encodedId = Uri.encode(id)
+                                        var route = if (!url.isNullOrEmpty()) {
+                                            val encodedUrl = Uri.encode(url)
+                                            "player/$encodedId/$type?url=$encodedUrl"
+                                        } else {
+                                            "player/$encodedId/$type"
+                                        }
+                                        if (isResume) {
+                                            route += if (route.contains("?")) "&resume=true" else "?resume=true"
+                                        }
+                                        navController.navigate(route) {
+                                            launchSingleTop = true
+                                        }
+                                    },
+                                    onContinueWatchingClick = { id, type ->
+                                        if (id.isNotEmpty()) {
+                                            val encodedId = Uri.encode(id)
+                                            navController.navigate("player/$encodedId/$type?resume=true") {
+                                                launchSingleTop = true
+                                            }
+                                        }
+                                    },
+                                    onNavigateToAccount = {
+                                        navController.navigate("account") {
+                                            popUpTo("home") { saveState = true }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        }
+                                    }
+                                )
+                            }
+                            composable(
+                                route = "player/{id}/{type}?url={url}&resume={resume}",
+                                arguments = listOf(
+                                    navArgument("id") { type = NavType.StringType },
+                                    navArgument("type") { type = NavType.StringType },
+                                    navArgument("url") {
+                                        type = NavType.StringType
+                                        nullable = true
+                                        defaultValue = null
+                                    },
+                                    navArgument("resume") {
+                                        type = NavType.BoolType
+                                        defaultValue = false
+                                    }
+                                )
+                            ) { backStackEntry ->
+                                val id = backStackEntry.arguments?.getString("id") ?: ""
+                                val type = backStackEntry.arguments?.getString("type") ?: ""
+                                val url = backStackEntry.arguments?.getString("url")
+                                val resume = backStackEntry.arguments?.getBoolean("resume") ?: false
+
+                                PlayerScreen(
+                                    id = id,
+                                    type = type,
+                                    videoUrl = url,
+                                    isResume = resume,
+                                    onBack = { navController.popBackStack() }
+                                )
+                            }
+                        }
+
+                        AnimatedVisibility(
+                            visible = showBottomBar,
+                            modifier = Modifier.align(Alignment.BottomCenter),
+                            enter = fadeIn() + slideInVertically(initialOffsetY = { it }),
+                            exit = fadeOut() + slideOutVertically(targetOffsetY = { it })
+                        ) {
+                            CinematixBottomNavigation(
+                                currentRoute = currentRoute,
+                                onNavigate = onNavigateToDestination
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (homeViewModel.showUpdateUI && canShowUpdate) {
+                UpdateScreen(
+                    onUpdateClick = { homeViewModel.startApkDownload(context, homeViewModel.updateUrl) },
+                    isDownloading = homeViewModel.isDownloading,
+                    isComplete = homeViewModel.isDownloadComplete,
+                    progress = homeViewModel.downloadProgress,
+                    sizeInfo = homeViewModel.downloadSizeInfo
+                )
+            }
+
+            val isPlayerRoute = currentRoute.startsWith("player")
+            if (showNoInternetScreen && !isPlayerRoute) {
+                NoInternetScreen(
+                    onRetry = {
+                        if (connectivityObserver.isCurrentlyConnected()) {
+                            val disconnectionDurationSeconds = (System.currentTimeMillis() - lastDisconnectTime) / 1000
+                            if (disconnectionDurationSeconds > 300) {
+                                homeViewModel.prefetchAll(context)
+                            } else {
+                                showNoInternetScreen = false
+                                lastDisconnectTime = 0L
+                            }
+                        }
+                    }
+                )
+            }
+
+            AnimatedVisibility(
+                visible = showSplash,
+                enter = fadeIn(),
+                exit = fadeOut(
+                    animationSpec = tween(
+                        durationMillis = 800,
+                        easing = FastOutSlowInEasing
+                    )
+                ) + scaleOut(
+                    targetScale = 1.15f,
+                    animationSpec = tween(
+                        durationMillis = 800,
+                        easing = FastOutSlowInEasing
+                    )
+                )
+            ) {
+                SplashScreen(
+                    viewModel = homeViewModel,
+                    splashPlayer = splashPlayer,
+                    isInitialDataLoaded = isInitialDataLoaded,
+                    isFirstLaunch = isFirstLaunch,
+                    onVideoReady = {
+                        hasVideoStarted = true
+                        onVideoReady()
+                    },
+                    onAnimationFinished = {
+                        showSplash = false
+                        if (isFirstLaunch) {
+                            showOnboarding = true
+                        } else {
+                            onSplashFinished()
+                        }
+                    }
+                )
+            }
+
+            AnimatedVisibility(
+                visible = showOnboarding,
+                enter = fadeIn(animationSpec = tween(500)),
+                exit = fadeOut(animationSpec = tween(500))
+            ) {
+                OnboardingScreen(
+                    onOnboardingFinished = {
+                        preferencesManager.setFirstLaunchCompleted(true)
+                        isFirstLaunch = false
+                        showOnboarding = false
+                        onSplashFinished()
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun SplashScreen(
+    onAnimationFinished: () -> Unit,
+    onVideoReady: () -> Unit,
+    isInitialDataLoaded: Boolean,
+    isFirstLaunch: Boolean = false,
+    viewModel: HomeViewModel = viewModel(),
+    splashPlayer: ExoPlayer? = null
+) {
+    val isOffline by viewModel.isOffline.collectAsState()
+    val context = LocalContext.current
+    var videoFinished by remember { mutableStateOf(false) }
+    var showOfflineUI by remember { mutableStateOf(false) }
+
+    LaunchedEffect(videoFinished, isInitialDataLoaded, isFirstLaunch) {
+        if (videoFinished) {
+            if (isFirstLaunch || isInitialDataLoaded) {
+                Log.d("CinematixApp", "Intro video complete (isFirstLaunch=$isFirstLaunch, isInitialDataLoaded=$isInitialDataLoaded), moving to next screen")
+                onAnimationFinished()
+            }
+        }
+    }
+
+    LaunchedEffect(isOffline) {
+        showOfflineUI = isOffline
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(CinematixBackground),
+        contentAlignment = Alignment.Center
+    ) {
+        SplashVideoPlayer(
+            onVideoReady = onVideoReady,
+            onVideoEnd = { videoFinished = true },
+            splashPlayer = splashPlayer
+        )
+
+        if (showOfflineUI) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.4f)),
+                contentAlignment = Alignment.BottomCenter
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .padding(bottom = 114.dp)
+                        .padding(horizontal = 32.dp)
+                ) {
+                    Text(
+                        text = "لا يوجد اتصال بالإنترنت. يرجى التحقق من الاتصال وإعادة المحاولة.",
+                        color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center, lineHeight = 24.sp
+                    )
+                    Spacer(modifier = Modifier.height(24.dp))
+                    Button(
+                        onClick = { viewModel.retryConnection(context) },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
+                        shape = RoundedCornerShape(32.dp),
+                        modifier = Modifier.height(54.dp).widthIn(min = 220.dp)
+                    ) {
+                        Text(text = "إعادة المحاولة", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(UnstableApi::class)
+@Composable
+fun SplashVideoPlayer(
+    onVideoReady: () -> Unit,
+    onVideoEnd: () -> Unit,
+    splashPlayer: ExoPlayer?
+) {
+    val context = LocalContext.current
+
+    val exoPlayer = remember {
+        splashPlayer ?: ExoPlayer.Builder(context).build().apply {
+            val videoUri = "android.resource://${context.packageName}/raw/splash_video".toUri()
+            val mediaItem = MediaItem.fromUri(videoUri)
+            setMediaItem(mediaItem)
+            repeatMode = Player.REPEAT_MODE_OFF
+            videoScalingMode = C.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING
+            prepare()
+            playWhenReady = true
+        }
+    }
+
+    DisposableEffect(exoPlayer) {
+        val listener = object : Player.Listener {
+            override fun onRenderedFirstFrame() {
+                Log.d("CinematixApp", "Splash video first frame rendered")
+                onVideoReady()
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_ENDED) {
+                    onVideoEnd()
+                }
+            }
+        }
+
+        exoPlayer.addListener(listener)
+
+        if (exoPlayer.playbackState == Player.STATE_ENDED) onVideoEnd()
+
+        onDispose {
+            exoPlayer.removeListener(listener)
+        }
+    }
+
+    AndroidView(
+        factory = { ctx ->
+            PlayerView(ctx).apply {
+                player = exoPlayer
+                useController = false
+                controllerAutoShow = false
+                setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
+                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
+                setKeepContentOnPlayerReset(true)
+                layoutParams = FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            }
+        },
+        update = {
+            if (it.player != exoPlayer) {
+                it.player = exoPlayer
+            }
+        },
+        modifier = Modifier.fillMaxSize()
+    )
+}

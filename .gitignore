@@ -1,0 +1,25 @@
+# Gradle / build output
+build/
+.gradle/
+.kotlin/
+captures/
+.externalNativeBuild/
+.cxx/
+local.properties
+
+# IDE
+.idea/
+*.iml
+*.hprof
+
+# Signing material must never enter the repo
+keystore.properties
+*.jks
+*.keystore
+
+# Assistant scratch artifacts
+.artifacts/
+
+# OS noise
+.DS_Store
+Thumbs.db

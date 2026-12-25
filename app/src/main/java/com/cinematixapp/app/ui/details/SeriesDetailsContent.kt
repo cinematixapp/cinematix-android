@@ -1,0 +1,1142 @@
+package com.cinematixapp.app.ui.details
+
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Comment
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.cinematixapp.app.ui.theme.DetailsSpacing
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import coil.size.Precision
+import com.cinematixapp.app.data.*
+import com.cinematixapp.app.utils.FormatUtils
+import com.cinematixapp.app.ui.components.*
+import com.cinematixapp.app.ui.components.singleClickable
+import com.cinematixapp.app.ui.details.components.*
+import com.cinematixapp.app.ui.player.*
+import com.cinematixapp.app.ui.theme.*
+import kotlinx.coroutines.launch
+
+/**
+ * واجهة تفاصيل المسلسل (أو الأعمال متعددة الحلقات والمواسم).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SeriesDetailsContent(
+    content: Content,
+    selectedSeason: Season?,
+    selectedTab: String,
+    similarContent: List<Content>,
+    backgroundColor: Color,
+    uiState: DetailsUiState,
+    effectiveIsSoon: Boolean = false,
+    episodeSortOrder: String = "ASC",
+    isGridView: Boolean = false,
+    watchedEpisodeIds: Set<String> = emptySet(), // --- NEW: استقبال القائمة هنا ---
+    onToggleSort: () -> Unit = {},
+    onLayoutToggle: (Boolean) -> Unit = {},
+    onSeasonSelect: (Season) -> Unit,
+    onTabSelect: (String) -> Unit,
+    onBackClick: () -> Unit,
+    onContentClick: (String, String) -> Unit,
+    onPlayClick: (String, String, Episode?) -> Unit,
+    onContinueWatchingClick: () -> Unit = {},
+    onDownloadClick: (String) -> Unit,
+    onSeasonClick: () -> Unit = {},
+    onServersReady: (List<Server>, String, TdmAction, Episode?) -> Unit = { _, _, _, _ -> },
+    onMoreInfoClick: () -> Unit,
+    onMyListClick: () -> Unit,
+    onReportClick: (Episode?) -> Unit,
+    onCommentsClick: () -> Unit = {},
+    isAddedToMyList: Boolean = false,
+    latestProgress: PlaybackProgress? = null,
+    isDynamicColorsEnabled: Boolean = true
+) {
+    val context = LocalContext.current
+    val config = LocalConfiguration.current
+
+    val primaryColor = (uiState as? DetailsUiState.Success)?.primaryColor ?: CinematixCyan
+    val accentColorFromState = (uiState as? DetailsUiState.Success)?.accentColor
+    val accentColor = if (isDynamicColorsEnabled) (accentColorFromState ?: primaryColor) else CinematixCyan
+
+    val ratingValue = remember(content.safeRating) { content.safeRating.toDoubleOrNull() ?: 0.0 }
+    val showRating = ratingValue > 0.0
+
+    val gridState = rememberLazyGridState()
+    val coroutineScope = rememberCoroutineScope()
+
+    val episodes = selectedSeason?.episodes ?: emptyList()
+    val sortedEpisodes = remember(episodes, episodeSortOrder) {
+        try {
+            if (episodeSortOrder == "ASC") {
+                episodes.sortedBy { it.safeEpisodeNumber }
+            } else {
+                episodes.sortedByDescending { it.safeEpisodeNumber }
+            }
+        } catch (e: Exception) {
+            episodes // Fallback to unsorted if sort fails
+        }
+    }
+
+    // Safe Data Resolvers to avoid NullPointerExceptions on `.ifEmpty`
+    val safeBackdropUrl = remember(selectedSeason, content.backdrop) {
+        val sBackdrop = selectedSeason?.backdrop
+        val cBackdrop = content.backdrop
+        if (!sBackdrop.isNullOrEmpty()) sBackdrop else if (!cBackdrop.isNullOrEmpty()) cBackdrop else ""
+    }
+
+    val safeLogoUrl = remember(selectedSeason, content.logoUrl) {
+        val sLogo = selectedSeason?.logoUrl
+        val cLogo = content.logoUrl
+        if (!sLogo.isNullOrEmpty()) sLogo else if (!cLogo.isNullOrEmpty()) cLogo else ""
+    }
+
+    val safeDescriptionText = remember(selectedSeason, content.description) {
+        val sDesc = selectedSeason?.description
+        val cDesc = content.description
+        if (!sDesc.isNullOrBlank()) sDesc.trim() else if (!cDesc.isNullOrBlank()) cDesc.trim() else ""
+    }
+
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        LazyVerticalGrid(
+            state = gridState,
+            columns = GridCells.Fixed(3),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // 1. Hero & Logo
+            item(span = { GridItemSpan(3) }) {
+                Column(modifier = Modifier.ignoreHorizontalParentPadding(20.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(16f / 9f)
+                    ) {
+                        val backdropRequest = remember(safeBackdropUrl) {
+                            ImageRequest.Builder(context)
+                                .data(safeBackdropUrl)
+                                .crossfade(true)
+                                .diskCacheKey(safeBackdropUrl)
+                                .memoryCacheKey(safeBackdropUrl)
+                                .precision(Precision.EXACT)
+                                .build()
+                        }
+
+                        AsyncImage(
+                            model = backdropRequest,
+                            contentDescription = null,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clipToBounds()
+                                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                                .drawWithContent {
+                                    drawContent()
+                                    drawRect(
+                                        brush = Brush.verticalGradient(
+                                            colorStops = arrayOf(
+                                                0.0f to Color.Black,
+                                                0.65f to Color.Black,
+                                                1.0f to Color.Transparent
+                                            )
+                                        ),
+                                        blendMode = BlendMode.DstIn
+                                    )
+                                },
+                            contentScale = ContentScale.Crop,
+                            alignment = calculateHeroAlignment(
+                                selectedSeason?.enableMobileCrop ?: content.enableMobileCrop,
+                                selectedSeason?.mobileCropPositionX ?: content.mobileCropPositionX,
+                                selectedSeason?.mobileCropPositionY ?: content.mobileCropPositionY
+                            )
+                        )
+
+                        IconButton(
+                            onClick = onBackClick,
+                            modifier = Modifier
+                                .padding(16.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(0.4f))
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Back",
+                                tint = Color.White
+                            )
+                        }
+
+                        if (content.isLogoEnabled && safeLogoUrl.isNotEmpty()) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.65f)
+                                    .align(Alignment.BottomCenter)
+                                    .offset(y = 8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Spacer(modifier = Modifier.height(16.dp))
+
+                                val logoRequest = remember(safeLogoUrl) {
+                                    ImageRequest.Builder(context)
+                                        .data(safeLogoUrl)
+                                        .crossfade(true)
+                                        .diskCacheKey(safeLogoUrl)
+                                        .memoryCacheKey(safeLogoUrl)
+                                        .precision(Precision.EXACT)
+                                        .build()
+                                }
+
+                                AsyncImage(
+                                    model = logoRequest,
+                                    contentDescription = content.title,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(max = 110.dp),
+                                    contentScale = ContentScale.Fit,
+                                    filterQuality = FilterQuality.High
+                                )
+                            }
+                        } else {
+                            // Fallback to Title Text if logo is missing or disabled
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.85f)
+                                    .align(Alignment.BottomCenter)
+                                    .offset(y = 4.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = content.title,
+                                    color = Color.White,
+                                    fontSize = 26.sp,
+                                    fontWeight = FontWeight.Black,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+
+                    // Content Info Row (Age Rating, Duration, Rating, Note)
+                    // الاحتفاظ بالمدة المكتشفة بشكل آمن لمنع الوميض والانهيار
+                    var persistedDuration by remember(content.safeId) { mutableStateOf<String?>(null) }
+
+                    // تحديث الحالة بشكل آمن خارج مرحلة الرسم (Composition) لمنع الانهيار
+                    LaunchedEffect(content.smartDuration) {
+                        val duration = content.smartDuration
+                        if (!duration.isNullOrBlank()) {
+                            persistedDuration = duration
+                        }
+                    }
+
+                    if (content.ageRating != null || content.smartDuration != null || showRating || content.bannerNote.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        // منطق ألوان وسام السن
+                        val ageText = content.ageRating ?: ""
+                        val ageBadgeColor = remember(ageText) {
+                            when {
+                                ageText.contains("18") || ageText.contains("R", ignoreCase = true) -> Color(0xFFB71C1C)
+                                ageText.contains("16") -> Color(0xFFE65100)
+                                ageText.contains("13") || ageText.contains("PG", ignoreCase = true) -> Color(0xFFFFA000)
+                                else -> Color(0xFF2E7D32)
+                            }
+                        }
+
+                        // استخدام CompositionLocalProvider لإلغاء الحد الأدنى لمساحة اللمس (48dp) لتقليص الارتفاع
+                        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                var needsDot = false
+
+                                // 1. التصنيف العمري (وسام ملون احترافي)
+                                if (!content.ageRating.isNullOrBlank()) {
+                                    Surface(
+                                        color = ageBadgeColor,
+                                        shape = RoundedCornerShape(4.dp)
+                                    ) {
+                                        Text(
+                                            text = content.ageRating!!,
+                                            color = Color.White,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            style = TextStyle(
+                                                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                                lineHeight = 11.sp
+                                            ),
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 1.dp)
+                                        )
+                                    }
+                                    needsDot = true
+                                }
+
+                                // 2. ملاحظة العمل (وسام زجاجي - مترجم/مدبلج)
+                                if (content.bannerNote.isNotEmpty()) {
+                                    if (needsDot) {
+                                        Text(
+                                            text = " • ",
+                                            color = Color.White.copy(alpha = 0.4f),
+                                            fontSize = 12.sp,
+                                            modifier = Modifier.padding(horizontal = 4.dp)
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(4.dp))
+                                            .background(Color.White.copy(alpha = 0.15f))
+                                            .border(
+                                                0.5.dp,
+                                                Color.White.copy(alpha = 0.2f),
+                                                RoundedCornerShape(4.dp)
+                                            )
+                                            .padding(horizontal = 6.dp, vertical = 1.dp)
+                                    ) {
+                                        Text(
+                                            text = content.bannerNote,
+                                            color = Color.White.copy(alpha = 0.9f),
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            style = TextStyle(
+                                                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                                lineHeight = 11.sp
+                                            ),
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 0.dp)
+                                        )
+                                    }
+                                    needsDot = true
+                                }
+
+                                // 3. مدة العمل
+                                val durationToDisplay = persistedDuration ?: content.smartDuration
+                                if (!durationToDisplay.isNullOrBlank()) {
+                                    val formatted = FormatUtils.formatDuration(durationToDisplay)
+                                    if (formatted.isNotEmpty()) {
+                                        if (needsDot) {
+                                            Text(
+                                                text = " • ",
+                                                color = Color.White.copy(alpha = 0.4f),
+                                                fontSize = 12.sp,
+                                                modifier = Modifier.padding(horizontal = 4.dp)
+                                            )
+                                        }
+                                        Text(
+                                            text = formatted,
+                                            color = Color.White.copy(alpha = 0.8f),
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                        needsDot = true
+                                    }
+                                }
+
+                                // 4. التقييم
+                                if (showRating) {
+                                    if (needsDot) {
+                                        Text(
+                                            text = " • ",
+                                            color = Color.White.copy(alpha = 0.4f),
+                                            fontSize = 12.sp,
+                                            modifier = Modifier.padding(horizontal = 4.dp)
+                                        )
+                                    }
+                                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(
+                                                painter = painterResource(id = com.cinematixapp.app.R.drawable.ic_tmdb),
+                                                contentDescription = "TMDB",
+                                                tint = Color.Unspecified,
+                                                modifier = Modifier.size(width = 28.dp, height = 12.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(
+                                                text = content.safeRating,
+                                                color = Color.White.copy(alpha = 0.9f),
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // توازن المسافات
+                    Spacer(modifier = Modifier.height(0.dp))
+                }
+            }
+
+            // 2. Main Action Buttons Row
+            item(span = { GridItemSpan(3) }) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp, bottom = DetailsSpacing.ButtonsVerticalPadding),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CinematixIconButton(
+                        icon = if (isAddedToMyList) Icons.Default.Check else Icons.Default.Add,
+                        onClick = onMyListClick,
+                        contentDescription = "My List",
+                        containerColor = Color.White.copy(alpha = 0.1f),
+                        contentColor = if (isAddedToMyList) accentColor else Color.White
+                    )
+
+                    Spacer(modifier = Modifier.width(16.dp))
+
+                    val isEpisodeProgress = latestProgress != null &&
+                            latestProgress.type == "episode" &&
+                            !latestProgress.episodeInfo.isNullOrBlank()
+
+                    if (isEpisodeProgress && !effectiveIsSoon) {
+                        // زر "متابعة مشاهدة" للمسلسلات مع شريط التقدم (تم تعديل العرض ليطابق طول النص)
+                        Button(
+                            onClick = onContinueWatchingClick,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(52.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color.White,
+                                contentColor = Color.Black
+                            ),
+                            shape = CircleShape,
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                // 1. أيقونة التشغيل في الأول
+                                Icon(
+                                    imageVector = Icons.Default.PlayArrow,
+                                    contentDescription = null,
+                                    tint = Color.Black,
+                                    modifier = Modifier.size(24.dp)
+                                )
+
+                                Spacer(modifier = Modifier.width(8.dp))
+
+                                // 2. العمود اللي شايل النص وشريط التقدم
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
+                                    modifier = Modifier.width(IntrinsicSize.Max)
+                                ) {
+                                    val formattedEpisodeInfo = remember(latestProgress?.episodeInfo) {
+                                        val info = latestProgress?.episodeInfo ?: ""
+                                        if (info.contains(":") && info.contains("الحلقة") && info.contains("الموسم")) {
+                                            val parts = info.split(":")
+                                            val season = parts.getOrNull(0)?.trim() ?: ""
+                                            val episode = parts.getOrNull(1)?.trim() ?: ""
+                                            "$episode، $season"
+                                        } else {
+                                            info
+                                        }
+                                    }
+
+                                    // نص الحلقة والموسم
+                                    Text(
+                                        text = formattedEpisodeInfo,
+                                        color = Color.Black,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 14.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = TextAlign.Center
+                                    )
+
+                                    Spacer(modifier = Modifier.height(4.dp))
+
+                                    // شريط تقدم مخصص يمتد بعرض النص بالكامل (fillMaxWidth)
+                                    val progressFraction = remember(latestProgress?.progressAsFloat) {
+                                        val prog = latestProgress?.progressAsFloat ?: 0f
+                                        if (prog.isNaN()) 0f else prog.coerceIn(0f, 1f)
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(4.dp)
+                                            .clip(RoundedCornerShape(2.dp))
+                                            .background(Color.Gray.copy(alpha = 0.25f)),
+                                        contentAlignment = Alignment.CenterStart
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth(progressFraction)
+                                                .fillMaxHeight()
+                                                .clip(RoundedCornerShape(2.dp))
+                                                .background(CinematixCyan)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        // Standard Button
+                        CinematixPrimaryButton(
+                            text = if (effectiveIsSoon) "قريباً" else "شاهد الآن",
+                            icon = if (effectiveIsSoon) Icons.Default.CalendarMonth else Icons.Default.PlayArrow,
+                            onClick = {
+                                if (effectiveIsSoon) {
+                                    Toast.makeText(context, "سيتوفر هذا العمل قريباً", Toast.LENGTH_SHORT)
+                                        .show()
+                                } else {
+                                    if (content.isEpisodic) {
+                                        coroutineScope.launch {
+                                            gridState.animateScrollToItem(6)
+                                        }
+                                    } else {
+                                        onPlayClick(content.safeId, content.type, null)
+                                    }
+                                }
+                            },
+                            containerColor = if (effectiveIsSoon) Color(0xFF2D3748).copy(alpha = 0.8f) else Color.White,
+                            contentColor = if (effectiveIsSoon) Color.White.copy(alpha = 0.9f) else Color.Black,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(16.dp))
+
+                    CinematixIconButton(
+                        icon = Icons.Default.MoreHoriz,
+                        onClick = onMoreInfoClick,
+                        contentDescription = "More"
+                    )
+                }
+            }
+
+            // 2.1 Season Selector
+            if (content.isEpisodic && content.seasons.isNotEmpty() && !content.isUpcoming) {
+                item(span = { GridItemSpan(3) }) {
+                    Box(modifier = Modifier) {
+                        SeasonDropdown(
+                            seasons = content.seasons,
+                            selectedSeason = selectedSeason,
+                            onSeasonSelect = onSeasonSelect,
+                            onSeasonClick = onSeasonClick
+                        )
+                    }
+                }
+            }
+
+            // 3. Series Metadata Section
+            item(span = { GridItemSpan(3) }) {
+                Column(
+                    modifier = Modifier,
+                    horizontalAlignment = Alignment.Start
+                ) {
+                    val seasonYear = selectedSeason?.safeReleaseYear ?: 0
+                    val yearToShow = if (seasonYear > 0) seasonYear else content.safeReleaseYear
+                    val yearText = if (yearToShow > 0) yearToShow.toString() else ""
+                    val episodesCount = selectedSeason?.episodes?.size ?: 0
+
+                    val metadataText = buildString {
+                        try {
+                            append(yearText)
+                            if (content.isEpisodic) {
+                                if (yearText.isNotEmpty()) append(" • ")
+                                append("الموسم ${selectedSeason?.seasonNumber ?: 1}")
+                                if (!effectiveIsSoon && episodesCount > 0) {
+                                    append(" • $episodesCount حلقة")
+                                }
+                            }
+
+                            val allQualitative = (content.displayCategories + content.displayGenres).distinct().take(3)
+                            if (allQualitative.isNotEmpty()) {
+                                append(" • ${allQualitative.joinToString(" | ")}")
+                            }
+                        } catch (e: Exception) {
+                            // Fallback in case of parsing errors during list building
+                        }
+                    }
+
+                    Text(
+                        text = metadataText,
+                        color = Color.Gray,
+                        fontSize = 14.sp,
+                        textAlign = TextAlign.Start,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Spacer(modifier = Modifier.height(DetailsSpacing.MetadataToDescription))
+
+                    Text(
+                        text = safeDescriptionText,
+                        color = Color.White.copy(alpha = 0.8f),
+                        fontSize = 14.sp,
+                        textAlign = TextAlign.Start,
+                        lineHeight = 22.sp,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    if (content.cast.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(DetailsSpacing.DescriptionToCast))
+                        Text(
+                            text = "النجوم: ${content.cast.take(3).joinToString("، ")}",
+                            color = Color.Gray,
+                            fontSize = 13.sp,
+                            textAlign = TextAlign.Start,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
+
+            // 4. Secondary Actions Row
+            item(span = { GridItemSpan(3) }) {
+                HorizontalDivider(
+                    modifier = Modifier
+                        .padding(top = DetailsSpacing.DividerTopPadding),
+                    color = Color.White.copy(alpha = 0.1f),
+                    thickness = 1.dp
+                )
+            }
+
+            item(span = { GridItemSpan(3) }) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            top = DetailsSpacing.SecondaryActionsPadding,
+                            bottom = 2.dp
+                        ),
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    MovieActionIcon(
+                        icon = Icons.Default.Reply,
+                        label = "مشاركة",
+                        onClick = {
+                            val shareText = """
+                                🎬 شاهد الآن ${content.title} على Cinematix
+                                🍿 استمتع بأفضل الأفلام والمسلسلات بجودة عالية
+                                
+                                حمل التطبيق من الموقع الرسمي:
+                                https://cinematix-app.vercel.app/
+                            """.trimIndent()
+                            val intent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, shareText)
+                            }
+                            context.startActivity(Intent.createChooser(intent, "مشاركة المسلسل"))
+                        }
+                    )
+
+                    MovieActionIcon(
+                        icon = Icons.AutoMirrored.Filled.Comment,
+                        label = "التعليقات",
+                        onClick = onCommentsClick
+                    )
+
+                    val effectiveAdLink = when {
+                        !selectedSeason?.trailerUrl.isNullOrEmpty() -> selectedSeason?.trailerUrl
+                        !selectedSeason?.adLink.isNullOrEmpty() -> selectedSeason?.adLink
+                        else -> null
+                    }
+
+                    if (!effectiveAdLink.isNullOrEmpty()) {
+                        MovieActionIcon(
+                            icon = Icons.Default.PlayCircleFilled,
+                            label = "الإعلان",
+                            onClick = {
+                                onPlayClick(effectiveAdLink!!, "trailer", null)
+                            }
+                        )
+                    }
+                }
+            }
+
+            // 5. Series Tabs
+            item(span = { GridItemSpan(3) }) {
+                val episodesCount = selectedSeason?.episodes?.size ?: 0
+                val tabs = if (content.isEpisodic) {
+                    val list = mutableListOf<String>()
+
+                    if (!effectiveIsSoon) {
+                        list.add("الحلقات ($episodesCount)")
+                    }
+
+                    if (content.trailers.isNotEmpty()) {
+                        list.add("إعلانات ترويجية")
+                    }
+
+                    list.add("التفاصيل")
+                    list.add("أعمال مشابهة")
+                    list
+                }
+ else {
+                    val list = mutableListOf("المشاهدة")
+                    if (content.trailers.isNotEmpty()) {
+                        list.add("إعلانات ترويجية")
+                    }
+                    list.addAll(listOf("التفاصيل", "أعمال مشابهة"))
+                    list
+                }
+
+                Column(modifier = Modifier.ignoreHorizontalParentPadding(20.dp)) {
+                    ScrollableTabRow(
+                        selectedTabIndex = tabs.indexOfFirst { it == selectedTab || (it.startsWith("الحلقات") && selectedTab.startsWith("الحلقات")) }
+                            .coerceAtLeast(0),
+                        containerColor = Color.Transparent,
+                        contentColor = accentColor,
+                        edgePadding = 20.dp,
+                        divider = {},
+                        indicator = { tabPositions ->
+                            val index =
+                                tabs.indexOfFirst { it == selectedTab || (it.startsWith("الحلقات") && selectedTab.startsWith("الحلقات")) }
+                                    .coerceAtLeast(0)
+                            if (index < tabPositions.size) {
+                                TabRowDefaults.SecondaryIndicator(
+                                    modifier = Modifier.tabIndicatorOffset(tabPositions[index]),
+                                    color = accentColor
+                                )
+                            }
+                        }
+                    ) {
+                        tabs.forEach { tab ->
+                            val isSelected = (tab == selectedTab) || (tab.startsWith("الحلقات") && selectedTab.startsWith("الحلقات"))
+                            Tab(
+                                selected = isSelected,
+                                onClick = { onTabSelect(tab) },
+                                text = {
+                                    Text(
+                                        text = tab,
+                                        fontSize = 14.sp,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                        color = if (isSelected) Color.White else Color.Gray
+                                    )
+                                },
+                                selectedContentColor = Color.White,
+                                unselectedContentColor = Color.Gray
+                            )
+                        }
+                    }
+                    HorizontalDivider(color = Color.White.copy(0.1f), thickness = 0.5.dp)
+                }
+            }
+
+            // Tab Content
+            val cleanTab = selectedTab.substringBefore(" (")
+            val isSuccess = uiState is DetailsUiState.Success
+
+            if (cleanTab == "الحلقات" && effectiveIsSoon) {
+                // Empty
+            } else {
+                when (cleanTab) {
+                    "الحلقات", "المشاهدة" -> {
+                        val episodes = selectedSeason?.episodes ?: emptyList()
+                        val isGlobalEpisodesEmpty = (uiState as? DetailsUiState.Success)?.episodes?.isEmpty() ?: true
+
+                        if (episodes.isEmpty() && isGlobalEpisodesEmpty && isSuccess) {
+                            items(count = 6, span = { GridItemSpan(3) }) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 6.dp)
+                                        .height(96.dp)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(Color.White.copy(0.05f))
+                                        .padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(width = 135.dp, height = 76.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(Color.White.copy(0.05f))
+                                    )
+                                    Spacer(modifier = Modifier.width(14.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Box(modifier = Modifier.width(100.dp).height(16.dp).background(Color.White.copy(0.05f), RoundedCornerShape(4.dp)))
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Box(modifier = Modifier.fillMaxWidth(0.7f).height(12.dp).background(Color.White.copy(0.05f), RoundedCornerShape(4.dp)))
+                                    }
+                                }
+                            }
+                        } else if (episodes.isEmpty()) {
+                            item(span = { GridItemSpan(3) }) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 40.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        "لا توجد حلقات متاحة حالياً",
+                                        color = Color.Gray,
+                                        fontSize = 16.sp
+                                    )
+                                }
+                            }
+                        } else {
+                            item(span = { GridItemSpan(3) }) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = DetailsSpacing.TabToContentVerticalPadding),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        IconButton(
+                                            onClick = { onLayoutToggle(false) },
+                                            modifier = Modifier.size(32.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.ViewList,
+                                                contentDescription = "عرض قائمة",
+                                                tint = if (!isGridView) accentColor else Color.Gray,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        IconButton(
+                                            onClick = { onLayoutToggle(true) },
+                                            modifier = Modifier.size(32.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.GridView,
+                                                contentDescription = "عرض شبكي",
+                                                tint = if (isGridView) accentColor else Color.Gray,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+                                    }
+
+                                    val sortText = if (episodeSortOrder == "ASC") "الأقدم" else "الأحدث"
+                                    val sortIcon = if (episodeSortOrder == "ASC") Icons.Default.ArrowDownward else Icons.Default.ArrowUpward
+
+                                    Surface(
+                                        onClick = onToggleSort,
+                                        color = Color.White.copy(alpha = 0.08f),
+                                        shape = RoundedCornerShape(8.dp),
+                                        modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                imageVector = sortIcon,
+                                                contentDescription = null,
+                                                tint = accentColor,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(
+                                                text = sortText,
+                                                color = Color.White.copy(alpha = 0.7f),
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Medium
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (isGridView) {
+                                // Safe Index-Based Key Construction to avoid ANY duplication crash
+                                itemsIndexed(
+                                    items = sortedEpisodes,
+                                    key = { index, episode -> "${episode.safeId}_$index" },
+                                    span = { _, _ -> GridItemSpan(1) }
+                                ) { _, episode ->
+                                    Box(modifier = Modifier.padding(bottom = 14.dp)) {
+                                        CompactEpisodeCard(
+                                            episode = episode,
+                                            fallbackImage = safeBackdropUrl,
+                                            isWatched = watchedEpisodeIds.contains(episode.safeId), // --- NEW: تمرير حالة المشاهدة ---
+                                            onPlay = {
+                                                onPlayClick(episode.safeId, "episode", episode)
+                                            }
+                                        )
+                                    }
+                                }
+                            } else {
+                                // Safe Index-Based Key Construction to avoid ANY duplication crash
+                                itemsIndexed(
+                                    items = sortedEpisodes,
+                                    key = { index, episode -> "${episode.safeId}_$index" },
+                                    span = { _, _ -> GridItemSpan(3) }
+                                ) { _, episode ->
+                                    ModernEpisodeCard(
+                                        episode = episode,
+                                        fallbackImage = safeBackdropUrl,
+                                        currentSeasonNumber = selectedSeason?.safeSeasonNumber ?: 0,
+                                        isWatched = watchedEpisodeIds.contains(episode.safeId), // --- NEW: تمرير حالة المشاهدة ---
+                                        onPlay = {
+                                            onPlayClick(episode.safeId, "episode", episode)
+                                        },
+                                        onReport = {
+                                            onReportClick(episode)
+                                        },
+                                        accentColor = accentColor
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    "إعلانات ترويجية" -> {
+                        trailersTabContent(
+                            trailers = content.trailers,
+                            contentTitle = content.title,
+                            fallbackImage = safeBackdropUrl,
+                            accentColor = accentColor,
+                            onTrailerClick = { onPlayClick(it, "trailer", null) }
+                        )
+                    }
+
+                    "التفاصيل" -> {
+                        item(span = { GridItemSpan(3) }) {
+                            Column(
+                                Modifier
+                                    .padding(vertical = 20.dp)
+                                    .fillMaxWidth()
+                            ) {
+                                if (safeDescriptionText.isNotEmpty()) {
+                                    Text(
+                                        "قصة العمل",
+                                        color = Color.White,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Spacer(Modifier.height(8.dp))
+                                    Text(
+                                        text = safeDescriptionText,
+                                        color = Color.Gray,
+                                        fontSize = 14.sp,
+                                        lineHeight = 22.sp
+                                    )
+
+                                    Spacer(Modifier.height(24.dp))
+                                }
+
+                                val filteredCategories = content.displayCategories
+
+                                if (filteredCategories.isNotEmpty()) {
+                                    Text(
+                                        "الجنسية:",
+                                        color = Color.White,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        text = filteredCategories.joinToString("، "),
+                                        color = Color.Gray,
+                                        fontSize = 14.sp
+                                    )
+                                    Spacer(Modifier.height(16.dp))
+                                }
+
+                                val countryText = content.country?.trim()
+
+                                if (!countryText.isNullOrEmpty()) {
+                                    Text(
+                                        "دولة الإنتاج:",
+                                        color = Color.White,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        text = countryText,
+                                        color = Color.Gray,
+                                        fontSize = 14.sp
+                                    )
+                                    Spacer(Modifier.height(16.dp))
+                                }
+
+                                val filteredGenres = content.displayGenres
+
+                                if (filteredGenres.isNotEmpty()) {
+                                    Text(
+                                        "التصنيفات الفنية:",
+                                        color = Color.White,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        text = filteredGenres.joinToString("، "),
+                                        color = Color.Gray,
+                                        fontSize = 14.sp
+                                    )
+                                    Spacer(Modifier.height(16.dp))
+                                }
+
+                                if (showRating) {
+                                    Text(
+                                        "تقييم العمل:",
+                                        color = Color.White,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        text = "${content.safeRating}/10",
+                                        color = Color.Gray,
+                                        fontSize = 14.sp
+                                    )
+                                    Spacer(Modifier.height(16.dp))
+                                }
+
+                                if (!content.ageRating.isNullOrBlank()) {
+                                    Text(
+                                        "الفئة العمرية:",
+                                        color = Color.White,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        text = content.ageRating!!,
+                                        color = Color.Gray,
+                                        fontSize = 14.sp
+                                    )
+                                    Spacer(Modifier.height(16.dp))
+                                }
+
+                                val durationFormatted = FormatUtils.formatDuration(content.smartDuration)
+                                if (durationFormatted.isNotEmpty()) {
+                                    Text(
+                                        "مدة الحلقة:",
+                                        color = Color.White,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        text = durationFormatted,
+                                        color = Color.Gray,
+                                        fontSize = 14.sp
+                                    )
+                                    Spacer(Modifier.height(16.dp))
+                                }
+
+                                if (content.cast.isNotEmpty()) {
+                                    Text(
+                                        "طاقم العمل:",
+                                        color = Color.White,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Spacer(Modifier.height(12.dp))
+
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        content.cast.forEach { actor ->
+                                            val glassBackground = Brush.linearGradient(
+                                                colors = listOf(
+                                                    Color.White.copy(alpha = 0.08f),
+                                                    Color.White.copy(alpha = 0.05f)
+                                                )
+                                            )
+                                            val glassBorder = Brush.linearGradient(
+                                                colors = listOf(
+                                                    Color.White.copy(alpha = 0.15f),
+                                                    Color.White.copy(alpha = 0.05f)
+                                                )
+                                            )
+
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .background(glassBackground)
+                                                    .border(0.5.dp, glassBorder, RoundedCornerShape(8.dp))
+                                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                                            ) {
+                                                Text(
+                                                    text = actor,
+                                                    color = Color.White.copy(alpha = 0.9f),
+                                                    fontSize = 13.sp,
+                                                    fontWeight = FontWeight.Medium
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Spacer(Modifier.height(16.dp))
+                                }
+                            }
+                        }
+                    }
+
+                    "أعمال مشابهة" -> {
+                        val isSimilarLoading = (uiState as? DetailsUiState.Success)?.isSimilarLoading == true
+
+                        if (isSimilarLoading && similarContent.isEmpty()) {
+                            items(12) {
+                                Box(modifier = Modifier.padding(vertical = 8.dp)) {
+                                    ShimmerMovieCard()
+                                }
+                            }
+                        } else {
+                            // Safe unique keys for Similar items as well
+                            itemsIndexed(
+                                items = similarContent.take(12),
+                                key = { index, item -> "${item.safeId}_$index" }
+                            ) { _, similar ->
+                                Box(modifier = Modifier.padding(vertical = 8.dp)) {
+                                    StandardMediaCard(
+                                        content = similar,
+                                        showEpisodeBadge = false,
+                                        onClick = onContentClick
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

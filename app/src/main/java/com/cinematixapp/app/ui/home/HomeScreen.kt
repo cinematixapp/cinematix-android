@@ -1,0 +1,248 @@
+package com.cinematixapp.app.ui.home
+
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
+import android.os.SystemClock
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.foundation.lazy.items
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.cinematixapp.app.data.UiState
+import com.cinematixapp.app.ui.theme.*
+import androidx.compose.ui.tooling.preview.Preview
+import com.cinematixapp.app.ui.components.*
+import com.cinematixapp.app.ui.components.SharedHeroCarousel
+import com.cinematixapp.app.ui.details.components.MoreInfoBottomSheet
+import com.cinematixapp.app.*
+import com.cinematixapp.app.ui.home.components.ContinueWatchingCarousel
+import com.cinematixapp.app.utils.FormatUtils
+
+@Composable
+fun HomeScreen(
+    viewModel: HomeViewModel = viewModel(),
+    onPlayClick: (String, String) -> Unit = { _, _ -> },
+    onDetailsClick: (String, String) -> Unit = { _, _ -> },
+    onItemClick: (String, String) -> Unit = { _, _ -> },
+    onViewAllClick: (String, String?, String?, Boolean, Boolean, Boolean, List<com.cinematixapp.app.data.Content>, String?, String?, List<String>) -> Unit = { _, _, _, _, _, _, _, _, _, _ -> },
+    onNavigate: (String) -> Unit,
+    onMenuClick: () -> Unit = {}
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var backPressedTime by remember { mutableLongStateOf(0L) }
+
+    BackHandler(enabled = true) {
+        val currentTime = SystemClock.elapsedRealtime()
+        if (currentTime - backPressedTime < 2000L) {
+            (context as? Activity)?.finish()
+        } else {
+            backPressedTime = currentTime
+            Toast.makeText(context, "اضغط مرة أخرى للخروج من التطبيق", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.setPreferencesManager(com.cinematixapp.app.PreferencesManager.getInstance(context))
+    }
+
+    // Page prioritization should be tied to the screen being visible
+    DisposableEffect(Unit) {
+        viewModel.prioritizePage("home")
+        onDispose { }
+    }
+
+    val heroState by viewModel.heroState.collectAsStateWithLifecycle()
+    val isReady by viewModel.isReady.collectAsStateWithLifecycle()
+    val top10Items by viewModel.top10State.collectAsStateWithLifecycle()
+    val dynamicSections by viewModel.dynamicSections.collectAsStateWithLifecycle()
+    val isDynamicLoading by viewModel.isDynamicLoading.collectAsStateWithLifecycle()
+    val pageKey by viewModel.pageKey.collectAsStateWithLifecycle()
+    val watchHistory by viewModel.watchHistory.collectAsStateWithLifecycle()
+
+    // Refresh watch history when screen is resumed
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            viewModel.loadWatchHistory()
+        }
+    }
+
+    var showMoreInfoSheet by remember { mutableStateOf(false) }
+    var selectedContentForSheet by remember { mutableStateOf<com.cinematixapp.app.data.Content?>(null) }
+    var selectedSeasonForSheet by remember { mutableStateOf<com.cinematixapp.app.data.Season?>(null) }
+
+    // Stable callbacks to prevent unnecessary recompositions
+    val onMoreInfoClick: (com.cinematixapp.app.data.Content) -> Unit = remember {
+        { content ->
+            selectedContentForSheet = content
+            selectedSeasonForSheet = null
+            showMoreInfoSheet = true
+        }
+    }
+
+    val onToggleMyList: (com.cinematixapp.app.data.Content) -> Unit = remember(viewModel) {
+        { viewModel.toggleMyList(it) }
+    }
+
+    val isInMyList: (String) -> Boolean = remember(viewModel) {
+        { viewModel.isInMyList(it) }
+    }
+
+    val hasProgress: (com.cinematixapp.app.data.Content) -> Boolean = remember(viewModel) {
+        { viewModel.hasProgress(it) }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .background(CinematixBackground)
+    ) {
+        val listState = rememberLazyListState()
+
+        Box(
+            modifier = Modifier.fillMaxSize()
+        ) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(bottom = 114.dp)
+            ) {
+                // 1. Hero Section
+                item(key = "hero_section") {
+                    SharedHeroCarousel(
+                        heroState = heroState,
+                        onDetailsClick = onDetailsClick,
+                        onMoreInfoClick = onMoreInfoClick,
+                        onToggleMyList = onToggleMyList,
+                        isInMyList = isInMyList,
+                        hasProgress = hasProgress,
+                        onPlayTrailer = { url -> onPlayClick(url, "trailer") }
+                    )
+                }
+
+                // 2. Dynamic Sections (Includes merged original sections)
+                standardDynamicSections(
+                    dynamicSections = dynamicSections,
+                    isDynamicLoading = isDynamicLoading,
+                    onItemClick = onItemClick,
+                    onViewAllClick = onViewAllClick,
+                    onSectionInjected = { section, _ ->
+                        // Special Injections for Home
+                        if (pageKey == "home") {
+                            // After "Latest Additions" (or first section)
+                            if (section.id == "latest_additions" || (dynamicSections.indexOf(section) == 0 && !dynamicSections.any { it.id == "latest_additions" })) {
+                                if (top10Items.isNotEmpty()) {
+                                    Top10CarouselSection(items = top10Items, onItemClick = onItemClick, pageKey = "home")
+                                }
+                                if (watchHistory.isNotEmpty()) {
+                                    ContinueWatchingCarousel(
+                                        items = watchHistory,
+                                        onItemClick = onPlayClick,
+                                        onMoreInfoClick = { progress ->
+                                            // تحسين: اختيار المعرف الأكثر دقة (المسلسل أولاً ثم المحتوى)
+                                            val targetId = progress.seriesId ?: progress.contentId
+                                            
+                                            viewModel.fetchContentById(targetId) { content ->
+                                                if (content != null) {
+                                                    selectedContentForSheet = content
+                                                    
+                                                    // محاولة مطابقة الموسم الحالي لتسهيل تجربة المستخدم داخل النافذة
+                                                    val seasonNumber = FormatUtils.extractSeasonNumber(progress.episodeInfo)
+                                                    selectedSeasonForSheet = content.seasons.find { 
+                                                        it.safeSeasonNumber == seasonNumber || it.seasonNumber == seasonNumber 
+                                                    } ?: content.seasons.firstOrNull()
+                                                    
+                                                    showMoreInfoSheet = true
+                                                } else {
+                                                    android.util.Log.e("HomeScreen", "Unable to load content details for ID: $targetId")
+                                                }
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                )
+
+                item(key = "bottom_spacer") {
+                    Spacer(modifier = Modifier.height(16.dp))
+                }
+            }
+
+            // Floating Header - يتم عرضه دائماً للوصول للبحث والقائمة
+            CinematixHeader(
+                onMenuClick = onMenuClick,
+                onSearchClick = { onNavigate("search") },
+                scrollState = listState
+            )
+
+            // إعلانات الانطلاق (تم نقل المنطق لملف مستقل لسهولة التعديل)
+            StartupAdsManager(
+                viewModel = viewModel,
+                onDetailsClick = onDetailsClick
+            )
+        }
+    }
+
+    if (showMoreInfoSheet && selectedContentForSheet != null) {
+        MoreInfoBottomSheet(
+            content = selectedContentForSheet!!,
+            selectedSeason = selectedSeasonForSheet,
+            isInMyList = viewModel.isInMyList(selectedContentForSheet!!.safeId),
+            onDismiss = { showMoreInfoSheet = false },
+            onDetailsClick = {
+                showMoreInfoSheet = false
+                onDetailsClick(selectedContentForSheet!!.safeId, selectedContentForSheet!!.type)
+            },
+            onTrailerClick = { trailerUrl ->
+                showMoreInfoSheet = false
+                val directVideoExtensions = listOf(".mp4", ".m3u8", ".mkv")
+                val isDirectVideo = directVideoExtensions.any { trailerUrl.lowercase().contains(it) }
+
+                if (isDirectVideo) {
+                    onPlayClick(trailerUrl, "trailer")
+                } else {
+                    try {
+                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(trailerUrl))
+                        context.startActivity(intent)
+                    } catch (e: Exception) {
+                        // Fallback if no browser or youtube app
+                        android.widget.Toast.makeText(context, "لا يمكن فتح الرابط حالياً", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }
+            },
+            onMyListClick = {
+                viewModel.toggleMyList(selectedContentForSheet!!)
+            }
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+fun HomeScreenPreview() {
+    CinematixTheme(darkTheme = true) {
+        HomeScreen(
+            onNavigate = {}
+        )
+    }
+}

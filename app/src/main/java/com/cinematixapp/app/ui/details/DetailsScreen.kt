@@ -1,0 +1,717 @@
+package com.cinematixapp.app.ui.details
+
+import android.content.Intent
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.cinematixapp.app.ads.AdController
+import com.cinematixapp.app.data.*
+import com.cinematixapp.app.ui.details.components.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import com.cinematixapp.app.ui.player.*
+import com.cinematixapp.app.ui.home.HomeViewModel
+import com.cinematixapp.app.ui.home.PlaybackSessionData
+import com.cinematixapp.app.ui.theme.CinematixCyan
+import com.cinematixapp.app.ui.theme.CinematixBackground
+import kotlinx.coroutines.launch
+import androidx.core.net.toUri
+import kotlinx.coroutines.Dispatchers
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DetailsScreen(
+    contentId: String,
+    viewModel: DetailsViewModel,
+    contentType: String? = null,
+    onBackClick: () -> Unit,
+    onContentClick: (String, String) -> Unit,
+    onPlayClick: (String, String, String?, Boolean, Episode?) -> Unit,
+    onContinueWatchingClick: (String, String) -> Unit,
+    onNavigateToAccount: () -> Unit
+) {
+    val context = LocalContext.current
+    val homeViewModel: HomeViewModel = viewModel(
+        viewModelStoreOwner = context as ComponentActivity
+    )
+
+    val isAddedToMyList by viewModel.isAddedToMyList.collectAsStateWithLifecycle()
+    val hasProgress by viewModel.hasProgress.collectAsStateWithLifecycle()
+    val latestProgress by viewModel.latestProgress.collectAsStateWithLifecycle()
+
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val selectedSeason by viewModel.selectedSeason.collectAsStateWithLifecycle()
+    val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
+    val episodeSortOrder by viewModel.episodeSortOrder.collectAsStateWithLifecycle()
+    val isGridView by viewModel.isGridView.collectAsStateWithLifecycle()
+
+    // --- NEW: استقبال قائمة الحلقات المشاهدة ---
+    val watchedEpisodeIds by viewModel.watchedEpisodeIds.collectAsStateWithLifecycle()
+
+    val isDynamicColorsEnabled by viewModel.isDynamicColorsEnabled.collectAsStateWithLifecycle()
+    val comments by viewModel.comments.collectAsStateWithLifecycle()
+    val isSubmittingComment by viewModel.isSubmittingComment.collectAsStateWithLifecycle()
+    val autoOpenComments by viewModel.autoOpenComments.collectAsStateWithLifecycle()
+    val initialParentCommentId by viewModel.initialParentCommentId.collectAsStateWithLifecycle()
+
+    var showEpisodeSheet by remember { mutableStateOf(false) }
+    var selectedEpisodeForSheet by remember { mutableStateOf<Episode?>(null) }
+    var showServerSheet by remember { mutableStateOf(false) }
+    var serversToDisplay by remember { mutableStateOf<List<Server>>(emptyList()) }
+    var contentTitleForSheet by remember { mutableStateOf("") }
+    var tdmActionForSheet by remember { mutableStateOf(TdmAction.WATCH) }
+
+    var showMoreInfoSheet by remember { mutableStateOf(false) }
+    var showSeasonSelection by remember { mutableStateOf(false) }
+    var showTdmDialog by remember { mutableStateOf(false) }
+
+    var showCommentsSheet by remember { mutableStateOf(false) }
+
+    var showReportDialog by remember { mutableStateOf(false) }
+    var reportType by remember { mutableStateOf(ReportType.MOVIE) }
+
+    val dynamicPrimary = if (isDynamicColorsEnabled) (uiState as? DetailsUiState.Success)?.primaryColor ?: CinematixBackground else CinematixBackground
+    val dynamicSecondary = if (isDynamicColorsEnabled) (uiState as? DetailsUiState.Success)?.secondaryColor ?: CinematixBackground else CinematixBackground
+    val dynamicDark = if (isDynamicColorsEnabled) (uiState as? DetailsUiState.Success)?.darkColor ?: CinematixBackground else CinematixBackground
+
+    // Flicker/Dimming Fix: Skip the first animation to ensure colors appear instantly with the content
+    var hasAppliedInitialPalette by remember(contentId) { mutableStateOf(false) }
+    val isPaletteReady = (uiState as? DetailsUiState.Success)?.isPaletteReady ?: false
+    val animationDuration = if (hasAppliedInitialPalette) 400 else 0
+
+    LaunchedEffect(isPaletteReady, contentId) {
+        if (isPaletteReady) {
+            hasAppliedInitialPalette = true
+        }
+    }
+
+    val animatedPrimary by animateColorAsState(
+        targetValue = dynamicPrimary,
+        animationSpec = tween(durationMillis = animationDuration),
+        label = "PrimaryTransition"
+    )
+    val animatedSecondary by animateColorAsState(
+        targetValue = dynamicSecondary,
+        animationSpec = tween(durationMillis = animationDuration),
+        label = "SecondaryTransition"
+    )
+    val animatedDark by animateColorAsState(
+        targetValue = dynamicDark,
+        animationSpec = tween(durationMillis = animationDuration),
+        label = "DarkTransition"
+    )
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
+    val handlePlaybackAction = { url: String, title: String, action: TdmAction, isTrailer: Boolean, idOverride: String? ->
+        if (url.isNotEmpty()) {
+            val directVideoExtensions = listOf(".mp4", ".m3u8", ".mkv")
+            val isDirectVideo = directVideoExtensions.any { url.lowercase().contains(it) }
+
+            val contentTypeFromState = if (isTrailer) "trailer" else if (idOverride != null) "episode" else {
+                val currentContent = (uiState as? DetailsUiState.Success)?.content
+                if (currentContent?.isEpisodic == true) "episode" else "movie"
+            }
+
+            AdController.executeWithInterstitial(
+                activity = context as android.app.Activity,
+                onAction = {
+                    if (isTrailer) {
+                        if (isDirectVideo) {
+                            (uiState as? DetailsUiState.Success)?.content?.let { content ->
+                                homeViewModel.setPlaybackData(
+                                    PlaybackSessionData(
+                                        content = content,
+                                        trailerUrl = url
+                                    )
+                                )
+                            }
+                            onPlayClick(idOverride ?: contentId, "trailer", url, false, null)
+                        } else {
+                            try {
+                                val intent = Intent(Intent.ACTION_VIEW, url.toUri())
+                                context.startActivity(intent)
+                            } catch (_: Exception) {
+                                Toast.makeText(context, "لا يمكن فتح الرابط حالياً", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    } else {
+                        if (action == TdmAction.WATCH) {
+                            if (shouldLaunchExternally(url)) {
+                                // تسجيل المشاهدة فوراً في السجل الخارجي الصامت لضمان ظهور علامة الصح
+                                viewModel.markAsExternallyWatched(idOverride ?: contentId)
+
+                                if (isAppInstalled(context, "com.tdm.manager")) {
+                                    launchTdm(context, url, title, action)
+                                } else {
+                                    contentTitleForSheet = title
+                                    tdmActionForSheet = action
+                                    showTdmDialog = true
+                                }
+                            } else {
+                                val successState = uiState as? DetailsUiState.Success
+                                successState?.let { state ->
+                                    scope.launch(Dispatchers.IO) {
+                                        homeViewModel.setPlaybackData(
+                                            PlaybackSessionData(
+                                                content = state.content,
+                                                episodes = state.episodes,
+                                                selectedServers = serversToDisplay.ifEmpty {
+                                                    if (idOverride != null) {
+                                                        state.episodes.find { it.safeId == idOverride }?.servers
+                                                            ?: emptyList()
+                                                    } else {
+                                                        state.content.servers
+                                                    }
+                                                }
+                                            )
+                                        )
+                                    }
+                                }
+                                onPlayClick(idOverride ?: contentId, contentTypeFromState, url, false, selectedEpisodeForSheet)
+                            }
+                        } else {
+                            if (isAppInstalled(context, "com.tdm.manager")) {
+                                launchTdm(context, url, title, action)
+                            } else {
+                                contentTitleForSheet = title
+                                tdmActionForSheet = action
+                                showTdmDialog = true
+                            }
+                        }
+                    }
+                }
+            )
+        }
+    }
+
+    val onServersReady: (List<Server>, String, TdmAction, Boolean, String?) -> Unit = { servers, title, action, isTrailer, idOverride ->
+        val currentContent = (uiState as? DetailsUiState.Success)?.content
+        val isConcert = currentContent?.isConcert ?: false
+
+        val filteredServers = if (action == TdmAction.DOWNLOAD) {
+            servers.filter { (it.isActive || isConcert) && it.downloadUrl.isNotEmpty() }
+        } else {
+            servers.filter { it.isActive || isConcert }
+        }
+
+        if (filteredServers.size == 1) {
+            val url = if (action == TdmAction.DOWNLOAD) filteredServers[0].downloadUrl.ifEmpty { filteredServers[0].url } else filteredServers[0].url
+            handlePlaybackAction(url, title, action, isTrailer, idOverride)
+        } else if (filteredServers.size > 1) {
+            serversToDisplay = filteredServers
+            contentTitleForSheet = title
+            tdmActionForSheet = action
+            showServerSheet = true
+        } else {
+            scope.launch {
+                snackbarHostState.showSnackbar(
+                    message = "السيرفر غير متاح حالياً",
+                    duration = SnackbarDuration.Short
+                )
+            }
+        }
+    }
+
+    LaunchedEffect(autoOpenComments) {
+        if (autoOpenComments) {
+            showCommentsSheet = true
+            viewModel.onCommentsOpened()
+        }
+    }
+
+
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(animatedDark)
+                .background(
+                    Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0.0f to Color.Transparent,
+                            0.35f to Color.Transparent,
+                            0.50f to animatedPrimary.copy(alpha = 0.45f),
+                            0.80f to animatedSecondary.copy(alpha = 0.3f),
+                            1.0f to Color.Transparent
+                        )
+                    )
+                )
+                .statusBarsPadding()
+        ) {
+            AnimatedContent(
+                targetState = uiState,
+                transitionSpec = {
+                    fadeIn(animationSpec = tween(durationMillis = animationDuration))
+                        .togetherWith(fadeOut(animationSpec = tween(durationMillis = animationDuration)))
+                },
+                contentKey = { it::class.simpleName },
+                label = "DetailsStateTransition"
+            ) { state ->
+                when {
+                    state is DetailsUiState.Loading || (state is DetailsUiState.Success && !state.isPaletteReady && isDynamicColorsEnabled) -> {
+                        DetailsScreenShimmerSkeleton(contentType = contentType)
+                    }
+                    state is DetailsUiState.Success -> {
+                        val isSoon = state.content.categories.contains("قريباً")
+                        val isSeasonUpcoming = selectedSeason?.isUpcoming == true || selectedSeason?.status == "coming_soon"
+                        val effectiveIsSoon = isSoon || isSeasonUpcoming
+
+                        if (!state.content.isEpisodic) {
+                            MovieDetailsContent(
+                                content = state.content,
+                                selectedTab = selectedTab,
+                                similarContent = state.similarContent,
+                                uiState = state,
+                                effectiveIsSoon = effectiveIsSoon,
+                                onTabSelect = { viewModel.selectTab(it) },
+                                onBackClick = {
+                                    viewModel.onBackNavigation()
+                                    onBackClick()
+                                },
+                                onContentClick = onContentClick,
+                                onPlayClick = { urlOrId, type, _ ->
+                                    if (type == "trailer") {
+                                        handlePlaybackAction(urlOrId, state.content.title + " - الإعلان", TdmAction.WATCH, true, null)
+                                    } else {
+                                        // تسجيل المشاهدة يدوياً عند الضغط (في الخلفية)
+                                        viewModel.onActionViewIncrement(state.content.safeId)
+                                        onServersReady(state.content.servers, state.content.title, TdmAction.WATCH, false, null)
+                                    }
+                                },
+                                onContinueWatchingClick = {
+                                    // تسجيل المشاهدة يدوياً عند الضغط على متابعة (في الخلفية)
+                                    viewModel.onActionViewIncrement(state.content.safeId)
+                                    onServersReady(state.content.servers, state.content.title, TdmAction.WATCH, false, null)
+                                },
+                                onMoreInfoClick = { showMoreInfoSheet = true },
+                                onMyListClick = { viewModel.toggleMyList(state.content) },
+                                onCommentsClick = { showCommentsSheet = true },
+                                isAddedToMyList = isAddedToMyList,
+                                hasProgress = hasProgress,
+                                onDownloadClick = { _ ->
+                                    // تسجيل المشاهدة يدوياً عند الضغط على تحميل (في الخلفية)
+                                    viewModel.onActionViewIncrement(state.content.safeId)
+                                    onServersReady(state.content.servers, state.content.title, TdmAction.DOWNLOAD, false, null)
+                                },
+                                onReportClick = {
+                                    reportType = ReportType.MOVIE
+                                    showReportDialog = true
+                                },
+                                isDynamicColorsEnabled = isDynamicColorsEnabled
+                            )
+                        } else {
+                            SeriesDetailsContent(
+                                content = state.content,
+                                selectedSeason = selectedSeason,
+                                selectedTab = selectedTab,
+                                similarContent = state.similarContent,
+                                backgroundColor = Color.Transparent,
+                                uiState = state,
+                                effectiveIsSoon = effectiveIsSoon,
+                                episodeSortOrder = episodeSortOrder,
+                                isGridView = isGridView,
+                                watchedEpisodeIds = watchedEpisodeIds, // --- NEW: تمرير قائمة الحلقات المشاهدة ---
+                                onToggleSort = { viewModel.toggleEpisodeSort() },
+                                onLayoutToggle = { viewModel.toggleLayout(it) },
+                                onSeasonSelect = { viewModel.selectSeason(it) },
+                                onTabSelect = { viewModel.selectTab(it) },
+                                onBackClick = {
+                                    viewModel.onBackNavigation()
+                                    onBackClick()
+                                },
+                                onContentClick = onContentClick,
+                                onPlayClick = { urlOrId, type, episode ->
+                                    when (type) {
+                                        "trailer" -> {
+                                            handlePlaybackAction(urlOrId, state.content.title + " - الإعلان", TdmAction.WATCH, true, null)
+                                        }
+                                        "episode" -> {
+                                            // تسجيل المشاهدة يدوياً عند الضغط على كارت الحلقة (في الخلفية)
+                                            episode?.let { viewModel.onActionViewIncrement(it.safeId) }
+                                            selectedEpisodeForSheet = episode
+                                            showEpisodeSheet = true
+                                        }
+                                        else -> {
+                                            onPlayClick(urlOrId, type, null, false, null)
+                                        }
+                                    }
+                                },
+                                onContinueWatchingClick = {
+                                    latestProgress?.let { progress ->
+                                        homeViewModel.setPlaybackData(
+                                            PlaybackSessionData(
+                                                content = state.content,
+                                                episodes = state.episodes,
+                                                selectedServers = emptyList()
+                                            )
+                                        )
+                                        // تسجيل المشاهدة يدوياً عند متابعة المسلسل (في الخلفية)
+                                        viewModel.onActionViewIncrement(progress.contentId)
+                                        onContinueWatchingClick(progress.contentId, progress.type)
+                                    }
+                                },
+                                onDownloadClick = { _ -> },
+                                onSeasonClick = { showSeasonSelection = true },
+                                onServersReady = { servers, title, action, episode ->
+                                    onServersReady(servers, title, action, false, episode?.safeId)
+                                },
+                                onMoreInfoClick = { showMoreInfoSheet = true },
+                                onMyListClick = { viewModel.toggleMyList(state.content) },
+                                onCommentsClick = { showCommentsSheet = true },
+                                onReportClick = { episode ->
+                                    if (episode != null) {
+                                        selectedEpisodeForSheet = episode
+                                        reportType = ReportType.EPISODE
+                                    } else {
+                                        reportType = ReportType.MOVIE
+                                    }
+                                    showReportDialog = true
+                                },
+                                isAddedToMyList = isAddedToMyList,
+                                latestProgress = latestProgress,
+                                isDynamicColorsEnabled = isDynamicColorsEnabled
+                            )
+                        }
+                    }
+                    state is DetailsUiState.Error -> {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(text = state.message, color = Color.White)
+                                Spacer(Modifier.height(16.dp))
+                                Button(
+                                    onClick = { viewModel.loadDetails(contentId) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = CinematixCyan)
+                                ) {
+                                    Text("إعادة المحاولة", color = Color.White)
+                                }
+                            }
+                        }
+                    }
+                    else -> {}
+                }
+            }
+
+            // Shared Overlays (Dialogs & Sheets)
+            (uiState as? DetailsUiState.Success)?.let { state ->
+                if (showSeasonSelection && selectedSeason != null) {
+                    FullSeasonSelectionOverlay(
+                        seasons = state.content.seasons,
+                        selectedSeason = selectedSeason!!,
+                        onSeasonSelect = {
+                            viewModel.selectSeason(it)
+                            showSeasonSelection = false
+                        },
+                        onDismiss = { showSeasonSelection = false },
+                        primaryColor = dynamicPrimary,
+                        secondaryColor = dynamicSecondary,
+                        darkColor = dynamicDark
+                    )
+                }
+
+                if (showEpisodeSheet && selectedEpisodeForSheet != null) {
+                    val hasDownloadServers = selectedEpisodeForSheet!!.servers.any { it.isActive && it.downloadUrl.isNotEmpty() }
+                    EpisodeBottomSheet(
+                        episode = selectedEpisodeForSheet!!,
+                        seriesBackdrop = state.content.backdrop,
+                        hasDownloadServers = hasDownloadServers,
+                        dynamicColorsEnabled = isDynamicColorsEnabled,
+                        currentSeasonNumber = selectedSeason?.safeSeasonNumber ?: 0,
+                        onDismiss = { showEpisodeSheet = false },
+                        onPlay = {
+                            showEpisodeSheet = false
+                            onServersReady(
+                                selectedEpisodeForSheet!!.servers,
+                                selectedEpisodeForSheet!!.title,
+                                TdmAction.WATCH,
+                                false,
+                                selectedEpisodeForSheet!!.safeId
+                            )
+                        },
+                        onDownload = {
+                            showEpisodeSheet = false
+                            onServersReady(
+                                selectedEpisodeForSheet!!.servers,
+                                selectedEpisodeForSheet!!.title,
+                                TdmAction.DOWNLOAD,
+                                false,
+                                selectedEpisodeForSheet!!.safeId
+                            )
+                        },
+                        onReport = {
+                            showEpisodeSheet = false
+                            reportType = ReportType.EPISODE
+                            showReportDialog = true
+                        }
+                    )
+                }
+
+                if (showServerSheet) {
+                    QualitySelectionBottomSheet(
+                        servers = serversToDisplay,
+                        onDismiss = { showServerSheet = false },
+                        onServerSelect = { server ->
+                            showServerSheet = false
+                            val url = if (tdmActionForSheet == TdmAction.DOWNLOAD) server.downloadUrl.ifEmpty { server.url } else server.url
+                            handlePlaybackAction(
+                                url,
+                                contentTitleForSheet,
+                                tdmActionForSheet,
+                                false,
+                                selectedEpisodeForSheet?.safeId
+                            )
+                        },
+                        primaryColor = dynamicPrimary,
+                        secondaryColor = dynamicSecondary,
+                        darkColor = dynamicDark
+                    )
+                }
+
+                if (showMoreInfoSheet) {
+                    MoreInfoBottomSheet(
+                        content = state.content,
+                        selectedSeason = selectedSeason,
+                        isInMyList = isAddedToMyList,
+                        onDismiss = { showMoreInfoSheet = false },
+                        onDetailsClick = { showMoreInfoSheet = false },
+                        onTrailerClick = { trailerUrl ->
+                            showMoreInfoSheet = false
+                            handlePlaybackAction(trailerUrl, state.content.title + " - الإعلان", TdmAction.WATCH, true, null)
+                        },
+                        onMyListClick = { viewModel.toggleMyList(state.content) },
+                        primaryColor = dynamicPrimary,
+                        secondaryColor = dynamicSecondary,
+                        darkColor = dynamicDark
+                    )
+                }
+
+                if (showCommentsSheet) {
+                    val userAvatar by viewModel.userAvatar.collectAsStateWithLifecycle()
+                    val currentUserId by viewModel.currentUserId.collectAsStateWithLifecycle()
+                    val isLoadingComments by viewModel.isLoadingComments.collectAsStateWithLifecycle()
+                    val commentError by viewModel.commentError.collectAsStateWithLifecycle()
+                    val showProfilePrompt by viewModel.showProfilePrompt.collectAsStateWithLifecycle()
+
+                    LaunchedEffect(commentError) {
+                        commentError?.let {
+                            Toast.makeText(context, "فشل إضافة التعليق: $it", Toast.LENGTH_LONG).show()
+                            viewModel.clearCommentError()
+                        }
+                    }
+
+                    if (showProfilePrompt) {
+                        ProfilePromptBottomSheet(
+                            onDismiss = { viewModel.dismissProfilePrompt() },
+                            onCreateProfile = {
+                                viewModel.dismissProfilePrompt()
+                                showCommentsSheet = false
+                                onNavigateToAccount()
+                            }
+                        )
+                    }
+
+                    CommentsBottomSheet(
+                        comments = comments,
+                        userAvatar = userAvatar ?: "",
+                        currentUserId = currentUserId,
+                        isLoading = isLoadingComments,
+                        isSubmitting = isSubmittingComment,
+                        initialParentCommentId = initialParentCommentId,
+                        onDismiss = {
+                            showCommentsSheet = false
+                            viewModel.clearInitialParentCommentId()
+                        },
+                        onPostComment = { text, parentId -> viewModel.postComment(text, parentId) },
+                        onDeleteComment = { viewModel.deleteComment(it) }
+                    )
+                }
+
+                if (showReportDialog) {
+                    ReportDialog(
+                        type = reportType,
+                        onDismiss = { showReportDialog = false },
+                        onSend = { selectedReason, details ->
+                            showReportDialog = false
+                            viewModel.submitReport(
+                                content = state.content,
+                                reportType = selectedReason,
+                                description = details,
+                                episode = if (reportType == ReportType.EPISODE) selectedEpisodeForSheet else null
+                            )
+                        }
+                    )
+                }
+            }
+
+            if (showTdmDialog) {
+                TdmInstallationDialog(
+                    action = tdmActionForSheet,
+                    onDismiss = { showTdmDialog = false },
+                    onInstall = {
+                        showTdmDialog = false
+                        val intent = Intent(Intent.ACTION_VIEW, "https://play.google.com/store/apps/details?id=com.tdm.manager".toUri())
+                        context.startActivity(intent)
+                    }
+                )
+            }
+
+            val reportState by viewModel.reportState.collectAsStateWithLifecycle()
+            LaunchedEffect(reportState) {
+                when (reportState) {
+                    is ReportSubmissionState.Success -> {
+                        Toast.makeText(context, "تم إرسال البلاغ بنجاح، شكراً لك", Toast.LENGTH_SHORT).show()
+                        viewModel.resetReportState()
+                    }
+                    is ReportSubmissionState.Error -> {
+                        Toast.makeText(context, "فشل إرسال البلاغ: ${(reportState as ReportSubmissionState.Error).message}", Toast.LENGTH_SHORT).show()
+                        viewModel.resetReportState()
+                    }
+                    else -> {}
+                }
+            }
+
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 32.dp, start = 16.dp, end = 16.dp)
+            ) { data ->
+                Snackbar(
+                    snackbarData = data,
+                    containerColor = Color.White,
+                    contentColor = Color.Black,
+                    shape = RoundedCornerShape(8.dp)
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ProfilePromptBottomSheet(
+    onDismiss: () -> Unit,
+    onCreateProfile: () -> Unit
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = Color.Transparent,
+        scrimColor = Color.Black.copy(alpha = 0.65f),
+        dragHandle = null,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    ) {
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 12.dp, end = 12.dp, bottom = 28.dp),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = Color(0xFF1A222C)
+            ),
+            elevation = CardDefaults.cardElevation(defaultElevation = 12.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp)
+                    .padding(bottom = 32.dp, top = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(32.dp)
+                        .height(4.dp)
+                        .background(Color.White.copy(alpha = 0.2f), CircleShape)
+                )
+
+                Spacer(modifier = Modifier.height(24.dp))
+
+                Icon(
+                    imageVector = Icons.Default.AccountCircle,
+                    contentDescription = null,
+                    tint = CinematixCyan,
+                    modifier = Modifier.size(64.dp)
+                )
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Text(
+                    text = "إنشاء ملف شخصي",
+                    color = Color.White,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Black,
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Text(
+                    text = "يرجى إنشاء ملف شخصي لتتمكن من إضافة التعليقات والتفاعل مع المحتوى بجانب ميزات حصرية أخرى.",
+                    color = Color.White.copy(alpha = 0.7f),
+                    fontSize = 15.sp,
+                    textAlign = TextAlign.Center,
+                    lineHeight = 22.sp
+                )
+
+                Spacer(modifier = Modifier.height(32.dp))
+
+                Button(
+                    onClick = onCreateProfile,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color.White,
+                        contentColor = Color.Black
+                    ),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text(
+                        text = "إنشاء ملف الآن",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "ليس الآن",
+                        color = Color.White.copy(alpha = 0.6f),
+                        fontSize = 15.sp
+                    )
+                }
+            }
+        }
+    }
+}

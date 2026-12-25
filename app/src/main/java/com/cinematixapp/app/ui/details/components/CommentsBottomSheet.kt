@@ -1,0 +1,1003 @@
+package com.cinematixapp.app.ui.details.components
+
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.ModeComment
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.cinematixapp.app.data.Comment
+import com.cinematixapp.app.ui.theme.CairoFontFamily
+import com.cinematixapp.app.ui.theme.CinematixCyan
+import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+// حالات الإبلاغ عن التعليق
+enum class ReportStep { NONE, INITIAL, REASONS, SUCCESS, DELETE_CONFIRM }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CommentsBottomSheet(
+    comments: List<Comment>,
+    userAvatar: String,
+    currentUserId: String,
+    isLoading: Boolean = false, // تمت إضافة حالة التحميل لعرض التخطيط الوهمي
+    isSubmitting: Boolean,
+    initialParentCommentId: String? = null,
+    onDismiss: () -> Unit,
+    onPostComment: (String, String?) -> Unit,
+    onDeleteComment: (String) -> Unit
+) {
+    var commentText by remember { mutableStateOf("") }
+    var replyingToRootId by remember { mutableStateOf<String?>(null) }
+    var replyingToUserName by remember { mutableStateOf<String?>(null) }
+
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val listState = rememberLazyListState()
+
+    val focusRequester = remember { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
+
+    var reportStep by remember { mutableStateOf(ReportStep.NONE) }
+    var selectedComment by remember { mutableStateOf<Comment?>(null) }
+    var isMyComment by remember { mutableStateOf(false) }
+
+    val sheetBackgroundColor = Color(0xFF141B29)
+    val cardBackgroundColor = Color(0xFF232A37)
+
+    // إجبار تطبيق اتجاه اليمين لليسار RTL في النافذة
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        // تنظيم التعليقات بشكل شجري
+        val rootComments = remember(comments) { comments.filter { it.parentId == null } }
+
+        LaunchedEffect(initialParentCommentId, rootComments) {
+            if (initialParentCommentId != null && rootComments.isNotEmpty()) {
+                val index = rootComments.indexOfFirst { it.id == initialParentCommentId }
+                if (index != -1) {
+                    listState.animateScrollToItem(index)
+                }
+            }
+        }
+
+        ModalBottomSheet(
+            onDismissRequest = onDismiss,
+            sheetState = sheetState,
+            containerColor = sheetBackgroundColor,
+            scrimColor = Color.Black.copy(alpha = 0.7f),
+            dragHandle = null
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .fillMaxHeight(0.75f)
+                    .imePadding()
+            ) {
+                // 1. شريط العنوان (Header)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 16.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "التعليقات",
+                        color = Color.White,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = CairoFontFamily
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Start
+                    ) {
+                        IconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Close",
+                                tint = Color.White
+                            )
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = Color.White.copy(alpha = 0.05f))
+
+                // 2. منطقة عرض التعليقات أو التخطيط الوهمي (Skeleton) أو الحالة الفارغة
+                Box(modifier = Modifier.weight(1f)) {
+                    when {
+                        // الحالة الأولى: جلب البيانات (عرض تأثير التحميل الهيكلي)
+                        isLoading -> {
+                            CommentsSkeletonList(cardColor = cardBackgroundColor)
+                        }
+                        // الحالة الثانية: القائمة فارغة برمجياً بعد التحميل أو بعد حذف التعليق الوحيد
+                        rootComments.isEmpty() -> {
+                            EmptyCommentsState()
+                        }
+                        // الحالة الثالثة: عرض قائمة التعليقات الطبيعية
+                        else -> {
+                            LazyColumn(
+                                state = listState,
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                items(rootComments, key = { it.id }) { rootComment ->
+                                    val replies = comments.filter { it.parentId == rootComment.id }
+
+                                    CommentItemWrapper(
+                                        comment = rootComment,
+                                        replies = replies,
+                                        currentUserId = currentUserId,
+                                        cardColor = cardBackgroundColor,
+                                        onMoreClick = { commentClicked ->
+                                            selectedComment = commentClicked
+                                            isMyComment = commentClicked.userId == currentUserId
+                                            reportStep = ReportStep.INITIAL
+                                        },
+                                        onReplyClick = { targetComment ->
+                                            replyingToRootId = targetComment.parentId ?: targetComment.id
+                                            replyingToUserName = targetComment.userName
+
+                                            // تحويل المسافات إلى مسافات غير قابلة للتقسيم لضمان تلوين الاسم بالكامل باللون الأزرق
+                                            val mentionName = targetComment.userName.replace(" ", "\u00A0")
+                                            commentText = "@$mentionName: "
+                                            focusRequester.requestFocus()
+                                            keyboardController?.show()
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 3. شريط إدخال التعليق
+                Surface(
+                    color = Color(0xFF1F2937),
+                    tonalElevation = 8.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column {
+                        if (replyingToRootId != null && replyingToUserName != null) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(Color.White.copy(alpha = 0.05f))
+                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "الرد على ",
+                                    color = CinematixCyan,
+                                    fontSize = 12.sp,
+                                    fontFamily = CairoFontFamily
+                                )
+                                Text(
+                                    text = replyingToUserName ?: "",
+                                    color = CinematixCyan,
+                                    fontSize = 12.sp,
+                                    fontFamily = CairoFontFamily,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = null,
+                                    tint = Color.Gray,
+                                    modifier = Modifier
+                                        .size(16.dp)
+                                        .clickable {
+                                            replyingToRootId = null
+                                            replyingToUserName = null
+                                        }
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .padding(horizontal = 16.dp, vertical = 12.dp)
+                                .fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (currentUserId.isNotEmpty()) {
+                                AsyncImage(
+                                    model = userAvatar,
+                                    contentDescription = null,
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.White.copy(alpha = 0.1f)),
+                                    contentScale = ContentScale.Crop
+                                )
+
+                                Spacer(modifier = Modifier.width(12.dp))
+                            }
+
+                            BasicTextField(
+                                value = commentText,
+                                onValueChange = { commentText = it },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .focusRequester(focusRequester)
+                                    .background(Color.White.copy(alpha = 0.05f), RoundedCornerShape(24.dp))
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                                textStyle = TextStyle(
+                                    color = Color.White,
+                                    fontSize = 14.sp,
+                                    fontFamily = CairoFontFamily
+                                ),
+                                cursorBrush = SolidColor(CinematixCyan),
+                                decorationBox = { innerTextField ->
+                                    Box {
+                                        if (commentText.isEmpty()) {
+                                            Text(
+                                                "إضافة تعليق...",
+                                                color = Color.Gray,
+                                                fontSize = 14.sp,
+                                                fontFamily = CairoFontFamily
+                                            )
+                                        }
+                                        innerTextField()
+                                    }
+                                }
+                            )
+
+                            Spacer(modifier = Modifier.width(8.dp))
+
+                            IconButton(
+                                onClick = {
+                                    if (commentText.isNotBlank()) {
+                                        onPostComment(commentText, replyingToRootId)
+                                        commentText = ""
+                                        replyingToRootId = null
+                                        replyingToUserName = null
+                                    }
+                                },
+                                enabled = commentText.isNotBlank() && !isSubmitting,
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(if (commentText.isNotBlank() && !isSubmitting) CinematixCyan else Color.White.copy(alpha = 0.1f))
+                            ) {
+                                if (isSubmitting) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(20.dp),
+                                        color = Color.Black,
+                                        strokeWidth = 2.dp
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.Send,
+                                        contentDescription = "Send",
+                                        tint = if (commentText.isNotBlank()) Color.Black else Color.White.copy(alpha = 0.4f),
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 4. نوافذ الإبلاغ والحذف
+            if (reportStep != ReportStep.NONE) {
+                ReportBottomSheet(
+                    step = reportStep,
+                    isMyComment = isMyComment,
+                    onStepChange = { reportStep = it },
+                    onDismiss = { reportStep = ReportStep.NONE },
+                    onDeleteConfirm = {
+                        selectedComment?.let { commentToDelete ->
+                            onDeleteComment(commentToDelete.id)
+                        }
+                        reportStep = ReportStep.NONE
+                    }
+                )
+            }
+        }
+    }
+}
+
+/**
+ * مكونات التخطيط الوهمي (Skeleton Loading with Shimmer Effect)
+ */
+@Composable
+fun CommentsSkeletonList(cardColor: Color) {
+    val shimmerBrush = rememberShimmerBrush()
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+        userScrollEnabled = false
+    ) {
+        items(4) {
+            CommentSkeletonItem(shimmerBrush = shimmerBrush, cardColor = cardColor)
+        }
+    }
+}
+
+@Composable
+fun CommentSkeletonItem(shimmerBrush: Brush, cardColor: Color) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        // دائرة الأفاتار الوهمية
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(shimmerBrush)
+        )
+
+        // كارت النص الوهمي
+        Column(modifier = Modifier.weight(1f)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(cardColor)
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // سطر الاسم والتاريخ الوهمي (قصير)
+                    Box(
+                        modifier = Modifier
+                            .width(120.dp)
+                            .height(12.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(shimmerBrush)
+                    )
+
+                    Spacer(modifier = Modifier.height(2.dp))
+
+                    // سطر التعليق الوهمي الأول (طويل)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.9f)
+                            .height(14.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(shimmerBrush)
+                    )
+
+                    // سطر التعليق الوهمي الثاني (متوسط)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.5f)
+                            .height(14.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(shimmerBrush)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            // سطر زر الرد الوهمي
+            Box(
+                modifier = Modifier
+                    .padding(horizontal = 8.dp)
+                    .width(30.dp)
+                    .height(10.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(shimmerBrush)
+            )
+        }
+    }
+}
+
+@Composable
+fun rememberShimmerBrush(): Brush {
+    val transition = rememberInfiniteTransition(label = "shimmer")
+    val translateAnim by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1000f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "shimmer_animation"
+    )
+    val shimmerColors = listOf(
+        Color.White.copy(alpha = 0.03f),
+        Color.White.copy(alpha = 0.12f),
+        Color.White.copy(alpha = 0.03f),
+    )
+    return Brush.linearGradient(
+        colors = shimmerColors,
+        start = Offset.Zero,
+        end = Offset(x = translateAnim, y = translateAnim)
+    )
+}
+
+@Composable
+fun CommentItemWrapper(
+    comment: Comment,
+    replies: List<Comment>,
+    currentUserId: String,
+    cardColor: Color,
+    onMoreClick: (Comment) -> Unit,
+    onReplyClick: (Comment) -> Unit
+) {
+    var showReplies by remember { mutableStateOf(false) }
+
+    val hasOptimisticReply = remember(replies) { replies.any { it.id.startsWith("temp_") } }
+    LaunchedEffect(hasOptimisticReply) {
+        if (hasOptimisticReply) showReplies = true
+    }
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        CommentItem(
+            comment = comment,
+            cardColor = cardColor,
+            isReply = false,
+            repliesCount = replies.size,
+            showReplies = showReplies,
+            onToggleReplies = { showReplies = !showReplies },
+            onMoreClick = { onMoreClick(comment) },
+            onReplyClick = { onReplyClick(comment) }
+        )
+
+        if (showReplies && replies.isNotEmpty()) {
+            replies.forEachIndexed { index, reply ->
+                val isLastReply = index == replies.lastIndex
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 36.dp, top = 8.dp)
+                        .drawBehind {
+                            val strokeWidth = 1.5.dp.toPx()
+                            val color = Color.White.copy(alpha = 0.15f)
+
+                            val avatarCenterY = 14.dp.toPx()
+                            val lineX = size.width + 15.dp.toPx()
+                            val lineEndX = size.width - 2.dp.toPx()
+
+                            drawLine(
+                                color = color,
+                                start = Offset(lineX, -20.dp.toPx()),
+                                end = Offset(lineX, avatarCenterY),
+                                strokeWidth = strokeWidth
+                            )
+
+                            drawLine(
+                                color = color,
+                                start = Offset(lineX, avatarCenterY),
+                                end = Offset(lineEndX, avatarCenterY),
+                                strokeWidth = strokeWidth
+                            )
+
+                            if (!isLastReply) {
+                                drawLine(
+                                    color = color,
+                                    start = Offset(lineX, avatarCenterY),
+                                    end = Offset(lineX, size.height + 8.dp.toPx()),
+                                    strokeWidth = strokeWidth
+                                )
+                            }
+                        }
+                ) {
+                    CommentItem(
+                        comment = reply,
+                        cardColor = cardColor,
+                        isReply = true,
+                        repliesCount = 0,
+                        showReplies = false,
+                        onToggleReplies = {},
+                        onMoreClick = { onMoreClick(reply) },
+                        onReplyClick = { onReplyClick(reply) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun CommentItem(
+    comment: Comment,
+    cardColor: Color = Color(0xFF232A37),
+    isReply: Boolean = false,
+    repliesCount: Int = 0,
+    showReplies: Boolean = false,
+    onToggleReplies: () -> Unit = {},
+    onMoreClick: () -> Unit,
+    onReplyClick: () -> Unit
+) {
+    val avatarSize = if (isReply) 28.dp else 40.dp
+    val nameFontSize = if (isReply) 11.sp else 12.sp
+    val textFontSize = if (isReply) 12.sp else 13.sp
+    val textLineHeight = if (isReply) 17.sp else 19.sp
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        AsyncImage(
+            model = comment.userImage,
+            contentDescription = null,
+            modifier = Modifier
+                .size(avatarSize)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.1f)),
+            contentScale = ContentScale.Crop
+        )
+
+        Column(modifier = Modifier.weight(1f)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(cardColor)
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+            ) {
+                Column {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val arabicDate = formatSmartArabicDate(comment.safeTimestamp)
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = comment.userName,
+                                color = Color(0xFF9CA3AF),
+                                fontSize = nameFontSize,
+                                fontFamily = CairoFontFamily
+                            )
+                            Text(
+                                text = "•",
+                                color = Color(0xFF9CA3AF),
+                                fontSize = nameFontSize,
+                                fontFamily = CairoFontFamily
+                            )
+                            Text(
+                                text = arabicDate,
+                                color = Color(0xFF9CA3AF),
+                                fontSize = nameFontSize,
+                                fontFamily = CairoFontFamily
+                            )
+                        }
+
+                        Icon(
+                            imageVector = Icons.Default.MoreVert,
+                            contentDescription = "More",
+                            tint = Color(0xFF9CA3AF),
+                            modifier = Modifier
+                                .size(20.dp)
+                                .clip(CircleShape)
+                                .clickable { onMoreClick() }
+                                .padding(2.dp)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    Text(
+                        text = formatMentionText(comment.text),
+                        fontSize = textFontSize,
+                        fontWeight = FontWeight.Bold,
+                        lineHeight = textLineHeight,
+                        fontFamily = CairoFontFamily
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            Row(
+                modifier = Modifier.padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Text(
+                    text = "رد",
+                    color = Color(0xFF9CA3AF),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = CairoFontFamily,
+                    modifier = Modifier
+                        .clickable { onReplyClick() }
+                        .padding(vertical = 2.dp)
+                )
+
+                if (!isReply && repliesCount > 0) {
+                    Text(
+                        text = if (showReplies) "↲ إخفاء الردود" else "↲ عرض الردود ($repliesCount)",
+                        color = CinematixCyan,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = CairoFontFamily,
+                        modifier = Modifier
+                            .clickable { onToggleReplies() }
+                            .padding(vertical = 2.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun formatMentionText(text: String) = buildAnnotatedString {
+    val words = text.split(" ")
+    words.forEachIndexed { index, word ->
+        // التحقق من المنشن مع مراعاة وجود نقطتين أو علامات ترقيم في النهاية
+        if (word.startsWith("@") && word.length > 1) {
+            withStyle(
+                style = SpanStyle(
+                    color = CinematixCyan,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            ) {
+                append(word)
+            }
+        } else {
+            withStyle(style = SpanStyle(color = Color.White)) {
+                append(word)
+            }
+        }
+        if (index < words.size - 1) append(" ")
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ReportBottomSheet(
+    step: ReportStep,
+    isMyComment: Boolean,
+    onStepChange: (ReportStep) -> Unit,
+    onDismiss: () -> Unit,
+    onDeleteConfirm: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    LaunchedEffect(step) {
+        if (step == ReportStep.SUCCESS) {
+            delay(2000)
+            onDismiss()
+        }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = Color(0xFF1E2432),
+        scrimColor = Color.Black.copy(alpha = 0.6f),
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(vertical = 10.dp)
+                    .width(40.dp)
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(Color.White.copy(alpha = 0.2f))
+            )
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 24.dp, start = 16.dp, end = 16.dp)
+        ) {
+            when (step) {
+                ReportStep.INITIAL -> {
+                    if (isMyComment) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { onStepChange(ReportStep.DELETE_CONFIRM) }
+                                .padding(vertical = 16.dp, horizontal = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "حذف التعليق",
+                                color = Color(0xFFFF4B4B),
+                                fontSize = 16.sp,
+                                fontFamily = CairoFontFamily
+                            )
+                            Icon(
+                                imageVector = Icons.Default.DeleteOutline,
+                                contentDescription = null,
+                                tint = Color(0xFFFF4B4B),
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { onStepChange(ReportStep.REASONS) }
+                                .padding(vertical = 16.dp, horizontal = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "الإبلاغ عن تعليق",
+                                color = Color.White,
+                                fontSize = 16.sp,
+                                fontFamily = CairoFontFamily
+                            )
+                            Icon(
+                                imageVector = Icons.Outlined.ErrorOutline,
+                                contentDescription = null,
+                                tint = Color(0xFF9CA3AF),
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                }
+
+                ReportStep.DELETE_CONFIRM -> {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = "هل أنت متأكد من حذف التعليق؟",
+                            color = Color.White,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = CairoFontFamily,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(24.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Button(
+                                onClick = onDismiss,
+                                modifier = Modifier.weight(1f),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.1f))
+                            ) {
+                                Text("إلغاء", color = Color.White, fontFamily = CairoFontFamily)
+                            }
+                            Button(
+                                onClick = onDeleteConfirm,
+                                modifier = Modifier.weight(1f),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF4B4B))
+                            ) {
+                                Text("حذف", color = Color.White, fontFamily = CairoFontFamily)
+                            }
+                        }
+                    }
+                }
+
+                ReportStep.REASONS -> {
+                    Text(
+                        text = "سبب الإبلاغ",
+                        color = Color.White,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = CairoFontFamily,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp),
+                        textAlign = TextAlign.Center
+                    )
+
+                    val reasons = listOf(
+                        "خطاب عنف أو كراهية",
+                        "تحرش أو تنمر",
+                        "غير لائق أو جنسي",
+                        "معلومات مضللة",
+                        "آراء سياسية أو دينية",
+                        "حساسية ثقافية",
+                        "حساسية عرقية",
+                        "ترويج لتطبيق أو موقع آخر",
+                        "روابط خارجية",
+                        "رسائل غير مرغوب فيها"
+                    )
+
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        reasons.forEach { reason ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onStepChange(ReportStep.SUCCESS) }
+                            ) {
+                                Text(
+                                    text = reason,
+                                    color = Color.White.copy(alpha = 0.9f),
+                                    fontSize = 13.sp,
+                                    fontFamily = CairoFontFamily,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 9.dp, horizontal = 8.dp),
+                                    textAlign = TextAlign.End
+                                )
+                                HorizontalDivider(color = Color.White.copy(alpha = 0.05f))
+                            }
+                        }
+                    }
+                }
+
+                ReportStep.SUCCESS -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = Color(0xFF00D9A5),
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = null,
+                                    tint = Color.Black,
+                                    modifier = Modifier.size(28.dp)
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(16.dp))
+
+                        Text(
+                            text = "شكراً لإبلاغنا.",
+                            color = Color.White,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = CairoFontFamily
+                        )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        Text(
+                            text = "ملاحظاتك تساعدنا على ضمان مجتمع آمن. سنقوم\nباتخاذ الإجراءات المناسبة.",
+                            color = Color(0xFF9CA3AF),
+                            fontSize = 13.sp,
+                            lineHeight = 20.sp,
+                            textAlign = TextAlign.Center,
+                            fontFamily = CairoFontFamily
+                        )
+                    }
+                }
+
+                else -> {}
+            }
+        }
+    }
+}
+
+fun formatSmartArabicDate(timestamp: Long): String {
+    return try {
+        val now = System.currentTimeMillis()
+        val diffInMillis = now - timestamp
+        val diffInMinutes = diffInMillis / (1000 * 60)
+        val diffInHours = diffInMillis / (1000 * 60 * 60)
+
+        val calendarNow = Calendar.getInstance().apply { timeInMillis = now }
+        val calendarComment = Calendar.getInstance().apply { timeInMillis = timestamp }
+
+        val isToday = calendarNow.get(Calendar.YEAR) == calendarComment.get(Calendar.YEAR) &&
+                calendarNow.get(Calendar.DAY_OF_YEAR) == calendarComment.get(Calendar.DAY_OF_YEAR)
+
+        val calendarYesterday = Calendar.getInstance().apply {
+            timeInMillis = now
+            add(Calendar.DAY_OF_YEAR, -1)
+        }
+        val isYesterday = calendarYesterday.get(Calendar.YEAR) == calendarComment.get(Calendar.YEAR) &&
+                calendarYesterday.get(Calendar.DAY_OF_YEAR) == calendarComment.get(Calendar.DAY_OF_YEAR)
+
+        when {
+            diffInMinutes < 1 -> "الآن"
+            diffInMinutes == 1L -> "منذ دقيقة"
+            diffInMinutes == 2L -> "منذ دقيقتين"
+            diffInMinutes in 3..10 -> "منذ $diffInMinutes دقائق"
+            diffInMinutes < 60 -> "منذ $diffInMinutes دقيقة"
+            diffInHours == 1L -> "منذ ساعة"
+            diffInHours == 2L -> "منذ ساعتين"
+            diffInHours in 3..10 -> "منذ $diffInHours ساعات"
+            diffInHours < 12 -> "منذ $diffInHours ساعة"
+            isToday -> {
+                val timeFormat = SimpleDateFormat("h:mm a", Locale("ar")).format(Date(timestamp))
+                    .replace("ص", "ص")
+                    .replace("م", "م")
+                "اليوم $timeFormat"
+            }
+            isYesterday -> {
+                val timeFormat = SimpleDateFormat("h:mm a", Locale("ar")).format(Date(timestamp))
+                "أمس $timeFormat"
+            }
+            else -> {
+                val dateFormat = SimpleDateFormat("dd MMMM yyyy", Locale("ar"))
+                dateFormat.format(Date(timestamp))
+            }
+        }
+    } catch (e: Exception) {
+        ""
+    }
+}
+
+@Composable
+fun EmptyCommentsState() {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(40.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.ModeComment,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.2f),
+            modifier = Modifier.size(64.dp)
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+        Text(
+            text = "لا توجد تعليقات حتى الآن",
+            color = Color.White,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = CairoFontFamily
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = "كن أول من يشارك رأيه حول هذا العمل.",
+            color = Color.Gray,
+            fontSize = 14.sp,
+            textAlign = TextAlign.Center,
+            fontFamily = CairoFontFamily
+        )
+    }
+}
+

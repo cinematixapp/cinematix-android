@@ -1,0 +1,1059 @@
+package com.cinematixapp.app.ui.details
+
+import android.os.Build
+import android.util.Log
+import android.content.Context
+import androidx.palette.graphics.Palette
+import androidx.compose.ui.graphics.Color
+import coil.imageLoader
+import coil.request.ImageRequest
+import coil.request.SuccessResult
+import coil.request.Disposable
+import androidx.core.graphics.drawable.toBitmap
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.cinematixapp.app.PreferencesManager
+import com.cinematixapp.app.data.*
+import com.google.firebase.Timestamp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
+import com.cinematixapp.app.utils.GlobalPriorityManager
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.seconds
+
+sealed class ReportSubmissionState {
+    object Idle : ReportSubmissionState()
+    object Loading : ReportSubmissionState()
+    object Success : ReportSubmissionState()
+    data class Error(val message: String) : ReportSubmissionState()
+}
+
+class DetailsViewModel(
+    private val context: Context,
+    private val savedStateHandle: SavedStateHandle,
+    contentIdFromFactory: String? = null,
+    private val preferencesManager: PreferencesManager? = null
+) : ViewModel() {
+
+    companion object {
+        private val sessionEpisodesCache = mutableMapOf<String, List<Episode>>()
+    }
+
+    private val repository = ContentRepository.getInstance()
+
+    private val contentId: String? = contentIdFromFactory ?: savedStateHandle["contentId"]
+
+    private val _uiState = MutableStateFlow<DetailsUiState>(DetailsUiState.Loading)
+    val uiState: StateFlow<DetailsUiState> = _uiState.asStateFlow()
+
+    private val _selectedSeason = MutableStateFlow<Season?>(null)
+    val selectedSeason: StateFlow<Season?> = _selectedSeason.asStateFlow()
+
+    private val _selectedTab = MutableStateFlow("")
+    val selectedTab: StateFlow<String> = _selectedTab.asStateFlow()
+
+    private val _isAddedToMyList = MutableStateFlow(false)
+    val isAddedToMyList: StateFlow<Boolean> = _isAddedToMyList.asStateFlow()
+
+    private val _hasProgress = MutableStateFlow(false)
+    val hasProgress: StateFlow<Boolean> = _hasProgress.asStateFlow()
+
+    private val _latestProgress = MutableStateFlow<PlaybackProgress?>(null)
+    val latestProgress: StateFlow<PlaybackProgress?> = _latestProgress.asStateFlow()
+
+    private val _isAdmin = MutableStateFlow(false)
+    val isAdmin: StateFlow<Boolean> = _isAdmin.asStateFlow()
+
+    private val _episodeSortOrder = MutableStateFlow(savedStateHandle.get<String>("episodeSort") ?: "ASC")
+    val episodeSortOrder: StateFlow<String> = _episodeSortOrder.asStateFlow()
+
+    private val _watchedEpisodeIds = MutableStateFlow<Set<String>>(emptySet())
+    val watchedEpisodeIds: StateFlow<Set<String>> = _watchedEpisodeIds.asStateFlow()
+
+    private val _isGridView = MutableStateFlow(savedStateHandle.get<Boolean>("isGridView") ?: false)
+    val isGridView: StateFlow<Boolean> = _isGridView.asStateFlow()
+
+    private val _reportState = MutableStateFlow<ReportSubmissionState>(ReportSubmissionState.Idle)
+    val reportState: StateFlow<ReportSubmissionState> = _reportState.asStateFlow()
+
+    private val _userAvatar = MutableStateFlow<String?>(null)
+    val userAvatar: StateFlow<String?> = _userAvatar.asStateFlow()
+
+    private val _currentUserId = MutableStateFlow("")
+    val currentUserId: StateFlow<String> = _currentUserId.asStateFlow()
+
+    private val _currentUserName = MutableStateFlow("")
+    @Suppress("unused")
+    val currentUserName: StateFlow<String> = _currentUserName.asStateFlow()
+
+    private val _comments = MutableStateFlow<List<Comment>>(emptyList())
+    val comments: StateFlow<List<Comment>> = _comments.asStateFlow()
+
+    private val _isSubmittingComment = MutableStateFlow(false)
+    val isSubmittingComment: StateFlow<Boolean> = _isSubmittingComment.asStateFlow()
+
+    private val _isLoadingComments = MutableStateFlow(true)
+    val isLoadingComments: StateFlow<Boolean> = _isLoadingComments.asStateFlow()
+
+    private val _commentError = MutableStateFlow<String?>(null)
+    val commentError: StateFlow<String?> = _commentError.asStateFlow()
+
+    private val _showProfilePrompt = MutableStateFlow(false)
+    val showProfilePrompt: StateFlow<Boolean> = _showProfilePrompt.asStateFlow()
+
+    private val _autoOpenComments = MutableStateFlow(false)
+    val autoOpenComments: StateFlow<Boolean> = _autoOpenComments.asStateFlow()
+
+    private val _isDynamicColorsEnabled = MutableStateFlow(true)
+    val isDynamicColorsEnabled: StateFlow<Boolean> = _isDynamicColorsEnabled.asStateFlow()
+
+    private val _initialParentCommentId = MutableStateFlow<String?>(null)
+    val initialParentCommentId: StateFlow<String?> = _initialParentCommentId.asStateFlow()
+
+    private val userProfileCache = mutableMapOf<String, Pair<String, String>>()
+    private val profileMutex = Mutex()
+
+    private val initialSimilarSize = 12
+    private var lastFetchedEpisodes: List<Episode> = emptyList()
+    private var cachedPalette: PaletteColors? = null
+    private val activeImageRequests = mutableListOf<Disposable>()
+
+    private val cinematixBackground = Color(0xFF141B29)
+    private val cinematixCyan = Color(0xFF00A7F8)
+
+    data class PaletteColors(
+        val primary: Color,
+        val secondary: Color,
+        val dark: Color,
+        val accent: Color
+    )
+
+    private var lastBackdropForPalette: String? = null
+
+    private suspend fun extractPaletteColors(backdropUrl: String): PaletteColors {
+        val fallback = PaletteColors(cinematixBackground, cinematixBackground, cinematixBackground, cinematixCyan)
+        if (backdropUrl.isEmpty() || !_isDynamicColorsEnabled.value) {
+            return fallback
+        }
+
+        if (backdropUrl == lastBackdropForPalette && cachedPalette != null) {
+            return cachedPalette!!
+        }
+
+        return withContext(Dispatchers.IO) {
+            try {
+                lastBackdropForPalette = backdropUrl
+                val request = ImageRequest.Builder(context)
+                    .data(backdropUrl)
+                    .allowHardware(false)
+                    .size(400, 225)
+                    .build()
+
+                val disposable = context.imageLoader.enqueue(request)
+                activeImageRequests.add(disposable)
+
+                val result = disposable.job.await()
+                if (result is SuccessResult) {
+                    val bitmap = result.drawable.toBitmap()
+                    val palette = Palette.from(bitmap).generate()
+
+                    val vibrant = palette.vibrantSwatch?.rgb?.let { Color(it) }
+                    val dominant = palette.dominantSwatch?.rgb?.let { Color(it) }
+                    val darkMuted = palette.darkMutedSwatch?.rgb?.let { Color(it) }
+                    val darkVibrant = palette.darkVibrantSwatch?.rgb?.let { Color(it) }
+
+                    val lightVibrant = palette.lightVibrantSwatch?.rgb?.let { Color(it) }
+                    val accent = lightVibrant ?: vibrant ?: cinematixCyan
+
+                    val primary = vibrant ?: dominant ?: Color(0xFF141A21)
+                    val secondary = darkMuted ?: dominant ?: Color(0xFF0D1217)
+                    val dark = darkVibrant ?: darkMuted ?: Color(0xFF080C0F)
+
+                    PaletteColors(primary, secondary, dark, accent)
+                } else {
+                    fallback
+                }
+            } catch (e: Exception) {
+                Log.e("DetailsViewModel", "Error extracting palette: ${e.message}")
+                fallback
+            }
+        }
+    }
+
+    init {
+        Log.d("DetailsViewModel", "Initializing with contentId: $contentId")
+
+        val isLocalEnabled = preferencesManager?.isDynamicColorsEnabled() ?: true
+        _isDynamicColorsEnabled.value = isLocalEnabled && (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+
+        savedStateHandle.get<Boolean>("openComments")?.let {
+            _autoOpenComments.value = it
+        }
+        savedStateHandle.get<String>("parentCommentId")?.let {
+            _initialParentCommentId.value = it
+        }
+
+        contentId?.let { id ->
+            _episodeSortOrder.value = preferencesManager?.getSeriesSortOrder(id) ?: savedStateHandle.get<String>("episodeSort") ?: "ASC"
+            lastFetchedEpisodes = sessionEpisodesCache[id] ?: emptyList()
+
+            viewModelScope.launch {
+                preferencesManager?.let { prefs ->
+                    combine(
+                        prefs.isAdminFlow,
+                        prefs.userAvatarFlow,
+                        prefs.userIdFlow,
+                        prefs.userNameFlow,
+                        prefs.userLastNameFlow
+                    ) { admin, avatar, userId, firstName, lastName ->
+                        val fullName = if (!firstName.isNullOrEmpty() || !lastName.isNullOrEmpty()) {
+                            listOfNotNull(firstName, lastName).joinToString(" ")
+                        } else {
+                            "مستخدم سينماتيك"
+                        }
+
+                        _isAdmin.value = admin
+                        _userAvatar.value = avatar
+                        _currentUserId.value = userId ?: ""
+                        _currentUserName.value = fullName
+                    }.collect()
+                }
+            }
+
+            viewModelScope.launch(Dispatchers.IO) {
+                val directProgress = preferencesManager?.getProgressForContent(id)
+                    ?: preferencesManager?.getLatestProgressForSeriesById(id)
+
+                if (directProgress != null) {
+                    _hasProgress.value = true
+                    _latestProgress.value = directProgress
+                }
+
+                withContext(Dispatchers.Main) {
+                    loadDetails(id)
+                }
+            }
+
+            // تم التعديل: مراقبة الـ Flow الحقيقي لقائمتي بدلاً من القراءة لمرة واحدة
+            viewModelScope.launch {
+                preferencesManager?.myListFlow?.collect { list ->
+                    _isAddedToMyList.value = list.any { it.safeId == id }
+                }
+            }
+
+            viewModelScope.launch {
+                preferencesManager?.let { prefs ->
+                    combine(
+                        prefs.watchHistoryFlow,
+                        prefs.externalWatchedIdsFlow
+                    ) { history, externalIds ->
+                        val watchedFromHistory = history
+                            .filter { it.seriesId == id && it.type == "episode" }
+                            .map { it.contentId }
+                            .toSet()
+
+                        // دمج سجل المشاهدة التقليدي مع سجل المشاهدة الخارجي الصامت
+                        _watchedEpisodeIds.value = watchedFromHistory + externalIds
+
+                        val progress = history.find { it.contentId == id } ?: history.find { it.seriesId == id }
+
+                        if (progress != null) {
+                            _hasProgress.value = true
+                            _latestProgress.value = progress
+                        } else {
+                            val content = (_uiState.value as? DetailsUiState.Success)?.content
+                            if (content?.isEpisodic == true) {
+                                val seriesProgress = history.find { it.seriesId == content.safeId }
+                                    ?: history.find { it.type == "episode" && it.title.contains(content.title, ignoreCase = true) }
+
+                                if (seriesProgress != null) {
+                                    _hasProgress.value = true
+                                    _latestProgress.value = seriesProgress
+                                } else {
+                                    _hasProgress.value = false
+                                    _latestProgress.value = null
+                                }
+                            } else if (_uiState.value !is DetailsUiState.Loading) {
+                                _hasProgress.value = false
+                                _latestProgress.value = null
+                            }
+                        }
+                    }.collect()
+                }
+            }
+
+            viewModelScope.launch {
+                repository.getSiteSettingsFlow().collect { settings ->
+                    val remoteEnabled = settings?.appConfig?.enableDynamicColors ?: settings?.enableDynamicColors ?: true
+                    val userOverride = preferencesManager?.isDynamicColorsUserOverride() ?: false
+                    val localEnabled = preferencesManager?.isDynamicColorsEnabled() ?: true
+
+                    val resolvedEnabled = if (userOverride) localEnabled else remoteEnabled
+                    val systemSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                    val isEnabled = resolvedEnabled && systemSupported
+
+                    if (_isDynamicColorsEnabled.value != isEnabled) {
+                        _isDynamicColorsEnabled.value = isEnabled
+
+                        val currentState = _uiState.value
+                        if (currentState is DetailsUiState.Success) {
+                            val backdrop = if (isEnabled) {
+                                _selectedSeason.value?.backdrop?.ifEmpty { currentState.content.backdrop }
+                                    ?: currentState.content.backdrop
+                            } else ""
+
+                            val palette = extractPaletteColors(backdrop)
+                            cachedPalette = palette
+                            _uiState.value = currentState.copy(
+                                primaryColor = if (isEnabled) palette.primary else null,
+                                secondaryColor = if (isEnabled) palette.secondary else null,
+                                darkColor = if (isEnabled) palette.dark else null,
+                                accentColor = if (isEnabled) palette.accent else null
+                            )
+                        }
+                    }
+                }
+            }
+        } ?: run {
+            Log.e("DetailsViewModel", "Content ID missing")
+            _uiState.value = DetailsUiState.Error("ID غير موجود")
+        }
+    }
+
+    // تم التعديل: جعل الإضافة والحذف في الخلفية لمنع تجميد الواجهة (UI Freeze)
+    fun toggleMyList(content: Content) {
+        viewModelScope.launch(Dispatchers.IO) {
+            preferencesManager?.let { prefs ->
+                if (prefs.isInMyList(content.safeId)) {
+                    prefs.removeFromMyList(content.safeId)
+                } else {
+                    prefs.addToMyList(content)
+                }
+            }
+        }
+    }
+
+    private var detailsJob: kotlinx.coroutines.Job? = null
+
+    fun loadDetails(id: String) {
+        GlobalPriorityManager.setActiveScreen("details_$id")
+        if (id.isEmpty() || id == "{contentId}") {
+            _uiState.value = DetailsUiState.Error("معرف غير صالح")
+            return
+        }
+
+        detailsJob?.cancel()
+        detailsJob = viewModelScope.launch {
+            val adminStatus = _isAdmin.value
+            val cachedContent = repository.getContentFromCache(id) ?: repository.getSnapshotForContentId(id)?.toObject(Content::class.java)?.apply { this.id = id }
+            val cachedEpisodes = repository.getEpisodesFromCache(id) ?: lastFetchedEpisodes
+
+            if (cachedContent != null && cachedContent.shouldDisplay(adminStatus)) {
+                val watchedIds = _watchedEpisodeIds.value
+
+                val finalCachedContent = withContext(Dispatchers.Default) {
+                    if (cachedEpisodes.isNotEmpty()) {
+                        val enrichedSeasons = cachedContent.seasons.map { season ->
+                            val filteredSeasonEpisodes = cachedEpisodes.filter { ep ->
+                                (ep.safeSeasonNumber == season.safeSeasonNumber || ep.safeSeasonNumber == 0) &&
+                                        ep.shouldDisplay(adminStatus)
+                            }.map { ep ->
+                                val baseEp = if (ep.safeSeasonNumber == 0) ep.copy(seasonNumber = season.seasonNumber) else ep
+                                baseEp.copy(isWatched = watchedIds.contains(baseEp.safeId))
+                            }
+                            season.copy(episodes = filteredSeasonEpisodes)
+                        }
+                        cachedContent.copy(seasons = enrichedSeasons)
+                    } else {
+                        cachedContent.filterEmbeddedEpisodes(adminStatus)
+                    }
+                }
+
+                initializeScreenState(finalCachedContent)
+                val currentSelected = _selectedSeason.value
+                val initialBackdrop = currentSelected?.backdrop?.ifEmpty { finalCachedContent.backdrop } ?: finalCachedContent.backdrop
+
+                val palette = extractPaletteColors(initialBackdrop)
+                cachedPalette = palette
+
+                withContext(Dispatchers.Main) {
+                    _uiState.value = DetailsUiState.Success(
+                        content = finalCachedContent,
+                        episodes = cachedEpisodes.filter { it.shouldDisplay(adminStatus) },
+                        similarContent = emptyList(),
+                        isSimilarLoading = true,
+                        isEpisodesLoading = cachedEpisodes.isEmpty(),
+                        primaryColor = palette.primary,
+                        secondaryColor = palette.secondary,
+                        darkColor = palette.dark,
+                        accentColor = palette.accent,
+                        isPaletteReady = true
+                    )
+                }
+
+                enrichDetails(finalCachedContent)
+                startCommentsEnrichment(finalCachedContent)
+            } else {
+                _uiState.value = DetailsUiState.Loading
+            }
+
+            try {
+                val timeoutJob = launch {
+                    delay(15.seconds)
+                    if (_uiState.value is DetailsUiState.Loading) {
+                        _uiState.value = DetailsUiState.Error("انتهت مهلة التحميل")
+                    }
+                }
+
+                repository.getContentByIdFlow(id, _isAdmin.value).collect { content ->
+                    timeoutJob.cancel()
+
+                    if (content != null) {
+                        content.id = id
+                        val currentAdmin = _isAdmin.value
+
+                        val finalContent = withContext(Dispatchers.Default) {
+                            val currentEpisodes = repository.getEpisodesFromCache(id) ?: lastFetchedEpisodes
+                            val watchedIds = _watchedEpisodeIds.value
+
+                            if (currentEpisodes.isNotEmpty()) {
+                                val enrichedSeasons = content.seasons.map { season ->
+                                    val filteredSeasonEpisodes = currentEpisodes.filter { ep ->
+                                        (ep.safeSeasonNumber == season.safeSeasonNumber || ep.safeSeasonNumber == 0) &&
+                                                ep.shouldDisplay(currentAdmin)
+                                    }.map { ep ->
+                                        val baseEp = if (ep.safeSeasonNumber == 0) ep.copy(seasonNumber = season.seasonNumber) else ep
+                                        baseEp.copy(isWatched = watchedIds.contains(baseEp.safeId))
+                                    }
+                                    season.copy(episodes = filteredSeasonEpisodes)
+                                }
+                                content.copy(seasons = enrichedSeasons)
+                            } else {
+                                content.filterEmbeddedEpisodes(currentAdmin)
+                            }
+                        }
+
+                        initializeScreenState(finalContent)
+
+                        val currentSelected = _selectedSeason.value
+                        val initialBackdrop = currentSelected?.backdrop?.ifEmpty { finalContent.backdrop } ?: finalContent.backdrop
+
+                        val palette = extractPaletteColors(initialBackdrop)
+                        cachedPalette = palette
+
+                        withContext(Dispatchers.Main) {
+                            val currentState = _uiState.value
+                            if (currentState is DetailsUiState.Success) {
+                                _uiState.value = currentState.copy(
+                                    content = finalContent,
+                                    primaryColor = palette.primary,
+                                    secondaryColor = palette.secondary,
+                                    darkColor = palette.dark,
+                                    accentColor = palette.accent,
+                                    isPaletteReady = true
+                                )
+                            } else {
+                                _uiState.value = DetailsUiState.Success(
+                                    content = finalContent,
+                                    episodes = lastFetchedEpisodes.filter { it.shouldDisplay(currentAdmin) },
+                                    similarContent = emptyList(),
+                                    isSimilarLoading = true,
+                                    isEpisodesLoading = lastFetchedEpisodes.isEmpty(),
+                                    primaryColor = palette.primary,
+                                    secondaryColor = palette.secondary,
+                                    darkColor = palette.dark,
+                                    accentColor = palette.accent,
+                                    isPaletteReady = true
+                                )
+                            }
+                        }
+
+                        enrichDetails(finalContent)
+                        startCommentsEnrichment(finalContent)
+                    } else if (_uiState.value !is DetailsUiState.Success) {
+                        _uiState.value = DetailsUiState.Error("المحتوى غير موجود")
+                    }
+                }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                if (_uiState.value !is DetailsUiState.Success) {
+                    _uiState.value = DetailsUiState.Error("خطأ في الاتصال: ${e.message}")
+                }
+            }
+        }
+    }
+
+    @Suppress("SpellCheckingInspection")
+    private fun initializeScreenState(content: Content) {
+        if (content.isEpisodic && content.seasons.isNotEmpty() && _selectedSeason.value == null) {
+            val sortedSeasons = content.seasons.sortedByDescending { it.safeSeasonNumber }
+            val defaultSeason = sortedSeasons.find { season ->
+                val isSoon = season.isUpcoming == true ||
+                        season.status == "coming_soon" ||
+                        season.status == "soon" ||
+                        season.status == "qareeban" ||
+                        season.status == "قريباً"
+                !isSoon
+            } ?: sortedSeasons.firstOrNull()
+            _selectedSeason.value = defaultSeason
+        } else if (_selectedSeason.value != null && content.isEpisodic) {
+            val currentSelected = _selectedSeason.value
+            val updatedSeason = content.seasons.find { it.safeSeasonNumber == currentSelected?.safeSeasonNumber }
+            if (updatedSeason != null) {
+                val episodesToKeep = if (updatedSeason.episodes.isNotEmpty()) updatedSeason.episodes else currentSelected?.episodes ?: emptyList()
+                val mergedSeason = updatedSeason.copy(episodes = episodesToKeep)
+                if (currentSelected != mergedSeason) {
+                    _selectedSeason.value = mergedSeason
+                }
+            }
+        }
+
+        if (_selectedTab.value.isEmpty()) {
+            @Suppress("SpellCheckingInspection")
+            val isSoon = content.isUpcoming ||
+                    content.categories.contains("قريباً") ||
+                    _selectedSeason.value?.isUpcoming == true ||
+                    _selectedSeason.value?.status == "coming_soon" ||
+                    _selectedSeason.value?.status == "soon" ||
+                    _selectedSeason.value?.status == "qareeban" ||
+                    _selectedSeason.value?.status == "قريباً"
+
+            _selectedTab.value = when {
+                content.isEpisodic && !isSoon -> "الحلقات"
+                content.isEpisodic -> {
+                    // للأعمال القريبة، نفتح التبويب الأول المتاح (إعلانات أو تفاصيل)
+                    if (content.trailers.isNotEmpty()) "إعلانات ترويجية" else "التفاصيل"
+                }
+                else -> "ذات صلة"
+            }
+        }
+    }
+
+    private var enrichmentJob: kotlinx.coroutines.Job? = null
+    private var episodesJob: kotlinx.coroutines.Job? = null
+    private var commentsJob: kotlinx.coroutines.Job? = null
+    private var hasFetchedSimilar = false
+
+    private fun enrichDetails(content: Content) {
+        if (!hasFetchedSimilar && (enrichmentJob == null || enrichmentJob?.isActive == false)) {
+            hasFetchedSimilar = true
+            enrichmentJob = viewModelScope.launch(Dispatchers.IO) {
+                try {
+                    val searchCategories = content.categories.toMutableList()
+                    if (content.type.isNotEmpty() && !searchCategories.contains(content.type)) {
+                        searchCategories.add(content.type)
+                    }
+
+                    withTimeoutOrNull(10.seconds) {
+                        combine(
+                            GlobalPriorityManager.isPlayerActive,
+                            GlobalPriorityManager.activeScreen
+                        ) { isPlayerActive, activeScreen ->
+                            isPlayerActive || activeScreen != "details_$contentId"
+                        }.collect { shouldPause ->
+                            if (!shouldPause) {
+                                throw CancellationException("Proceed")
+                            }
+                        }
+                        null
+                    }
+                } catch (_: CancellationException) {
+                    val searchCategories = content.categories.toMutableList()
+                    if (content.type.isNotEmpty() && !searchCategories.contains(content.type)) {
+                        searchCategories.add(content.type)
+                    }
+
+                    val result = repository.fetchSimilarContent(
+                        categories = searchCategories,
+                        currentId = content.safeId,
+                        limit = initialSimilarSize,
+                        isAdmin = _isAdmin.value
+                    )
+
+                    val currentState = _uiState.value
+                    if (currentState is DetailsUiState.Success) {
+                        _uiState.value = currentState.copy(
+                            similarContent = result.first.take(initialSimilarSize),
+                            isSimilarLoading = false
+                        )
+                    }
+                } catch (e: Exception) {
+                    Log.e("DetailsViewModel", "Error fetching similar content: ${e.message}", e)
+                    val currentState = _uiState.value
+                    if (currentState is DetailsUiState.Success) {
+                        _uiState.value = currentState.copy(isSimilarLoading = false)
+                    }
+                }
+            }
+        }
+
+        if (episodesJob == null || episodesJob?.isActive == false) {
+            episodesJob = viewModelScope.launch(Dispatchers.IO) {
+                combine(
+                    repository.getEpisodesFlow(content.safeId, isAdmin = _isAdmin.value),
+                    _watchedEpisodeIds,
+                    _isAdmin,
+                    GlobalPriorityManager.isPlayerActive,
+                    GlobalPriorityManager.activeScreen
+                ) { rawEpisodes, watchedIds, adminStatus, isPlayerActive, activeScreen ->
+                    if (isPlayerActive || activeScreen != "details_$contentId") {
+                        null
+                    } else {
+                        rawEpisodes.filter { it.shouldDisplay(adminStatus) }.map { ep ->
+                            ep.copy(isWatched = watchedIds.contains(ep.safeId))
+                        }
+                    }
+                }
+                    .catch { e ->
+                        Log.e("DetailsViewModel", "Error in episodes stream: ${e.message}", e)
+                    }
+                    .collect { processedEpisodes ->
+                        if (processedEpisodes == null) return@collect
+
+                        if (processedEpisodes.isEmpty() && lastFetchedEpisodes.isNotEmpty()) {
+                            Log.w("DetailsViewModel", "Ignored empty episodes list to prevent UI wipe.")
+                            return@collect
+                        }
+
+                        lastFetchedEpisodes = processedEpisodes
+                        contentId?.let { id ->
+                            sessionEpisodesCache[id] = processedEpisodes
+                        }
+
+                        val currentState = _uiState.value
+                        if (currentState is DetailsUiState.Success) {
+                            val adminStatus = _isAdmin.value
+
+                            val (updatedContent, mergedSeason) = withContext(Dispatchers.Default) {
+                                val currentContent = currentState.content
+                                val updatedSeasons = currentContent.seasons.map { season ->
+                                    val filteredSeasonEpisodes = processedEpisodes.filter { ep ->
+                                        (ep.safeSeasonNumber == season.safeSeasonNumber || ep.safeSeasonNumber == 0) &&
+                                                ep.shouldDisplay(adminStatus)
+                                    }.map { ep ->
+                                        if (ep.safeSeasonNumber == 0) ep.copy(seasonNumber = season.seasonNumber) else ep
+                                    }
+                                    season.copy(episodes = filteredSeasonEpisodes)
+                                }
+
+                                val finalContent = currentContent.copy(seasons = updatedSeasons)
+
+                                var finalSelectedSeason: Season? = null
+                                val currentSelected = _selectedSeason.value
+                                if (currentSelected != null) {
+                                    val updatedSeason = updatedSeasons.find { it.safeSeasonNumber == currentSelected.safeSeasonNumber }
+                                    if (updatedSeason != null) {
+                                        val episodesToKeep = if (processedEpisodes.isNotEmpty()) updatedSeason.episodes else currentSelected.episodes
+                                        finalSelectedSeason = updatedSeason.copy(episodes = episodesToKeep)
+                                    }
+                                }
+                                finalContent to finalSelectedSeason
+                            }
+
+                            if (mergedSeason != null && _selectedSeason.value != mergedSeason) {
+                                _selectedSeason.value = mergedSeason
+                            }
+
+                            _uiState.value = currentState.copy(
+                                content = updatedContent,
+                                episodes = processedEpisodes,
+                                isEpisodesLoading = false
+                            )
+                            Log.d("DetailsViewModel", "Real-time episodes updated and filtered for ${content.safeId}")
+                        }
+                    }
+            }
+        }
+    }
+
+    @OptIn(io.github.jan.supabase.annotations.SupabaseExperimental::class)
+    private fun startCommentsEnrichment(content: Content) {
+        _comments.value = emptyList()
+        _isLoadingComments.value = true
+
+        if (commentsJob == null || commentsJob?.isActive == false) {
+            viewModelScope.launch {
+                delay(8.seconds)
+                if (_isLoadingComments.value) {
+                    Log.w("DetailsViewModel", "Comments loading timed out, forcing skeleton off")
+                    _isLoadingComments.value = false
+                }
+            }
+
+            commentsJob = viewModelScope.launch(Dispatchers.IO) {
+                combine(
+                    repository.getCommentsFlow(content.safeId),
+                    GlobalPriorityManager.isPlayerActive,
+                    GlobalPriorityManager.activeScreen
+                ) { rawComments, isPlayerActive, activeScreen ->
+                    if (isPlayerActive || activeScreen != "details_$contentId") null else rawComments
+                }
+                    .catch { e ->
+                        Log.e("DetailsViewModel", "Error in comments stream: ${e.message}")
+                        _isLoadingComments.value = false
+                    }
+                    .collect { fetchedComments ->
+                        if (fetchedComments == null) return@collect
+
+                        if (fetchedComments.isEmpty()) {
+                            val currentOptimistic = _comments.value.filter { it.id.startsWith("temp_") }
+                            _comments.value = currentOptimistic
+                            _isLoadingComments.value = false
+                            return@collect
+                        }
+
+                        val uniqueUserIds = fetchedComments.map { it.userId }.distinct()
+
+                        uniqueUserIds.map { userId ->
+                            async {
+                                val exists = profileMutex.withLock { userProfileCache.containsKey(userId) }
+                                if (!exists) {
+                                    try {
+                                        val userDoc = com.google.firebase.firestore.FirebaseFirestore.getInstance()
+                                            .collection("users").document(userId).get().await()
+
+                                        val firstName = userDoc.getString("firstName") ?: ""
+                                        val lastName = userDoc.getString("lastName") ?: ""
+                                        val avatar = userDoc.getString("avatarUrl") ?: userDoc.getString("avatar") ?: ""
+                                        val fullName = if (firstName.isNotEmpty() || lastName.isNotEmpty()) {
+                                            "$firstName $lastName".trim()
+                                        } else {
+                                            userDoc.getString("userName") ?: "مستخدم"
+                                        }
+
+                                        if (fullName.isNotEmpty()) {
+                                            profileMutex.withLock {
+                                                userProfileCache[userId] = fullName to avatar
+                                            }
+                                        }
+                                    } catch (e: Exception) {
+                                        Log.e("DetailsViewModel", "Error fetching profile for $userId: ${e.message}")
+                                    }
+                                }
+                            }
+                        }.awaitAll()
+
+                        val enrichedComments = fetchedComments.map { comment ->
+                            val profile = profileMutex.withLock { userProfileCache[comment.userId] }
+                            if (profile != null) {
+                                val finalName = if (profile.first.isNotBlank() && (comment.userName == "مستخدم" || comment.userName.isEmpty())) {
+                                    profile.first
+                                } else {
+                                    comment.userName
+                                }
+
+                                val finalImage = if (profile.second.isNotBlank() && comment.userImage.isEmpty()) {
+                                    profile.second
+                                } else {
+                                    comment.userImage
+                                }
+
+                                comment.copy(userName = finalName, userImage = finalImage)
+                            } else {
+                                comment
+                            }
+                        }
+
+                        val currentOptimistic = _comments.value.filter { it.id.startsWith("temp_") }
+                        val uniqueOptimistic = currentOptimistic.filter { opt ->
+                            enrichedComments.none { it.text == opt.text && it.userId == opt.userId && it.parentId == opt.parentId }
+                        }
+
+                        _comments.value = (uniqueOptimistic + enrichedComments).sortedByDescending { it.safeTimestamp }
+                        _isLoadingComments.value = false
+                    }
+            }
+        }
+    }
+
+    fun selectSeason(season: Season) {
+        _selectedSeason.value = season
+        viewModelScope.launch(Dispatchers.IO) {
+            val currentState = _uiState.value
+            if (currentState is DetailsUiState.Success) {
+                val backdrop = season.backdrop.ifEmpty { currentState.content.backdrop }
+                val palette = extractPaletteColors(backdrop)
+                cachedPalette = palette
+                _uiState.value = currentState.copy(
+                    primaryColor = palette.primary,
+                    secondaryColor = palette.secondary,
+                    darkColor = palette.dark,
+                    accentColor = palette.accent
+                )
+            }
+        }
+    }
+
+    fun selectTab(tab: String) {
+        _selectedTab.value = tab
+    }
+
+    /**
+     * يدوي (Manual View Increment)
+     * يتم استدعاؤه عند الضغط على أزرار المشاهدة أو الحلقات حصرياً لضمان الأداء.
+     */
+    fun onActionViewIncrement(id: String) {
+        if (id.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                Log.d("DetailsViewModel", "Manual view increment for: $id")
+                repository.incrementViews(id)
+            } catch (e: Exception) {
+                Log.e("DetailsViewModel", "Failed manual view increment: ${e.message}")
+            }
+        }
+    }
+
+    /**
+     * تسجيل المشاهدة خارجياً (External Watched Registry)
+     * يتم استدعاؤه فوراً عند التحويل لمشغل TDM لضمان ظهور علامة الصح دون ظهور العمل في "متابعة المشاهدة".
+     */
+    fun markAsExternallyWatched(id: String) {
+        if (id.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            Log.d("DetailsViewModel", "Marking $id as externally watched (Silent)")
+            preferencesManager?.addExternalWatchedId(id)
+        }
+    }
+
+    fun toggleEpisodeSort() {
+        val newOrder = if (_episodeSortOrder.value == "ASC") "DESC" else "ASC"
+        _episodeSortOrder.value = newOrder
+        savedStateHandle["episodeSort"] = newOrder
+
+        contentId?.let { id ->
+            preferencesManager?.saveSeriesSortOrder(id, newOrder)
+        }
+    }
+
+    fun toggleLayout(isGrid: Boolean) {
+        _isGridView.value = isGrid
+        savedStateHandle["isGridView"] = isGrid
+    }
+
+    fun submitReport(
+        content: Content,
+        reportType: String,
+        description: String,
+        episode: Episode? = null
+    ) {
+        val firestore = com.google.firebase.firestore.FirebaseFirestore.getInstance()
+        val auth = com.google.firebase.auth.FirebaseAuth.getInstance()
+        val user = auth.currentUser
+
+        _reportState.value = ReportSubmissionState.Loading
+
+        val reportData = hashMapOf(
+            "contentId" to content.safeId,
+            "contentTitle" to content.title,
+            "contentType" to (if (content.isEpisodic) "series" else "movie"),
+            "reportType" to reportType,
+            "reason" to reportType,
+            "description" to description,
+            "status" to "pending",
+            "platform" to "android",
+            "source" to "android",
+            "timestamp" to Timestamp.now(),
+            "createdAt" to Timestamp.now(),
+            "userId" to user?.uid,
+            "userEmail" to user?.email
+        )
+
+        episode?.let { ep ->
+            val sNum = ep.safeSeasonNumber
+            val eNum = ep.safeEpisodeNumber
+            val formattedSeason = if (sNum < 10) "0$sNum" else sNum.toString()
+            val formattedEpisode = if (eNum < 10) "0$eNum" else eNum.toString()
+            val readableFormat = "S$formattedSeason E$formattedEpisode"
+
+            reportData["episodeId"] = readableFormat
+            reportData["episodeTitle"] = ep.title
+            reportData["episodeNumber"] = eNum.toString()
+            reportData["seasonNumber"] = sNum.toString()
+            reportData["readableEpisode"] = readableFormat
+
+            reportData["fullReportTitle"] = "${content.title} - $readableFormat"
+        }
+
+        firestore.collection("reports")
+            .add(reportData)
+            .addOnSuccessListener { docRef ->
+                Log.d("DetailsViewModel", "Report submitted successfully with ID: ${docRef.id}")
+                _reportState.value = ReportSubmissionState.Success
+            }
+            .addOnFailureListener { e ->
+                Log.e("DetailsViewModel", "Error submitting report: ${e.message}")
+                _reportState.value = ReportSubmissionState.Error(e.localizedMessage ?: "فشل الإرسال")
+            }
+    }
+
+    fun resetReportState() {
+        _reportState.value = ReportSubmissionState.Idle
+    }
+
+    fun postComment(text: String, parentId: String? = null) {
+        if (text.isBlank() || contentId == null) {
+            Log.w("DetailsViewModel", "Cannot post comment: text is blank or contentId is null")
+            return
+        }
+
+        viewModelScope.launch {
+            val userId = _currentUserId.value
+
+            if (userId.isEmpty()) {
+                Log.e("DetailsViewModel", "Cannot post comment: User ID is empty.")
+                _showProfilePrompt.value = true
+                return@launch
+            }
+
+            val userName = _currentUserName.value.ifEmpty { "مستخدم سينماتيك" }
+            val userImage = _userAvatar.value ?: ""
+
+            val optimisticId = java.util.UUID.randomUUID().toString()
+            val optimisticComment = Comment(
+                id = optimisticId,
+                contentId = contentId,
+                userId = userId,
+                userName = userName,
+                userImage = userImage,
+                text = text,
+                safeTimestamp = System.currentTimeMillis(),
+                parentId = parentId
+            )
+
+            _comments.value = if (parentId == null) {
+                listOf(optimisticComment) + _comments.value
+            } else {
+                _comments.value + optimisticComment
+            }
+
+            _isSubmittingComment.value = true
+            _commentError.value = null
+
+            val newComment = NewComment(
+                id = optimisticId,
+                contentId = contentId,
+                userId = userId,
+                userName = userName,
+                userImage = userImage,
+                text = text,
+                safeTimestamp = optimisticComment.safeTimestamp,
+                parentId = parentId
+            )
+
+            try {
+                @Suppress("SpellCheckingInspection")
+                Log.d("DetailsViewModel", "Syncing comment to Supabase: $newComment")
+                val result = repository.addComment(newComment)
+                if (result.isFailure) {
+                    val errorMsg = result.exceptionOrNull()?.message ?: "فشل إرسال التعليق"
+                    @Suppress("SpellCheckingInspection")
+                    Log.e("DetailsViewModel", "Supabase sync error: $errorMsg")
+                    _commentError.value = errorMsg
+                    _comments.value = _comments.value.filter { it.id != optimisticId }
+                } else {
+                    @Suppress("SpellCheckingInspection")
+                    Log.d("DetailsViewModel", "Supabase sync successful for ID: $optimisticId")
+
+                    if (parentId != null) {
+                        val parentComment = _comments.value.find { it.id == parentId }
+                        if (parentComment != null && parentComment.userId != userId) {
+                            val contentTitle = (uiState.value as? DetailsUiState.Success)?.content?.title ?: ""
+                            val notification = NewNotification(
+                                userId = parentComment.userId,
+                                title = "💬 رد جديد على تعليقك",
+                                message = "رد $userName على تعليقك في $contentTitle.",
+                                contentId = contentId,
+                                parentCommentId = parentId
+                            )
+                            viewModelScope.launch {
+                                repository.sendNotification(notification)
+                            }
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                val errorMsg = e.message ?: "حدث خطأ غير متوقع"
+                @Suppress("SpellCheckingInspection")
+                Log.e("DetailsViewModel", "Supabase exception", e)
+                _commentError.value = errorMsg
+                _comments.value = _comments.value.filter { it.id != optimisticId }
+            } finally {
+                _isSubmittingComment.value = false
+            }
+        }
+    }
+
+    fun clearCommentError() {
+        _commentError.value = null
+    }
+
+    fun onCommentsOpened() {
+        _autoOpenComments.value = false
+    }
+
+    fun clearInitialParentCommentId() {
+        _initialParentCommentId.value = null
+    }
+
+    fun dismissProfilePrompt() {
+        _showProfilePrompt.value = false
+    }
+
+    fun deleteComment(commentId: String) {
+        viewModelScope.launch {
+            val originalList = _comments.value
+            _comments.value = originalList.filter { it.id != commentId }
+
+            val result = repository.deleteComment(commentId)
+            if (result.isFailure) {
+                _comments.value = originalList
+            }
+        }
+    }
+
+    fun onBackNavigation() {
+        cancelActiveJobs()
+        GlobalPriorityManager.setActiveScreen("home")
+    }
+
+    private fun cancelActiveJobs() {
+        detailsJob?.cancel()
+        enrichmentJob?.cancel()
+        episodesJob?.cancel()
+        commentsJob?.cancel()
+        activeImageRequests.forEach { it.dispose() }
+        activeImageRequests.clear()
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        cancelActiveJobs()
+        GlobalPriorityManager.setActiveScreen("")
+    }
+}
+
+class DetailsViewModelFactory(
+    private val context: Context,
+    private val contentId: String? = null
+) : ViewModelProvider.Factory {
+    @Suppress("UNCHECKED_CAST")
+    override fun <T : ViewModel> create(modelClass: Class<T>): T {
+        if (modelClass.isAssignableFrom(DetailsViewModel::class.java)) {
+            val prefs = PreferencesManager.getInstance(context)
+            return DetailsViewModel(context, SavedStateHandle(), contentId, prefs) as T
+        }
+        throw IllegalArgumentException("Unknown ViewModel class")
+    }
+}

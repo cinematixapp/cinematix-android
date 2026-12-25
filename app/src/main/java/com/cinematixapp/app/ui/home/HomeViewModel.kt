@@ -1,0 +1,627 @@
+package com.cinematixapp.app.ui.home
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import com.cinematixapp.app.data.Content
+import com.cinematixapp.app.data.StartupAd
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
+import com.cinematixapp.app.data.Episode
+import com.cinematixapp.app.data.Server
+import com.cinematixapp.app.data.ContentRepository
+import com.cinematixapp.app.data.UiState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+import com.cinematixapp.app.utils.GlobalPriorityManager
+import com.cinematixapp.app.utils.SchedulerHelper
+import com.google.firebase.Firebase
+import com.google.firebase.remoteconfig.remoteConfig
+import com.google.firebase.remoteconfig.remoteConfigSettings
+import com.cinematixapp.app.utils.VersionUtils
+import com.cinematixapp.app.utils.ImageUtils
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import android.app.DownloadManager
+import android.net.Uri
+import android.os.Environment
+import java.io.File
+
+data class PlaybackSessionData(
+    val content: Content,
+    val episodes: List<Episode> = emptyList(),
+    val selectedServers: List<Server> = emptyList(),
+    val trailerUrl: String? = null
+)
+
+class HomeViewModel : ViewModel() {
+    private val repository = ContentRepository.getInstance()
+    private var prioritizeJob: Job? = null
+    private var heroObserveJob: Job? = null
+    private var top10ObserveJob: Job? = null
+    private var dynamicSectionsJob: Job? = null
+    private var startupAdsJob: Job? = null
+    private var lastTop10PageKey: String? = null
+    private var prefs: com.cinematixapp.app.PreferencesManager? = null
+
+    private val startupAdsQueue = mutableListOf<com.cinematixapp.app.data.StartupAd>()
+
+    companion object {
+        private val sessionTop10Cache = java.util.concurrent.ConcurrentHashMap<String, List<Content>>()
+        private val _currentPlaybackData = MutableStateFlow<PlaybackSessionData?>(null)
+        val currentPlaybackData: StateFlow<PlaybackSessionData?> = _currentPlaybackData.asStateFlow()
+    }
+
+    fun setPlaybackData(data: PlaybackSessionData) {
+        _currentPlaybackData.value = data
+    }
+
+    fun clearPlaybackData() {
+        _currentPlaybackData.value = null
+    }
+
+    private val _selectedSectionItems = MutableStateFlow<List<Content>>(emptyList())
+    val selectedSectionItems: StateFlow<List<Content>> = _selectedSectionItems.asStateFlow()
+
+    fun setSelectedSectionItems(items: List<Content>) {
+        _selectedSectionItems.value = items
+    }
+
+    fun setPreferencesManager(preferencesManager: com.cinematixapp.app.PreferencesManager) {
+        if (this.prefs != null) return
+        this.prefs = preferencesManager
+        viewModelScope.launch {
+            // Start immediately
+            combine(
+                preferencesManager.isAdminFlow,
+                preferencesManager.userIdFlow,
+                preferencesManager.userNameFlow,
+                preferencesManager.fcmTokenFlow
+            ) { admin, userId, userName, token ->
+                _isAdmin.value = admin
+                _userId.value = userId
+                _userNameFlow.value = userName
+                _fcmToken.value = token
+            }.collect()
+        }
+
+        viewModelScope.launch {
+            delay(1000)
+            checkAndQueueStartupAds()
+        }
+
+        viewModelScope.launch {
+            preferencesManager.watchHistoryFlow.collect { history ->
+                _watchHistory.value = history
+            }
+        }
+
+        viewModelScope.launch {
+            repository.getMaintenanceConfigFlow().collect { config ->
+                _maintenanceConfig.value = config
+            }
+        }
+    }
+
+    private val _heroState = MutableStateFlow<UiState>(UiState.Loading)
+    val heroState: StateFlow<UiState> = _heroState.asStateFlow()
+
+    private val _isAdmin = MutableStateFlow(false)
+    val isAdmin: StateFlow<Boolean> = _isAdmin.asStateFlow()
+
+    private val _isReady = MutableStateFlow(false)
+    val isReady: StateFlow<Boolean> = _isReady.asStateFlow()
+
+    var showUpdateUI by mutableStateOf(false)
+    var isForceUpdate by mutableStateOf(false)
+    var updateUrl by mutableStateOf("")
+    var isDownloading by mutableStateOf(false)
+    var isDownloadComplete by mutableStateOf(false)
+    var downloadProgress by mutableStateOf(0f)
+    var downloadSizeInfo by mutableStateOf("")
+
+    fun checkForAppUpdate(currentAppVersion: String) {
+        val remoteConfig = Firebase.remoteConfig
+        remoteConfig.setConfigSettingsAsync(remoteConfigSettings { minimumFetchIntervalInSeconds = 3600 })
+        remoteConfig.fetchAndActivate().addOnCompleteListener { task ->
+            if (task.isSuccessful) {
+                val latestVer = remoteConfig.getString("latest_app_version")
+                isForceUpdate = remoteConfig.getBoolean("is_force_update")
+                updateUrl = remoteConfig.getString("apk_direct_url")
+                if (VersionUtils.isUpdateAvailable(currentAppVersion, latestVer)) showUpdateUI = true
+            }
+        }
+    }
+
+    fun startApkDownload(context: Context, url: String) {
+        if (url.isEmpty()) return
+        if (isDownloadComplete) { installApkManually(context); return }
+        isDownloading = true
+        try {
+            val request = DownloadManager.Request(Uri.parse(url))
+                .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "Cinematix_Update.apk")
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            val downloadManager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            val id = downloadManager.enqueue(request)
+            monitorDownloadProgress(context, id)
+        } catch (_: Exception) { isDownloading = false }
+    }
+
+    private fun monitorDownloadProgress(context: Context, id: Long) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            var downloading = true
+            while (downloading) {
+                val cursor = dm.query(DownloadManager.Query().setFilterById(id))
+                if (cursor.moveToFirst()) {
+                    val bytes = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                    val total = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                    val status = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                    if (status == DownloadManager.STATUS_SUCCESSFUL) { downloading = false; isDownloadComplete = true; isDownloading = false }
+                    else if (status == DownloadManager.STATUS_FAILED) { downloading = false; isDownloading = false }
+                    if (total > 0) downloadProgress = bytes.toFloat() / total
+                }
+                cursor.close()
+                delay(500)
+            }
+        }
+    }
+
+    private fun installApkManually(context: Context) {
+        val file = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Cinematix_Update.apk")
+        if (file.exists()) {
+            val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            })
+        } else isDownloadComplete = false
+    }
+
+    private val _isOffline = MutableStateFlow(false)
+    val isOffline: StateFlow<Boolean> = _isOffline.asStateFlow()
+
+    private val _maintenanceConfig = MutableStateFlow<com.cinematixapp.app.data.MaintenanceConfig?>(null)
+    val maintenanceConfig: StateFlow<com.cinematixapp.app.data.MaintenanceConfig?> = _maintenanceConfig.asStateFlow()
+
+    private val _pageKey = MutableStateFlow("home")
+    val pageKey: StateFlow<String> = _pageKey
+
+    private val _top10State = MutableStateFlow<List<Content>>(emptyList())
+    val top10State: StateFlow<List<Content>> = _top10State.asStateFlow()
+
+    private val _dynamicSections = MutableStateFlow<List<com.cinematixapp.app.data.ResolvedCarousel>>(emptyList())
+    val dynamicSections: StateFlow<List<com.cinematixapp.app.data.ResolvedCarousel>> = _dynamicSections.asStateFlow()
+
+    private val _isDynamicLoading = MutableStateFlow(true)
+    val isDynamicLoading: StateFlow<Boolean> = combine(
+        _isDynamicLoading,
+        _dynamicSections,
+        _heroState
+    ) { loading, sections, heroState ->
+        val isHeroLoading = heroState is UiState.Loading
+        if (sections.isEmpty()) {
+            true
+        } else {
+            // توحيد مزامنة التحميل: عدم إظهار بيانات الـ Carousel إذا كان الـ Hero لا يزال في حالة التحميل من السيرفر
+            loading || (isHeroLoading && !_isOffline.value)
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
+
+    private val _currentStartupAd = MutableStateFlow<com.cinematixapp.app.data.StartupAd?>(null)
+    val currentStartupAd: StateFlow<com.cinematixapp.app.data.StartupAd?> = _currentStartupAd.asStateFlow()
+
+    private val _watchHistory = MutableStateFlow<List<com.cinematixapp.app.data.PlaybackProgress>>(emptyList())
+    val watchHistory: StateFlow<List<com.cinematixapp.app.data.PlaybackProgress>> = _watchHistory.asStateFlow()
+
+    private val _userId = MutableStateFlow<String?>(null)
+    val userId: StateFlow<String?> = _userId.asStateFlow()
+
+    private val _userNameFlow = MutableStateFlow<String?>(null)
+    val userNameFlow: StateFlow<String?> = _userNameFlow.asStateFlow()
+
+    private val _fcmToken = MutableStateFlow<String?>(null)
+    val fcmToken: StateFlow<String?> = _fcmToken.asStateFlow()
+
+    fun loadWatchHistory() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val history = prefs?.getWatchHistory() ?: emptyList()
+            _watchHistory.value = history
+        }
+    }
+
+    fun removeFromWatchHistory(contentId: String) {
+        prefs?.removeFromWatchHistory(contentId)
+        loadWatchHistory()
+    }
+
+    fun fetchContentById(id: String, onResult: (Content?) -> Unit) {
+        viewModelScope.launch(Dispatchers.IO) {
+            var content = repository.fetchContentById(id, isAdmin.value)
+            if (content == null) {
+                val ep = repository.fetchEpisodeById(id, isAdmin.value)
+                if (ep != null) content = repository.fetchContentById(ep.safeSeriesId, isAdmin.value)
+            }
+            withContext(Dispatchers.Main) { onResult(content) }
+        }
+    }
+
+    fun prioritizePage(pageKey: String) {
+        val isNewPage = _pageKey.value != pageKey
+
+        // Check if observers are already active for THIS page
+        val observersAlreadyActive = heroObserveJob?.isActive == true && dynamicSectionsJob?.isActive == true
+
+        if (!isNewPage && _isReady.value && observersAlreadyActive) return
+
+        _pageKey.value = pageKey // Set immediately
+        GlobalPriorityManager.setActiveScreen(pageKey)
+
+        // تحسين: استئناف أحدث حالة سابقة متواجدة في الذاكرة لمنع الشاشة البيضاء أو إعادة جلب البيانات عند العودة
+        if (isNewPage && !_isReady.value && _heroState.value !is UiState.Success && _dynamicSections.value.isEmpty()) {
+            _heroState.value = UiState.Loading
+            _isDynamicLoading.value = true
+        }
+
+        prioritizeJob?.cancel()
+        prioritizeJob = viewModelScope.launch {
+            heroObserveJob?.cancel()
+            top10ObserveJob?.cancel()
+            dynamicSectionsJob?.cancel()
+
+            if (_pageKey.value != pageKey) return@launch
+
+            observeHero(pageKey)
+            observeTop10(pageKey)
+            observeDynamicSections(pageKey)
+            if (pageKey == "home") loadWatchHistory()
+        }
+    }
+
+    private fun observeDynamicSections(pageKey: String) {
+        dynamicSectionsJob?.cancel()
+        if (_dynamicSections.value.isEmpty()) {
+            _isDynamicLoading.value = true
+        }
+        dynamicSectionsJob = viewModelScope.launch(Dispatchers.IO) {
+            repository.getHomeSectionsFlow(pageKey, isAdmin.value).collectLatest { wrapper ->
+                val sections = wrapper.data
+                val isFromCache = wrapper.isFromCache
+                val lastSavedMax = prefs?.getLastCacheMaxUpdatedAt() ?: 0L
+                val currentMax = sections.flatMap { it.items }.maxOfOrNull { it.maxUpdatedOrCreatedAt } ?: 0L
+
+                if (sections.isNotEmpty()) {
+                    if (currentMax > lastSavedMax) {
+                        prefs?.saveLastCacheMaxUpdatedAt(currentMax)
+                    }
+                    _dynamicSections.value = sections
+                    _isDynamicLoading.value = false
+                    preloadSectionImages(sections)
+                } else if (!isFromCache) {
+                    _isDynamicLoading.value = false
+                }
+            }
+        }
+    }
+
+    fun observeHero(pageKey: String = "home") {
+        heroObserveJob?.cancel()
+        heroObserveJob = viewModelScope.launch(Dispatchers.IO) {
+            if (_heroState.value !is UiState.Success) {
+                _heroState.value = UiState.Loading
+            }
+
+            try {
+                repository.getHeroContentFlow(pageKey, isAdmin.value).collectLatest { wrapper ->
+                    val items = wrapper.data
+                    val lastSavedMax = prefs?.getLastCacheMaxUpdatedAt() ?: 0L
+                    val currentMax = items.maxOfOrNull { it.maxUpdatedOrCreatedAt } ?: 0L
+
+                    if (items.isNotEmpty()) {
+                        if (currentMax > lastSavedMax) {
+                            prefs?.saveLastCacheMaxUpdatedAt(currentMax)
+                        }
+                        preloadHeroImages(items)
+                        _heroState.value = UiState.Success(items)
+                        _isReady.value = true
+                    }
+                }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                android.util.Log.e("HomeViewModel", "Hero stream error: ${e.message}")
+            }
+        }
+    }
+
+    private fun preloadSectionImages(sections: List<com.cinematixapp.app.data.ResolvedCarousel>) {
+        val context = prefs?.getContext() ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            // جلب الأقسام بالأولوية (Lazy Loading): معالجة وتحميل الأقسام المرئية الأولى أولاً (أول 3 أقسام)
+            val prioritySections = sections.take(3)
+            val remainingSections = sections.drop(3)
+
+            prioritySections.forEach { section ->
+                section.items.take(4).forEach { content ->
+                    val posterUrl = ImageUtils.optimizePosterUrl(content.poster)
+                    if (posterUrl.isNotEmpty()) {
+                        val request = coil.request.ImageRequest.Builder(context)
+                            .data(posterUrl)
+                            .precision(coil.size.Precision.INEXACT)
+                            .diskCachePolicy(coil.request.CachePolicy.ENABLED)
+                            .memoryCachePolicy(coil.request.CachePolicy.ENABLED)
+                            .build()
+                        coil.Coil.imageLoader(context).enqueue(request)
+                    }
+
+                    if (section.displayType == "horizontal_card" || section.displayType == "hybrid") {
+                        val backdropUrl = ImageUtils.optimizeBackdropUrl(content.displayBackdrop)
+                        if (backdropUrl.isNotEmpty()) {
+                            val request = coil.request.ImageRequest.Builder(context)
+                                .data(backdropUrl)
+                                .precision(coil.size.Precision.INEXACT)
+                                .build()
+                            coil.Coil.imageLoader(context).enqueue(request)
+                        }
+                    }
+                }
+            }
+
+            // تحميل باقي الأقسام في الخلفية لاحقاً بدون تأخير الجزء المرئي
+            remainingSections.forEach { section ->
+                section.items.take(3).forEach { content ->
+                    val posterUrl = ImageUtils.optimizePosterUrl(content.poster)
+                    if (posterUrl.isNotEmpty()) {
+                        val request = coil.request.ImageRequest.Builder(context)
+                            .data(posterUrl)
+                            .precision(coil.size.Precision.INEXACT)
+                            .build()
+                        coil.Coil.imageLoader(context).enqueue(request)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun preloadHeroImages(items: List<Content>) {
+        val context = prefs?.getContext() ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            items.take(3).forEach { content ->
+                val backdropUrl = ImageUtils.optimizeHeroUrl(content.displayBackdrop)
+                if (backdropUrl.isNotEmpty()) {
+                    val request = coil.request.ImageRequest.Builder(context)
+                        .data(backdropUrl)
+                        .precision(coil.size.Precision.INEXACT)
+                        .build()
+                    coil.Coil.imageLoader(context).enqueue(request)
+                }
+                if (content.isLogoEnabled && content.logoUrl.isNotEmpty()) {
+                    val logoRequest = coil.request.ImageRequest.Builder(context)
+                        .data(content.logoUrl)
+                        .precision(coil.size.Precision.INEXACT)
+                        .build()
+                    coil.Coil.imageLoader(context).enqueue(logoRequest)
+                }
+            }
+        }
+    }
+
+    private fun observeTop10(pageKey: String) {
+        sessionTop10Cache[pageKey]?.let { _top10State.value = it }
+        if (lastTop10PageKey == pageKey && top10ObserveJob?.isActive == true) return
+        lastTop10PageKey = pageKey
+        top10ObserveJob?.cancel()
+        top10ObserveJob = viewModelScope.launch(Dispatchers.IO) {
+            repository.getTop10Flow(pageKey, pageKey == "kids", isAdmin.value).collectLatest { wrapper ->
+                val items = wrapper.data
+
+                if (items.isNotEmpty()) {
+                    sessionTop10Cache[pageKey] = items
+                    _top10State.value = items
+                }
+            }
+        }
+    }
+
+    fun checkConnectivity(context: Context) {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val active = cm.activeNetwork
+        val caps = cm.getNetworkCapabilities(active)
+        val offline = caps == null || !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        _isOffline.value = offline
+    }
+
+    fun prefetchAll(context: Context? = null) {
+        viewModelScope.launch(Dispatchers.IO) {
+            launch { prefs?.performPeriodicCleanup() }
+
+            context?.let { checkConnectivity(it) }
+
+            if (!_isOffline.value) {
+                prioritizePage("home")
+            }
+        }
+    }
+
+    fun cancelAllJobs() {
+        prioritizeJob?.cancel()
+        heroObserveJob?.cancel()
+        top10ObserveJob?.cancel()
+        dynamicSectionsJob?.cancel()
+        startupAdsJob?.cancel()
+    }
+
+    fun refreshContent() {
+        repository.clearCache()
+        lastTop10PageKey = null
+        prioritizePage(_pageKey.value)
+        checkAndQueueStartupAds()
+
+        // Force server fetch on manual refresh
+        viewModelScope.launch {
+            fetchFreshHomeData(force = true)
+        }
+    }
+
+    fun checkAndQueueStartupAds() {
+        if (startupAdsJob?.isActive == true) return
+        startupAdsJob = viewModelScope.launch(Dispatchers.IO) {
+            repository.getStartupAdsFlow().collect { ads ->
+                val seen = prefs?.getSeenStartupAds() ?: emptySet()
+                val active = ads.filter { it.isActive && !seen.contains(it.id) }
+                synchronized(startupAdsQueue) {
+                    startupAdsQueue.clear()
+                    startupAdsQueue.addAll(active)
+                    if (_currentStartupAd.value == null && startupAdsQueue.isNotEmpty()) {
+                        _currentStartupAd.value = startupAdsQueue.removeAt(0)
+                    }
+                }
+            }
+        }
+    }
+
+    fun dismissStartupAd(ad: StartupAd) {
+        prefs?.markStartupAdAsSeen(ad.id)
+        _currentStartupAd.value = null
+        synchronized(startupAdsQueue) {
+            if (startupAdsQueue.isNotEmpty()) _currentStartupAd.value = startupAdsQueue.removeAt(0)
+        }
+    }
+
+    // التعديل: نقل عملية الإضافة والحذف إلى الخلفية (Dispatchers.IO)
+    fun toggleMyList(content: Content) {
+        viewModelScope.launch(Dispatchers.IO) {
+            prefs?.let {
+                if (it.isInMyList(content.safeId)) {
+                    it.removeFromMyList(content.safeId)
+                } else {
+                    it.addToMyList(content)
+                }
+            }
+        }
+    }
+
+    fun syncFcmToken(userId: String, token: String) {
+        viewModelScope.launch(Dispatchers.IO) { repository.syncFcmToken(userId, token) }
+    }
+
+    fun retryConnection(context: Context) {
+        viewModelScope.launch {
+            _isOffline.value = false
+            delay(500)
+            prefetchAll(context)
+        }
+    }
+
+    fun isInMyList(contentId: String): Boolean = prefs?.isInMyList(contentId) ?: false
+    fun hasProgress(content: Content): Boolean = if (content.isEpisodic) prefs?.hasProgressForSeries(content.title) == true else prefs?.getProgressForContent(content.safeId) != null
+
+    suspend fun fetchFreshHomeData(force: Boolean = false) {
+        val lastFetch = prefs?.getLastHomeFetchTime() ?: 0L
+        val now = System.currentTimeMillis()
+        val ttl = 30 * 60 * 1000L // 30 minutes TTL for auto-fetch on startup
+
+        // Skip if recent fetch AND we already have some data in state
+        // This prevents double-fetching on every app open
+        if (!force && (now - lastFetch < ttl)) {
+            // If we have data, we can skip. If we don't have data, it means it's a cold start
+            // and the real-time listeners will handle it from cache anyway.
+            if (_heroState.value is UiState.Success || _dynamicSections.value.isNotEmpty()) {
+                android.util.Log.d("HomeViewModel", "Smart Cache: Skipping server fetch (TTL not expired).")
+                return
+            }
+
+            // If state is empty but TTL not expired, wait a bit for real-time listeners to emit from cache
+            delay(500)
+            if (_heroState.value is UiState.Success || _dynamicSections.value.isNotEmpty()) {
+                android.util.Log.d("HomeViewModel", "Smart Cache: Real-time listener populated state from cache. Skipping server fetch.")
+                return
+            }
+        }
+
+        android.util.Log.d("HomeViewModel", "Smart Cache: Fetching fresh data from SERVER...")
+        try {
+            val admin = prefs?.isAdminFlow?.first() ?: false
+            _isAdmin.value = admin
+
+            coroutineScope {
+                // Fetch all content FIRST as it's the dependency for others
+                val allContent = repository.fetchAllContentFromServer()
+                
+                if (allContent.isEmpty() && !_isOffline.value) {
+                    android.util.Log.e("HomeViewModel", "Server fetch returned empty content (Network issue?)")
+                    return@coroutineScope
+                }
+
+                // Now launch specific fetches concurrently
+                val pinnedTask = async { repository.fetchSettingsDocumentFromServer("pinned") }
+                val siteTask = async { repository.fetchSettingsDocumentFromServer("site") }
+                val sectionsTask = async { repository.fetchHomeSectionsFromServer("home") }
+
+                // Process pinned (Hero) as soon as it's ready
+                launch {
+                    val pinnedSnap = pinnedTask.await()
+                    val pinnedDoc = try {
+                        pinnedSnap?.toObject(com.cinematixapp.app.data.PinnedDocument::class.java)
+                    } catch (_: Exception) { null }
+                    
+                    val heroItemsConfig = pinnedDoc?.getItemsForPage("home") ?: emptyList()
+                    if (heroItemsConfig.isNotEmpty() && allContent.isNotEmpty()) {
+                        val heroItems = heroItemsConfig.mapNotNull { pinned ->
+                            allContent.find { it.safeId == pinned.safeContentId }?.applyLatestSeasonData(pinned.bannerNote)
+                        }
+                        if (heroItems.isNotEmpty()) {
+                            preloadHeroImages(heroItems)
+                            _heroState.value = UiState.Success(heroItems)
+                            _isReady.value = true
+                        }
+                    }
+                }
+
+                // Process site (Top 10) as soon as it's ready
+                launch {
+                    val siteSnap = siteTask.await()
+                    val top10Ids = try {
+                        siteSnap?.toObject(com.cinematixapp.app.data.Top10Document::class.java)
+                            ?.getItemsForPage("home")?.map { it.safeContentId } ?: emptyList()
+                    } catch (_: Exception) { emptyList() }
+                    
+                    if (top10Ids.isNotEmpty() && allContent.isNotEmpty()) {
+                        val top10Items = top10Ids.mapNotNull { id ->
+                            allContent.find { it.safeId == id }?.applyLatestSeasonData()
+                        }
+                        _top10State.value = top10Items
+                    }
+                }
+
+                // Process home sections as soon as they are ready
+                launch {
+                    val sections = sectionsTask.await()
+                    if (sections.isNotEmpty() && allContent.isNotEmpty()) {
+                        val resolved = repository.resolveCarouselsLocally("home", sections, allContent)
+                        if (resolved.isNotEmpty()) {
+                            _dynamicSections.value = resolved
+                            _isDynamicLoading.value = false
+                        }
+                    }
+                }
+            }
+            
+            prefs?.saveLastHomeFetchTime(System.currentTimeMillis())
+            android.util.Log.d("HomeViewModel", "Finished incremental fetchFreshHomeData from SERVER")
+            
+        } catch (e: Exception) {
+            android.util.Log.e("HomeViewModel", "Error in fetchFreshHomeData: ${e.message}")
+        }
+    }
+}

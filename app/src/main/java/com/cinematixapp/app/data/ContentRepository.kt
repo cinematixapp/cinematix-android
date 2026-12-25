@@ -1,0 +1,1103 @@
+package com.cinematixapp.app.data
+
+import com.cinematixapp.app.data.remote.SupabaseClient
+import com.cinematixapp.app.utils.SearchUtils
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldPath
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreSettings
+import com.google.firebase.firestore.PersistentCacheSettings
+import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.Source
+import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.query.filter.FilterOperation
+import io.github.jan.supabase.postgrest.query.filter.FilterOperator
+import io.github.jan.supabase.postgrest.query.Columns
+import io.github.jan.supabase.realtime.selectAsFlow
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
+
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+class ContentRepository private constructor() {
+    companion object {
+        @Volatile
+        private var instance: ContentRepository? = null
+
+        fun getInstance(): ContentRepository {
+            return instance ?: synchronized(this) {
+                instance ?: ContentRepository().also { instance = it }
+            }
+        }
+
+        private val firestoreInstance: FirebaseFirestore by lazy {
+            FirebaseFirestore.getInstance().apply {
+                try {
+                    val settings = FirebaseFirestoreSettings.Builder()
+                        .setLocalCacheSettings(PersistentCacheSettings.newBuilder().build())
+                        .build()
+                    firestoreSettings = settings
+                } catch (_: IllegalStateException) {}
+            }
+        }
+    }
+
+    private val firestore by lazy { firestoreInstance }
+    private val repositoryScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    private val okHttpClient = OkHttpClient()
+
+    private val sectionCache = java.util.concurrent.ConcurrentHashMap<String, List<Content>>()
+    private val heroCache = java.util.concurrent.ConcurrentHashMap<String, List<Content>>()
+    private val snapshotCache = java.util.concurrent.ConcurrentHashMap<String, DocumentSnapshot>()
+    
+    // New Centralized Memory Caches
+    private val contentMemoryCache = java.util.concurrent.ConcurrentHashMap<String, Content>()
+    private val episodesMemoryCache = java.util.concurrent.ConcurrentHashMap<String, List<Episode>>()
+
+    private var allContentWithSnapshots: Pair<List<Content>, List<DocumentSnapshot>>? = null
+
+    fun getSnapshotForContentId(id: String): DocumentSnapshot? {
+        return snapshotCache[id] ?: allContentWithSnapshots?.second?.find { it.id == id }
+    }
+
+    fun getContentFromCache(id: String): Content? {
+        return contentMemoryCache[id]
+    }
+
+    fun getEpisodesFromCache(seriesId: String): List<Episode>? {
+        return episodesMemoryCache[seriesId]
+    }
+
+    fun clearCache() {
+        sectionCache.clear()
+        heroCache.clear()
+        contentMemoryCache.clear()
+        episodesMemoryCache.clear()
+        allContentWithSnapshots = null
+    }
+
+    /**
+     * Explicitly fetch specific documents from the settings collection using Source.SERVER.
+     * This helps in getting the latest Hero/Top10 configuration before showing the UI.
+     */
+    suspend fun fetchSettingsDocumentFromServer(id: String): DocumentSnapshot? {
+        return try {
+            firestore.collection("settings").document(id).get(Source.SERVER).await()
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /**
+     * Explicitly fetch home sections from the server.
+     */
+    suspend fun fetchHomeSectionsFromServer(pageLocation: String): List<HomeSection> {
+        return try {
+            val snapshot = firestore.collection("home_sections")
+                .whereEqualTo("pageLocation", pageLocation)
+                .get(Source.SERVER)
+                .await()
+            snapshot.documents.mapNotNull { doc ->
+                try {
+                    val obj = doc.toObject(HomeSection::class.java)
+                    if (obj != null) {
+                        obj.id = doc.id
+                        // Handle visibility and other fields as in addSnapshotListenerFlow
+                        val d = doc.data ?: emptyMap()
+                        if (d.containsKey("visible")) obj.isVisible = doc.getBoolean("visible") ?: true
+                        else if (d.containsKey("isVisible")) obj.isVisible = doc.getBoolean("isVisible") ?: true
+                        
+                        val catField = listOf("filterCategory", "filterCategories", "category", "categories")
+                            .find { d.containsKey(it) }
+                        if (catField != null) {
+                            val value = d[catField]
+                            obj.filterCategory = when (value) {
+                                is List<*> -> value.filterIsInstance<String>()
+                                is String -> value.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+                                else -> obj.filterCategory
+                            }
+                        }
+                    }
+                    obj
+                } catch (e: Exception) { null }
+            }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    /**
+     * Fetch multiple content items by ID from the server.
+     */
+    suspend fun fetchContentItemsFromServer(ids: List<String>): List<Content> {
+        if (ids.isEmpty()) return emptyList()
+        return try {
+            // Firestore whereIn limit is 30
+            val snapshot = firestore.collection("content")
+                .whereIn(FieldPath.documentId(), ids.take(30))
+                .get(Source.SERVER)
+                .await()
+            val list = snapshot.documents.mapNotNull { doc ->
+                doc.toObject(Content::class.java)?.apply { 
+                    this.id = doc.id
+                    contentMemoryCache[doc.id] = this // Update memory cache too
+                }
+            }
+            list
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    /**
+     * Fetches all content from the server and updates the local cache.
+     * This is useful during the splash screen to warm up the cache for all carousels.
+     */
+    suspend fun fetchAllContentFromServer(): List<Content> {
+        return try {
+            // تحسين: إضافة limit وترتيب لضمان جلب أحدث البيانات فقط في البداية
+            val snapshot = firestore.collection("content")
+                .orderBy("updatedAt", Query.Direction.DESCENDING)
+                .limit(300)
+                .get(Source.SERVER)
+                .await()
+            val list = snapshot.documents.mapNotNull { doc ->
+                doc.toObject(Content::class.java)?.apply { 
+                    this.id = doc.id
+                    contentMemoryCache[doc.id] = this
+                }
+            }
+            // Clear memory caches to force a fresh UI update
+            sectionCache.clear()
+            heroCache.clear()
+
+            allContentWithSnapshots = Pair(list, snapshot.documents)
+            list
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    private suspend fun fetchAllWithSnapshots(): Pair<List<Content>, List<DocumentSnapshot>> {
+        allContentWithSnapshots?.let { return it }
+        try {
+            val cacheSnapshot = firestore.collection("content").get(Source.CACHE).await()
+            if (!cacheSnapshot.isEmpty) {
+                val docs = cacheSnapshot.documents
+                val list = docs.mapNotNull { doc -> doc.toObject(Content::class.java)?.apply { id = doc.id } }
+                allContentWithSnapshots = Pair(list, docs)
+                repositoryScope.launch {
+                    try {
+                        val serverSnapshot = firestore.collection("content").get(Source.SERVER).await()
+                        allContentWithSnapshots = Pair(serverSnapshot.documents.mapNotNull { it.toObject(Content::class.java)?.apply { id = it.id } }, serverSnapshot.documents)
+                    } catch (_: Exception) {}
+                }
+                return allContentWithSnapshots!!
+            }
+        } catch (_: Exception) {}
+
+        return try {
+            val snapshot = firestore.collection("content").get(Source.DEFAULT).await()
+            val list = snapshot.documents.mapNotNull { doc -> doc.toObject(Content::class.java)?.apply { id = doc.id } }
+            allContentWithSnapshots = Pair(list, snapshot.documents)
+            allContentWithSnapshots!!
+        } catch (_: Exception) { Pair(emptyList(), emptyList()) }
+    }
+
+    /**
+     * تدفق بيانات لجميع المحتوى النشط بدون حد أقصى، يستخدم خصيصاً للبحث الشامل
+     */
+    private val allContentForSearchFlow: Flow<DataWithMetadata<List<Content>>> by lazy {
+        callbackFlow {
+            val listener = firestore.collection("content")
+                .addSnapshotListener { snapshot, error ->
+                    if (error != null) { trySend(DataWithMetadata(emptyList(), false)); return@addSnapshotListener }
+                    if (snapshot != null) {
+                        val list = snapshot.documents.mapNotNull { doc ->
+                            doc.toObject(Content::class.java)?.apply { 
+                                id = doc.id 
+                            }
+                        }
+                        trySend(DataWithMetadata(list, snapshot.metadata.isFromCache))
+                    } else trySend(DataWithMetadata(emptyList(), false))
+                }
+            awaitClose { listener.remove() }
+        }.shareIn(repositoryScope, SharingStarted.WhileSubscribed(5000), replay = 1)
+    }
+
+    fun getAllContentForSearch(isAdmin: Boolean = false): Flow<DataWithMetadata<List<Content>>> {
+        return allContentForSearchFlow.map { wrapper ->
+            if (isAdmin) wrapper 
+            else DataWithMetadata(wrapper.data.filter { it.shouldDisplay(false) }, wrapper.isFromCache)
+        }
+    }
+
+    private val allActiveContentSharedFlow: Flow<DataWithMetadata<List<Content>>> by lazy {
+        callbackFlow {
+            // تحسين: إضافة limit لتقليل حجم البيانات المسحوبة عند تشغيل التطبيق (Query Optimization)
+            val listener = firestore.collection("content")
+                .orderBy("updatedAt", Query.Direction.DESCENDING)
+                .limit(300)
+                .addSnapshotListener { snapshot, error ->
+                    if (error != null) { trySend(DataWithMetadata(emptyList(), false)); return@addSnapshotListener }
+                    if (snapshot != null) {
+                        val list = snapshot.documents.mapNotNull { doc ->
+                            doc.toObject(Content::class.java)?.apply { 
+                                id = doc.id 
+                                contentMemoryCache[doc.id] = this
+                            }
+                        }
+                        trySend(DataWithMetadata(list, snapshot.metadata.isFromCache))
+                    } else trySend(DataWithMetadata(emptyList(), false))
+                }
+            awaitClose { listener.remove() }
+        }.shareIn(repositoryScope, SharingStarted.WhileSubscribed(5000), replay = 1)
+    }
+
+    /**
+     * تدفق بيانات حي يقوم بتحديث نفسه تلقائياً عند حلول موعد نشر أي عمل مجدول.
+     */
+    private val liveActiveContentFlow: Flow<DataWithMetadata<List<Content>>> by lazy {
+        allActiveContentSharedFlow.flatMapLatest { metadataWrapper ->
+            val rawList = metadataWrapper.data
+            flow {
+                while (true) {
+                    // إرسال القائمة المفلترة بناءً على الوقت الحالي
+                    emit(DataWithMetadata(rawList.filter { it.shouldDisplay(false) }, metadataWrapper.isFromCache))
+                    
+                    // حساب الوقت حتى أقرب موعد نشر مجدول في القائمة الكاملة
+                    val delayMillis = com.cinematixapp.app.utils.SchedulerHelper.getDelayUntilNextPublication(rawList)
+                    
+                    if (delayMillis > 0) {
+                        // ننتظر حتى يحين موعد النشر القادم
+                        delay(delayMillis + 1000)
+                        // تستمر الحلقة لإعادة الفلترة والإرسال وحساب الموعد التالي
+                    } else {
+                        // لا توجد مواعيد نشر قادمة، ننهي الحلقة وننتظر تحديثاً من Firestore
+                        break
+                    }
+                }
+            }
+        }
+    }
+
+    fun getAllActiveContentFlow(isAdmin: Boolean = false): Flow<DataWithMetadata<List<Content>>> {
+        return if (isAdmin) {
+            callbackFlow {
+                val listener = firestore.collection("content").addSnapshotListener { snapshot, _ ->
+                    if (snapshot != null) {
+                        val list = snapshot.documents.mapNotNull { doc ->
+                            doc.toObject(Content::class.java)?.apply { id = doc.id }
+                        }.filter { it.shouldDisplay(true) }
+                        trySend(DataWithMetadata(list, snapshot.metadata.isFromCache))
+                    }
+                }
+                awaitClose { listener.remove() }
+            }
+        } else liveActiveContentFlow
+    }
+
+    private val DEFAULT_SECTIONS_CACHE = mapOf(
+        "home" to listOf(
+            HomeSection(id = "latest_additions", title = "أحدث الإضافات", positionIndex = 1, contentType = "automatic", sourceType = "latest"),
+            HomeSection(id = "ar_series", title = "مسلسلات عربية", positionIndex = 10, contentType = "automatic", filterType = "series", filterCategory = listOf("مسلسلات عربية")),
+            HomeSection(id = "tr_series", title = "مسلسلات تركية", positionIndex = 11, contentType = "automatic", filterType = "series", filterCategory = listOf("مسلسلات تركية")),
+            HomeSection(id = "fr_series", title = "مسلسلات أجنبية", positionIndex = 12, contentType = "automatic", filterType = "series", filterCategory = listOf("مسلسلات اجنبية")),
+            HomeSection(id = "asian_series", title = "مسلسلات آسيوية", positionIndex = 13, contentType = "automatic", filterType = "series", filterCategory = listOf("مسلسلات آسيوية")),
+            HomeSection(id = "ar_movies", title = "أفلام عربية", positionIndex = 14, contentType = "automatic", filterType = "movie", filterCategory = listOf("أفلام عربية")),
+            HomeSection(id = "tr_movies", title = "أفلام تركية", positionIndex = 15, contentType = "automatic", filterType = "movie", filterCategory = listOf("أفلام تركية")),
+            HomeSection(id = "fr_movies", title = "أفلام أجنبية", positionIndex = 16, contentType = "automatic", filterType = "movie", filterCategory = listOf("أفلام أجنبية")),
+            HomeSection(id = "in_movies", title = "أفلام هندية", positionIndex = 17, contentType = "automatic", filterType = "movie", filterCategory = listOf("أفلام هندية")),
+            HomeSection(id = "asian_movies", title = "أفلام آسيوية", positionIndex = 18, contentType = "automatic", filterType = "movie", filterCategory = listOf("أفلام آسيوية")),
+            HomeSection(id = "an_movies", title = "أفلام أنيميشن", positionIndex = 19, contentType = "automatic", filterType = "movie", filterCategory = listOf("أفلام أنيميشن", "أفلام أطفال")),
+            HomeSection(id = "tv_shows", title = "برامج تلفزيونية", positionIndex = 20, contentType = "automatic", filterType = "program", filterCategory = listOf("برامج تلفزيونية")),
+            HomeSection(id = "plays", title = "مسرحيات", positionIndex = 21, contentType = "automatic", filterType = "play", filterCategory = listOf("مسرحيات")),
+            HomeSection(id = "concerts", title = "حفلات", positionIndex = 22, contentType = "automatic", filterType = "concert", filterCategory = listOf("حفلات")),
+            HomeSection(id = "soon", title = "قريباً", positionIndex = 23, contentType = "automatic", filterCategory = listOf("قريباً"))
+        ),
+        "movies" to listOf(
+            HomeSection(id = "recent_movies", title = "أحدث الأفلام", positionIndex = 1, contentType = "automatic", filterType = "movie"),
+            HomeSection(id = "ar_movies", title = "أفلام عربية", positionIndex = 10, contentType = "automatic", filterType = "movie", filterCategory = listOf("أفلام عربية")),
+            HomeSection(id = "tr_movies", title = "أفلام تركية", positionIndex = 11, contentType = "automatic", filterType = "movie", filterCategory = listOf("أفلام تركية")),
+            HomeSection(id = "fr_movies", title = "أفلام أجنبية", positionIndex = 12, contentType = "automatic", filterType = "movie", filterCategory = listOf("أفلام أجنبية")),
+            HomeSection(id = "in_movies", title = "أفلام هندية", positionIndex = 13, contentType = "automatic", filterType = "movie", filterCategory = listOf("أفلام هندية")),
+            HomeSection(id = "asian_movies", title = "أفلام آسيوية", positionIndex = 14, contentType = "automatic", filterType = "movie", filterCategory = listOf("أفلام آسيوية")),
+            HomeSection(id = "an_movies", title = "أفلام أنيميشن", positionIndex = 15, contentType = "automatic", filterType = "movie", filterCategory = listOf("أفلام أنيميشن"))
+        ),
+        "series" to listOf(
+            HomeSection(id = "recent_series", title = "أحدث المسلسلات", positionIndex = 1, contentType = "automatic", filterType = "series"),
+            HomeSection(id = "ar_series", title = "مسلسلات عربية", positionIndex = 10, contentType = "automatic", filterType = "series", filterCategory = listOf("مسلسلات عربية")),
+            HomeSection(id = "tr_series", title = "مسلسلات تركية", positionIndex = 11, contentType = "automatic", filterType = "series", filterCategory = listOf("مسلسلات تركية")),
+            HomeSection(id = "fr_series", title = "مسلسلات أجنبية", positionIndex = 12, contentType = "automatic", filterType = "series", filterCategory = listOf("مسلسلات اجنبية")),
+            HomeSection(id = "asian_series", title = "مسلسلات آسيوية", positionIndex = 13, contentType = "automatic", filterType = "series", filterCategory = listOf("مسلسلات آسيوية")),
+            HomeSection(id = "an_series", title = "مسلسلات أنيميشن", positionIndex = 14, contentType = "automatic", filterType = "series", filterCategory = listOf("مسلسلات أنيميشن"))
+        ),
+        "ramadan" to listOf(
+            HomeSection(id = "ramadan_latest", title = "أحدث الإضافات", positionIndex = 1, contentType = "automatic", filterCategory = listOf("رمضان")),
+            HomeSection(id = "ramadan_series", title = "مسلسلات رمضان", positionIndex = 2, contentType = "automatic", filterType = "series", filterCategory = listOf("رمضان")),
+            HomeSection(id = "ramadan_programs", title = "برامج رمضان", positionIndex = 3, contentType = "automatic", filterType = "program", filterCategory = listOf("رمضان"))
+        ),
+        "kids" to listOf(
+            HomeSection(id = "kids_latest", title = "أحدث الإضافات", positionIndex = 1, contentType = "automatic", filterCategory = listOf("أطفال", "أنيميشن", "كرتون")),
+            HomeSection(id = "kids_movies", title = "أفلام أنيميشن", positionIndex = 2, contentType = "automatic", filterType = "movie", filterCategory = listOf("أطفال", "أنيميشن", "كرتون")),
+            HomeSection(id = "kids_series", title = "مسلسلات أنيميشن", positionIndex = 3, contentType = "automatic", filterType = "series", filterCategory = listOf("أطفال", "أنيميشن", "كرتون"))
+        ),
+        "soon" to listOf(
+            HomeSection(id = "soon_main", title = "قريباً", positionIndex = 1, contentType = "automatic", filterCategory = listOf("قريباً"))
+        )
+    )
+
+    fun getHomeSectionsFlow(pageLocation: String, isAdmin: Boolean = false): Flow<DataWithMetadata<List<ResolvedCarousel>>> {
+        val pageKey = pageLocation.trim().lowercase()
+        val firestoreSectionsFlow = firestore.collection("home_sections").whereEqualTo("pageLocation", pageLocation).addSnapshotListenerFlow<HomeSection>()
+        val allContentFlow = getAllActiveContentFlow(isAdmin)
+
+        return combine(firestoreSectionsFlow, allContentFlow) { firestoreSectionsWrapper, allContentWrapper ->
+            val allContent = allContentWrapper.data
+            val firestoreSections = firestoreSectionsWrapper.data
+            val isFromCache = firestoreSectionsWrapper.isFromCache || allContentWrapper.isFromCache
+            
+            if (allContent.isEmpty()) return@combine DataWithMetadata(emptyList<ResolvedCarousel>(), isFromCache)
+            val defaults = DEFAULT_SECTIONS_CACHE[pageKey] ?: emptyList()
+            val visibleDynamic = firestoreSections.filter { it.isVisible }
+            val dynamicTitlesNormalized = visibleDynamic.map { SearchUtils.normalize(it.title) }
+
+            val merged = mutableListOf<HomeSection>()
+            merged.addAll(visibleDynamic)
+            defaults.forEach { d -> if (!dynamicTitlesNormalized.contains(SearchUtils.normalize(d.title))) merged.add(d) }
+            val resolved = resolveCarouselsLocally(pageKey, merged.sortedBy { it.positionIndex }, allContent)
+            DataWithMetadata(resolved, isFromCache)
+        }.distinctUntilChanged()
+    }
+
+    fun resolveCarouselsLocally(pageKey: String, sections: List<HomeSection>, allContent: List<Content>): List<ResolvedCarousel> {
+        val contentMap = allContent.associateBy { it.safeId }
+        return sections.mapNotNull { section ->
+            val resolvedItems = if (section.contentType == "manual") {
+                section.selectedContentIds.mapNotNull { contentMap[it] }
+            } else {
+                var filtered = allContent
+
+                val isForeignSeriesSection = section.id == "fr_series" || 
+                    (section.filterType.equals("series", ignoreCase = true) && (
+                        section.filterCategory.any { SearchUtils.normalize(it).contains("اجنب") } ||
+                        SearchUtils.normalize(section.title).contains("اجنب")
+                    ))
+
+                if (isForeignSeriesSection) {
+                    filtered = filtered.filter { item ->
+                        item.type.equals("series", ignoreCase = true) &&
+                        item.categories.any { cat -> 
+                            val normCat = SearchUtils.normalize(cat)
+                            normCat == "مسلسلات اجنبيه" || normCat.contains("مسلسلات اجنبيه") || normCat.contains("اجنب")
+                        } &&
+                        item.categories.none { cat ->
+                            val normCat = SearchUtils.normalize(cat)
+                            normCat.contains("عرب") || normCat.contains("مصر") || normCat.contains("خليج") || normCat.contains("شام")
+                        }
+                    }
+                } else {
+                    if (!section.filterType.isNullOrEmpty()) filtered = filtered.filter { it.type.equals(section.filterType, true) }
+                    if (section.filterCategory.isNotEmpty()) {
+                        val normTargets = section.filterCategory.map { SearchUtils.normalize(it) }
+                        filtered = filtered.filter { item -> 
+                            item.categories.any { cat -> 
+                                val normCat = SearchUtils.normalize(cat)
+                                normTargets.any { target -> normCat.contains(target) || target.contains(normCat) }
+                            } || section.filterCategory.any { targetCat -> matchesCategoryFilter(item, targetCat) }
+                        }
+                    }
+                }
+
+                if (pageKey == "kids") filtered = filtered.filter { it.visibility == "kids" || it.categories.any { cat -> SearchUtils.normalize(cat).let { n -> n.contains("اطفال") || n.contains("انيميشن") || n.contains("كرتون") } } }
+                else if (pageKey == "ramadan") filtered = filtered.filter { it.categories.any { cat -> SearchUtils.normalize(cat).contains("رمضان") } }
+
+                val sorted = when (section.sourceType?.lowercase()) {
+                    "most_viewed" -> filtered.sortedByDescending { it.safeViews }
+                    "top_rated" -> filtered.sortedByDescending { it.safeRating.toDoubleOrNull() ?: 0.0 }
+                    else -> filtered.sortedByDescending { it.effectiveUpdateDate }
+                }
+                sorted.take(if (section.itemLimit > 0) section.itemLimit else 12)
+            }
+            if (resolvedItems.isEmpty()) return@mapNotNull null
+            
+            // Apply latest season data to all items in the carousel
+            val finalItems = resolvedItems.map { it.applyLatestSeasonData() }
+
+            ResolvedCarousel(
+                id = section.id.ifEmpty { "default_${section.title}" },
+                title = section.title,
+                items = finalItems,
+                displayType = section.displayType,
+                isNew = section.isNew,
+                showRanking = section.displayType.contains("ranking") || section.showRanking,
+                positionIndex = section.positionIndex,
+                filterType = section.filterType,
+                filterCategory = section.filterCategory.joinToString(",").takeIf { it.isNotEmpty() },
+                sourceType = section.sourceType,
+                showEpisodeBadge = section.filterType == "series" || section.id.contains("series") || resolvedItems.any { it.isEpisodic },
+                isKids = pageKey == "kids",
+                isRamadan = pageKey == "ramadan",
+                contentType = section.contentType,
+                selectedContentIds = section.selectedContentIds
+            )
+        }
+    }
+
+    private inline fun <reified T : Any> Query.addSnapshotListenerFlow(): Flow<DataWithMetadata<List<T>>> = callbackFlow {
+        val listener = addSnapshotListener { snapshot, _ ->
+            if (snapshot != null) {
+                val list = snapshot.documents.mapNotNull { doc ->
+                    try {
+                        val obj = doc.toObject(T::class.java)
+                        if (obj is HomeSection) {
+                            obj.id = doc.id
+                            val d = doc.data ?: emptyMap()
+                            
+                            // Handle visibility
+                            if (d.containsKey("visible")) obj.isVisible = doc.getBoolean("visible") ?: true
+                            else if (d.containsKey("isVisible")) obj.isVisible = doc.getBoolean("isVisible") ?: true
+                            
+                            // Handle filterCategory (support both String and List<String>)
+                            val catField = listOf("filterCategory", "filterCategories", "category", "categories")
+                                .find { d.containsKey(it) }
+                            if (catField != null) {
+                                val value = d[catField]
+                                obj.filterCategory = when (value) {
+                                    is List<*> -> value.filterIsInstance<String>()
+                                    is String -> value.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+                                    else -> obj.filterCategory
+                                }
+                            }
+                            
+                            // Handle selectedContentIds (support both String and List<String>)
+                            val idField = listOf("selectedContentIds", "contentIds", "items")
+                                .find { d.containsKey(it) }
+                            if (idField != null) {
+                                val value = d[idField]
+                                obj.selectedContentIds = when (value) {
+                                    is List<*> -> value.filterIsInstance<String>()
+                                    is String -> value.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+                                    else -> obj.selectedContentIds
+                                }
+                            }
+                        }
+                        obj
+                    } catch (e: Exception) { null }
+                }
+                trySend(DataWithMetadata(list, snapshot.metadata.isFromCache))
+            } else trySend(DataWithMetadata(emptyList(), false))
+        }
+        awaitClose { listener.remove() }
+    }
+
+    private inline fun <reified T : Any> com.google.firebase.firestore.DocumentReference.addDocumentSnapshotListenerFlow(): Flow<DataWithMetadata<T?>> = callbackFlow {
+        val listener = addSnapshotListener { snapshot, _ ->
+            if (snapshot != null && snapshot.exists()) {
+                try {
+                    val obj = snapshot.toObject(T::class.java)
+                    trySend(DataWithMetadata(obj, snapshot.metadata.isFromCache))
+                } catch (e: Exception) {
+                    trySend(DataWithMetadata(null, snapshot.metadata.isFromCache))
+                }
+            } else {
+                trySend(DataWithMetadata(null, snapshot?.metadata?.isFromCache ?: false))
+            }
+        }
+        awaitClose { listener.remove() }
+    }
+
+    fun getContentByCategoryFlow(type: String? = null, categories: List<String>? = null, altType: String? = null, altCategory: String? = null, limit: Int = 10, kidsMode: Boolean = false, sortBy: String? = null, isAdmin: Boolean = false): Flow<List<Content>> = getAllActiveContentFlow(isAdmin).map { metadataWrapper ->
+        val all = metadataWrapper.data
+        val normCategories = categories?.map { SearchUtils.normalize(it) }
+        val normAltCategory = altCategory?.let { SearchUtils.normalize(it) }
+        val isForeignQuery = normCategories?.any { it.contains("اجنب") } == true || normAltCategory?.contains("اجنب") == true
+        
+        all.filter { item ->
+            val mT = type == null || type == "all" || item.type == type
+            val mC = normCategories == null || item.categories.any { cat -> 
+                val normCat = SearchUtils.normalize(cat)
+                normCategories.any { normCat == it || normCat.contains(it) }
+            }
+            val mA = (altType == null || item.type == altType) && (normAltCategory == null || item.categories.any { SearchUtils.normalize(it) == normAltCategory })
+            val matches = (mT && mC) || mA
+            if (!matches) return@filter false
+
+            if (isForeignQuery && item.categories.any { cat ->
+                val normCat = SearchUtils.normalize(cat)
+                normCat.contains("عرب") || normCat.contains("مصر") || normCat.contains("خليج") || normCat.contains("شام")
+            }) {
+                return@filter false
+            }
+
+            true
+        }.let { f ->
+            if (sortBy == "rating") f.sortedByDescending { it.safeRating.toDoubleOrNull() ?: 0.0 }
+            else f.sortedByDescending { it.effectiveUpdateDate }
+        }.take(limit).map { it.applyLatestSeasonData() }
+    }
+
+    private fun matchesCategoryFilter(item: Content, targetCategory: String): Boolean {
+        val normTarget = SearchUtils.normalize(targetCategory)
+        if (normTarget.isEmpty()) return true
+
+        fun matchesField(fields: List<String>, vararg terms: String): Boolean {
+            val normFields = fields.map { SearchUtils.normalize(it) }
+            return terms.any { term ->
+                val nTerm = SearchUtils.normalize(term)
+                normFields.any { f -> f.contains(nTerm) }
+            }
+        }
+
+        fun matchesString(str: String?, vararg terms: String): Boolean {
+            if (str.isNullOrBlank()) return false
+            val nStr = SearchUtils.normalize(str)
+            return terms.any { term -> nStr.contains(SearchUtils.normalize(term)) }
+        }
+
+        val allCategoriesAndGenres = item.categories + item.genres
+
+        return when {
+            // تركي مدبلج
+            normTarget.contains("مدبلج") -> {
+                matchesField(allCategoriesAndGenres, "مدبلج", "تركي مدبلج") ||
+                matchesString(item.title, "مدبلج")
+            }
+            // تركي
+            normTarget == "تركي" || normTarget == "تركيه" || normTarget.contains("ترك") -> {
+                matchesField(allCategoriesAndGenres, "تركي", "تركيه", "تركيا", "turk") ||
+                matchesString(item.country, "تركيا", "turkey")
+            }
+            // أجنبي
+            normTarget == "اجنبي" || normTarget == "اجنبيه" || normTarget.contains("اجنب") || normTarget == "غربي" -> {
+                val hasCat = allCategoriesAndGenres.any { cat ->
+                    val normCat = SearchUtils.normalize(cat)
+                    normCat.contains("اجنب") || normCat == "غربي" || normCat.contains("western") || normCat.contains("foreign")
+                }
+                val hasArabicCat = item.categories.any { cat ->
+                    val normCat = SearchUtils.normalize(cat)
+                    normCat.contains("عرب") || normCat.contains("مصر") || normCat.contains("خليج") || normCat.contains("شام")
+                }
+                (hasCat && !hasArabicCat) || (!item.country.isNullOrBlank() && !matchesString(item.country, "مصر", "سوريا", "لبنان", "الكويت", "السعودية", "الامارات", "تونس", "المغرب", "العراق", "الاردن", "تركيا", "الهند", "كوريا"))
+            }
+            // بوليوود / هندي
+            normTarget.contains("بوليود") || normTarget.contains("بوليوود") || normTarget == "هندي" || normTarget == "هنديه" || normTarget.contains("هند") -> {
+                matchesField(allCategoriesAndGenres, "هندي", "هنديه", "بوليوود", "بوليود", "bollywood", "india") ||
+                matchesString(item.country, "الهند", "هند", "india")
+            }
+            // كوري
+            normTarget == "كوري" || normTarget == "كوريه" || normTarget.contains("كور") -> {
+                matchesField(allCategoriesAndGenres, "كوري", "كوريه", "korea", "k-drama", "kdrama") ||
+                matchesString(item.country, "كوريا", "korea")
+            }
+            // مصري
+            normTarget == "مصري" || normTarget == "مصريه" || normTarget.contains("مصر") -> {
+                matchesField(allCategoriesAndGenres, "مصري", "مصريه", "مصر", "egypt") ||
+                matchesString(item.country, "مصر", "egypt")
+            }
+            // عربي
+            normTarget == "عربي" || normTarget == "عربيه" || normTarget.contains("عرب") -> {
+                matchesField(allCategoriesAndGenres, "عربي", "عربيه", "مصري", "مصريه", "سوري", "سوريه", "خليجي", "خليجيه", "لبناني", "مغربي") ||
+                matchesString(item.country, "مصر", "سوريا", "لبنان", "الكويت", "السعودية", "الامارات", "تونس", "المغرب", "العراق", "الاردن")
+            }
+            // أكشن
+            normTarget.contains("اكشن") || normTarget.contains("اثاره") -> {
+                matchesField(allCategoriesAndGenres, "اكشن", "اثاره", "action", "thriller") || matchesString(item.title, "اكشن", "action")
+            }
+            // جريمة
+            normTarget.contains("جريمه") || normTarget.contains("جرم") -> {
+                matchesField(allCategoriesAndGenres, "جريمه", "جرم", "crime") || matchesString(item.title, "جريمه", "crime")
+            }
+            // دراما
+            normTarget.contains("دراما") -> {
+                matchesField(allCategoriesAndGenres, "دراما", "drama")
+            }
+            // كوميديا
+            normTarget.contains("كوميدي") || normTarget.contains("كوميديا") -> {
+                matchesField(allCategoriesAndGenres, "كوميديا", "كوميدي", "comedy")
+            }
+            // رومانسي
+            normTarget.contains("رومانس") -> {
+                matchesField(allCategoriesAndGenres, "رومانسي", "رومانسيه", "romance")
+            }
+            // عائلي
+            normTarget.contains("عائل") -> {
+                matchesField(allCategoriesAndGenres, "عائلي", "عائليه", "family")
+            }
+            // خيال علمي
+            normTarget.contains("خيال") || normTarget.contains("فانتازيا") -> {
+                matchesField(allCategoriesAndGenres, "خيال علمي", "فانتازيا", "sci-fi", "fantasy")
+            }
+            // رعب
+            normTarget.contains("رعب") -> {
+                matchesField(allCategoriesAndGenres, "رعب", "horror")
+            }
+            // مسرح
+            normTarget.contains("مسرح") -> {
+                matchesField(allCategoriesAndGenres, "مسرح", "مسرحيه", "مسرحيات")
+            }
+            // Default
+            else -> {
+                matchesField(allCategoriesAndGenres, normTarget) ||
+                allCategoriesAndGenres.any { cat ->
+                    val nCat = SearchUtils.normalize(cat)
+                    nCat.contains(normTarget) || normTarget.contains(nCat)
+                }
+            }
+        }
+    }
+
+    fun getFilteredContentFlow(
+        type: String? = null,
+        category: String? = null,
+        searchQuery: String? = null,
+        kidsMode: Boolean = false,
+        ramadanMode: Boolean = false,
+        isAdmin: Boolean = false,
+        sourceType: String? = null,
+        contentType: String? = "automatic",
+        selectedContentIds: List<String>? = null
+    ): Flow<List<Content>> {
+        val cleanCat = category?.trim()?.replace("+", " ")
+        val catList = if (!cleanCat.isNullOrEmpty() && cleanCat != "none") cleanCat.split(",").map { it.trim() }.filter { it.isNotEmpty() } else null
+        
+        val isManual = contentType == "manual" || !selectedContentIds.isNullOrEmpty()
+        val sourceFlow = if (!searchQuery.isNullOrBlank() || (catList != null && catList.isNotEmpty()) || isManual) {
+            getAllContentForSearch(isAdmin)
+        } else {
+            getAllActiveContentFlow(isAdmin)
+        }
+
+        return sourceFlow.map { metadataWrapper ->
+            val all = metadataWrapper.data
+
+            if (isManual && !selectedContentIds.isNullOrEmpty()) {
+                val contentMap = all.associateBy { it.safeId }
+                var manualItems = selectedContentIds.mapNotNull { contentMap[it] }
+
+                if (!searchQuery.isNullOrBlank()) {
+                    val nQ = SearchUtils.normalize(searchQuery)
+                    manualItems = manualItems.filter { item ->
+                        SearchUtils.normalize(item.title).contains(nQ) ||
+                        SearchUtils.normalize(item.originalTitle).contains(nQ) ||
+                        item.alternativeTitles.any { SearchUtils.normalize(it).contains(nQ) } ||
+                        item.categories.any { SearchUtils.normalize(it).contains(nQ) } ||
+                        item.genres.any { SearchUtils.normalize(it).contains(nQ) } ||
+                        item.cast.any { SearchUtils.normalize(it).contains(nQ) }
+                    }
+                }
+                return@map manualItems.map { it.applyLatestSeasonData() }
+            }
+
+            val filtered = all.filter { item ->
+                val isForeignSeriesSection = (type == "series" || type == null || type == "all") &&
+                    (catList?.any { SearchUtils.normalize(it).contains("مسلسلات") && SearchUtils.normalize(it).contains("اجنب") } == true)
+
+                if (isForeignSeriesSection) {
+                    val isForeign = item.type.equals("series", ignoreCase = true) &&
+                        item.categories.any { cat -> 
+                            val normCat = SearchUtils.normalize(cat)
+                            normCat == "مسلسلات اجنبيه" || normCat.contains("مسلسلات اجنبيه") || normCat.contains("اجنب")
+                        } &&
+                        item.categories.none { cat ->
+                            val normCat = SearchUtils.normalize(cat)
+                            normCat.contains("عرب") || normCat.contains("مصر") || normCat.contains("خليج") || normCat.contains("شام")
+                        }
+                    if (!isForeign) return@filter false
+                } else {
+                    if (!type.isNullOrEmpty() && type != "all" && !item.type.equals(type, ignoreCase = true)) return@filter false
+                    
+                    if (catList != null && catList.isNotEmpty()) {
+                        val normTargets = catList.map { SearchUtils.normalize(it) }
+                        val matchesAnyCat = catList.any { targetCat -> matchesCategoryFilter(item, targetCat) } ||
+                            item.categories.any { cat ->
+                                val normCat = SearchUtils.normalize(cat)
+                                normTargets.any { target -> normCat.contains(target) || target.contains(normCat) }
+                            }
+                        if (!matchesAnyCat) return@filter false
+                    }
+                }
+
+                if (kidsMode && item.visibility != "kids" && !item.categories.any { cat -> SearchUtils.normalize(cat).let { n -> n.contains("اطفال") || n.contains("انيميشن") || n.contains("كرتون") } }) return@filter false
+                if (ramadanMode && !item.categories.any { SearchUtils.normalize(it).contains("رمضان") }) return@filter false
+                
+                if (!searchQuery.isNullOrBlank()) {
+                    val nQ = SearchUtils.normalize(searchQuery)
+                    val titleMatch = SearchUtils.normalize(item.title).contains(nQ)
+                    val originalTitleMatch = SearchUtils.normalize(item.originalTitle).contains(nQ)
+                    val altTitlesMatch = item.alternativeTitles.any { SearchUtils.normalize(it).contains(nQ) }
+                    val categoriesMatch = item.categories.any { SearchUtils.normalize(it).contains(nQ) }
+                    val genresMatch = item.genres.any { SearchUtils.normalize(it).contains(nQ) }
+                    val castMatch = item.cast.any { SearchUtils.normalize(it).contains(nQ) }
+                    
+                    if (!(titleMatch || originalTitleMatch || altTitlesMatch || categoriesMatch || genresMatch || castMatch)) return@filter false
+                }
+                true
+            }
+
+            val sorted = when (sourceType?.lowercase()) {
+                "most_viewed" -> filtered.sortedByDescending { it.safeViews }
+                "top_rated" -> filtered.sortedByDescending { it.safeRating.toDoubleOrNull() ?: 0.0 }
+                else -> filtered.sortedByDescending { it.effectiveUpdateDate }
+            }
+            
+            sorted.map { it.applyLatestSeasonData() }
+        }
+    }
+
+    fun getContentByIdFlow(id: String, isAdmin: Boolean = false): Flow<Content?> = callbackFlow {
+        if (id.isEmpty()) { trySend(null); close(); return@callbackFlow }
+        val listener = firestore.collection("content").document(id).addSnapshotListener { snapshot, error ->
+            if (error != null) { trySend(null); return@addSnapshotListener }
+            try {
+                val c = snapshot?.toObject(Content::class.java)?.apply { this.id = snapshot.id }
+                if (c != null && c.shouldDisplay(isAdmin)) trySend(c) else trySend(null)
+            } catch (e: Exception) {
+                android.util.Log.e("ContentRepository", "Content mapping error for $id: ${e.message}")
+                trySend(null)
+            }
+        }
+        awaitClose { listener.remove() }
+    }
+
+    fun getHeroContentFlow(pageKey: String, isAdmin: Boolean = false): Flow<DataWithMetadata<List<Content>>> {
+        val pinnedFlow = firestore.collection("settings").document("pinned").addDocumentSnapshotListenerFlow<PinnedDocument>()
+        val allContentFlow = getAllActiveContentFlow(isAdmin)
+
+        return combine(pinnedFlow, allContentFlow) { pinnedWrapper, allContentWrapper ->
+            val pinnedDoc = pinnedWrapper.data
+            val pinnedItems = pinnedDoc?.getItemsForPage(pageKey) ?: emptyList()
+            val allContent = allContentWrapper.data
+            val isFromCache = pinnedWrapper.isFromCache || allContentWrapper.isFromCache
+
+            if (pinnedItems.isEmpty()) {
+                val fallback = allContent.take(5).map { it.applyLatestSeasonData() }
+                return@combine DataWithMetadata(fallback, isFromCache)
+            }
+
+            val resolved = pinnedItems.mapNotNull { pinned ->
+                val content = allContent.find { it.safeId == pinned.safeContentId }
+                content?.applyLatestSeasonData(pinned.bannerNote)
+            }
+            
+            // إذا كانت القائمة الناتجة فارغة رغم وجود pinnedItems، قد يكون المحتوى خارج الـ 300 الأوائل
+            // في هذه الحالة نترك الحالة كما هي حتى يحدث تحديث أو نعتمد على ما تم حله
+            DataWithMetadata(resolved, isFromCache)
+        }.distinctUntilChanged()
+    }
+
+    private suspend fun fetchFallbackHero(isAdmin: Boolean = false): List<Content> {
+        val snap = firestore.collection("content").orderBy("updatedAt", Query.Direction.DESCENDING).limit(10).get().await()
+        return snap.documents.mapNotNull { it.toObject(Content::class.java)?.apply { id = it.id } }
+            .filter { it.shouldDisplay(isAdmin) }
+            .map { it.applyLatestSeasonData() }
+            .take(5)
+    }
+
+    fun getTop10Flow(pageKey: String, kidsMode: Boolean = false, isAdmin: Boolean = false): Flow<DataWithMetadata<List<Content>>> {
+        val epk = if (kidsMode) "kids" else pageKey
+        val siteFlow = firestore.collection("settings").document("site").addDocumentSnapshotListenerFlow<SiteSettings>()
+        val top10Flow = firestore.collection("settings").document("top10").addDocumentSnapshotListenerFlow<Top10Document>()
+        val allContentFlow = getAllActiveContentFlow(isAdmin)
+
+        return combine(siteFlow, top10Flow, allContentFlow) { siteWrapper, top10Wrapper, allContentWrapper ->
+            val siteSettings = siteWrapper.data
+            val top10Doc = top10Wrapper.data
+            val allContent = allContentWrapper.data
+            val isFromCache = siteWrapper.isFromCache || top10Wrapper.isFromCache || allContentWrapper.isFromCache
+
+            if (siteSettings?.isTop10EnabledForPage(epk) != true) {
+                return@combine DataWithMetadata(emptyList<Content>(), isFromCache)
+            }
+
+            val ids = top10Doc?.getItemsForPage(epk)?.map { it.safeContentId } ?: emptyList()
+            val resolved = ids.mapNotNull { id ->
+                allContent.find { it.safeId == id }?.applyLatestSeasonData()
+            }.take(10)
+
+            DataWithMetadata(resolved, isFromCache)
+        }.distinctUntilChanged()
+    }
+
+    fun getStartupAdsFlow(): Flow<List<StartupAd>> = getSiteSettingsFlow().map { it?.startupAds ?: emptyList() }
+
+    fun getSiteSettingsFlow(): Flow<SiteSettings?> = callbackFlow {
+        val listener = firestore.collection("settings").document("site").addSnapshotListener { snapshot, error ->
+            if (error != null) { trySend(null); return@addSnapshotListener }
+            try {
+                trySend(snapshot?.toObject(SiteSettings::class.java))
+            } catch (e: Exception) {
+                android.util.Log.e("ContentRepository", "SiteSettings mapping error: ${e.message}")
+                trySend(null)
+            }
+        }
+        awaitClose { listener.remove() }
+    }
+
+    fun getMaintenanceConfigFlow(): Flow<MaintenanceConfig?> = callbackFlow {
+        // الاستماع لمستند site بدلاً من mobile_settings لضمان المطابقة مع لوحة التحكم
+        val listener = firestore.collection("settings").document("site")
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    android.util.Log.e("ContentRepository", "Maintenance error: ${error.message}")
+                    trySend(null)
+                    return@addSnapshotListener
+                }
+                
+                if (snapshot != null && snapshot.exists()) {
+                    try {
+                        // قراءة الحقل بشكل يدوي مباشر لضمان أقصى درجات الموثوقية (Direct Map Access)
+                        val data = snapshot.data
+                        val appConfig = data?.get("appConfig") as? Map<*, *>
+                        val isMaintenance = appConfig?.get("isMaintenanceModeEnabled") as? Boolean ?: false
+                        
+                        // محاولة جلب النصوص المخصصة إذا وجدت، وإلا استخدام القيم الافتراضية
+                        val maintenanceConfig = MaintenanceConfig(
+                            isMaintenance = isMaintenance,
+                            maintenanceTitle = "التطبيق في وضع الصيانة",
+                            maintenanceMessage = "نقوم حالياً ببعض أعمال الصيانة والتحسينات الدورية، سنعود قريباً!"
+                        )
+                        trySend(maintenanceConfig)
+                    } catch (e: Exception) {
+                        android.util.Log.e("ContentRepository", "Maintenance mapping exception: ${e.message}")
+                        trySend(null)
+                    }
+                } else {
+                    trySend(null)
+                }
+            }
+        awaitClose { listener.remove() }
+    }
+
+    suspend fun fetchTop10Content(pageKey: String = "home", kidsMode: Boolean = false, isAdmin: Boolean = false): List<Content> {
+        val s = firestore.collection("settings").document("site").get().await().toObject(SiteSettings::class.java)
+        if (s?.isTop10EnabledForPage(pageKey) != true) return emptyList()
+        val ids = firestore.collection("settings").document("top10").get().await().toObject(Top10Document::class.java)?.getItemsForPage(pageKey)?.map { it.safeContentId } ?: emptyList()
+        if (ids.isEmpty()) return emptyList()
+        val snap = firestore.collection("content").whereIn(FieldPath.documentId(), ids.take(30)).get().await()
+        return ids.mapNotNull { id -> snap.documents.find { it.id == id }?.toObject(Content::class.java)?.apply { this.id = id } }.take(10)
+    }
+
+    suspend fun fetchContentById(id: String, isAdmin: Boolean = false): Content? {
+        val doc = firestore.collection("content").document(id).get().await()
+        return doc.toObject(Content::class.java)?.apply { this.id = doc.id }?.takeIf { it.shouldDisplay(isAdmin) }
+    }
+
+    suspend fun fetchEpisodes(seriesId: String, isAdmin: Boolean = false): List<Episode> {
+        val snap = firestore.collection("episodes").whereEqualTo("seriesId", seriesId).orderBy("episodeNumber", Query.Direction.ASCENDING).get().await()
+        return snap.documents.mapNotNull { it.toObject(Episode::class.java)?.apply { id = it.id } }.filter { it.shouldDisplay(isAdmin) }
+    }
+
+    suspend fun fetchEpisodeById(id: String, isAdmin: Boolean = false): Episode? {
+        val doc = firestore.collection("episodes").document(id).get().await()
+        return doc.toObject(Episode::class.java)?.apply { this.id = doc.id }?.takeIf { it.shouldDisplay(isAdmin) }
+    }
+
+    fun getEpisodesFlow(seriesId: String, isAdmin: Boolean = false): Flow<List<Episode>> = callbackFlow {
+        val listener = firestore.collection("episodes").whereEqualTo("seriesId", seriesId).orderBy("episodeNumber", Query.Direction.ASCENDING)
+            .addSnapshotListener { snapshot, _ ->
+                val list = snapshot?.documents?.mapNotNull { it.toObject(Episode::class.java)?.apply { id = it.id } }?.filter { it.shouldDisplay(isAdmin) } ?: emptyList()
+                if (list.isNotEmpty()) {
+                    episodesMemoryCache[seriesId] = list
+                }
+                trySend(list)
+            }
+        awaitClose { listener.remove() }
+    }
+
+    @OptIn(io.github.jan.supabase.annotations.SupabaseExperimental::class)
+    fun getCommentsFlow(contentId: String): Flow<List<Comment>> = SupabaseClient.client.from("comments").selectAsFlow<Comment, String>(primaryKey = Comment::id, filter = FilterOperation("content_id", FilterOperator.EQ, contentId)).map { it.sortedByDescending { c -> c.safeTimestamp } }
+
+    suspend fun addComment(comment: NewComment): Result<Unit> = try { SupabaseClient.client.from("comments").insert(comment); Result.success(Unit) } catch (e: Exception) { Result.failure(e) }
+
+    suspend fun sendNotification(notification: NewNotification): Result<Unit> = try { SupabaseClient.client.from("notifications").insert(notification); Result.success(Unit) } catch (e: Exception) { Result.failure(e) }
+
+    suspend fun syncFcmToken(userId: String, token: String): Result<Unit> = try { SupabaseClient.client.from("profiles").upsert(Profile(id = userId, fcmToken = token)); Result.success(Unit) } catch (e: Exception) { Result.failure(e) }
+
+    suspend fun deleteComment(commentId: String): Result<Unit> = try { SupabaseClient.client.from("comments").delete { filter { Comment::id eq commentId } }; Result.success(Unit) } catch (e: Exception) { Result.failure(e) }
+
+    suspend fun fetchPeopleByNames(names: List<String>): List<Person> {
+        if (names.isEmpty()) return emptyList()
+        val snap = firestore.collection("people").whereIn("name", names.take(30)).get().await()
+        return snap.documents.mapNotNull { it.toObject(Person::class.java)?.apply { id = it.id } }
+    }
+
+    fun getSimilarContentFlow(categories: List<String>, currentId: String, limit: Int = 12, isAdmin: Boolean = false): Flow<List<Content>> = callbackFlow {
+        if (categories.isEmpty()) { trySend(emptyList()); return@callbackFlow }
+        val listener = firestore.collection("content").whereArrayContainsAny("categories", categories.take(10)).limit(limit.toLong() + 5)
+            .addSnapshotListener { snapshot, _ ->
+                trySend(snapshot?.documents?.mapNotNull { it.toObject(Content::class.java)?.apply { id = it.id } }?.filter { it.safeId != currentId && it.shouldDisplay(isAdmin) }?.take(limit) ?: emptyList())
+            }
+        awaitClose { listener.remove() }
+    }
+
+    suspend fun fetchAllActiveContent(isAdmin: Boolean = false): List<Content> {
+        val snap = firestore.collection("content").get().await()
+        return snap.documents.mapNotNull { it.toObject(Content::class.java)?.apply { id = it.id } }.filter { it.shouldDisplay(isAdmin) }
+    }
+
+    suspend fun fetchFirestoreContentPaged(
+        type: String? = null,
+        category: String? = null,
+        limit: Int = 12,
+        lastDocument: DocumentSnapshot? = null,
+        searchQuery: String? = null,
+        kidsMode: Boolean = false,
+        ramadanMode: Boolean = false,
+        isAdmin: Boolean = false
+    ): Pair<List<Content>, DocumentSnapshot?> {
+        val allWrapper = getAllContentForSearch(isAdmin).first()
+        val all = allWrapper.data
+
+        val cleanCat = category?.trim()?.replace("+", " ")
+        val catList = if (!cleanCat.isNullOrEmpty() && cleanCat != "none") cleanCat.split(",").map { it.trim() }.filter { it.isNotEmpty() } else null
+
+        val filtered = all.filter { item ->
+            if (!item.shouldDisplay(isAdmin)) return@filter false
+            if (!type.isNullOrEmpty() && type != "all" && !item.type.equals(type, ignoreCase = true)) return@filter false
+
+            if (catList != null && catList.isNotEmpty()) {
+                val matchesAnyCat = catList.any { targetCat -> matchesCategoryFilter(item, targetCat) }
+                if (!matchesAnyCat) return@filter false
+            }
+
+            if (kidsMode && item.visibility != "kids" && !item.categories.any { cat -> SearchUtils.normalize(cat).let { n -> n.contains("اطفال") || n.contains("انيميشن") || n.contains("كرتون") } }) return@filter false
+            if (ramadanMode && !item.categories.any { SearchUtils.normalize(it).contains("رمضان") }) return@filter false
+
+            if (!searchQuery.isNullOrBlank()) {
+                val nQ = SearchUtils.normalize(searchQuery)
+                val titleMatch = SearchUtils.normalize(item.title).contains(nQ)
+                val originalTitleMatch = SearchUtils.normalize(item.originalTitle).contains(nQ)
+                val altTitlesMatch = item.alternativeTitles.any { SearchUtils.normalize(it).contains(nQ) }
+                val categoriesMatch = item.categories.any { SearchUtils.normalize(it).contains(nQ) }
+                val genresMatch = item.genres.any { SearchUtils.normalize(it).contains(nQ) }
+                val castMatch = item.cast.any { SearchUtils.normalize(it).contains(nQ) }
+
+                if (!(titleMatch || originalTitleMatch || altTitlesMatch || categoriesMatch || genresMatch || castMatch)) return@filter false
+            }
+            true
+        }.sortedByDescending { it.effectiveUpdateDate }
+
+        return filtered.take(limit) to null
+    }
+
+    suspend fun fetchSimilarContent(categories: List<String>, currentId: String, limit: Int = 12, lastDocument: DocumentSnapshot? = null, isAdmin: Boolean = false): Pair<List<Content>, DocumentSnapshot?> {
+        if (categories.isEmpty()) return emptyList<Content>() to null
+        var q = firestore.collection("content").whereArrayContainsAny("categories", categories.take(10)).limit(limit.toLong() + 2)
+        if (lastDocument != null) q = q.startAfter(lastDocument)
+        val snap = q.get().await()
+        val list = snap.documents.mapNotNull { it.toObject(Content::class.java)?.apply { id = it.id } }.filter { it.safeId != currentId && it.shouldDisplay(isAdmin) }.take(limit)
+        return list to snap.documents.lastOrNull()
+    }
+
+    suspend fun fetchSimilarContentEnriched(categories: List<String>, currentId: String, isAdmin: Boolean = false): List<Content> = fetchSimilarContent(categories, currentId, isAdmin = isAdmin).first
+
+    fun enqueueMovieDownload(id: String, title: String, url: String) {}
+
+    fun incrementViews(id: String) {
+        if (id.isEmpty()) return
+        repositoryScope.launch {
+            try {
+                val mediaType = "application/json; charset=utf-8".toMediaType()
+                val jsonObject = JSONObject().apply { put("contentId", id) }
+                val request = Request.Builder().url("https://www.cinematix.watch/api/increment-views").post(jsonObject.toString().toRequestBody(mediaType)).build()
+                okHttpClient.newCall(request).execute().use { _ -> }
+            } catch (_: Exception) {}
+        }
+    }
+
+    // --- Watchlist (My List) Methods ---
+
+    /**
+     * Toggles a content item in the user's Firestore watchlist.
+     * If it exists, it removes it. If not, it adds it.
+     */
+    suspend fun toggleWatchlist(userId: String, content: Content): Result<Unit> = try {
+        if (userId.isEmpty()) throw Exception("User not logged in")
+        
+        val watchlistRef = firestore.collection("users_data")
+            .document(userId)
+            .collection("watchlist")
+            .document(content.safeId)
+
+        val doc = watchlistRef.get().await()
+        if (doc.exists()) {
+            watchlistRef.delete().await()
+        } else {
+            // Save a minimal version of content to Firestore
+            val data = hashMapOf(
+                "id" to content.safeId,
+                "title" to content.title,
+                "poster" to content.poster,
+                "type" to content.type,
+                "categories" to content.categories,
+                "addedAt" to com.google.firebase.Timestamp.now()
+            )
+            watchlistRef.set(data).await()
+        }
+        Result.success(Unit)
+    } catch (e: Exception) {
+        android.util.Log.e("ContentRepository", "Error toggling watchlist: ${e.message}")
+        Result.failure(e)
+    }
+
+    /**
+     * Listens to the user's watchlist from Firestore in real-time.
+     */
+    fun getWatchlistFlow(userId: String): Flow<List<Content>> = callbackFlow {
+        if (userId.isEmpty()) {
+            trySend(emptyList())
+            close()
+            return@callbackFlow
+        }
+
+        val listener = firestore.collection("users_data")
+            .document(userId)
+            .collection("watchlist")
+            .orderBy("addedAt", Query.Direction.DESCENDING)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    android.util.Log.e("ContentRepository", "Watchlist listener error: ${error.message}")
+                    trySend(emptyList())
+                    return@addSnapshotListener
+                }
+                
+                val list = snapshot?.documents?.mapNotNull { doc ->
+                    doc.toObject(Content::class.java)?.apply { id = doc.id }
+                } ?: emptyList()
+                
+                trySend(list)
+            }
+        awaitClose { listener.remove() }
+    }
+
+    /**
+     * Checks if a specific content is in the user's watchlist.
+     */
+    fun isContentInWatchlistFlow(userId: String, contentId: String): Flow<Boolean> = callbackFlow {
+        if (userId.isEmpty() || contentId.isEmpty()) {
+            trySend(false)
+            close()
+            return@callbackFlow
+        }
+
+        val listener = firestore.collection("users_data")
+            .document(userId)
+            .collection("watchlist")
+            .document(contentId)
+            .addSnapshotListener { snapshot, _ ->
+                trySend(snapshot?.exists() ?: false)
+            }
+        awaitClose { listener.remove() }
+    }
+}

@@ -1,0 +1,66 @@
+package com.cinematixapp.app.data
+
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.database.StandaloneDatabaseProvider
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
+import androidx.media3.datasource.cache.SimpleCache
+import com.cinematixapp.app.network.PlayerNetworkManager
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import java.io.File
+
+@UnstableApi
+object CinematixCacheManager {
+    private var simpleCache: SimpleCache? = null
+    // التعديل: تقليل المساحة لـ 130 ميجابايت لتقليل تضخم مساحة التطبيق
+    private const val CACHE_SIZE: Long = 130 * 1024 * 1024 // 130 MB
+
+    @Synchronized
+    fun getCache(context: Context): SimpleCache {
+        if (simpleCache == null) {
+            val cacheDirectory = File(context.cacheDir, "exoplayer_media_cache")
+            val evictor = LeastRecentlyUsedCacheEvictor(CACHE_SIZE)
+
+            // إجبار المشغل على كتابة قاعدة البيانات في الـ Cache الديركتوري
+            // باستخدام ContextWrapper عشان لو اتمسح الكاش، الداتا بيز تتمسح معاه
+            val contextWrapper = object : ContextWrapper(context) {
+                override fun getDatabasePath(name: String): File {
+                    return File(cacheDir, name)
+                }
+            }
+
+            val databaseProvider = StandaloneDatabaseProvider(contextWrapper)
+            simpleCache = SimpleCache(cacheDirectory, evictor, databaseProvider)
+        }
+        return simpleCache!!
+    }
+
+    @Synchronized
+    fun releaseCache() {
+        simpleCache?.release()
+        simpleCache = null
+    }
+
+    fun getCacheDataSourceFactory(context: Context, headers: Map<String, String>): DataSource.Factory {
+        val userAgent = headers["User-Agent"] ?: headers["user-agent"]
+            ?: "TDMuaNEW999"
+
+        val cleanHeaders = headers.filterKeys { !it.equals("User-Agent", ignoreCase = true) }
+
+        val okHttpDataSourceFactory = OkHttpDataSource.Factory(PlayerNetworkManager.okHttpClient)
+            .setUserAgent(userAgent)
+            .setDefaultRequestProperties(cleanHeaders)
+
+        val baseDataSourceFactory = DefaultDataSource.Factory(context, okHttpDataSourceFactory)
+
+        return CacheDataSource.Factory()
+            .setCache(getCache(context))
+            .setUpstreamDataSourceFactory(baseDataSourceFactory)
+            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+    }
+}

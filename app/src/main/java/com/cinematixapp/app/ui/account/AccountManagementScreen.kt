@@ -1,0 +1,417 @@
+package com.cinematixapp.app.ui.account
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.cinematixapp.app.ui.theme.CinematixCyan
+import com.cinematixapp.app.ui.theme.CinematixGradientGreen
+import com.cinematixapp.app.utils.PremiumBackgroundGradient
+import com.cinematixapp.app.utils.glassMorphism
+
+@Composable
+fun AccountManagementScreen(
+    onBackClick: () -> Unit = {},
+    viewModel: ProfileViewModel = viewModel()
+) {
+    val context = LocalContext.current
+    
+    // Load initial data
+    LaunchedEffect(Unit) {
+        viewModel.loadProfileData(context)
+    }
+    
+    // Bind to ViewModel
+    val storedFirstName by viewModel.userName.collectAsState()
+    val storedLastName by viewModel.userLastName.collectAsState()
+    val storedGender by viewModel.userGender.collectAsState()
+    val storedYear by viewModel.userBirthYear.collectAsState()
+    val storedMonth by viewModel.userBirthMonth.collectAsState()
+    val storedEmail by viewModel.userEmail.collectAsState()
+
+    // Local Edit State
+    var firstName by remember { mutableStateOf("") }
+    var lastName by remember { mutableStateOf("") }
+    var gender by remember { mutableStateOf("") }
+    var year by remember { mutableStateOf("") }
+    var month by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
+
+    // Sync local state when stored data changes (initial load)
+    LaunchedEffect(storedFirstName, storedLastName) { 
+        firstName = storedFirstName ?: ""
+        lastName = storedLastName ?: ""
+    }
+    LaunchedEffect(storedGender) { gender = storedGender ?: "" }
+    LaunchedEffect(storedYear) { year = storedYear ?: "" }
+    LaunchedEffect(storedMonth) { month = storedMonth ?: "" }
+    LaunchedEffect(storedEmail) { email = storedEmail ?: "" }
+
+    val genderOptions = listOf("ذكر", "أنثى")
+    val monthOptions = listOf("يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر")
+    val yearOptions = (1990..2024).map { it.toString() }.reversed()
+
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(PremiumBackgroundGradient)
+        ) {
+            Scaffold(
+                topBar = {
+                    AccountManagementTopBar(onBackClick)
+                },
+                containerColor = Color.Transparent
+            ) { innerPadding ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    Text(
+                        text = "تعديل معلوماتي الشخصية",
+                        color = Color.White,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Text(
+                        text = "قم بتعديل معلوماتك الشخصية من خلال هذه الصفحة",
+                        color = Color.White.copy(alpha = 0.6f),
+                        fontSize = 14.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(bottom = 32.dp)
+                    )
+
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        EditableProfileInputField(
+                            label = "الاسم الأول",
+                            value = firstName,
+                            onValueChange = { firstName = it },
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        EditableProfileInputField(
+                            label = "اللقب",
+                            value = lastName,
+                            onValueChange = { lastName = it },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(20.dp))
+
+                    ProfileDropdownField(
+                        label = "الجنس",
+                        value = gender,
+                        options = genderOptions,
+                        onValueChange = { gender = it }
+                    )
+
+                    Spacer(modifier = Modifier.height(20.dp))
+
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        EditableProfileInputField(
+                            label = "سنة الميلاد",
+                            value = year,
+                            onValueChange = { year = it },
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        ProfileDropdownField(
+                            label = "شهر الميلاد",
+                            value = month,
+                            options = monthOptions,
+                            onValueChange = { month = it },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(20.dp))
+
+                    EditableProfileInputField(
+                        label = "البريد الإلكتروني",
+                        value = email,
+                        onValueChange = { email = it }
+                    )
+
+                    Spacer(modifier = Modifier.height(48.dp))
+
+                    val hasChanges = firstName != (storedFirstName ?: "") || 
+                                     lastName != (storedLastName ?: "") || 
+                                     gender != (storedGender ?: "") || 
+                                     year != (storedYear ?: "") || 
+                                     month != (storedMonth ?: "") ||
+                                     email != (storedEmail ?: "")
+                    
+                    val saveButtonBrush = if (hasChanges) {
+                        Brush.linearGradient(
+                            colors = listOf(
+                                Color(0xFF007AFF),
+                                Color(0xFF00C7FF)
+                            )
+                        )
+                    } else {
+                        SolidColor(Color.White.copy(alpha = 0.1f))
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .then(
+                                if (hasChanges) {
+                                    Modifier.glassMorphism(RoundedCornerShape(26.dp), baseAlpha = 0.4f)
+                                            .background(saveButtonBrush, RoundedCornerShape(26.dp))
+                                } else {
+                                    Modifier.background(Color.White.copy(alpha = 0.1f), RoundedCornerShape(26.dp))
+                                }
+                            )
+                            .clickable(enabled = hasChanges) { 
+                                viewModel.saveProfileData(context, firstName, lastName, gender, year, month, email)
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "حفظ المعلومات",
+                            color = if (hasChanges) Color.White else Color.White.copy(alpha = 0.5f),
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(40.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun AccountManagementTopBar(onBackClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(horizontal = 8.dp, vertical = 12.dp)
+    ) {
+        Text(
+            text = buildAnnotatedString {
+                withStyle(style = SpanStyle(color = Color.White)) {
+                    append("سينما")
+                }
+                withStyle(
+                    style = SpanStyle(
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(CinematixCyan, CinematixGradientGreen)
+                        )
+                    )
+                ) {
+                    append("تيكس")
+                }
+            },
+            fontSize = 22.sp,
+            fontWeight = FontWeight.ExtraBold,
+            modifier = Modifier.align(Alignment.Center)
+        )
+
+        IconButton(
+            onClick = onBackClick,
+            modifier = Modifier.align(Alignment.CenterStart)
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = "Back",
+                tint = Color.White,
+                modifier = Modifier.size(28.dp)
+            )
+        }
+    }
+}
+
+@Composable
+fun EditableProfileInputField(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    readOnly: Boolean = false
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        readOnly = readOnly,
+        label = {
+            Text(
+                text = label,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium
+            )
+        },
+        textStyle = MaterialTheme.typography.bodyLarge.copy(
+            color = if (readOnly) Color.White.copy(alpha = 0.6f) else Color.White,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Medium,
+            textDirection = androidx.compose.ui.text.style.TextDirection.Content
+        ),
+        modifier = modifier
+            .fillMaxWidth()
+            .height(62.dp), // Fixed Height for all inputs
+        singleLine = true,
+        shape = RoundedCornerShape(12.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedTextColor = Color.White,
+            unfocusedTextColor = Color.White,
+            focusedBorderColor = CinematixCyan,
+            unfocusedBorderColor = Color.White.copy(alpha = 0.2f),
+            focusedLabelColor = CinematixCyan,
+            unfocusedLabelColor = Color.White.copy(alpha = 0.5f),
+            cursorColor = CinematixCyan,
+            focusedContainerColor = Color.White.copy(alpha = 0.05f),
+            unfocusedContainerColor = Color.White.copy(alpha = 0.05f)
+        )
+    )
+}
+
+@Composable
+fun ReadOnlyProfileInputField(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .glassMorphism(RoundedCornerShape(16.dp), baseAlpha = 0.08f)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.Start
+        ) {
+            Text(
+                text = label,
+                color = Color.White.copy(alpha = 0.6f),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = value,
+                color = Color.White.copy(alpha = 0.7f),
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium
+            )
+        }
+    }
+}
+
+@Composable
+fun ProfileDropdownField(
+    label: String,
+    value: String,
+    options: List<String>,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var expanded by remember { mutableStateOf(false) }
+
+    Box(modifier = modifier) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = {},
+            readOnly = true,
+            label = {
+                Text(
+                    text = label,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            },
+            textStyle = MaterialTheme.typography.bodyLarge.copy(
+                color = Color.White,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+                textDirection = androidx.compose.ui.text.style.TextDirection.Content
+            ),
+            trailingIcon = {
+                Icon(
+                    imageVector = Icons.Default.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.5f),
+                    modifier = Modifier.size(22.dp)
+                )
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(62.dp) // Same fixed height
+                .clickable { expanded = true },
+            enabled = false, // We use Box clickable instead
+            shape = RoundedCornerShape(12.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                disabledTextColor = Color.White,
+                disabledBorderColor = Color.White.copy(alpha = 0.2f),
+                disabledLabelColor = Color.White.copy(alpha = 0.5f),
+                disabledContainerColor = Color.White.copy(alpha = 0.05f)
+            )
+        )
+
+        // Actual clickable overlay
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .clickable { expanded = true }
+        )
+
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier
+                .background(Color(0xFF1B232D))
+                .heightIn(max = 250.dp)
+        ) {
+            options.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(text = option, color = Color.White) },
+                    onClick = {
+                        onValueChange(option)
+                        expanded = false
+                    }
+                )
+            }
+        }
+    }
+}
