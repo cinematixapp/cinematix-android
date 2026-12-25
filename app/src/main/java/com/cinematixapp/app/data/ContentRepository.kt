@@ -42,6 +42,10 @@ class ContentRepository private constructor() {
             }
         }
 
+        // سقف الكتالوج بالمعرّف لا بتاريخ التحديث: كل وثيقة لها معرّف، فلا تُسقط
+        // ترتيبٌ وثيقةً ينقصها updatedAt كما كان يحدث سابقاً
+        private const val CATALOG_LIMIT = 1500L
+
         private val firestoreInstance: FirebaseFirestore by lazy {
             FirebaseFirestore.getInstance().apply {
                 try {
@@ -230,6 +234,8 @@ class ContentRepository private constructor() {
             // والحد كان يجعل كل ما بعد أول ٥٠٠ عملاً غير قابل للوصول من البحث أو التصفح.
             // الترتيب المطلوب للواجهة يتم في الذاكرة عبر effectiveUpdateDate.
             catalogListener = firestore.collection("content")
+                .orderBy(FieldPath.documentId())
+                .limit(CATALOG_LIMIT)
                 .addSnapshotListener { snapshot, error ->
                     if (error != null) {
                         android.util.Log.e("ContentRepository", "Catalog listener error: ${error.message}")
@@ -793,7 +799,11 @@ class ContentRepository private constructor() {
             val isFromCache = pinnedWrapper.isFromCache || allContentWrapper.isFromCache
 
             if (pinnedItems.isEmpty()) {
-                val fallback = allContent.take(5).map { it.applyLatestSeasonData() }
+                // الأحدث لا الأقدم: take(5) بلا ترتيب يعطي أقل معرّفات لا أحدث الأعمال
+                val fallback = allContent
+                    .sortedByDescending { it.effectiveUpdateDate }
+                    .take(5)
+                    .map { it.applyLatestSeasonData() }
                 return@combine DataWithMetadata(fallback, isFromCache)
             }
 

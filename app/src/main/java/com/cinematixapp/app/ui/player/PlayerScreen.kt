@@ -571,8 +571,8 @@ fun ProfessionalPlayer(
 
     // إن كان العمل منزّلاً ومصدَّراً إلى الجهاز نقرأ الملف المحلي مباشرة،
     // فلا شبكة ولا كاش ولا انتظار
-    val localPlaybackUri = remember(state.videoUrl, state.contentId) {
-        DownloadsRepository.localUriFor(state.contentId)
+    val localPlaybackUri = remember(state.videoUrl, state.contentId, state.type) {
+        DownloadsRepository.localUriFor(context, state.contentId, state.type)
     }
     val effectiveVideoUri = localPlaybackUri ?: state.videoUrl
 

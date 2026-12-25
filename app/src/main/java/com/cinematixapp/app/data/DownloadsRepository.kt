@@ -49,10 +49,16 @@ import java.util.concurrent.Executors
 @OptIn(UnstableApi::class)
 object DownloadsRepository {
     private const val TAG = "DownloadsRepository"
+    // Media3 1.10.1 لا يعرف إيقافاً لكل تنزيل: الإيقاف والاستئناف عبر setStopReason.
+    // Download يعرّف STOP_REASON_NONE = 0 فقط، وأي قيمة غير صفرية تعني متوقف.
+    private const val STOP_REASON_USER = 1
+    private const val STOP_REASON_STALL = 2
     private const val EXPORT_DIR = "Cinematix"
     // سقف كاش التنزيلات: الكاش لا يحمل إلا ما لم يُصدَّر بعد، فالنسخة الواحدة
     // تُنقل إلى مجلد الأفلام وتُحرَّر؛ والسقف يمنع تراكم تنزيلات معلّقة
     private const val CACHE_CAP_BYTES = 4L * 1024 * 1024 * 1024
+    // أقل مساحة حرة نقبل البدء عندها، حتى لا يمتلئ الجهاز في منتصف تنزيل
+    private const val MIN_FREE_BYTES = 2L * 1024 * 1024 * 1024
 
     data class DownloadItemUi(
         val id: String,
@@ -70,11 +76,13 @@ object DownloadsRepository {
         val exportedUri: String? = null,
         val failureNote: String? = null
     ) {
+        // STATE_STOPPED هو «موقوف مؤقتاً» في Media3 1.10.1؛ وSTATE_QUEUED انتظار لا إيقاف
         val isActive: Boolean
-            get() = state == Download.STATE_DOWNLOADING || state == Download.STATE_QUEUED
+            get() = state == Download.STATE_DOWNLOADING || state == Download.STATE_QUEUED ||
+                state == Download.STATE_STOPPED || state == Download.STATE_RESTARTING
+        val isQueued: Boolean get() = state == Download.STATE_QUEUED
         val isComplete: Boolean get() = state == Download.STATE_COMPLETED
-        val isPaused: Boolean
-            get() = state == Download.STATE_QUEUED || state == Download.STATE_RESTARTING
+        val isPaused: Boolean get() = state == Download.STATE_STOPPED
         val isReady: Boolean get() = exportedUri != null || state == Download.STATE_COMPLETED
     }
 
@@ -100,6 +108,11 @@ object DownloadsRepository {
     private val failureNotes = mutableMapOf<String, String>()
     private var watchdogStarted = false
     private var pendingExportChecked = false
+
+    /** سبب آخر رفض لبدء تنزيل، تعرضه الشاشة بدل «تعذّر بدء التنزيل» المبهم. */
+    @Volatile
+    var lastEnqueueError: String? = null
+        private set
 
     private val _downloads = MutableStateFlow<List<DownloadItemUi>>(emptyList())
     val downloads: StateFlow<List<DownloadItemUi>> = _downloads.asStateFlow()
@@ -165,11 +178,38 @@ object DownloadsRepository {
         return cache
     }
 
-    /** مسار التشغيل المحلي إن كان التنزيل جاهزاً (ملف عام أو نسخة كاش). */
-    fun localUriFor(contentId: String): String? {
-        val raw = metadata.entries.firstOrNull { it.value.contentId == contentId }?.value?.exportedUri
-            ?: return null
+    /**
+     * مسار التشغيل المحلي إن كان العمل منزّلاً ومصدَّراً.
+     * يطابق المعرّف والنوع معاً، فإعلان فيلم منزَّل لا يُشغّل الفيلم نفسه.
+     * ويضمن أن المدير مهيّأ قبل القراءة، فلا يمر مشغل فُتح مبكراً إلى الشبكة بصمت.
+     */
+    fun localUriFor(context: Context, contentId: String, contentType: String): String? {
+        if (contentType == "trailer") return null
+        if (manager == null) manager(context)
+        val raw = metadata.entries.firstOrNull {
+            it.value.contentId == contentId && it.value.contentType == contentType
+        }?.value?.exportedUri ?: return null
+        if (!exportedExists(context, raw)) {
+            Log.w(TAG, "Exported file is gone, clearing: $raw")
+            metadata.entries.firstOrNull { it.value.exportedUri == raw }?.let {
+                it.value.exportedUri = null
+            }
+            persistMeta()
+            return null
+        }
         return if (raw.startsWith("/")) "file://$raw" else raw
+    }
+
+    private fun exportedExists(context: Context, raw: String): Boolean {
+        return try {
+            if (raw.startsWith("content://")) {
+                context.contentResolver.openAssetFileDescriptor(Uri.parse(raw), "r")?.use { true } ?: false
+            } else {
+                File(if (raw.startsWith("file://")) Uri.parse(raw).path ?: raw else raw).exists()
+            }
+        } catch (e: Exception) {
+            false
+        }
     }
 
     private fun upstreamFactory(): DataSource.Factory =
@@ -187,22 +227,47 @@ object DownloadsRepository {
         url: String,
         headers: Map<String, String>?
     ): Boolean {
+        lastEnqueueError = null
         val ctx = appContext ?: return false
         if (url.isEmpty()) return false
         manager(ctx) ?: return false
 
+        // القيد الحقيقي هو المساحة الحرة على القرص، لا حجم الكاش وحده
+        val storageRoot = ctx.getExternalFilesDir(null) ?: ctx.filesDir
+        if (storageRoot.usableSpace < MIN_FREE_BYTES) {
+            lastEnqueueError = "المساحة الحرة لا تكفي لبدء التنزيل"
+            Log.e(TAG, "Not enough free space: ${storageRoot.usableSpace} bytes")
+            return false
+        }
         cache?.let { c ->
             if (c.spaceUsed > CACHE_CAP_BYTES) {
+                lastEnqueueError = "كاش التنزيلات ممتلئ، احذف تنزيلاً أو انتظر اكتمال النسخ"
                 Log.e(TAG, "Download cache cap reached: ${c.spaceUsed} bytes")
                 return false
             }
         }
 
+        // إعادة تنزيل عمل مُصدَّر: نحرر الملف القديم أولاً حتى لا يبقى يتيماً في مجلد الأفلام
+        metadata.entries.firstOrNull {
+            it.value.contentId == contentId && it.value.contentType == contentType
+        }?.let { (oldId, oldMeta) ->
+            deleteExportedCopy(ctx, oldMeta.exportedUri)
+            try {
+                manager?.removeDownload(oldId)
+            } catch (e: Exception) {
+                Log.w(TAG, "remove before re-download failed: ${e.message}")
+            }
+            metadata.remove(oldId)
+            failureNotes.remove(oldId)
+            verifyRetried.remove(oldId)
+        }
+
         val id = downloadId(contentId, url)
-        metadata[id] = Meta(contentId, title, poster, contentType, url, headers ?: emptyMap())
+        val meta = Meta(contentId, title, poster, contentType, url, headers ?: emptyMap())
+        metadata[id] = meta
         persistMeta()
         failureNotes.remove(id)
-        return startDownload(ctx, id, metadata[id]!!)
+        return startDownload(ctx, id, meta)
     }
 
     private fun startDownload(ctx: Context, id: String, meta: Meta): Boolean {
@@ -232,9 +297,16 @@ object DownloadsRepository {
     fun pause(id: String) {
         val ctx = appContext ?: return
         try {
-            DownloadService.sendPauseDownload(ctx, CinematixDownloadService::class.java, id, false)
+            DownloadService.sendSetStopReason(
+                ctx, CinematixDownloadService::class.java, id, STOP_REASON_USER, false
+            )
         } catch (e: Exception) {
-            Log.e(TAG, "pause failed: ${e.message}")
+            Log.w(TAG, "sendSetStopReason(pause) refused (${e.message}), applying directly")
+            try {
+                manager?.setStopReason(id, STOP_REASON_USER)
+            } catch (e2: Exception) {
+                Log.e(TAG, "setStopReason(pause) failed: ${e2.message}")
+            }
         }
     }
 
@@ -242,13 +314,15 @@ object DownloadsRepository {
         val ctx = appContext ?: return
         failureNotes.remove(id)
         try {
-            DownloadService.sendResumeDownload(ctx, CinematixDownloadService::class.java, id, true)
+            DownloadService.sendSetStopReason(
+                ctx, CinematixDownloadService::class.java, id, Download.STOP_REASON_NONE, true
+            )
         } catch (e: Exception) {
-            Log.w(TAG, "sendResumeDownload refused (${e.message}), resuming directly")
+            Log.w(TAG, "sendSetStopReason(resume) refused (${e.message}), applying directly")
             try {
-                manager?.resumeDownload(id)
+                manager?.setStopReason(id, Download.STOP_REASON_NONE)
             } catch (e2: Exception) {
-                Log.e(TAG, "resumeDownload failed: ${e2.message}")
+                Log.e(TAG, "setStopReason(resume) failed: ${e2.message}")
             }
         }
     }
@@ -271,9 +345,6 @@ object DownloadsRepository {
         persistMeta()
         refresh()
     }
-
-    fun itemFor(contentId: String): DownloadItemUi? =
-        _downloads.value.firstOrNull { it.contentId == contentId }
 
     fun refreshNow() = refresh()
 
@@ -375,6 +446,7 @@ object DownloadsRepository {
             // بعد أول قراءة للفهرس: أكمل أي نسخ إلى مجلد الأفلام لم يتم قبل إغلاق التطبيق
             if (!pendingExportChecked) {
                 pendingExportChecked = true
+                appContext?.let { verifyExportedCopies(it) }
                 retryPendingExports()
             }
         }, executor)
@@ -451,12 +523,12 @@ object DownloadsRepository {
                                 if (count >= 2) {
                                     Log.e(TAG, "Download stalled twice: $id")
                                     failureNotes[id] = "توقف التنزيل، اضغط استئناف للمحاولة"
-                                    m.pauseDownload(id)
+                                    m.setStopReason(id, STOP_REASON_STALL)
                                     stallCounts.remove(id)
                                 } else {
                                     Log.w(TAG, "Download stalled, retrying: $id")
-                                    m.pauseDownload(id)
-                                    m.resumeDownload(id)
+                                    m.setStopReason(id, STOP_REASON_STALL)
+                                    m.setStopReason(id, Download.STOP_REASON_NONE)
                                 }
                             }
                         } finally {
@@ -472,6 +544,23 @@ object DownloadsRepository {
     }
 
     // ------------------------------------------------------------------ export
+
+    /**
+     * صفوف تشير إلى ملفات حُذفت من المعرض: تُنظَّف مرة واحدة عند الإقلاع،
+     * فلا يظهر تنزيل «جاهز» لملف لم يبق له وجود.
+     */
+    private fun verifyExportedCopies(context: Context) {
+        val dead = metadata.filterValues { meta ->
+            meta.exportedUri != null && !exportedExists(context, meta.exportedUri!!)
+        }.keys
+        if (dead.isEmpty()) return
+        dead.forEach {
+            metadata[it]?.exportedUri = null
+            metadata.remove(it)
+        }
+        persistMeta()
+        Log.d(TAG, "Dropped ${dead.size} downloads whose exported file is gone")
+    }
 
     private fun retryPendingExports() {
         val pending = metadata.filterValues { it.exportedUri == null }.keys
@@ -500,6 +589,9 @@ object DownloadsRepository {
                     .createDataSource()
 
                 val exportedUri: String = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    // إن قُتل التطبيق بين الإدراج والحفظ بقي صف قديم؛ نمسحه قبل الإدراج
+                    // حتى لا يصبح للملف نسختان في المعرض
+                    deleteExistingExport(resolver, fileName)
                     val values = ContentValues().apply {
                         put(MediaStore.Video.Media.DISPLAY_NAME, fileName)
                         put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
@@ -558,6 +650,26 @@ object DownloadsRepository {
             }
         } finally {
             dataSource.close()
+        }
+    }
+
+    private fun deleteExistingExport(resolver: android.content.ContentResolver, fileName: String) {
+        try {
+            val collection = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            val selection = "${MediaStore.Video.Media.DISPLAY_NAME} = ? AND " +
+                "${MediaStore.Video.Media.RELATIVE_PATH} LIKE ?"
+            val args = arrayOf(fileName, "%$EXPORT_DIR%")
+            resolver.query(collection, arrayOf(MediaStore.Video.Media._ID), selection, args, null)
+                ?.use { cursor ->
+                    val idCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media._ID)
+                    while (cursor.moveToNext()) {
+                        val uri = android.content.ContentUris.withAppendedId(collection, cursor.getLong(idCol))
+                        resolver.delete(uri, null, null)
+                        Log.d(TAG, "Removed stale export row: $uri")
+                    }
+                }
+        } catch (e: Exception) {
+            Log.w(TAG, "deleteExistingExport failed: ${e.message}")
         }
     }
 

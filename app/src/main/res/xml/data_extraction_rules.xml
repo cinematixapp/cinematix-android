@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- النسخ الاحتياطي مغلق (allowBackup=false). هذه القواعد تمنع أيضاً نقل بيانات
-     التطبيق بين الأجهزة على أندرويد 12+، فلا يخرج هاش رمز الدخول ولا معرّف التثبيت. -->
+     التطبيق بين الأجهزة على أندرويد 12+، فلا يخرج هاش رمز الدخول ولا معرّف التثبيت.
+     نطاقات مسموحة فقط: root, file, database, sharedpref, external. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="root" path="." />
@@ -8,8 +9,6 @@
         <exclude domain="database" path="." />
         <exclude domain="sharedpref" path="." />
         <exclude domain="external" path="." />
-        <exclude domain="cache" path="." />
-        <exclude domain="no_backup" path="." />
     </cloud-backup>
     <device-transfer>
         <exclude domain="root" path="." />
@@ -17,7 +16,5 @@
         <exclude domain="database" path="." />
         <exclude domain="sharedpref" path="." />
         <exclude domain="external" path="." />
-        <exclude domain="cache" path="." />
-        <exclude domain="no_backup" path="." />
     </device-transfer>
 </data-extraction-rules>

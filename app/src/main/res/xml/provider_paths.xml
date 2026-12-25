@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- التحديث فقط: مجلد التنزيلات العام، لا كل مساحة الجهاز -->
-    <external-path name="downloads" path="Download/" />
+    <!-- ملف التحديث فقط، من مجلد التطبيق الخاص: لا مساحة مشتركة ولا كاش -->
+    <external-files-path name="update" path="Download/" />
 </paths>

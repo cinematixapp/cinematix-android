@@ -8,8 +8,8 @@ import com.cinematixapp.app.data.Content
 import com.cinematixapp.app.data.PlaybackProgress
 import com.cinematixapp.app.data.ContentDataSource
 import com.cinematixapp.app.data.DataSource
+import com.cinematixapp.app.data.appWriteScope
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -170,19 +170,22 @@ class ProfileViewModel : ViewModel() {
             prefs.saveUserEmail(email)
             avatar?.let { prefs.saveUserAvatar(it) }
 
-            // الحفظ يمر من واجهة البيانات
+            // الحفظ يمر من واجهة البيانات، في نطاق يعيش مع العملية: الخروج من
+            // الشاشة كان يلغي الكتابة قبل أن تصل
             val userId = FirebaseAuth.getInstance().currentUser?.uid
             if (userId != null) {
-                val saved = repository.updateUserProfile(
-                    uid = userId,
-                    firstName = firstName,
-                    lastName = lastName,
-                    gender = gender,
-                    birthYear = year,
-                    birthMonth = month,
-                    email = email
-                )
-                android.util.Log.d("ProfileViewModel", "Profile saved to backend: $saved")
+                appWriteScope.launch {
+                    val saved = repository.updateUserProfile(
+                        uid = userId,
+                        firstName = firstName,
+                        lastName = lastName,
+                        gender = gender,
+                        birthYear = year,
+                        birthMonth = month,
+                        email = email
+                    )
+                    android.util.Log.d("ProfileViewModel", "Profile saved to backend: $saved")
+                }
             }
         }
     }

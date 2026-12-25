@@ -59,6 +59,9 @@ class HomeViewModel : ViewModel() {
     private val startupAdsQueue = mutableListOf<com.cinematixapp.app.data.StartupAd>()
 
     companion object {
+        // اسم ملف التحديث في مجلد التطبيق الخاص
+        private const val UPDATE_APK_NAME = "Cinematix_Update.apk"
+
         private val sessionTop10Cache = java.util.concurrent.ConcurrentHashMap<String, List<Content>>()
         private val _currentPlaybackData = MutableStateFlow<PlaybackSessionData?>(null)
         val currentPlaybackData: StateFlow<PlaybackSessionData?> = _currentPlaybackData.asStateFlow()
@@ -167,8 +170,12 @@ class HomeViewModel : ViewModel() {
         if (isDownloadComplete) { installApkManually(context); return }
         isDownloading = true
         try {
+            // مجلد التطبيق الخاص لا مجلد التنزيلات العام: على أندرويد 11+
+            // لا نستطيع قراءة الملف العام لنفحص توقيعه، وهنا نقرأه دائماً
             val request = DownloadManager.Request(Uri.parse(url))
-                .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "Cinematix_Update.apk")
+                .setDestinationInExternalFilesDir(
+                    context, Environment.DIRECTORY_DOWNLOADS, UPDATE_APK_NAME
+                )
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             val downloadManager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
             val id = downloadManager.enqueue(request)
@@ -197,7 +204,12 @@ class HomeViewModel : ViewModel() {
     }
 
     private fun installApkManually(context: Context) {
-        val file = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Cinematix_Update.apk")
+        val dir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+        if (dir == null) {
+            isDownloadComplete = false
+            return
+        }
+        val file = File(dir, UPDATE_APK_NAME)
         if (!file.exists()) {
             isDownloadComplete = false
             return
@@ -218,16 +230,39 @@ class HomeViewModel : ViewModel() {
         })
     }
 
+    /**
+     * الملف ليس تحديثاً لمجرد أنه APK: يجب أن يكون حزمتنا، بنفس مفتاح التوقيع،
+     * وبرقم إصدار أعلى من المثبَّت. غير ذلك لا يُعرض المثبّت أصلاً.
+     */
     @Suppress("DEPRECATION")
     private fun hasSameSignatureAsInstalled(context: Context, apk: File): Boolean {
         return try {
             val pm = context.packageManager
-            val installed = pm.getPackageInfo(context.packageName, android.content.pm.PackageManager.GET_SIGNATURES)
-                .signatures?.firstOrNull()?.toCharsString()
-            val candidate = pm.getPackageArchiveInfo(
+            val installedInfo = pm.getPackageInfo(
+                context.packageName,
+                android.content.pm.PackageManager.GET_SIGNATURES
+            )
+            val archiveInfo = pm.getPackageArchiveInfo(
                 apk.absolutePath,
                 android.content.pm.PackageManager.GET_SIGNATURES
-            )?.signatures?.firstOrNull()?.toCharsString()
+            )
+
+            if (archiveInfo == null || archiveInfo.packageName != context.packageName) {
+                android.util.Log.e("HomeViewModel", "Archive is not this package")
+                return false
+            }
+            val installedCode = androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(installedInfo)
+            val archiveCode = androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(archiveInfo)
+            if (archiveCode <= installedCode) {
+                android.util.Log.e(
+                    "HomeViewModel",
+                    "Archive version $archiveCode is not newer than installed $installedCode"
+                )
+                return false
+            }
+
+            val installed = installedInfo.signatures?.firstOrNull()?.toCharsString()
+            val candidate = archiveInfo.signatures?.firstOrNull()?.toCharsString()
             installed != null && candidate != null && installed == candidate
         } catch (e: Exception) {
             android.util.Log.e("HomeViewModel", "Signature check failed: ${e.message}")

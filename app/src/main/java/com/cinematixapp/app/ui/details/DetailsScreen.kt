@@ -158,7 +158,11 @@ fun DetailsScreen(
                 )
                 Toast.makeText(
                     context,
-                    if (ok) "بدأ التنزيل، تابع التقدم من صفحة التنزيلات" else "تعذّر بدء التنزيل",
+                    if (ok) {
+                        "بدأ التنزيل، تابع التقدم من صفحة التنزيلات"
+                    } else {
+                        DownloadsRepository.lastEnqueueError ?: "تعذّر بدء التنزيل"
+                    },
                     Toast.LENGTH_SHORT
                 ).show()
             }

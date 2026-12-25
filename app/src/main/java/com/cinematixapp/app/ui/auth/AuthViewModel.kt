@@ -5,7 +5,6 @@ import androidx.lifecycle.viewModelScope
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.UserProfileChangeRequest
-import com.google.firebase.firestore.FirebaseFirestore
 import com.cinematixapp.app.PreferencesManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -47,6 +46,14 @@ class AuthViewModel : ViewModel() {
 
                 // حالة الأدمن تُقرأ خلف واجهة البيانات، لا من Firestore مباشرة
                 val profile = repository.fetchUserProfile(user.uid)
+                if (profile == null) {
+                    // حساب سُجّل ووثيقته لم تُكتب (انقطاع أثناء التسجيل): تُنشأ هنا
+                    repository.createUserProfile(
+                        user.uid,
+                        user.displayName ?: "",
+                        user.email ?: ""
+                    )
+                }
                 val prefs = PreferencesManager.getInstance(context)
                 prefs.saveAdminStatus(profile?.isAdmin == true)
                 
@@ -79,7 +86,14 @@ class AuthViewModel : ViewModel() {
 
                 val newUser = result.user
                     ?: throw IllegalStateException("auth-user-missing")
-                repository.createUserProfile(newUser.uid, name, email)
+                // لا نعلن نجاح التسجيل ووثيقة المستخدم لم تُكتب: الحساب سيبقى بلا
+                // users/{uid} وبلا حالة أدمن، وهذا أسوأ من رسالة خطأ. محاولة ثانية
+                // سريعة، وإن فشلت يُصلَح النقص عند أول تسجيل دخول
+                val created = repository.createUserProfile(newUser.uid, name, email) ||
+                    repository.createUserProfile(newUser.uid, name, email)
+                if (!created) {
+                    throw IllegalStateException("profile-create-failed")
+                }
                 
                 val prefs = PreferencesManager.getInstance(context)
                 prefs.saveAdminStatus(false)
@@ -113,6 +127,8 @@ class AuthViewModel : ViewModel() {
             message.contains("email-already-in-use") -> "البريد الإلكتروني مستخدم بالفعل"
             message.contains("invalid-email") -> "بريد إلكتروني غير صالح"
             message.contains("weak-password") -> "كلمة المرور ضعيفة جداً"
+            message.contains("profile-create-failed") ->
+                "تم إنشاء الحساب لكن تعذّر حفظ ملفك الشخصي. سجّل الدخول وسيُستكمل تلقائياً"
             else -> "حدث خطأ غير متوقع: ${e.localizedMessage}"
         }
     }

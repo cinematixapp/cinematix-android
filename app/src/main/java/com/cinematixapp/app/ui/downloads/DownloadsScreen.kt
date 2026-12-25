@@ -163,7 +163,7 @@ private fun DownloadRow(
                 color = if (item.state == Download.STATE_FAILED) Color(0xFFFF6B6B) else Color.White.copy(0.7f),
                 fontSize = 12.sp
             )
-            if (item.isActive || item.isPaused) {
+            if (item.isActive) {
                 Spacer(Modifier.height(8.dp))
                 LinearProgressIndicator(
                     progress = { (item.progress / 100f).coerceIn(0f, 1f) },
@@ -184,7 +184,7 @@ private fun DownloadRow(
                 IconButton(onClick = onPlay) {
                     Icon(Icons.Default.PlayArrow, contentDescription = "تشغيل", tint = CinematixCyan)
                 }
-            } else if (item.state == Download.STATE_DOWNLOADING) {
+            } else if (item.state == Download.STATE_DOWNLOADING || item.state == Download.STATE_QUEUED) {
                 IconButton(onClick = onPause) {
                     Icon(Icons.Default.Pause, contentDescription = "إيقاف مؤقت", tint = Color.White)
                 }
@@ -210,6 +210,7 @@ private fun stateLabel(item: DownloadItemUi): String {
         }
         Download.STATE_DOWNLOADING -> "جاري التنزيل ${item.progress.toInt()}٪"
         Download.STATE_QUEUED -> "بانتظار التنزيل"
+        Download.STATE_STOPPED -> "متوقف مؤقتاً، اضغط استئناف للمتابعة"
         Download.STATE_RESTARTING -> "إعادة المحاولة"
         Download.STATE_REMOVING -> "جاري الحذف"
         Download.STATE_FAILED -> when (item.failureReason) {

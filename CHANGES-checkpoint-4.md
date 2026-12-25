@@ -1,6 +1,6 @@
 # Checkpoint 4 — response to the adversary review
 
-Baseline: `4065423` (source as delivered). Commits: `c362813` cp1, `80f67af` cp2, `7961b01` cp3, `30cc55b` cp4.
+Baseline: `4065423` (source as delivered). Commits: `c362813` cp1, `80f67af` cp2, `7961b01` cp3, `fd2d969` cp4.
 `CHECKPOINT-4.diff` is the cumulative diff from the baseline to checkpoint 4. The zip now contains `.git`.
 
 **Build status: not compiled.** There is no Android SDK, no Gradle and no route to Maven in this environment, so nothing here is a build result. What was checked instead: brace/paren balance on all 39 Kotlin files, every `repository.<member>` call resolved against the interface, no Firestore type left in the interface, no `FirebaseFirestore.getInstance()` left in `ui/`, and each edited file restored to its original line-ending style so the diff shows real changes only.

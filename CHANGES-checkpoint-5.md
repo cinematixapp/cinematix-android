@@ -1,0 +1,37 @@
+# Checkpoint 5 — second adversary pass
+
+Baseline `4065423`; checkpoints: `c362813` cp1, `80f67af` cp2, `7961b01` cp3, `fd2d969` cp4, and cp5 is the last commit in `git log`.
+`CHECKPOINT-5.diff` is the cumulative diff from the baseline. The zip carries `.git`.
+
+**Still not compiled.** No Android SDK, no Gradle, no route to Maven here, so nothing below is a build result. Checked instead: brace/paren balance, every `repository.<member>` resolving to the interface, no Firestore type in the interface, no direct Firestore call in `ui/`, no remaining call to a Media3 API that 1.10.1 does not have, and every edited file restored to its original line endings.
+
+## Per item
+
+| # | Item | Result |
+|---|---|---|
+| 1 | `sendPauseDownload` / `sendResumeDownload` / `pauseDownload(id)` / `resumeDownload(id)` do not exist in Media3 1.10.1 | **Fixed.** All six call sites now use the stop-reason API: `DownloadService.sendSetStopReason(ctx, CinematixDownloadService::class.java, id, reason, foreground)` with `STOP_REASON_USER = 1` to pause and `Download.STOP_REASON_NONE` to resume, and `DownloadManager.setStopReason(id, reason)` as the direct fallback. The watchdog uses `STOP_REASON_STALL = 2` the same way. `grep` for the four removed names returns nothing. |
+| 2 | A paused download is `STATE_STOPPED`, not `STATE_QUEUED` | **Fixed.** `isPaused` is `STATE_STOPPED` only; `isQueued` is `STATE_QUEUED`; `isActive` covers downloading, queued, stopped and restarting so a paused row keeps its progress bar. The label for `STATE_STOPPED` is «متوقف مؤقتاً، اضغط استئناف للمتابعة». |
+| 3 | PlayerScreen took the local file by content id alone, so a trailer played the whole film | **Fixed.** `localUriFor` now takes the context, the content id **and** the type, returns null for `"trailer"`, and matches the stored entry on id and type together. The player passes `state.type`, which is the same `"trailer" / "episode" / "movie"` vocabulary the download path stores. |
+| 4 | `metadata[id]!!` came back | **Fixed.** `enqueue` holds the `Meta` it just created and passes it; no `!!` in the file. |
+| 5 | The cap was measured on cache used, a hit gave no reason, and `localUriFor` read memory without ensuring init | **Fixed.** The check is now free space on the volume that holds both the cache and the export (needs 2 GB), with the 4 GB cache cap kept as a second guard. Each refusal sets `lastEnqueueError` and the download button shows it instead of «تعذّر بدء التنزيل». `localUriFor` calls `manager(context)` when the manager is not up yet, so a player opened early reads the file instead of silently streaming. |
+| 6 | Re-downloading an exported title orphaned the old file in Movies | **Fixed.** `enqueue` finds any existing entry for the same content id and type, deletes its exported file, removes its download and its metadata before starting the new one. |
+| 7 | Export retry could write a second copy after a process death between the MediaStore insert and `persistMeta`; a file deleted from the gallery left a dead row | **Fixed as far as it can be without a device.** Before inserting, the export deletes any existing MediaStore row with the same display name in `Movies/Cinematix`, so a retry replaces rather than duplicates. On the first index read after start, every exported entry is checked for existence; missing files have their `exportedUri` cleared and the entry dropped, so no dead row is shown. **Left over:** a file deleted from the gallery while the app is running stays listed until the next start or until that title's playback asks for it, and a copy killed mid-write leaves a pending MediaStore row that is only cleaned by the next export attempt for that name. Both need a device to prove. |
+| 8 | `createUserProfile`'s Boolean was ignored, so signup could "succeed" with no `users/{uid}` | **Fixed.** A false result throws, after one immediate retry, and the error text says the account exists but the profile did not save. The sign-in path now creates the missing document when `fetchUserProfile` returns null, so the retry the message promises actually happens. |
+| 9 | `updateUserProfile` awaited inside `viewModelScope`, so backing out cancelled the write | **Fixed.** The write moved to `data/AppScope.kt`, a process-lifetime `appWriteScope`; the local preferences still save in `viewModelScope`. New file, no dependency. |
+| 10 | Three unused `FirebaseFirestore` imports and an unused `Timestamp` import | **Fixed.** Removed from `AuthViewModel`, `ProfileViewModel`, `RequestContentViewModel` and `DetailsViewModel`. |
+| 11 | The signature check compared only the first signature | **Fixed.** It now also requires `archiveInfo.packageName == context.packageName` and `longVersionCode` strictly greater than the installed one, before comparing the signer certificate. |
+| 12 | The APK was read by `File` path out of public Downloads, which is not guaranteed on Android 11+ | **Fixed.** The download now lands in the app's own external files dir (`setDestinationInExternalFilesDir(context, DIRECTORY_DOWNLOADS, …)`), which the app can always read, so `exists()`, the signature check and `File.delete()` all work on every version, and FileProvider serves it from there. `provider_paths.xml` follows: only `external-files-path` `Download/`. |
+| 13 | `cache` and `no_backup` are not valid domains in the backup rule files, so a parse failure would drop the whole file | **Fixed.** Both files use only `root`, `file`, `database`, `sharedpref`, `external`. **How to verify:** `adb shell bmgr backupnow com.cinematixapp.app` then `adb logcat -s BackupManagerService BackupRestoreAgent` — a malformed rule file is logged as a parse failure and the app is skipped, while a good one logs the backup pass for the package; `adb shell dumpsys backup | grep -i cinematix` shows the package's transport state. With `allowBackup="false"` the cloud pass should report nothing to send, which is the intended result. |
+| 14 | Removing the catalog cap is not safe at scale | **Implemented as decided.** The listener is `orderBy(FieldPath.documentId()).limit(1500)`. Every document has an id, so nothing is dropped for a missing `updatedAt`, which was the actual bug. |
+| 15 | The hero fallback picked the five lowest document ids | **Fixed.** It sorts the in-memory catalog by `effectiveUpdateDate` descending and takes five. |
+| 16 | `DownloadsRepository.itemFor` is dead | **Removed.** |
+| 17 | DownloadsScreen labelled a queued download as paused | **Fixed.** `isPaused` no longer includes `STATE_QUEUED`; the progress bar follows `isActive`, and the play/pause button treats queued as active rather than offering a resume that means nothing. |
+| 18 | `CHANGES-checkpoint-4.md` named the wrong cp4 commit | **Fixed** (`fd2d969`), in the file and in the archive. |
+
+## Follow-up, noted not built
+
+Projecting a light catalog document (id, title, poster, type, categories, dates) and loading the full document on the details screen is the right shape for a 1500-document catalog. It changes the document schema and every list's read path, so it is a checkpoint of its own, not a patch inside this one.
+
+## Unchanged from checkpoint 4
+
+No new dependency. `usesCleartextTraffic` left as agreed. OscarTV link scraping untouched. `local.properties` still carries the build values and is gitignored. Server-side items (Firestore rules for `users`/`requests`/`reports`, Supabase RLS, Remote Config `apk_direct_url` must be https) are not verifiable from the source and are not guessed at.

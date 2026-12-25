@@ -1,11 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- نفس سياسة أندرويد 11 وأقدم: لا شيء يخرج من الجهاز -->
+<!-- نفس سياسة أندرويد 11 وأقدم: لا شيء يخرج من الجهاز.
+     نطاقات مسموحة فقط: root, file, database, sharedpref, external. -->
 <full-backup-content>
     <exclude domain="root" path="." />
     <exclude domain="file" path="." />
     <exclude domain="database" path="." />
     <exclude domain="sharedpref" path="." />
     <exclude domain="external" path="." />
-    <exclude domain="cache" path="." />
-    <exclude domain="no_backup" path="." />
 </full-backup-content>
