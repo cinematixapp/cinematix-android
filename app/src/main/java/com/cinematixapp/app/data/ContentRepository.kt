@@ -545,26 +545,58 @@ class ContentRepository private constructor() {
      */
     private suspend fun probeCardsMeta() {
         try {
-            val metaDoc = firestore.collection(CARDS_COLLECTION)
-                .document(CARDS_META_DOC).get().await()
-            if (!metaDoc.exists()) return
-            val meta = parseCardsMeta(metaDoc)
-            val total = firestore.collection(CARDS_COLLECTION)
-                .count().get(AggregateSource.SERVER).await().count
-            val cardsInSnapshot = (total - 1).toInt() // ناقص _meta
-            val problem = cardsGateProblem(meta, cardsInSnapshot, requireFresh = true)
-            if (problem != null) {
-                android.util.Log.d("ContentRepository", "Cards probe says no: $problem")
-                return
+            withTimeoutOrNull(4000) {
+                val metaDoc = firestore.collection(CARDS_COLLECTION)
+                    .document(CARDS_META_DOC).get().await()
+                if (!metaDoc.exists()) return@withTimeoutOrNull
+                val meta = parseCardsMeta(metaDoc)
+
+                // لا نرقّي إلى الكروت إلا بشرط أقسى من شرط المستمع، وإلا دار
+                // الاثنان: الفحص يمر، المستمع يرفض، رجوع، ثم الفحص مرة أخرى
+                // في الإطلاق التالي — تحميلان كاملان في كل إطلاق
+                val badVersion = firestore.collection(CARDS_COLLECTION)
+                    .whereNotEqualTo("v", ContentCard.PROJECTION_VERSION)
+                    .limit(1)
+                    .get().await()
+                if (!badVersion.isEmpty) {
+                    android.util.Log.d(
+                        "ContentRepository",
+                        "Cards probe refused: a card carries v != ${ContentCard.PROJECTION_VERSION}"
+                    )
+                    return@withTimeoutOrNull
+                }
+
+                val total = firestore.collection(CARDS_COLLECTION)
+                    .count().get(AggregateSource.SERVER).await().count
+                val cardsInSnapshot = (total - 1).toInt() // ناقص _meta
+
+                // العدد المتوقع: من _meta، وإلا تجميعة content، وإلا نحسبها الآن
+                if (meta.contentCount <= 0 && contentCountEstimate <= 0) {
+                    try {
+                        contentCountEstimate = firestore.collection("content")
+                            .count().get(AggregateSource.SERVER).await().count
+                    } catch (e: Exception) {
+                        android.util.Log.w(
+                            "ContentRepository",
+                            "Probe could not count content: ${e.message}"
+                        )
+                    }
+                }
+
+                val problem = cardsGateProblem(meta, cardsInSnapshot, requireFresh = true)
+                if (problem != null) {
+                    android.util.Log.d("ContentRepository", "Cards probe says no: $problem")
+                    return@withTimeoutOrNull
+                }
+                android.util.Log.i("ContentRepository", "Cards probe passed; switching to cards")
+                catalogMode = CatalogMode.CARDS
+                persistCardsMode(true)
+                synchronized(this) {
+                    catalogListener?.remove()
+                    catalogListener = null
+                }
+                ensureCatalogListener()
             }
-            android.util.Log.i("ContentRepository", "Cards probe passed; switching to cards")
-            catalogMode = CatalogMode.CARDS
-            persistCardsMode(true)
-            synchronized(this) {
-                catalogListener?.remove()
-                catalogListener = null
-            }
-            ensureCatalogListener()
         } catch (e: Exception) {
             android.util.Log.d("ContentRepository", "Cards probe failed: ${e.message}")
         }
@@ -704,11 +736,16 @@ class ContentRepository private constructor() {
         repositoryScope.launch {
             seedCatalogFromDisk()
             ensureCatalogListener()
-            // سقوط سابق ليس نهائياً: فحص واحد خفيف في كل إطلاق، فإن صلحت
-            // الحالة رجع المسار إلى الكروت في هذه الجلسة
-            if (flagOn && stored == false) probeCardsMeta()
-            // على مسار الكروت لا معنى لعدّ المستندات الكاملة ولا لإعادة الربط
-            if (catalogMode != CatalogMode.CARDS) refreshCatalogWindow()
+            if (stored == false) {
+                // مسار قديم: العدّ أولاً حتى يجد الفحص عدداً متوقعاً حقيقياً،
+                // ثم فحص الاستعادة. الفحص يحتاج المستمع القديم مربوطاً، وهذا
+                // ترتيبه
+                if (catalogMode != CatalogMode.CARDS) refreshCatalogWindow()
+                if (flagOn) probeCardsMeta()
+            } else if (catalogMode != CatalogMode.CARDS) {
+                // على مسار الكروت لا معنى لعدّ المستندات الكاملة ولا لإعادة الربط
+                refreshCatalogWindow()
+            }
         }
     }
 
@@ -870,11 +907,15 @@ class ContentRepository private constructor() {
         // والناجح يخرج من قائمة الغائب، فالدورة التالية تأخذ الدفعة التالية
         // بدل أن تعيد نفس العشرين إلى الأبد
         val out = mutableMapOf<String, Content>()
+        // لا نعتبر المعرّف «غير موجود» إلا بعد أن تكتمل كل محاولة له. دفعة
+        // رمَت استثناءً (بلا شبكة مثلاً) ليست نتيجة، بل محاولة تُعاد
+        val doneById = mutableSetOf<String>()
         for (batch in missing.chunked(10)) {
             try {
                 val snap = firestore.collection("content")
                     .whereIn(FieldPath.documentId(), batch)
                     .get().await()
+                doneById.addAll(batch)
                 snap.documents.forEach { doc ->
                     val content = try {
                         doc.toObject(Content::class.java)?.apply { id = doc.id }
@@ -890,14 +931,17 @@ class ContentRepository private constructor() {
             }
         }
 
-        val stillMissing = missing.filter { it !in out.keys }
+        val doneBySlug = mutableSetOf<String>()
+        val doneByTmdb = mutableSetOf<String>()
         for (field in listOf("slug", "tmdbId")) {
-            val pending = stillMissing.filter { it !in out.keys }
+            val done = if (field == "slug") doneBySlug else doneByTmdb
+            val pending = missing.filter { it !in out.keys && it in doneById }
             for (batch in pending.chunked(10)) {
                 try {
                     val snap = firestore.collection("content")
                         .whereIn(field, batch)
                         .get().await()
+                    done.addAll(batch)
                     snap.documents.forEach { doc ->
                         val content = try {
                             doc.toObject(Content::class.java)?.apply { id = doc.id }
@@ -916,9 +960,11 @@ class ContentRepository private constructor() {
             }
         }
 
-        // الفشل يُحفظ للجلسة فلا يعود يُكلّف قراءة في كل لقطة، ويأخذ مكانه
-        // في الدورة القادمة معرّف آخر
-        missing.filter { it !in out.keys }.forEach { missingFetchFailed.add(it) }
+        // «غير موجود» تُحفظ للجلسة فقط إذا اكتملت المحاولات الثلاث ووجدت لا شيء؛
+        // فانقطاع الشبكة لا يُفرغ الصفوف اليدوية حتى نهاية العملية
+        missing.filter {
+            it !in out.keys && it in doneById && it in doneBySlug && it in doneByTmdb
+        }.forEach { missingFetchFailed.add(it) }
         return out
     }
 

@@ -48,6 +48,7 @@ data class ContentCard(
     val latestSeasonNumber: Int = 0,
     val hasUpcomingSeason: Boolean = false,
     val nextEpisodeAt: String = "",
+    val lastEpisodeAt: String = "",
     val isScheduled: Boolean = false,
     val scheduledAt: String = "",
     val createdAt: String = "",
@@ -88,6 +89,9 @@ data class ContentCard(
         // شارة عدد الحلقات على بطاقة المسلسل تقرأ هذا الحقل، وهو الفرع
         // الاحتياطي في getMaxEpisodeNumber أصلاً
         firestoreMaxEpisodeNumber = episodeCount,
+        // مفتاح ترتيب كل صف تلقائي: بلا هذا يصبح updatedAt وحده هو المدخل
+        // لمسلسل، فلا ترفع حلقة جديدة مسلسلها في «أحدث الإضافات»
+        lastEpisodeAt = lastEpisodeAt.ifEmpty { null },
         scheduledAt = scheduledAt,
         isScheduled = isScheduled,
         createdAt = createdAt,
@@ -149,6 +153,7 @@ data class ContentCard(
                 latestSeasonNumber = i("latestSeasonNumber"),
                 hasUpcomingSeason = b("hasUpcomingSeason"),
                 nextEpisodeAt = s("nextEpisodeAt"),
+                lastEpisodeAt = s("lastEpisodeAt"),
                 isScheduled = b("isScheduled"),
                 scheduledAt = s("scheduledAt"),
                 createdAt = s("createdAt"),
