@@ -58,6 +58,9 @@ jobs:
             echo "::error::Expected exactly one account with uid $UID_IN in the export, found $match. Stopping before any write."
             exit 1
           fi
+          echo "--- the account this run will write ---"
+          jq -r --arg uid "$UID_IN" '.users[] | select(.localId == $uid) | "uid=" + .localId + " email=" + (.email // "none") + " emailVerified=" + ((.emailVerified // false) | tostring) + " passwordHash=" + (if ((.passwordHash // "") == "") then "MISSING" else "present" end) + " salt=" + (if ((.salt // "") == "") then "MISSING" else "present" end)' "$RUNNER_TEMP/auth_export.json"
+          echo "--------------------------------------"
           jq --arg uid "$UID_IN" '{users: [.users[] | select(.localId == $uid)]}' "$RUNNER_TEMP/auth_export.json" > "$RUNNER_TEMP/users.json"
           jq -r '"hash algorithm: " + (.hashConfig.algorithm // "none") + ", rounds: " + ((.hashConfig.rounds // 0) | tostring) + ", memCost: " + ((.hashConfig.memoryCost // 0) | tostring)' "$RUNNER_TEMP/auth_export.json"
 
