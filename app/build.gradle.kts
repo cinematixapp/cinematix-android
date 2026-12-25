@@ -97,7 +97,7 @@ android {
         isCoreLibraryDesugaringEnabled = true
     }
     kotlin.apply {
-        // NewPipeExtractor 0.27.2 يُعلن org.gradle.jvm.version = 17 في بياناته،
+        // NewPipeExtractor 0.27.1 يُعلن org.gradle.jvm.version = 17 في بياناته،
         // فبناء التطبيق بـ 11 يرفضه Gradle. الرفع إلى 17 مطلب بناء لا تغيير سلوك.
         jvmToolchain(17)
     }
