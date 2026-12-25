@@ -1,0 +1,125 @@
+name: Import Firebase Auth users (manual, one-time)
+
+# Manual dispatch only. No push, no schedule, no pull request trigger: this is the
+# only workflow in the repository that asks for the WIF identity, and the pool only
+# trusts this repository.
+
+on:
+  workflow_dispatch:
+    inputs:
+      project_id:
+        description: Firebase project to import into
+        required: true
+        default: cinematix-now
+      uid:
+        description: Only this account's uid is imported
+        required: true
+        default: zkMhBCgU0mSjW6dCpTN2tJuaDsb2
+      email:
+        description: Email of that account, for the sign-in test
+        required: true
+        default: eslam.salah.2007.3.1@gmail.com
+      confirm:
+        description: Type IMPORT to actually write the user
+        required: true
+        default: DRY_RUN
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Authenticate to Google Cloud (Workload Identity Federation, no key file)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/1017854273884/locations/global/workloadIdentityPools/github/providers/github-oidc
+          service_account: github-import@cinematix-now.iam.gserviceaccount.com
+
+      - name: Stage the export from the secret
+        env:
+          EXPORT: ${{ secrets.FIREBASE_AUTH_EXPORT }}
+          UID_IN: ${{ inputs.uid }}
+        run: |
+          set -euo pipefail
+          umask 077
+          if [ -z "${EXPORT:-}" ]; then
+            echo "::error::FIREBASE_AUTH_EXPORT is empty. Refusing to continue."
+            exit 1
+          fi
+          printf '%s' "$EXPORT" > "$RUNNER_TEMP/auth_export.json"
+          total=$(jq '.users | length' "$RUNNER_TEMP/auth_export.json")
+          match=$(jq --arg uid "$UID_IN" '[.users[] | select(.localId == $uid)] | length' "$RUNNER_TEMP/auth_export.json")
+          echo "accounts in the export: $total"
+          echo "accounts matching uid $UID_IN: $match"
+          if [ "$match" != "1" ]; then
+            echo "::error::Expected exactly one account with uid $UID_IN in the export, found $match. Stopping before any write."
+            exit 1
+          fi
+          jq --arg uid "$UID_IN" '{users: [.users[] | select(.localId == $uid)]}' "$RUNNER_TEMP/auth_export.json" > "$RUNNER_TEMP/users.json"
+          jq -r '"hash algorithm: " + (.hashConfig.algorithm // "none") + ", rounds: " + ((.hashConfig.rounds // 0) | tostring) + ", memCost: " + ((.hashConfig.memoryCost // 0) | tostring)' "$RUNNER_TEMP/auth_export.json"
+
+      - name: Install firebase-tools
+        run: npm install -g firebase-tools@13
+
+      - name: Import the account with its password hash
+        if: inputs.confirm == 'IMPORT'
+        env:
+          PROJECT_ID: ${{ inputs.project_id }}
+        run: |
+          set -euo pipefail
+          EXPORT_FILE="$RUNNER_TEMP/auth_export.json"
+          algo=$(jq -r '.hashConfig.algorithm' "$EXPORT_FILE")
+          key=$(jq -r '.hashConfig.signerKey' "$EXPORT_FILE")
+          salt=$(jq -r '.hashConfig.saltSeparator' "$EXPORT_FILE")
+          rounds=$(jq -r '.hashConfig.rounds' "$EXPORT_FILE")
+          mem=$(jq -r '.hashConfig.memoryCost' "$EXPORT_FILE")
+          if [ "$algo" != "SCRYPT" ]; then
+            echo "::error::Unexpected hash algorithm '$algo'. This workflow only knows how to import SCRYPT."
+            exit 1
+          fi
+          echo "Importing one account into $PROJECT_ID with SCRYPT (rounds $rounds, memCost $mem)."
+          firebase auth:import "$RUNNER_TEMP/users.json" \
+            --project "$PROJECT_ID" \
+            --hash-algo SCRYPT \
+            --hash-key "$key" \
+            --salt-separator "$salt" \
+            --rounds "$rounds" \
+            --mem-cost "$mem"
+
+      - name: Sign-in test (fails the workflow if it fails)
+        env:
+          PROJECT_ID: ${{ inputs.project_id }}
+          EMAIL_IN: ${{ inputs.email }}
+          UID_IN: ${{ inputs.uid }}
+          TEST_PASSWORD: ${{ secrets.TEST_USER_PASSWORD }}
+          WEB_API_KEY: ${{ secrets.FIREBASE_WEB_API_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${TEST_PASSWORD:-}" ]; then
+            echo "::error::TEST_USER_PASSWORD is not set, so the account cannot be signed into. The import is not verified; failing on purpose."
+            exit 1
+          fi
+          if [ -z "${WEB_API_KEY:-}" ]; then
+            echo "::error::FIREBASE_WEB_API_KEY is not set; cannot call the Identity Toolkit sign-in endpoint."
+            exit 1
+          fi
+          echo "Attempting a real password sign-in for $EMAIL_IN against $PROJECT_ID."
+          body=$(jq -n --arg e "$EMAIL_IN" --arg p "$TEST_PASSWORD" '{email:$e, password:$p, returnSecureToken:true}')
+          code=$(curl -s -o "$RUNNER_TEMP/signin.json" -w '%{http_code}' \
+            -H 'Content-Type: application/json' \
+            --data "$body" \
+            "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=$WEB_API_KEY")
+          if [ "$code" != "200" ]; then
+            echo "::error::Sign-in failed with HTTP $code."
+            jq -r '.error.message // "no error message"' "$RUNNER_TEMP/signin.json" || true
+            exit 1
+          fi
+          got=$(jq -r '.localId' "$RUNNER_TEMP/signin.json")
+          if [ "$got" != "$UID_IN" ]; then
+            echo "::error::Signed in, but as uid $got instead of $UID_IN."
+            exit 1
+          fi
+          echo "Sign-in OK: the account exists in $PROJECT_ID and its password works."
