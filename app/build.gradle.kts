@@ -4,8 +4,8 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.google.gms.google.services)
-    alias(libs.plugins.firebase.crashlytics)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.firebase.crashlytics)
     id("org.jetbrains.kotlin.plugin.serialization") version "2.1.10"
 }
 
@@ -92,12 +92,14 @@ android {
         }
     }
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_11
-        targetCompatibility = JavaVersion.VERSION_11
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
         isCoreLibraryDesugaringEnabled = true
     }
     kotlin.apply {
-        jvmToolchain(11)
+        // NewPipeExtractor 0.27.2 يُعلن org.gradle.jvm.version = 17 في بياناته،
+        // فبناء التطبيق بـ 11 يرفضه Gradle. الرفع إلى 17 مطلب بناء لا تغيير سلوك.
+        jvmToolchain(17)
     }
     buildFeatures {
         compose = true
@@ -140,11 +142,18 @@ dependencies {
     implementation(libs.androidx.media3.datasource.okhttp)
 
     implementation(libs.firebase.firestore)
-    implementation(libs.firebase.crashlytics)
-    implementation(libs.newpipe.extractor)
     implementation(libs.firebase.auth)
     implementation(libs.firebase.messaging)
     implementation(libs.firebase.config)
+    implementation(libs.firebase.crashlytics)
+    implementation(libs.newpipe.extractor)
+    // تعارض DescriptorProtos: ‎protobuf-javalite 4.x يحمل أصناف DescriptorProtos،
+    // وprotolite 18.0.1 (القادم مع Firestore) يحمل نسخته منها أيضاً فيفشل
+    // checkReleaseDuplicateClasses. النسخة 19.0.0 من protolite مبنية على protobuf 4.x:
+    // لا تحمل DescriptorProtos إطلاقاً، وتعتمد protobuf-javalite 4.36.1، وتحتفظ
+    // بـcom.google.rpc.Status وcom.google.type.LatLng وهما الصنفان الوحيدان اللذان
+    // يشير إليهما Firestore من protolite
+    implementation("com.google.firebase:protolite-well-known-types:19.0.0")
     implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.play.services.base)
     implementation(libs.unity.ads)

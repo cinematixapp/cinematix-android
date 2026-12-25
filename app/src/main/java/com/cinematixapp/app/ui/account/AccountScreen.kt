@@ -52,6 +52,7 @@ import com.cinematixapp.app.ui.components.CinematixBottomNavigation
 import com.cinematixapp.app.ui.components.CinematixPrimaryButton
 import com.cinematixapp.app.data.Content
 import com.cinematixapp.app.data.PlaybackProgress
+import com.cinematixapp.app.data.YouTubeStreams
 import com.cinematixapp.app.PreferencesManager
 import com.cinematixapp.app.data.ProfileRepository
 import com.cinematixapp.app.ui.auth.AccountGateScreen
@@ -437,8 +438,10 @@ fun AccountScreen(
                         showMoreInfoSheet = false
                         val directVideoExtensions = listOf(".mp4", ".m3u8", ".mkv")
                         val isDirectVideo = directVideoExtensions.any { trailerUrl.lowercase().contains(it) }
+                        // يوتيوب أيضاً يُشغَّل داخلياً: الاستخراج يجري في شاشة المشغل
+                        val playsInternally = isDirectVideo || YouTubeStreams.isYouTube(trailerUrl)
 
-                        if (isDirectVideo) {
+                        if (playsInternally) {
                             onPlayClick(trailerUrl, "trailer")
                         } else {
                             try {

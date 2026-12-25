@@ -46,15 +46,27 @@ object CinematixCacheManager {
         simpleCache = null
     }
 
-    fun getCacheDataSourceFactory(context: Context, headers: Map<String, String>): DataSource.Factory {
-        val userAgent = headers["User-Agent"] ?: headers["user-agent"]
+    /**
+     * ‎userAgent الفارغ يعني: لا تُرسل رأس User-Agent إطلاقاً، فيبقى ما يضعه العميل
+     * نفسه — يُستعمل لمصادر يوتيوب، فرابط googlevideo لا يخصّ CDN التطبيق.
+     */
+    fun getCacheDataSourceFactory(
+        context: Context,
+        headers: Map<String, String>,
+        userAgent: String? = null
+    ): DataSource.Factory {
+        val resolvedUserAgent = userAgent
+            ?: headers["User-Agent"]
+            ?: headers["user-agent"]
             ?: "TDMuaNEW999"
 
         val cleanHeaders = headers.filterKeys { !it.equals("User-Agent", ignoreCase = true) }
 
-        val okHttpDataSourceFactory = OkHttpDataSource.Factory(PlayerNetworkManager.okHttpClient)
-            .setUserAgent(userAgent)
+        var okHttpDataSourceFactory = OkHttpDataSource.Factory(PlayerNetworkManager.okHttpClient)
             .setDefaultRequestProperties(cleanHeaders)
+        if (resolvedUserAgent.isNotEmpty()) {
+            okHttpDataSourceFactory = okHttpDataSourceFactory.setUserAgent(resolvedUserAgent)
+        }
 
         val networkFactory = DefaultDataSource.Factory(context, okHttpDataSourceFactory)
 

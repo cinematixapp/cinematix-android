@@ -183,6 +183,9 @@ fun DetailsScreen(
         if (url.isNotEmpty()) {
             val directVideoExtensions = listOf(".mp4", ".m3u8", ".mkv")
             val isDirectVideo = directVideoExtensions.any { url.lowercase().contains(it) }
+            // رابط يوتيوب يُشغَّل في مشغل التطبيق نفسه (يُستخرج إلى بث مباشر)،
+            // ولا يُسلَّم لتطبيق يوتيوب ولا للمتصفح
+            val playsInternally = isDirectVideo || YouTubeStreams.isYouTube(url)
 
             val contentTypeFromState = if (isTrailer) "trailer" else if (idOverride != null) "episode" else {
                 val currentContent = (uiState as? DetailsUiState.Success)?.content
@@ -193,7 +196,7 @@ fun DetailsScreen(
                 activity = context as android.app.Activity,
                 onAction = {
                     if (isTrailer) {
-                        if (isDirectVideo) {
+                        if (playsInternally) {
                             (uiState as? DetailsUiState.Success)?.content?.let { content ->
                                 homeViewModel.setPlaybackData(
                                     PlaybackSessionData(

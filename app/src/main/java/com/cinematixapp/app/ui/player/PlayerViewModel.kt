@@ -193,8 +193,11 @@ class PlayerViewModel : ViewModel() {
     ): Boolean {
         val content = sharedData.content
 
-        if (type == "trailer" && (content.safeId == id || sharedData.trailerUrl == videoUrl)) {
-            val finalUrl = sharedData.trailerUrl ?: videoUrl ?: content.trailerUrl
+        // الرابط الذي ضغطه المستخدم هو ما يجب أن يُشغَّل. كان الشرط يقبل
+        // ‎null == null فيمرّ طلب الشيت (بلا رابط ممرَّر) إلى جلسة قديمة من شاشة
+        // تفاصيل أخرى، فيُشغّل تريلر محتوى سابق بدل الرابط المطلوب
+        if (type == "trailer" && (content.safeId == id || (videoUrl != null && sharedData.trailerUrl == videoUrl))) {
+            val finalUrl = videoUrl ?: sharedData.trailerUrl ?: content.trailerUrl
             if (!finalUrl.isNullOrEmpty()) {
                 _uiState.value = PlayerUiState.Success(
                     contentId = id,

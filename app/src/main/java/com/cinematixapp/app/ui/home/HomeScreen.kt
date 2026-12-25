@@ -25,6 +25,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.cinematixapp.app.data.UiState
+import com.cinematixapp.app.data.YouTubeStreams
 import com.cinematixapp.app.ui.theme.*
 import androidx.compose.ui.tooling.preview.Preview
 import com.cinematixapp.app.ui.components.*
@@ -218,8 +219,10 @@ fun HomeScreen(
                 showMoreInfoSheet = false
                 val directVideoExtensions = listOf(".mp4", ".m3u8", ".mkv")
                 val isDirectVideo = directVideoExtensions.any { trailerUrl.lowercase().contains(it) }
+                // يوتيوب أيضاً يُشغَّل داخلياً: الاستخراج يجري في شاشة المشغل
+                val playsInternally = isDirectVideo || YouTubeStreams.isYouTube(trailerUrl)
 
-                if (isDirectVideo) {
+                if (playsInternally) {
                     onPlayClick(trailerUrl, "trailer")
                 } else {
                     try {

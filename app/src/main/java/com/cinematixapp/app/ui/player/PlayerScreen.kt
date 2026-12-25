@@ -87,6 +87,7 @@ import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
 import com.cinematixapp.app.data.Episode
 import com.cinematixapp.app.utils.GlobalPriorityManager
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -220,9 +221,19 @@ fun PlayerScreen(
     }
 
     BackHandler { handleBack() }
+    // فشل استخراج رابط يوتيوب حالة صريحة، مربوطة بالرابط الذي فشل نفسه: فالبطاقة
+    // لا تبقى على فيديو تالٍ ولا على سيرفر آخر، وشاشة التحميل لا تدور بلا سبب.
+    var youtubeFailedFor by remember { mutableStateOf<String?>(null) }
+    var youtubeRetrying by remember { mutableStateOf(false) }
+    var youtubeRetry by remember(videoUrl) { mutableIntStateOf(0) }
+    val currentVideoUrl = (uiState as? PlayerUiState.Success)?.videoUrl
+    val youtubeFailed = youtubeFailedFor != null && youtubeFailedFor == currentVideoUrl
 
     LaunchedEffect(isNetworkConnected) {
-        if (isNetworkConnected && uiState is PlayerUiState.Success && isPlayerBuffering) {
+        if (!isNetworkConnected) return@LaunchedEffect
+        // عودة الشبكة بعد فشل الاستخراج تُعيد الاستخراج نفسه، لأن المصدر لم يُبنَ أصلاً
+        if (youtubeFailed) youtubeRetry++
+        if (uiState is PlayerUiState.Success && isPlayerBuffering) {
             retryTrigger++
         }
     }
@@ -282,7 +293,12 @@ fun PlayerScreen(
                             },
                             onReady = { isVideoReady = true },
                             contentReadyToShow = true,
-                            retryTrigger = retryTrigger
+                            retryTrigger = retryTrigger,
+                            youtubeRetry = youtubeRetry,
+                            onYouTubeFailure = { failed ->
+                                youtubeRetrying = false
+                                youtubeFailedFor = if (failed) state.videoUrl else null
+                            }
                         )
                     }
                     is PlayerUiState.Error -> {
@@ -359,7 +375,7 @@ fun PlayerScreen(
                     else -> {}
                 }
 
-                if (!isVideoReady && uiState !is PlayerUiState.Error) {
+                if (!isVideoReady && uiState !is PlayerUiState.Error && !youtubeFailed) {
                     Box(
                         modifier = Modifier.fillMaxSize().background(Color.Black),
                         contentAlignment = Alignment.Center
@@ -472,6 +488,7 @@ fun PlayerScreen(
                                             isRetryingNetwork = true
                                             delay(2.seconds)
                                             retryTrigger++
+                                            if (youtubeFailed) youtubeRetry++
                                             isRetryingNetwork = false
                                         }
                                     },
@@ -484,6 +501,86 @@ fun PlayerScreen(
                                     Text("إعادة المحاولة", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                                 }
 
+                                Button(
+                                    onClick = handleBack,
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.2f)),
+                                    shape = RoundedCornerShape(8.dp),
+                                    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp)
+                                ) {
+                                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("خروج", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (youtubeFailed) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.94f))
+                            // ‎clickable(enabled = false) لا يستهلك اللمسة فتصل إلى
+                            // أزرار المشغل تحته؛ detectTapGestures يستهلكها
+                            .pointerInput(Unit) { detectTapGestures { } },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(
+                                imageVector = Icons.Default.Warning,
+                                contentDescription = null,
+                                tint = Color(0xFFFFB300),
+                                modifier = Modifier.size(48.dp)
+                            )
+                            Spacer(Modifier.height(16.dp))
+                            Text(
+                                text = "تعذّر تشغيل هذا الفيديو من يوتيوب",
+                                color = Color.White,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(horizontal = 24.dp)
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = "لم نستطع استخراج رابط بث مباشر له الآن. جرّب مرة أخرى، وإن تكرر الفشل فالفيديو محمي أو الرابط لم يعد متاحاً.",
+                                color = Color.White.copy(alpha = 0.6f),
+                                fontSize = 13.sp,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(horizontal = 24.dp)
+                            )
+                            Spacer(Modifier.height(24.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Button(
+                                    onClick = {
+                                        if (!youtubeRetrying) {
+                                            youtubeRetrying = true
+                                            youtubeRetry++
+                                        }
+                                    },
+                                    enabled = !youtubeRetrying,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = PlayerAccentBlue,
+                                        disabledContainerColor = PlayerAccentBlue.copy(alpha = 0.45f)
+                                    ),
+                                    shape = RoundedCornerShape(8.dp),
+                                    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp)
+                                ) {
+                                    if (youtubeRetrying) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            color = Color.White,
+                                            strokeWidth = 2.dp
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        Text("جارٍ إعادة المحاولة…", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                    } else {
+                                        Icon(Icons.Default.Refresh, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                                        Spacer(Modifier.width(8.dp))
+                                        Text("إعادة المحاولة", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                    }
+                                }
                                 Button(
                                     onClick = handleBack,
                                     colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.2f)),
@@ -516,6 +613,8 @@ fun ProfessionalPlayer(
     onReady: () -> Unit,
     contentReadyToShow: Boolean,
     retryTrigger: Int = 0,
+    youtubeRetry: Int = 0,
+    onYouTubeFailure: (Boolean) -> Unit = {},
     isResume: Boolean = false,
     viewModel: PlayerViewModel = viewModel()
 ) {
@@ -596,22 +695,51 @@ fun ProfessionalPlayer(
     // الاستخراج على خيط خلفي، والمشغل لا يُحضَّر قبل وصول الرابط أو فشله.
     val isYouTubeSource = remember(state.videoUrl) { YouTubeStreams.isYouTube(state.videoUrl) }
     var resolvedYouTubeUri by remember(state.videoUrl) { mutableStateOf<String?>(null) }
-    LaunchedEffect(state.videoUrl) {
+    // رابط يوتيوب لا يُسلَّم للمشغل أبداً: إما رابط بث مستخرج، أو null مع حالة
+    // فشل صريحة. تمرير صفحة المشاهدة إلى ExoPlayer كان يعطي خطأ مضللاً ويجعل
+    // كل إعادة محاولة تعيد الرابط نفسه، فلا ينجح شيء.
+    LaunchedEffect(state.videoUrl, youtubeRetry, localPlaybackUri) {
         resolvedYouTubeUri = null
-        if (!isYouTubeSource) return@LaunchedEffect
-        val attempt = withContext(Dispatchers.IO) {
-            runCatching { YouTubeStreams.directUrl(state.videoUrl) }
+        // الملف المنزّل يسبق الشبكة: لا استخراج ولا بطاقة فشل فوق تشغيل سليم
+        if (!isYouTubeSource || localPlaybackUri != null) {
+            onYouTubeFailure(false)
+            return@LaunchedEffect
         }
-        attempt.onSuccess { resolvedYouTubeUri = it }.onFailure { error ->
-            android.util.Log.w("PlayerScreen", "YouTube extraction failed: ${error.message}")
+        var failure: Throwable? = null
+        val direct = withContext(Dispatchers.IO) {
+            try {
+                YouTubeStreams.directUrl(state.videoUrl)
+            } catch (e: CancellationException) {
+                // إلغاء النطاق ليس فشلاً: يُعاد رميه ولا يُسجَّل ولا يُعرض
+                throw e
+            } catch (e: Exception) {
+                failure = e
+                null
+            }
+        }
+        if (!direct.isNullOrBlank()) {
+            resolvedYouTubeUri = direct
+            onYouTubeFailure(false)
+        } else {
+            val error = failure
+            // إن كان السبب protobuf نسمّيه: تعارض نسخه يظهر عند التشغيل لا عند البناء
+            val protobuf = error?.let { YouTubeStreams.protobufDiagnosis(it) }
+            val detail = "${error?.javaClass?.name}: ${error?.message}"
+            android.util.Log.w(
+                "PlayerScreen",
+                "YouTube extraction failed: $detail" +
+                    if (protobuf != null) " | PROTOBUF_RUNTIME_MISMATCH: $protobuf" else ""
+            )
             try {
                 com.google.firebase.crashlytics.FirebaseCrashlytics.getInstance()
-                    .log("youtube extraction failed: ${state.videoUrl.take(120)} :: ${error.message}")
+                    .log(
+                        (if (protobuf != null) "PROTOBUF_RUNTIME_MISMATCH " else "") +
+                            "youtube extraction failed: ${state.videoUrl.take(120)} :: $detail"
+                    )
             } catch (_: Exception) {
                 // تسجيل الأعطال لا يُسقط التشغيل
             }
-            // بلا رابط نمرّر الأصل فيظهر خطأ المشغل المعتاد بدل شاشة متجمدة
-            resolvedYouTubeUri = state.videoUrl
+            onYouTubeFailure(true)
         }
     }
 
@@ -621,9 +749,16 @@ fun ProfessionalPlayer(
         else -> state.videoUrl
     }
 
-    val dataSourceFactory = remember(state.videoUrl, state.headers, localPlaybackUri) {
+    // مصدر يوتيوب: لا رؤوس CDN ولا User-Agent خاص بالتطبيق. الرابط موقّع، والعميل
+    // الذي جلبه هو نفسه عميل التشغيل، فأي رأس غريب هنا زيادة لا نفع فيها
+    val isYouTubeStream = isYouTubeSource && localPlaybackUri == null
+    val sourceHeaders: Map<String, String> = if (isYouTubeStream) emptyMap() else state.headers
+
+    val dataSourceFactory = remember(state.videoUrl, sourceHeaders, localPlaybackUri) {
         if (localPlaybackUri != null) {
             androidx.media3.datasource.DefaultDataSource.Factory(context)
+        } else if (isYouTubeStream) {
+            CinematixCacheManager.getCacheDataSourceFactory(context, emptyMap(), userAgent = "")
         } else {
             CinematixCacheManager.getCacheDataSourceFactory(context, state.headers)
         }
@@ -787,7 +922,7 @@ fun ProfessionalPlayer(
         }
     }
 
-    LaunchedEffect(effectiveVideoUri, state.headers) {
+    LaunchedEffect(effectiveVideoUri, sourceHeaders) {
         val playableUri = effectiveVideoUri
         if (playableUri.isNullOrBlank()) return@LaunchedEffect
         val currentPos = exoPlayer.currentPosition

@@ -2,7 +2,6 @@ package com.cinematixapp.app.data
 
 import android.util.Log
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.ServiceList
@@ -10,9 +9,9 @@ import org.schabi.newpipe.extractor.downloader.Downloader
 import org.schabi.newpipe.extractor.downloader.Request
 import org.schabi.newpipe.extractor.downloader.Response
 import org.schabi.newpipe.extractor.stream.VideoStream
-import org.schabi.newpipe.extractor.services.youtube.YoutubeStreamExtractor
+import org.schabi.newpipe.extractor.stream.StreamExtractor
+import com.cinematixapp.app.network.PlayerNetworkManager
 import java.io.IOException
-import java.util.concurrent.TimeUnit
 
 /**
  * روابط يوتيوب تُشغَّل في مشغل التطبيق نفسه: تُستخرج إلى رابط بث مباشر ثم
@@ -31,16 +30,6 @@ object YouTubeStreams {
 
     private const val TAG = "YouTubeStreams"
 
-    /** أعلى جودة مدمجة (فيديو وصوت في رابط واحد) — المشغل لا يدمج مسارين هنا. */
-    private const val MAX_MUXED_HEIGHT = 720
-
-    private val client: OkHttpClient by lazy {
-        OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(15, TimeUnit.SECONDS)
-            .build()
-    }
-
     @Volatile
     private var initialised = false
 
@@ -53,6 +42,8 @@ object YouTubeStreams {
             value.contains("youtube.com/shorts/") ||
             value.contains("youtube.com/embed/") ||
             value.contains("youtube.com/live/") ||
+            value.contains("youtube.com/v/") ||
+            value.contains("youtube-nocookie.com/embed/") ||
             value.contains("music.youtube.com/watch")
     }
 
@@ -66,22 +57,51 @@ object YouTubeStreams {
         if (!isYouTube(rawUrl)) return null
         ensureInitialised()
 
-        val service = NewPipe.getService(ServiceList.YouTube.serviceId)
-        val extractor = YoutubeStreamExtractor(service)
-        extractor.setUrl(rawUrl)
+        // ‎getStreamExtractor(url) يضبط الرابط داخلياً ويُعيد مستخرجاً جاهزاً
+        // للجلب؛ لا نبني المستخرج يدوياً ولا نستورد صنفاً داخلياً من المكتبة.
+        val extractor: StreamExtractor = ServiceList.YouTube.getStreamExtractor(rawUrl)
         extractor.fetchPage()
 
-        // المدمج أولاً: رابط واحد فيه صورة وصوت، يعمل في المشغل بلا دمج
-        val muxed = extractor.videoStreams
+        // المدمج أولاً: رابط واحد فيه صورة وصوت، يعمل في المشغل بلا دمج.
+        // لا سقف جودة نفرضه: المدمج في يوتيوب غالباً 360p وأحياناً 720p،
+        // ونأخذ الأعلى المتاح فعلاً لأن هذا المشغل لا يدمج مسارين.
+        // النوع صريح هنا بدل الاعتماد على استنتاج Kotlin من مكتبة Java
+        val streams = extractor.videoStreams as List<VideoStream>
+        val muxed = streams
             .filter { it.content.isNotBlank() }
-            .sortedByDescending { heightOf(it) }
+            .maxByOrNull { heightOf(it) }
 
-        muxed.firstOrNull { heightOf(it) in 1..MAX_MUXED_HEIGHT }?.let { return it.content }
-        muxed.firstOrNull()?.let { return it.content }
+        muxed?.let { return it.content }
 
         // بلا مدمج: المسارات المنفصلة تحتاج دمجاً في المشغل، وهو خارج نطاق هذه
         // الدفعة، فنقولها صريحة بدل تشغيل صورة بلا صوت
         throw IOException("no-muxed-stream")
+    }
+
+    /**
+     * يسمّي عطل protobuf صراحةً إن كان هو السبب. تعارض نسخ protobuf لا يظهر عند
+     * البناء وحده؛ قد يظهر عند أول استخراج على الجهاز، فنجعل السجل يقول protobuf
+     * بدل أن يبقى السبب مجهولاً ويُظنّ أن المكتبة توقفت.
+     */
+    fun protobufDiagnosis(error: Throwable): String? {
+        var current: Throwable? = error
+        var depth = 0
+        while (current != null && depth < 8) {
+            val type = current.javaClass.name
+            val message = current.message.orEmpty()
+            if (type.startsWith("com.google.protobuf.") ||
+                type == "java.lang.NoClassDefFoundError" ||
+                type == "java.lang.NoSuchMethodError" ||
+                type == "java.lang.NoSuchFieldError" ||
+                message.contains("protobuf", ignoreCase = true) ||
+                message.contains("DescriptorProtos", ignoreCase = true)
+            ) {
+                return "$type: ${message.take(160)}"
+            }
+            current = current.cause
+            depth++
+        }
+        return null
     }
 
     /** "720p" ← 720؛ وما لا يُقرأ يُعامل صفراً فلا يُختار أولاً. */
@@ -89,8 +109,10 @@ object YouTubeStreams {
         stream.resolution?.substringBefore('p')?.trim()?.toIntOrNull() ?: 0
 
     /**
-     * NewPipeExtractor يحتاج تنفيذاً للتحميل. نعطيه OkHttp نفسه: مهلة قصيرة،
-     * ورؤوس الطلب كما تطلبها المكتبة بلا تعديل.
+     * NewPipeExtractor يحتاج تنفيذاً للتحميل. نعطيه عميل المشغل نفسه
+     * (PlayerNetworkManager): نفس سياسة التحويل وTLS والكوكيز وUser-Agent
+     * الافتراضي. هكذا يصل طلب الاستخراج وطلب التشغيل من نفس العميل، فلا يردّ
+     * googlevideo التشغيل بسبب اختلاف بينهما.
      */
     private fun ensureInitialised() {
         if (initialised) return
@@ -105,7 +127,7 @@ object YouTubeStreams {
                     request.headers().forEach { (name, values) ->
                         values.forEach { value -> builder.addHeader(name, value) }
                     }
-                    client.newCall(builder.build()).execute().use { response ->
+                    PlayerNetworkManager.okHttpClient.newCall(builder.build()).execute().use { response ->
                         return Response(
                             response.code,
                             response.message,
