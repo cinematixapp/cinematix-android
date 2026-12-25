@@ -15,6 +15,7 @@ import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.NoOpCacheEvictor
@@ -229,10 +230,33 @@ object DownloadsRepository {
         }
     }
 
-    private fun upstreamFactory(): DataSource.Factory =
-        DefaultHttpDataSource.Factory()
+    /**
+     * مصنع المصدر الذي يستخدمه مدير التنزيل.
+     *
+     * DownloadRequest في media3 لا يحمل رؤوس طلب إطلاقاً، فلا مكان لتطبيقها إلا
+     * هنا: نلفّ المصنع بـ ResolvingDataSource فنضيف رؤوس الرابط لحظة فتحه.
+     * الرؤوس من نفس دالة المشغل، فما ينجح في التشغيل ينجح في التنزيل.
+     */
+    private fun upstreamFactory(): DataSource.Factory {
+        val base = DefaultHttpDataSource.Factory()
             .setAllowCrossProtocolRedirects(true)
             .setUserAgent(playbackHeaders()["User-Agent"] ?: "Cinematix")
+        return ResolvingDataSource.Factory(
+            base,
+            object : ResolvingDataSource.Resolver {
+                override fun resolveDataSpec(dataSpec: DataSpec): DataSpec =
+                    dataSpec.withRequestHeaders(headersFor(dataSpec.uri))
+
+                override fun resolveReportedUri(uri: Uri): Uri = uri
+            }
+        )
+    }
+
+    /** رؤوس الرابط: ما حُفظ مع التنزيل من رؤوس الخادم فوق رؤوس المشغل العامة. */
+    private fun headersFor(uri: Uri): Map<String, String> {
+        val url = uri.toString()
+        return playbackHeaders(metadata.values.firstOrNull { it.url == url }?.headers)
+    }
 
     // ------------------------------------------------------------------ actions
 
@@ -257,9 +281,9 @@ object DownloadsRepository {
             return false
         }
         cache?.let { c ->
-            if (c.spaceUsed > CACHE_CAP_BYTES) {
+            if (c.cacheSpace > CACHE_CAP_BYTES) {
                 lastEnqueueError = "كاش التنزيلات ممتلئ، احذف تنزيلاً أو انتظر اكتمال النسخ"
-                Log.e(TAG, "Download cache cap reached: ${c.spaceUsed} bytes")
+                Log.e(TAG, "Download cache cap reached: ${c.cacheSpace} bytes")
                 return false
             }
         }
@@ -294,7 +318,6 @@ object DownloadsRepository {
         val request = DownloadRequest.Builder(id, Uri.parse(meta.url))
             .setMimeType(mimeFor(meta.url))
             .setCustomCacheKey(meta.url)
-            .setHttpRequestHeaders(playbackHeaders(meta.headers))
             .build()
         // الخدمة أولاً (تكمل في الخلفية). على أندرويد 12+ قد يرفض النظام تشغيل خدمة
         // أمامية من الخلفية، فنضيف الطلب إلى المدير مباشرة بدلاً من أن يضيع.
@@ -386,106 +409,94 @@ object DownloadsRepository {
     fun onSystemTimeout() {
         val m = manager ?: return
         try {
-            val future = m.downloadIndex.getDownloads()
-            future.addListener({
-                try {
-                    val cursor = future.get()
-                    try {
-                        while (cursor.moveToNext()) {
-                            val d = cursor.download
-                            if (d.state == Download.STATE_DOWNLOADING ||
-                                d.state == Download.STATE_QUEUED
-                            ) {
-                                failureNotes[d.request.id] =
-                                    "أوقف النظام التنزيل بعد ست ساعات، سيكمل عند فتح التطبيق"
-                                m.setStopReason(d.request.id, STOP_REASON_SYSTEM_TIMEOUT)
-                            }
-                        }
-                    } finally {
-                        cursor.close()
+            // قراءة متزامنة: تُكتب أسباب الإيقاف قبل أن يقتل النظام العملية،
+            // وهو الغرض من هذا الخطاف أصلاً
+            val cursor = m.downloadIndex.getDownloads()
+            try {
+                while (cursor.moveToNext()) {
+                    val d = cursor.download
+                    if (d.state == Download.STATE_DOWNLOADING ||
+                        d.state == Download.STATE_QUEUED
+                    ) {
+                        failureNotes[d.request.id] =
+                            "أوقف النظام التنزيل بعد ست ساعات، سيكمل عند فتح التطبيق"
+                        m.setStopReason(d.request.id, STOP_REASON_SYSTEM_TIMEOUT)
                     }
-                } catch (e: Exception) {
-                    Log.e(TAG, "onSystemTimeout failed: ${e.message}")
                 }
-                refresh()
-            }, executor)
+            } finally {
+                cursor.close()
+            }
         } catch (e: Exception) {
-            Log.e(TAG, "onSystemTimeout index read failed: ${e.message}")
+            Log.e(TAG, "onSystemTimeout failed: ${e.message}")
         }
+        refresh()
     }
 
     private fun resumePending(m: DownloadManager) {
+        val timedOut = mutableListOf<String>()
         try {
-            val future = m.downloadIndex.getDownloads()
-            future.addListener({
-                try {
-                    val cursor = future.get()
-                    val timedOut = mutableListOf<String>()
-                    try {
-                        while (cursor.moveToNext()) {
-                            val download = cursor.download
-                            // ما أوقفه النظام بمهلته يُستأنف تلقائياً، بخلاف ما أوقفه المستخدم.
-                            // وعدم استئنافه هنا لا يعني أنه ضاع: syncTasks عند التهيئة
-                            // يعيد تشغيل المهام المعلّقة.
-                            if (download.state == Download.STATE_STOPPED &&
-                                download.stopReason == STOP_REASON_SYSTEM_TIMEOUT
-                            ) {
-                                timedOut.add(download.request.id)
-                            }
-                        }
-                    } finally {
-                        cursor.close()
+            val cursor = m.downloadIndex.getDownloads()
+            try {
+                while (cursor.moveToNext()) {
+                    val download = cursor.download
+                    // ما أوقفه النظام بمهلته يُستأنف تلقائياً، بخلاف ما أوقفه المستخدم.
+                    // وعدم استئنافه هنا لا يعني أنه ضاع: syncTasks عند التهيئة
+                    // يعيد تشغيل المهام المعلّقة.
+                    if (download.state == Download.STATE_STOPPED &&
+                        download.stopReason == STOP_REASON_SYSTEM_TIMEOUT
+                    ) {
+                        timedOut.add(download.request.id)
                     }
-                    // عبر الخدمة وبواجهة أمامية: استئناف بلا خدمة أمامية يُقتل
-                    // بمجرد خروج المستخدم من التطبيق، فيصير التعافي شكلياً
-                    // R1: هذا هو الشيء الوحيد الذي يرفع راية الإيقاف العامة التي
-                    // يضعها مُنشئ DownloadManager. بدونها لا يبدأ syncTasks شيئاً،
-                    // فيبقى تنزيل قُتل مع العملية في الطابور إلى الأبد.
-                    // لا يمسّ أسباب الإيقاف الفردية، فما أوقفه المستخدم يبقى موقوفاً.
-                    try {
-                        m.resumeDownloads()
-                    } catch (e: Exception) {
-                        Log.e(TAG, "resumeDownloads failed: ${e.message}")
-                    }
-
-                    val ctx = appContext
-                    if (ctx != null) {
-                        timedOut.forEach { id ->
-                            failureNotes.remove(id)
-                            try {
-                                DownloadService.sendSetStopReason(
-                                    ctx,
-                                    CinematixDownloadService::class.java,
-                                    id,
-                                    Download.STOP_REASON_NONE,
-                                    true
-                                )
-                            } catch (e: Exception) {
-                                Log.w(TAG, "service resume refused (${e.message}), direct")
-                                try {
-                                    m.setStopReason(id, Download.STOP_REASON_NONE)
-                                } catch (e2: Exception) {
-                                    Log.e(TAG, "direct resume failed: ${e2.message}")
-                                }
-                            }
-                        }
-                    }
-                } catch (e: Exception) {
-                    Log.e(TAG, "resumePending failed: ${e.message}")
                 }
-            }, executor)
+            } finally {
+                cursor.close()
+            }
         } catch (e: Exception) {
             Log.e(TAG, "resumePending index read failed: ${e.message}")
+            return
+        }
+        // عبر الخدمة وبواجهة أمامية: استئناف بلا خدمة أمامية يُقتل
+        // بمجرد خروج المستخدم من التطبيق، فيصير التعافي شكلياً
+        // R1: هذا هو الشيء الوحيد الذي يرفع راية الإيقاف العامة التي
+        // يضعها مُنشئ DownloadManager. بدونها لا يبدأ syncTasks شيئاً،
+        // فيبقى تنزيل قُتل مع العملية في الطابور إلى الأبد.
+        // لا يمسّ أسباب الإيقاف الفردية، فما أوقفه المستخدم يبقى موقوفاً.
+        try {
+            m.resumeDownloads()
+        } catch (e: Exception) {
+            Log.e(TAG, "resumeDownloads failed: ${e.message}")
+        }
+
+        val ctx = appContext
+        if (ctx != null) {
+            timedOut.forEach { id ->
+                failureNotes.remove(id)
+                try {
+                    DownloadService.sendSetStopReason(
+                        ctx,
+                        CinematixDownloadService::class.java,
+                        id,
+                        Download.STOP_REASON_NONE,
+                        true
+                    )
+                } catch (e: Exception) {
+                    Log.w(TAG, "service resume refused (${e.message}), direct")
+                    try {
+                        m.setStopReason(id, Download.STOP_REASON_NONE)
+                    } catch (e2: Exception) {
+                        Log.e(TAG, "direct resume failed: ${e2.message}")
+                    }
+                }
+            }
         }
     }
 
     private fun refresh() {
         val m = manager ?: return
-        val future = m.downloadIndex.getDownloads()
-        future.addListener({
+        executor.execute {
             val items = mutableListOf<DownloadItemUi>()
             try {
-                val cursor = future.get()
+                val cursor = m.downloadIndex.getDownloads()
                 try {
                     while (cursor.moveToNext()) {
                         val download = cursor.download
@@ -549,7 +560,7 @@ object DownloadsRepository {
                 appContext?.let { verifyExportedCopies(it) }
                 retryPendingExports()
             }
-        }, executor)
+        }
     }
 
     private fun downloadId(contentId: String, url: String): String = "$contentId::$url"
@@ -608,69 +619,64 @@ object DownloadsRepository {
             while (true) {
                 delay(15_000)
                 val m = manager ?: continue
-                val future = try {
+                val cursor = try {
                     m.downloadIndex.getDownloads()
                 } catch (e: Exception) {
                     Log.e(TAG, "watchdog index read failed: ${e.message}")
                     continue
                 }
-                future.addListener({
-                    try {
-                        val cursor = future.get()
-                        try {
-                            while (cursor.moveToNext()) {
-                                val download = cursor.download
-                                if (download.state != Download.STATE_DOWNLOADING) continue
-                                val id = download.request.id
+                try {
+                    while (cursor.moveToNext()) {
+                        val download = cursor.download
+                        if (download.state != Download.STATE_DOWNLOADING) continue
+                        val id = download.request.id
 
-                                // المساحة أولاً: تُفحص كل جولة، لا عند التوقف فقط
-                                val remaining = download.contentLength - download.bytesDownloaded
-                                // MP4 يُنسخ إلى مجلد الأفلام ونسخة الكاش قائمة، فذروة
-                                // الاستهلاك ضعف حجم الملف: نطلب الحجم كاملاً لا المتبقي
-                                val needed = if (isProgressive(download)) {
-                                    download.contentLength
-                                } else {
-                                    remaining
-                                }
-                                val storage = appContext?.let {
-                                    (it.getExternalFilesDir(null) ?: it.filesDir).usableSpace
-                                } ?: Long.MAX_VALUE
-                                if (needed > 0 && storage < needed + FREE_SPACE_MARGIN_BYTES) {
-                                    Log.e(TAG, "Not enough space to finish $id: need $needed")
-                                    failureNotes[id] = "المساحة الحرة لا تكفي لإكمال التنزيل"
-                                    m.setStopReason(id, STOP_REASON_NO_SPACE)
-                                    stallCounts.remove(id)
-                                    continue
-                                }
-
-                                val previous = lastBytes[id]
-                                lastBytes[id] = download.bytesDownloaded
-                                if (previous == null || previous != download.bytesDownloaded) {
-                                    stallCounts.remove(id)
-                                    continue
-                                }
-
-                                val count = (stallCounts[id] ?: 0) + 1
-                                stallCounts[id] = count
-                                if (count >= 2) {
-                                    Log.e(TAG, "Download stalled twice: $id")
-                                    failureNotes[id] = "توقف التنزيل، اضغط استئناف للمحاولة"
-                                    m.setStopReason(id, STOP_REASON_STALL)
-                                    stallCounts.remove(id)
-                                } else {
-                                    Log.w(TAG, "Download stalled, retrying: $id")
-                                    m.setStopReason(id, STOP_REASON_STALL)
-                                    m.setStopReason(id, Download.STOP_REASON_NONE)
-                                }
-                            }
-                        } finally {
-                            cursor.close()
+                        // المساحة أولاً: تُفحص كل جولة، لا عند التوقف فقط
+                        val remaining: Long = download.contentLength - download.bytesDownloaded
+                        // MP4 يُنسخ إلى مجلد الأفلام ونسخة الكاش قائمة، فذروة
+                        // الاستهلاك ضعف حجم الملف: نطلب الحجم كاملاً لا المتبقي
+                        val needed: Long = if (isProgressive(download)) {
+                            download.contentLength
+                        } else {
+                            remaining
                         }
-                    } catch (e: Exception) {
-                        Log.e(TAG, "watchdog failed: ${e.message}")
+                        val storage: Long = appContext?.let {
+                            (it.getExternalFilesDir(null) ?: it.filesDir).usableSpace
+                        } ?: Long.MAX_VALUE
+                        if (needed > 0 && storage < needed + FREE_SPACE_MARGIN_BYTES) {
+                            Log.e(TAG, "Not enough space to finish $id: need $needed")
+                            failureNotes[id] = "المساحة الحرة لا تكفي لإكمال التنزيل"
+                            m.setStopReason(id, STOP_REASON_NO_SPACE)
+                            stallCounts.remove(id)
+                            continue
+                        }
+
+                        val previous = lastBytes[id]
+                        lastBytes[id] = download.bytesDownloaded
+                        if (previous == null || previous != download.bytesDownloaded) {
+                            stallCounts.remove(id)
+                            continue
+                        }
+
+                        val count = (stallCounts[id] ?: 0) + 1
+                        stallCounts[id] = count
+                        if (count >= 2) {
+                            Log.e(TAG, "Download stalled twice: $id")
+                            failureNotes[id] = "توقف التنزيل، اضغط استئناف للمحاولة"
+                            m.setStopReason(id, STOP_REASON_STALL)
+                            stallCounts.remove(id)
+                        } else {
+                            Log.w(TAG, "Download stalled, retrying: $id")
+                            m.setStopReason(id, STOP_REASON_STALL)
+                            m.setStopReason(id, Download.STOP_REASON_NONE)
+                        }
                     }
-                    refresh()
-                }, executor)
+                } catch (e: Exception) {
+                    Log.e(TAG, "watchdog failed: ${e.message}")
+                } finally {
+                    cursor.close()
+                }
+                refresh()
             }
         }
     }

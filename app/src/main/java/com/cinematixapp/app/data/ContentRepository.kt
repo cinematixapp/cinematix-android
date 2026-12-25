@@ -282,7 +282,8 @@ class ContentRepository private constructor() {
     /**
      * عدّاد وثائق content في الخلفية: لا يقرأ الوثائق نفسها، فتكلفته صغيرة.
      * لا يقف أمام أول إطار. إن تغيّر القرار يُحفظ ويُعاد ربط المستمع.
-     * بلا شبكة نجرّب الكاش؛ وإن فشل الاثنان نبقى على القرار المحفوظ.
+     * لا عدّ من الكاش: AggregateSource في هذه النسخة فيه SERVER فقط،
+     * فبلا شبكة نبقى على القرار المحفوظ من تشغيل سابق.
      */
     private suspend fun refreshCatalogWindow() {
         val total: Long? = withTimeoutOrNull(2500) {
@@ -292,13 +293,7 @@ class ContentRepository private constructor() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                try {
-                    firestore.collection("content").count().get(AggregateSource.CACHE).await().count
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e2: Exception) {
-                    null
-                }
+                null
             }
         }
         if (total == null) {

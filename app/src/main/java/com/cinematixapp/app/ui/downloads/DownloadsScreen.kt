@@ -230,14 +230,11 @@ private fun stateLabel(item: DownloadItemUi): String {
         Download.STATE_STOPPED -> "متوقف مؤقتاً، اضغط استئناف للمتابعة"
         Download.STATE_RESTARTING -> "إعادة المحاولة"
         Download.STATE_REMOVING -> "جاري الحذف"
+        // media3 1.10.1 فيه سببان فقط: NONE و UNKNOWN. التفصيل العربي يأتي من
+        // failureNote الذي يكتبه حارس التوقف، لا من ثوابت غير موجودة
         Download.STATE_FAILED -> when (item.failureReason) {
             Download.FAILURE_REASON_NONE -> "فشل التنزيل"
-            Download.FAILURE_REASON_UNKNOWN -> "فشل التنزيل، أعد المحاولة"
-            Download.FAILURE_REASON_READ_FAILED -> "تعذر قراءة الملف"
-            Download.FAILURE_REASON_WRITE_FAILED -> "تعذر الكتابة على التخزين"
-            Download.FAILURE_REASON_HTTP_ERROR -> "السيرفر رفض الطلب"
-            Download.FAILURE_REASON_IO_UNEXPECTED_EOF -> "انقطع الاتصال أثناء التنزيل"
-            else -> "فشل التنزيل"
+            else -> "فشل التنزيل، أعد المحاولة"
         }
         else -> "متوقف"
     }
