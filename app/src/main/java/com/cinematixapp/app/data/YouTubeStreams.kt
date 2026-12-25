@@ -107,7 +107,9 @@ object YouTubeStreams {
         val thumbnailUrl: String?,
         // المدمج: رابط واحد فيه الصورة والصوت، وهو الافتراضي. منفصل عن القائمة
         // لأن القائمة تُفهرس بالارتفاع، وللمدمج ارتفاع قد يحمل زوجاً أيضاً
-        val muxed: QualityOption?
+        val muxed: QualityOption?,
+        // من فاز وبماذا: يظهر تحت أي عطل تشغيل، فيُعرف أردء ردّ أم لا مدمج
+        val resolvedWith: String
     )
 
     /** عميل يوتيوب: هوية الطلب كما يعرّفها التطبيق الرسمي لنفسه. */
@@ -137,7 +139,9 @@ object YouTubeStreams {
         val thumbnail: String? = null,
         val error: String? = null
     ) {
-        val hasStreams: Boolean get() = muxed.isNotEmpty() || videoOnly.isNotEmpty()
+        // لا نُدمج: الفائز هو من أعاد مساراً مدمجاً واحداً. الزوج المنفصل هو
+        // الشكل الذي يرفضه googlevideo لهذين العميلين
+        val hasStreams: Boolean get() = muxed.isNotEmpty()
 
         /** يضيف زمن المحاولة إلى سبب الفشل: هل تعلّقت أم رُدّت؟ */
         fun timed(startedAt: Long): PlayerResult =
@@ -267,7 +271,13 @@ object YouTubeStreams {
                 results.add(ready)
             }
 
-            val win = winner ?: throw IOException("no-streams: " + reasonsFor(results))
+            val win = winner ?: run {
+                val reasons = reasonsFor(results)
+                val degraded = results.any { it.error?.contains("no-progressive") == true }
+                throw IOException(
+                    if (degraded) "no single-file stream returned: $reasons" else "no-streams: $reasons"
+                )
+            }
 
             Log.d(
                 TAG,
@@ -280,7 +290,9 @@ object YouTubeStreams {
 
             val identity = StreamIdentity(win.client.name, win.client.version, win.client.userAgent)
             val thumbnail = win.thumbnail ?: results.firstNotNullOfOrNull { it.thumbnail }
-            Resolved(options, mergeSubtitles(results), identity, thumbnail, muxedOption(win))
+            val summary = "${win.label}: muxed=${win.muxed.size} video=${win.videoOnly.size} " +
+                "audio=${win.audioOnly.size}"
+            Resolved(options, mergeSubtitles(results), identity, thumbnail, muxedOption(win), summary)
         } finally {
             pool.shutdownNow()
         }
@@ -419,9 +431,14 @@ object YouTubeStreams {
                 .header("user-agent", client.userAgent)
                 .header("x-youtube-client-name", client.number)
                 .header("x-youtube-client-version", client.version)
-                .header("origin", "https://www.youtube.com")
-                .header("sec-fetch-mode", "navigate")
                 .apply {
+                    // رأسان متصفحان على عميل يدّعي أنه جهاز VR: تناقض هو ما يبحث
+                    // عنه فحص البوت. الكاروان لا يرسلهما في طلبه المباشر، فلا
+                    // نرسلهما إلا في مسار صفحة المشاهدة الذي هو مسار مكتبة
+                    if (attempt.watchPage) {
+                        header("origin", "https://www.youtube.com")
+                        header("sec-fetch-mode", "navigate")
+                    }
                     if (!visitorData.isNullOrEmpty()) header("x-goog-visitor-id", visitorData)
                     if (!cookie.isNullOrEmpty()) header("cookie", cookie)
                 }
@@ -535,12 +552,26 @@ object YouTubeStreams {
         }
 
         val streaming = json.optJSONObject("streamingData")
+        val muxed = readMuxed(streaming?.optJSONArray("formats"))
+        val videoOnly = readVideoOnly(streaming?.optJSONArray("adaptiveFormats"))
+        val audioOnly = readAudio(streaming?.optJSONArray("adaptiveFormats"))
+
+        // بلا مدمج لا نُدمج: فشل صريح الآن أفضل من 403 بعد أربع ثوانٍ، ومحاولة
+        // أخرى قد تعيد المسار المدمج
+        if (muxed.isEmpty()) {
+            return PlayerResult(
+                attempt.client,
+                attempt.label,
+                error = "${attempt.label}: no-progressive (videoOnly=${videoOnly.size} audioOnly=${audioOnly.size})"
+            )
+        }
+
         return PlayerResult(
             client = attempt.client,
             label = attempt.label,
-            muxed = readMuxed(streaming?.optJSONArray("formats")),
-            videoOnly = readVideoOnly(streaming?.optJSONArray("adaptiveFormats")),
-            audioOnly = readAudio(streaming?.optJSONArray("adaptiveFormats")),
+            muxed = muxed,
+            videoOnly = videoOnly,
+            audioOnly = audioOnly,
             subtitles = readSubtitles(json),
             thumbnail = readThumbnail(json)
         )

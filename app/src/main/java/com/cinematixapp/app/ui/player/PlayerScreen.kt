@@ -682,8 +682,10 @@ fun PlayerScreen(
  * إن كان هو من رفض. رسالة Media3 وحدها تقول «Source error» ولا تسمّي شيئاً،
  * والرمز هو ما يفرّق بين توقيع مرفوض ومدى متعارض ورابط ميت.
  */
-private fun describePlaybackError(error: PlaybackException): String {
-    val parts = ArrayList<String>(4)
+private fun describePlaybackError(error: PlaybackException, resolvedWith: String? = null): String {
+    val parts = ArrayList<String>(5)
+    // أي محاولة أعادت الرابط وبكم مسار مدمج: يُعرف أردء ردّ أم لا مدمج أصلاً
+    if (!resolvedWith.isNullOrBlank()) parts.add("resolved: $resolvedWith")
     parts.add("${error.javaClass.name}: ${error.message}")
     var cause: Throwable? = error.cause
     var depth = 0
@@ -988,6 +990,7 @@ fun ProfessionalPlayer(
     val currentChosenQuality = rememberUpdatedState(chosenQuality)
     val currentChosenSubtitle = rememberUpdatedState(chosenSubtitle)
     val currentMuxedQuality = rememberUpdatedState(muxedQuality)
+    val currentResolvedSummary = rememberUpdatedState(resolvedYouTube?.resolvedWith)
 
     val exoPlayer = remember {
         val renderersFactory = androidx.media3.exoplayer.DefaultRenderersFactory(context).apply {
@@ -1102,7 +1105,7 @@ fun ProfessionalPlayer(
                             isMidBuffering = false
                             viewModel.setPlaybackError(
                                 "الخادم رفض هذا العمل. جرّب خادماً آخر من قائمة الخوادم.",
-                                describePlaybackError(error)
+                                describePlaybackError(error, currentResolvedSummary.value)
                             )
                             return
                         }
@@ -1110,7 +1113,7 @@ fun ProfessionalPlayer(
                         // 5) محاولات الشبكة استُنفدت
                         if (isConnectionFailure || isServerFailure) {
                             isMidBuffering = false
-                            viewModel.setPlaybackError("فشل الاتصال بالخادم. يرجى التحقق من سرعة الإنترنت والمحاولة مرة أخرى.", describePlaybackError(error))
+                            viewModel.setPlaybackError("فشل الاتصال بالخادم. يرجى التحقق من سرعة الإنترنت والمحاولة مرة أخرى.", describePlaybackError(error, currentResolvedSummary.value))
                             return
                         }
 
@@ -1119,7 +1122,7 @@ fun ProfessionalPlayer(
                             PlaybackException.ERROR_CODE_DECODER_INIT_FAILED -> "جهازك لا يدعم تشغيل هذا الفيديو"
                             else -> "حدث خطأ أثناء التشغيل"
                         }
-                        viewModel.setPlaybackError(message, describePlaybackError(error))
+                        viewModel.setPlaybackError(message, describePlaybackError(error, currentResolvedSummary.value))
                     }
 
                     override fun onPlaybackStateChanged(exoState: Int) {
