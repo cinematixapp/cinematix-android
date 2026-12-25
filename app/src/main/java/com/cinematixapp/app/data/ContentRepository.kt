@@ -546,10 +546,17 @@ class ContentRepository private constructor() {
             return null
         }
         val cards = cardDocs.mapNotNull { parseCard(it) }
-        if (cards.size != meta.cardCount) {
+        // العدّاد تجميعة لا تُنفَّذ داخل الكتابة التي تنشره، فبينهما رحلة ذهاب
+        // وعودة، وقد يتأخر حتى ربع ساعة بعد كتابة محتوى. المساواة الصارمة كانت
+        // ستُسقط الجلسة كلها إلى المستندات الكاملة لأجل بطاقة أو اثنتين.
+        // والتسامح خمس بطاقات أو واحد بالمئة، فالباكفيل الناقص يفشل بفارق مئات
+        val drift = kotlin.math.abs(cards.size - meta.cardCount)
+        val tolerance = maxOf(5, Math.round(meta.cardCount * 0.01).toInt())
+        if (drift > tolerance) {
             android.util.Log.w(
                 "ContentRepository",
-                "Cards count ${cards.size} != cardCount ${meta.cardCount} (partial collection)"
+                "Cards count ${cards.size} vs cardCount ${meta.cardCount} " +
+                    "(drift $drift > $tolerance): partial collection"
             )
             return null
         }
