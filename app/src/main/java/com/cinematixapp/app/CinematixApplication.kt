@@ -32,7 +32,7 @@ class CinematixApplication : Application() {
             // يُسقط فشل واحد (إعلانات، صور، إشعارات) بقية الإقلاع
             step("catalog") {
                 DataSource.get()
-                ContentRepository.getInstance().warmUp()
+                ContentRepository.getInstance().warmUp(this@CinematixApplication)
             }
             step("coil") { setupCoil() }
             step("fcm") { FirebaseMessaging.getInstance().subscribeToTopic("all_users") }

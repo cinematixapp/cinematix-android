@@ -16,6 +16,8 @@ import io.github.jan.supabase.postgrest.query.filter.FilterOperation
 import io.github.jan.supabase.postgrest.query.filter.FilterOperator
 import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.realtime.selectAsFlow
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -48,6 +50,10 @@ class ContentRepository private constructor() {
         // إطلاقاً ما دام عدد الوثائق داخل السقف، فيبقى المستمع كاملاً وحياً.
         private const val CATALOG_LIMIT = 1500L
 
+        // قرار النافذة يُحفظ بين التشغيلات حتى لا ينتظر أول إطار عدّاداً على الشبكة
+        private const val PREFS_NAME = "catalog_state"
+        private const val KEY_WINDOWED = "windowed"
+
         private val firestoreInstance: FirebaseFirestore by lazy {
             FirebaseFirestore.getInstance().apply {
                 try {
@@ -61,7 +67,14 @@ class ContentRepository private constructor() {
     }
 
     private val firestore by lazy { firestoreInstance }
-    private val repositoryScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    // بلا معالج، أي استثناء غير ملتقط في هذا النطاق يمر إلى معالج أندرويد
+    // الافتراضي ويقتل العملية. نفس العلة التي أُغلقت في appWriteScope
+    private val repositoryScope = CoroutineScope(
+        Dispatchers.IO + SupervisorJob() +
+            CoroutineExceptionHandler { _, t ->
+                android.util.Log.e("ContentRepository", "Uncaught error: ${t.message}")
+            }
+    )
     private val okHttpClient = OkHttpClient()
 
     private val sectionCache = java.util.concurrent.ConcurrentHashMap<String, List<Content>>()
@@ -198,9 +211,12 @@ class ContentRepository private constructor() {
     @Volatile
     private var catalogListener: ListenerRegistration? = null
 
-    /** هل الكتالوج أكبر من السقف؟ يُقرَّر مرة واحدة لكل عملية من عدّاد، لا من تخمين. */
+    /** هل الكتالوج أكبر من السقف؟ يُحفظ بين التشغيلات، ويُصحَّح بعدّاد في الخلفية. */
     @Volatile
     private var catalogWindowed = false
+
+    @Volatile
+    private var catalogPrefs: android.content.SharedPreferences? = null
 
     /**
      * استعلام واحد يستخدمه المستمع وقراءة القرص معاً، فلا يمكن أن يعرض
@@ -216,16 +232,21 @@ class ContentRepository private constructor() {
     }
 
     /**
-     * عدّاد وثائق content: لا يقرأ الوثائق نفسها، فتكلفته صغيرة.
-     * بلا شبكة نجرّب الكاش؛ وإن فشل الاثنان نبقى بلا حد (الأسلم للحيوية).
+     * عدّاد وثائق content في الخلفية: لا يقرأ الوثائق نفسها، فتكلفته صغيرة.
+     * لا يقف أمام أول إطار. إن تغيّر القرار يُحفظ ويُعاد ربط المستمع.
+     * بلا شبكة نجرّب الكاش؛ وإن فشل الاثنان نبقى على القرار المحفوظ.
      */
-    private suspend fun resolveCatalogWindow() {
+    private suspend fun refreshCatalogWindow() {
         val total: Long? = withTimeoutOrNull(2500) {
             try {
                 firestore.collection("content").count().get(AggregateSource.SERVER).await().count
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 try {
                     firestore.collection("content").count().get(AggregateSource.CACHE).await().count
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e2: Exception) {
                     null
                 }
@@ -234,7 +255,7 @@ class ContentRepository private constructor() {
         if (total == null) {
             android.util.Log.w(
                 "ContentRepository",
-                "Catalog size unknown (offline?); listening without a limit"
+                "Catalog size unknown; keeping windowed=$catalogWindowed"
             )
             return
         }
@@ -246,12 +267,15 @@ class ContentRepository private constructor() {
                     "$CATALOG_LIMIT by document id"
             )
         }
+        if (windowed == catalogWindowed) return
         catalogWindowed = windowed
-        // إن كان مستمع قد ارتبط قبل القرار بلا حد، يُعاد ربطه بالنافذة
-        if (windowed) {
+        catalogPrefs?.edit()?.putBoolean(KEY_WINDOWED, windowed)?.apply()
+        // القرار تغيّر: المستمع الحالي مبني على القرار القديم، يُعاد ربطه
+        synchronized(this) {
             catalogListener?.remove()
             catalogListener = null
         }
+        ensureCatalogListener()
     }
 
     /**
@@ -288,11 +312,11 @@ class ContentRepository private constructor() {
         if (catalogListener != null) return
         synchronized(this) {
             if (catalogListener != null) return
-            // بلا orderBy وبلا limit: الترتيب كان يُسقط كل وثيقة بلا updatedAt،
-            // والحد كان يجعل كل ما بعد أول ٥٠٠ عملاً غير قابل للوصول من البحث أو التصفح.
-            // الترتيب المطلوب للواجهة يتم في الذاكرة عبر effectiveUpdateDate.
-            catalogListener = catalogQuery()
-                .addSnapshotListener { snapshot, error ->
+            // الاستعلام يأتي من catalogQuery(): بلا حد ما دام العدد داخل السقف،
+            // ومع الحد بمعرّف الوثيقة فقط فوقه. لا orderBy على updatedAt، لأنه
+            // كان يُسقط كل وثيقة بلا هذا الحقل. الترتيب للواجهة في الذاكرة.
+            catalogListener = try {
+                catalogQuery().addSnapshotListener { snapshot, error ->
                     if (error != null) {
                         android.util.Log.e("ContentRepository", "Catalog listener error: ${error.message}")
                         if (_catalog.value == null) {
@@ -314,6 +338,10 @@ class ContentRepository private constructor() {
                     }
                     _catalog.value = DataWithMetadata(list, snapshot.metadata.isFromCache)
                 }
+            } catch (e: Exception) {
+                android.util.Log.e("ContentRepository", "Catalog listener attach failed: ${e.message}")
+                null
+            }
         }
     }
 
@@ -323,13 +351,20 @@ class ContentRepository private constructor() {
         _catalog.filterNotNull()
     }
 
-    /** يُستدعى مرة واحدة من التطبيق: يزرع الكتالوج من القرص ثم يبدأ مستمع الشبكة. */
-    fun warmUp() {
+    /**
+     * يُستدعى مرة واحدة من التطبيق.
+     * مسار الفتح لا ينتظر الشبكة: قرار النافذة يُقرأ من التخزين المحلي،
+     * والقراءة القرصية والمستمع يستخدمان نفس الاستعلام، ثم يأتي العدّاد
+     * في الخلفية ويعدّل القرار إن تغيّر.
+     */
+    fun warmUp(context: android.content.Context) {
+        catalogPrefs = context.applicationContext
+            .getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE)
+        catalogWindowed = catalogPrefs?.getBoolean(KEY_WINDOWED, false) ?: false
         repositoryScope.launch {
-            // القرار أولاً حتى تقرأ القراءةُ القرصية نفس ما سيقرأه المستمع
-            resolveCatalogWindow()
             seedCatalogFromDisk()
             ensureCatalogListener()
+            refreshCatalogWindow()
         }
     }
 

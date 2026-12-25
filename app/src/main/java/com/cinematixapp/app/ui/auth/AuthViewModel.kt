@@ -52,6 +52,8 @@ class AuthViewModel : ViewModel() {
                 try {
                     profile = repository.fetchUserProfile(user.uid)
                     profileAbsent = profile == null
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     android.util.Log.e("AuthViewModel", "Profile read failed: ${e.message}")
                 }

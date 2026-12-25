@@ -142,6 +142,11 @@ interface ContentDataSource {
 
     // ---- المستخدم والطلبات والبلاغات: كلها خلف الواجهة، بلا Firestore ----
 
+    /**
+     * يعيد null فقط عندما لا تكون وثيقة المستخدم موجودة.
+     * فشل القراءة (صلاحيات، نوع حقل، شبكة) يُرمى كما هو ولا يُترجم إلى null،
+     * لأن المستدعي يفرّق بين «غائبة» و«تعذّرت قراءتها» وبينهما فرق في الكتابة.
+     */
     suspend fun fetchUserProfile(uid: String): UserProfile?
 
     suspend fun createUserProfile(uid: String, firstName: String, email: String): Boolean

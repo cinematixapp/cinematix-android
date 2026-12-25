@@ -97,20 +97,31 @@ object DownloadsRepository {
         val contentType: String,
         val url: String,
         val headers: Map<String, String> = emptyMap(),
-        var exportedUri: String? = null
+        val exportedUri: String? = null
     )
 
     private val executor = Executors.newSingleThreadExecutor()
-    private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    private val scope = CoroutineScope(
+        Dispatchers.IO + SupervisorJob() +
+            kotlinx.coroutines.CoroutineExceptionHandler { _, t ->
+                Log.e(TAG, "Uncaught error in download scope: ${t.message}")
+            }
+    )
 
+    @Volatile
     private var appContext: Context? = null
+
+    @Volatile
     private var manager: DownloadManager? = null
+
+    @Volatile
     private var cache: SimpleCache? = null
     // يكتبها الخيط الرئيسي والمنفّذ معاً، ويقرأها المشغل عند كل فتح
     private val metadata = java.util.concurrent.ConcurrentHashMap<String, Meta>()
-    private val verifyRetried = mutableSetOf<String>()
-    private val stallCounts = mutableMapOf<String, Int>()
-    private val failureNotes = mutableMapOf<String, String>()
+    private val verifyRetried: MutableSet<String> =
+        java.util.concurrent.ConcurrentHashMap.newKeySet()
+    private val stallCounts = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    private val failureNotes = java.util.concurrent.ConcurrentHashMap<String, String>()
     private var watchdogStarted = false
     private var pendingExportChecked = false
 
@@ -196,7 +207,9 @@ object DownloadsRepository {
         }?.exportedUri ?: return null
         if (!exportedExists(context, raw)) {
             Log.w(TAG, "Exported file is gone, clearing: $raw")
-            metadata.values.firstOrNull { it.exportedUri == raw }?.let { it.exportedUri = null }
+            metadata.keys.toList().firstOrNull { metadata[it]?.exportedUri == raw }?.let { id ->
+                metadata[id]?.let { metadata[id] = it.copy(exportedUri = null) }
+            }
             persistMeta()
             return null
         }
@@ -460,6 +473,11 @@ object DownloadsRepository {
 
     private fun downloadId(contentId: String, url: String): String = "$contentId::$url"
 
+    private fun isProgressive(download: Download): Boolean {
+        val url = download.request.uri.toString()
+        return !url.contains(".m3u8", ignoreCase = true) && !url.contains(".mpd", ignoreCase = true)
+    }
+
     private fun mimeFor(url: String): String = when {
         url.contains(".m3u8", ignoreCase = true) -> MimeTypes.APPLICATION_M3U8
         url.contains(".mpd", ignoreCase = true) -> MimeTypes.APPLICATION_MPD
@@ -509,7 +527,12 @@ object DownloadsRepository {
             while (true) {
                 delay(15_000)
                 val m = manager ?: continue
-                val future = m.downloadIndex.getDownloads()
+                val future = try {
+                    m.downloadIndex.getDownloads()
+                } catch (e: Exception) {
+                    Log.e(TAG, "watchdog index read failed: ${e.message}")
+                    continue
+                }
                 future.addListener({
                     try {
                         val cursor = future.get()
@@ -521,11 +544,18 @@ object DownloadsRepository {
 
                                 // المساحة أولاً: تُفحص كل جولة، لا عند التوقف فقط
                                 val remaining = download.contentLength - download.bytesDownloaded
+                                // MP4 يُنسخ إلى مجلد الأفلام ونسخة الكاش قائمة، فذروة
+                                // الاستهلاك ضعف حجم الملف: نطلب الحجم كاملاً لا المتبقي
+                                val needed = if (isProgressive(download)) {
+                                    download.contentLength
+                                } else {
+                                    remaining
+                                }
                                 val storage = appContext?.let {
                                     (it.getExternalFilesDir(null) ?: it.filesDir).usableSpace
                                 } ?: Long.MAX_VALUE
-                                if (remaining > 0 && storage < remaining + FREE_SPACE_MARGIN_BYTES) {
-                                    Log.e(TAG, "Not enough space to finish $id: need $remaining")
+                                if (needed > 0 && storage < needed + FREE_SPACE_MARGIN_BYTES) {
+                                    Log.e(TAG, "Not enough space to finish $id: need $needed")
                                     failureNotes[id] = "المساحة الحرة لا تكفي لإكمال التنزيل"
                                     m.setStopReason(id, STOP_REASON_NO_SPACE)
                                     stallCounts.remove(id)
@@ -599,6 +629,23 @@ object DownloadsRepository {
         val ctx = appContext ?: return
         val cacheRef = cache ?: return
 
+        // فحص المساحة عند لحظة النسخ نفسها: التنزيل اكتمل، والمتبقي صفر،
+        // فحص الحارس لا يرى شيئاً هنا. النسخ يحتاج حجماً كاملاً إضافياً
+        val declaredLength = try {
+            manager?.downloadIndex?.getDownload(id)?.contentLength ?: 0L
+        } catch (e: Exception) {
+            0L
+        }
+        if (declaredLength > 0) {
+            val storage = (ctx.getExternalFilesDir(null) ?: ctx.filesDir).usableSpace
+            if (storage < declaredLength + FREE_SPACE_MARGIN_BYTES) {
+                Log.e(TAG, "Not enough space to export $id: need $declaredLength")
+                failureNotes[id] = "المساحة الحرة لا تكفي لنسخ الملف إلى مجلد الأفلام"
+                refresh()
+                return
+            }
+        }
+
         scope.launch {
             try {
                 val fileName = sanitize(meta.title) + ".mp4"
@@ -640,7 +687,7 @@ object DownloadsRepository {
                     file.absolutePath
                 }
 
-                meta.exportedUri = exportedUri
+                metadata[id] = meta.copy(exportedUri = exportedUri)
                 persistMeta()
                 Log.d(TAG, "Exported: $exportedUri")
 
