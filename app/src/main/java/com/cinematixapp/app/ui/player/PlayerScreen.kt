@@ -445,6 +445,23 @@ fun PlayerScreen(
                     }
                 }
 
+                // يوتيوب: لا عدّاد ولا نسبة، دوّار صغير فقط. كان الشاشة سوداء
+                // بلا شيء أثناء الاستخراج، فيبدو كأن الضغطة لم تُسجَّل. يختفي
+                // في اللحظة التي يصير فيها الفيديو جاهزاً أو تظهر البطاقة
+                if (!isVideoReady && isYouTubeUrl && uiState !is PlayerUiState.Error && !youtubeFailed) {
+                    Box(
+                        modifier = Modifier.fillMaxSize().background(Color.Black),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(44.dp),
+                            color = PlayerAccentBlue,
+                            trackColor = Color.White.copy(alpha = 0.05f),
+                            strokeWidth = 3.dp
+                        )
+                    }
+                }
+
                 if (isNetworkEffectivelyLost && !isRetryingNetwork && (uiState !is PlayerUiState.Success || isPlayerBuffering)) {
                     Box(
                         modifier = Modifier
