@@ -712,7 +712,9 @@ fun ProfessionalPlayer(
             } catch (e: CancellationException) {
                 // إلغاء النطاق ليس فشلاً: يُعاد رميه ولا يُسجَّل ولا يُعرض
                 throw e
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
+                // ‎Throwable لا Exception: عطل protobuf يصل NoClassDefFoundError
+                // وهو Error، وكان سيفلت من هنا ويسقط التطبيق قبل بطاقة الفشل
                 failure = e
                 null
             }
@@ -758,7 +760,12 @@ fun ProfessionalPlayer(
         if (localPlaybackUri != null) {
             androidx.media3.datasource.DefaultDataSource.Factory(context)
         } else if (isYouTubeStream) {
-            CinematixCacheManager.getCacheDataSourceFactory(context, emptyMap(), userAgent = "")
+            // نفس User-Agent الذي استُخرج به الرابط، ولا رؤوس CDN
+            CinematixCacheManager.getCacheDataSourceFactory(
+                context,
+                emptyMap(),
+                userAgent = YouTubeStreams.BROWSER_USER_AGENT
+            )
         } else {
             CinematixCacheManager.getCacheDataSourceFactory(context, state.headers)
         }

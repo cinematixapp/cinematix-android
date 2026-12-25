@@ -30,6 +30,16 @@ object YouTubeStreams {
 
     private const val TAG = "YouTubeStreams"
 
+    /**
+     * User-Agent لسطح المكتب يُرسل عندما لا تحمل طلب المكتبة رأساً. يوتيوب يردّ
+     * على الطلبات بلا رأس متصفح بردّ مشتبه به أو مشغّل مخفّض. نفس القيمة تُرسل
+     * مع التشغيل، فيبقى الطلبان من عميل واحد وبصمة واحدة.
+     * (Chrome 159 المستقر، إعلان 8 ديسمبر 2026)
+     */
+    const val BROWSER_USER_AGENT =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
+            "(KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+
     @Volatile
     private var initialised = false
 
@@ -124,8 +134,16 @@ object YouTubeStreams {
                     val data = request.dataToSend()
                     val body = if (data == null) null else data.toRequestBody(JSON.toMediaType())
                     builder.method(request.httpMethod(), body)
+                    var hasUserAgent = false
                     request.headers().forEach { (name, values) ->
+                        if (name.equals("User-Agent", ignoreCase = true) && values.isNotEmpty()) {
+                            hasUserAgent = true
+                        }
                         values.forEach { value -> builder.addHeader(name, value) }
+                    }
+                    // لا نكتب فوق رأس موجود: نضع واحداً فقط عند غيابه
+                    if (!hasUserAgent) {
+                        builder.header("User-Agent", BROWSER_USER_AGENT)
                     }
                     PlayerNetworkManager.okHttpClient.newCall(builder.build()).execute().use { response ->
                         return Response(
