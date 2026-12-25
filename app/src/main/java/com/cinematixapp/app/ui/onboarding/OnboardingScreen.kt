@@ -34,11 +34,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.cinematixapp.app.R
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
  * بيانات القصة الواحدة في واجهة الاستعراض (Onboarding Story Model)
+ *
+ * الصورة مورد داخل التطبيق لا رابط بعيد: شاشات الاستعراض أول ما يراه المستخدم
+ * على أول تشغيل، وكانت تنتظر الشبكة قبل أن تظهر. الصور محزومة بعرض 960 بكسل
+ * (عرض الشاشة على الهاتف) فتبقى حادة على الشاشات الكثيفة.
  */
 data class OnboardingStory(
     val id: Int,
@@ -48,12 +53,20 @@ data class OnboardingStory(
     val icon: ImageVector,
     val accentColor: Color,
     val gradientColors: List<Color>,
-    val imageUrl: String,
+    val imageRes: Int,
     val isFullMockup: Boolean = true,
     val fadeStartFraction: Float = 0.6f,
     val fadeEndFraction: Float = 0.95f
 )
 
+// مصادر الصور الخمس (للإعادة التوليد إن تغيّرت الرسومات):
+//   onboarding_1  https://i.ibb.co/6R6cyK4M/20260904-213025.png   961x1920
+//   onboarding_2  https://i.ibb.co/p6W2L9KM/20260904-214427.png   960x681
+//   onboarding_3  https://i.ibb.co/9k0ZMVcx/20260904-213227.png   961x1920
+//   onboarding_4  https://i.ibb.co/svCsMH8f/20260904-213603.png   961x1920
+//   onboarding_5  https://i.ibb.co/tp405J21/20260904-214227.png   960x973
+// حُوّلت PNG إلى WebP بجودة 86 مع الحفاظ على المقاس: 6.5MB صارت 598KB.
+// لا تُحوَّل إلى AVIF: أندرويد لا يفكّها أصلاً قبل API 31 وminSdk هنا 24.
 val defaultOnboardingStories = listOf(
     OnboardingStory(
         id = 1,
@@ -63,7 +76,7 @@ val defaultOnboardingStories = listOf(
         icon = Icons.Rounded.Movie,
         accentColor = Color(0xFF00E5FF),
         gradientColors = listOf(Color(0xFF0038A8), Color(0xFF5100B6), Color(0xFF1B0033)),
-        imageUrl = "https://i.ibb.co/6R6cyK4M/20260904-213025.png",
+        imageRes = R.drawable.onboarding_1,
         isFullMockup = true,
         // الحل السحري: التدريج هيبدأ من 60% ويوصل لشفافية كاملة عند 83% عشان يختفي تماماً قبل خط القص
         fadeStartFraction = 0.60f,
@@ -77,7 +90,7 @@ val defaultOnboardingStories = listOf(
         icon = Icons.Rounded.PlayCircle,
         accentColor = Color(0xFF00E676),
         gradientColors = listOf(Color(0xFF0044CC), Color(0xFF6B00B6), Color(0xFF1A0033)),
-        imageUrl = "https://i.ibb.co/p6W2L9KM/20260904-214427.png",
+        imageRes = R.drawable.onboarding_2,
         isFullMockup = false,
         fadeStartFraction = 0.85f,
         fadeEndFraction = 1.0f
@@ -90,7 +103,7 @@ val defaultOnboardingStories = listOf(
         icon = Icons.Rounded.ChildCare,
         accentColor = Color(0xFFFFD700),
         gradientColors = listOf(Color(0xFF0052D4), Color(0xFF6500B6), Color(0xFF1F0038)),
-        imageUrl = "https://i.ibb.co/9k0ZMVcx/20260904-213227.png",
+        imageRes = R.drawable.onboarding_3,
         isFullMockup = true,
         fadeStartFraction = 0.60f,
         fadeEndFraction = 0.83f
@@ -103,7 +116,7 @@ val defaultOnboardingStories = listOf(
         icon = Icons.Rounded.FileDownload,
         accentColor = Color(0xFFFF3D00),
         gradientColors = listOf(Color(0xFF003BB3), Color(0xFF7A00B6), Color(0xFF22003B)),
-        imageUrl = "https://i.ibb.co/svCsMH8f/20260904-213603.png",
+        imageRes = R.drawable.onboarding_4,
         isFullMockup = true,
         fadeStartFraction = 0.60f,
         fadeEndFraction = 0.83f
@@ -116,7 +129,7 @@ val defaultOnboardingStories = listOf(
         icon = Icons.Rounded.AutoAwesome,
         accentColor = Color(0xFFE040FB),
         gradientColors = listOf(Color(0xFF002B99), Color(0xFF8800B6), Color(0xFF280042)),
-        imageUrl = "https://i.ibb.co/tp405J21/20260904-214227.png",
+        imageRes = R.drawable.onboarding_5,
         isFullMockup = false,
         fadeStartFraction = 0.85f,
         fadeEndFraction = 1.0f
@@ -389,7 +402,7 @@ fun OnboardingDotsIndicator(
 fun PhoneMockupPreview(story: OnboardingStory) {
     if (story.isFullMockup) {
         AsyncImage(
-            model = story.imageUrl,
+            model = story.imageRes,
             contentDescription = null,
             contentScale = ContentScale.Fit,
             alignment = Alignment.TopCenter,
@@ -417,7 +430,7 @@ fun PhoneMockupPreview(story: OnboardingStory) {
         )
     } else {
         AsyncImage(
-            model = story.imageUrl,
+            model = story.imageRes,
             contentDescription = null,
             contentScale = ContentScale.Fit,
             alignment = Alignment.Center,

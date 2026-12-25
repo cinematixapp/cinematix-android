@@ -15,6 +15,7 @@ import com.cinematixapp.app.data.Episode
 import com.cinematixapp.app.data.Server
 import com.cinematixapp.app.data.ContentDataSource
 import com.cinematixapp.app.data.DataSource
+import com.cinematixapp.app.data.ImageUrls
 import com.cinematixapp.app.data.UiState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -437,7 +438,10 @@ class HomeViewModel : ViewModel() {
 
             prioritySections.forEach { section ->
                 section.items.take(4).forEach { content ->
-                    val posterUrl = ImageUtils.optimizePosterUrl(content.poster)
+                    val posterUrl = prefetchUrl(
+                        ImageUtils.optimizePosterUrl(content.poster),
+                        ImageUrls.WIDTH_POSTER
+                    )
                     if (posterUrl.isNotEmpty()) {
                         val request = coil.request.ImageRequest.Builder(context)
                             .data(posterUrl)
@@ -449,7 +453,10 @@ class HomeViewModel : ViewModel() {
                     }
 
                     if (section.displayType == "horizontal_card" || section.displayType == "hybrid") {
-                        val backdropUrl = ImageUtils.optimizeBackdropUrl(content.displayBackdrop)
+                        val backdropUrl = prefetchUrl(
+                            ImageUtils.optimizeBackdropUrl(content.displayBackdrop),
+                            ImageUrls.WIDTH_BACKDROP
+                        )
                         if (backdropUrl.isNotEmpty()) {
                             val request = coil.request.ImageRequest.Builder(context)
                                 .data(backdropUrl)
@@ -464,7 +471,10 @@ class HomeViewModel : ViewModel() {
             // تحميل باقي الأقسام في الخلفية لاحقاً بدون تأخير الجزء المرئي
             remainingSections.forEach { section ->
                 section.items.take(3).forEach { content ->
-                    val posterUrl = ImageUtils.optimizePosterUrl(content.poster)
+                    val posterUrl = prefetchUrl(
+                        ImageUtils.optimizePosterUrl(content.poster),
+                        ImageUrls.WIDTH_POSTER
+                    )
                     if (posterUrl.isNotEmpty()) {
                         val request = coil.request.ImageRequest.Builder(context)
                             .data(posterUrl)
@@ -477,11 +487,20 @@ class HomeViewModel : ViewModel() {
         }
     }
 
+    /**
+     * رابط التسخين المسبق: ملفوف بعرض الشريحة نفسها حتى يصيب الكاش الذي
+     * ستقرأه البطاقة. لو لفّ كل طلب بعرضه الخاص لنزّلت البطاقة صورتها مرة ثانية.
+     */
+    private fun prefetchUrl(url: String, width: Int): String = ImageUrls.wrap(url, width) ?: url
+
     private fun preloadHeroImages(items: List<Content>) {
         val context = prefs?.getContext() ?: return
         viewModelScope.launch(Dispatchers.IO) {
             items.take(3).forEach { content ->
-                val backdropUrl = ImageUtils.optimizeHeroUrl(content.displayBackdrop)
+                val backdropUrl = prefetchUrl(
+                    ImageUtils.optimizeHeroUrl(content.displayBackdrop),
+                    ImageUrls.WIDTH_HERO
+                )
                 if (backdropUrl.isNotEmpty()) {
                     val request = coil.request.ImageRequest.Builder(context)
                         .data(backdropUrl)
@@ -491,7 +510,7 @@ class HomeViewModel : ViewModel() {
                 }
                 if (content.isLogoEnabled && content.logoUrl.isNotEmpty()) {
                     val logoRequest = coil.request.ImageRequest.Builder(context)
-                        .data(content.logoUrl)
+                        .data(prefetchUrl(content.logoUrl, ImageUrls.WIDTH_LOGO))
                         .precision(coil.size.Precision.INEXACT)
                         .build()
                     coil.Coil.imageLoader(context).enqueue(logoRequest)

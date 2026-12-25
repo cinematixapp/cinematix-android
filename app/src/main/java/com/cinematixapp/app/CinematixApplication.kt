@@ -11,6 +11,8 @@ import com.cinematixapp.app.ads.AdController
 import com.cinematixapp.app.data.ContentRepository
 import com.cinematixapp.app.data.DataSource
 import com.cinematixapp.app.data.DownloadsRepository
+import com.cinematixapp.app.data.ImageUrls
+import com.cinematixapp.app.data.WsrvImageInterceptor
 import com.cinematixapp.app.ui.search.DISCOVER_CATEGORIES
 import com.google.android.gms.security.ProviderInstaller
 import com.google.firebase.messaging.FirebaseMessaging
@@ -43,8 +45,11 @@ class CinematixApplication : Application() {
             step("downloads") { DownloadsRepository.init(applicationContext) }
             step("images") {
                 DISCOVER_CATEGORIES.forEach { category ->
+                    // بعرض بطاقة الاكتشاف لا بعرض الشاشة: هذه صور تُرسم مربعة
+                    // في شبكة، وتسخينها بحجم الشاشة يستهلك ذاكرةً وشبكةً بلا فائدة
                     val request = ImageRequest.Builder(this@CinematixApplication)
-                        .data(category.imageUrl)
+                        .data(ImageUrls.wrap(category.imageUrl, ImageUrls.WIDTH_POSTER) ?: category.imageUrl)
+                        .size(ImageUrls.WIDTH_POSTER)
                         .build()
                     Coil.imageLoader(this@CinematixApplication).enqueue(request)
                 }
@@ -69,6 +74,8 @@ class CinematixApplication : Application() {
 
         val imageLoader = ImageLoader.Builder(this)
             .okHttpClient(okHttpClient)
+            // كل صورة بعيدة تمرّ من هنا: العرض والتحويل إلى wsrv في مكان واحد
+            .components { add(WsrvImageInterceptor()) }
             .memoryCache { MemoryCache.Builder(this).maxSizePercent(0.40).build() }
             .diskCache {
                 DiskCache.Builder()
