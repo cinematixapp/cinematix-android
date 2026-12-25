@@ -2309,6 +2309,7 @@ fun PlayerChoiceDialog(
     }
 }
 
+@Composable
 fun StaticTrackSelectionDialog(title: String, selectedOption: String, onDismiss: () -> Unit) {
     Dialog(onDismissRequest = onDismiss) {
         Surface(shape = RoundedCornerShape(20.dp), color = SettingsDialogBg) {
