@@ -1443,6 +1443,9 @@ private fun StaleCatalogBanner(onDismiss: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            // الحافة إلى الحافة مع Scaffold بلا insets: بلا هذا السطر يقف
+            // الشريط تحت شريط الحالة وخلف الساعة
+            .statusBarsPadding()
             .background(Color(0xFF1C1C1E))
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically

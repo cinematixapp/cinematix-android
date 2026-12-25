@@ -30,6 +30,7 @@ data class ContentCard(
     val enableMobileCrop: Boolean = false,
     val latestSeasonPoster: String = "",
     val latestSeasonBackdrop: String = "",
+    val latestSeasonLogoUrl: String = "",
     val type: String = "movie",
     val categories: List<String> = emptyList(),
     val genres: List<String> = emptyList(),
@@ -57,7 +58,8 @@ data class ContentCard(
     fun toContent(): Content = Content(
         id = id,
         title = title,
-        logoUrl = logoUrl,
+        // latestSeasonLogoUrl حين يصل من الدالة؛ وإن غاب يبقى logoUrl كما هو
+        logoUrl = latestSeasonLogoUrl.ifEmpty { logoUrl },
         isLogoEnabled = isLogoEnabled,
         // فن الموسم الأخير جاهز في الكارت: هذا ما كان applyLatestSeasonData
         // يفعله بقراءة المواسم، فلا تحتاج القوائم مواسم بعد اليوم
@@ -83,13 +85,18 @@ data class ContentCard(
         isUpcoming = isUpcoming,
         visibility = visibility,
         views = views,
+        // شارة عدد الحلقات على بطاقة المسلسل تقرأ هذا الحقل، وهو الفرع
+        // الاحتياطي في getMaxEpisodeNumber أصلاً
+        firestoreMaxEpisodeNumber = episodeCount,
         scheduledAt = scheduledAt,
         isScheduled = isScheduled,
         createdAt = createdAt,
         updatedAt = updatedAt,
         cardEpisodic = isEpisodic,
         cardHasUpcomingSeason = hasUpcomingSeason,
-        cardNextEpisodeAt = parseDate(nextEpisodeAt)
+        cardNextEpisodeAt = parseDate(nextEpisodeAt),
+        cardLatestSeasonNumber = latestSeasonNumber,
+        cardStatus = status
     )
 
     companion object {
@@ -124,6 +131,7 @@ data class ContentCard(
                 enableMobileCrop = b("enableMobileCrop"),
                 latestSeasonPoster = s("latestSeasonPoster"),
                 latestSeasonBackdrop = s("latestSeasonBackdrop"),
+                latestSeasonLogoUrl = s("latestSeasonLogoUrl"),
                 type = s("type").ifEmpty { "movie" },
                 categories = names("categories"),
                 genres = names("genres"),

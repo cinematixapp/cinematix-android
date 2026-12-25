@@ -372,7 +372,9 @@ data class Content(
     // عند القراءة الكاملة، وتُحمل عبر copy() كما هي.
     @get:PropertyName("cardEpisodic") @set:PropertyName("cardEpisodic") var cardEpisodic: Boolean = false,
     @get:PropertyName("cardHasUpcomingSeason") @set:PropertyName("cardHasUpcomingSeason") var cardHasUpcomingSeason: Boolean = false,
-    @get:PropertyName("cardNextEpisodeAt") @set:PropertyName("cardNextEpisodeAt") var cardNextEpisodeAt: Long = 0L
+    @get:PropertyName("cardNextEpisodeAt") @set:PropertyName("cardNextEpisodeAt") var cardNextEpisodeAt: Long = 0L,
+    @get:PropertyName("cardLatestSeasonNumber") @set:PropertyName("cardLatestSeasonNumber") var cardLatestSeasonNumber: Int = 0,
+    @get:PropertyName("cardStatus") @set:PropertyName("cardStatus") var cardStatus: String = ""
 ) {
     val safeId: String get() = safeString(id)
     val safeRating: String get() = try { rating?.toString() ?: "0.0" } catch (_: Exception) { "0.0" }

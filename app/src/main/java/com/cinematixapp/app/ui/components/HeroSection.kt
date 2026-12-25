@@ -466,7 +466,12 @@ fun HeroSection(
             val metadataText = buildString {
                 append(content.safeReleaseYear)
                 if (content.isEpisodic) {
-                    val maxSeason = content.seasons.maxOfOrNull { it.safeSeasonNumber } ?: 1
+                    // الكارت يعرف آخر موسم بلا سير على المواسم
+                    val maxSeason = if (content.cardLatestSeasonNumber > 0) {
+                        content.cardLatestSeasonNumber
+                    } else {
+                        content.seasons.maxOfOrNull { it.safeSeasonNumber } ?: 1
+                    }
                     append(" • الموسم $maxSeason")
                 }
                 if (content.genres.isNotEmpty()) {

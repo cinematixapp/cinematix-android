@@ -408,11 +408,10 @@ class PlayerViewModel : ViewModel() {
 
             // الكتالوج قد يكون كروتاً بلا مواسم: نطلب المستند الكامل للسلسلة
             // حتى تُبنى قائمة الحلقات داخل المشغل كما هي اليوم
+            // علامة الشكل الكارتي: cardEpisodic لا تكون true إلا لما جاء من
+            // الكارت، والمستند الكامل يحملها false دائماً
             val partialParent = parentContent
-            if (partialParent != null &&
-                partialParent.seasons.isEmpty() &&
-                (partialParent.isEpisodic || type == "episode")
-            ) {
+            if (partialParent != null && partialParent.cardEpisodic) {
                 val seriesId = partialParent.safeId
                 parentContent = withContext(Dispatchers.IO) {
                     repository.fetchContentById(seriesId, isAdmin)

@@ -56,9 +56,13 @@ class ContentRepository private constructor() {
         private const val CARDS_META_DOC = "_meta"
         private const val KEY_USE_CARDS = "use_content_cards"
 
-        // عمر يُعتبر بعده builtAt نبضةً متوقفة: الدالة تكتب الكارت مع كل تعديل،
-        // وbuiltAt يُحدَّث معها، فثلاثة أيام بلا تحديث تعني دالةً توقفت
+        // عمر يُعتبر بعده builtAt نبضةً متوقفة. الكاتب صار كروناً يومياً على
+        // Vercel، فالنافذة 72 ساعة تعني ثلاثة أيام بلا نبضة واحدة — وهذا يعتمد
+        // على وجود ذلك الكرون فعلاً
         private const val CARDS_FRESH_MS = 72L * 60L * 60L * 1000L
+
+        // تسامح انحراف الساعة: builtAt في المستقبل بأكثر من هذا يُرفض
+        private const val CLOCK_SKEW_MS = 5L * 60L * 1000L
 
         // قرار النافذة يُحفظ بين التشغيلات حتى لا ينتظر أول إطار عدّاداً على الشبكة
         private const val PREFS_NAME = "catalog_state"
@@ -239,8 +243,17 @@ class ContentRepository private constructor() {
     private data class CardsMeta(
         val schemaVersion: Int,
         val cardCount: Int,
+        val contentCount: Int,
         val builtAtMs: Long
     )
+
+    /** عدد مستندات content كما عدّدناه في هذه العملية، -1 إن لم يُعدّ بعد. */
+    @Volatile
+    private var contentCountEstimate: Long = -1L
+
+    /** معرّفات فشل جلبها في هذه الجلسة: لا نعيد المحاولة عليها كل لقطة. */
+    private val missingFetchFailed: MutableSet<String> =
+        java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     private val _catalogStale = MutableStateFlow(false)
 
@@ -275,6 +288,7 @@ class ContentRepository private constructor() {
         val total: Long? = withTimeoutOrNull(2500) {
             try {
                 firestore.collection("content").count().get(AggregateSource.SERVER).await().count
+                    .also { contentCountEstimate = it }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -392,6 +406,10 @@ class ContentRepository private constructor() {
                     android.util.Log.e("ContentRepository", "Cards listener error: ${error.message}")
                     // مستمع ساقط مع بيانات معروضة = كتالوج صامت، نفس حالة المسار القديم
                     _catalogStale.value = true
+                    // ونفس سلوكه أيضاً: لا نترك الشاشات على دوّار بلا نهاية
+                    if (_catalog.value == null) {
+                        _catalog.value = DataWithMetadata(emptyList(), false)
+                    }
                     return@addSnapshotListener
                 }
                 if (snapshot == null) return@addSnapshotListener
@@ -503,20 +521,94 @@ class ContentRepository private constructor() {
         if (value.source ==
             com.google.firebase.remoteconfig.FirebaseRemoteConfig.VALUE_SOURCE_STATIC
         ) {
-            true
+            // غياب القيمة يعني الإطفاء: أول تشغيل لتطبيق لم يُبنَ بعد ليس
+            // المكان الذي نختبر فيه عقد بيانات غير مُتحقَّق منه على جهاز
+            false
         } else {
             rc.getBoolean(KEY_USE_CARDS)
         }
     } catch (e: Exception) {
-        android.util.Log.w("ContentRepository", "Cards flag unreadable, assuming on: ${e.message}")
-        true
+        android.util.Log.w("ContentRepository", "Cards flag unreadable, assuming off: ${e.message}")
+        false
     }
 
     private fun parseCardsMeta(doc: DocumentSnapshot): CardsMeta = CardsMeta(
         schemaVersion = (doc.get("schemaVersion") as? Number)?.toInt() ?: -1,
         cardCount = (doc.get("cardCount") as? Number)?.toInt() ?: -1,
+        contentCount = (doc.get("contentCount") as? Number)?.toInt() ?: -1,
         builtAtMs = parseDate(doc.get("builtAt"))
     )
+
+    /**
+     * فحص خفيف عند الإطلاق حين يكون القرار المحفوظ «مسار قديم»:
+     * مستند _meta وعدّاد على الكروت، لا تحميل المجموعة.
+     */
+    private suspend fun probeCardsMeta() {
+        try {
+            val metaDoc = firestore.collection(CARDS_COLLECTION)
+                .document(CARDS_META_DOC).get().await()
+            if (!metaDoc.exists()) return
+            val meta = parseCardsMeta(metaDoc)
+            val total = firestore.collection(CARDS_COLLECTION)
+                .count().get(AggregateSource.SERVER).await().count
+            val cardsInSnapshot = (total - 1).toInt() // ناقص _meta
+            val problem = cardsGateProblem(meta, cardsInSnapshot, requireFresh = true)
+            if (problem != null) {
+                android.util.Log.d("ContentRepository", "Cards probe says no: $problem")
+                return
+            }
+            android.util.Log.i("ContentRepository", "Cards probe passed; switching to cards")
+            catalogMode = CatalogMode.CARDS
+            persistCardsMode(true)
+            synchronized(this) {
+                catalogListener?.remove()
+                catalogListener = null
+            }
+            ensureCatalogListener()
+        } catch (e: Exception) {
+            android.util.Log.d("ContentRepository", "Cards probe failed: ${e.message}")
+        }
+    }
+
+    /**
+     * بوابة الكروت. تعيد سبب الرفض، أو null إن صلحت الحالة.
+     * [requireFresh] تُخفَّض للقطات الكاش، فتُعرض كأول إطار ويصححها الخادم.
+     */
+    private fun cardsGateProblem(
+        meta: CardsMeta,
+        cardsInSnapshot: Int,
+        requireFresh: Boolean
+    ): String? {
+        if (meta.schemaVersion != ContentCard.PROJECTION_VERSION) {
+            return "schemaVersion ${meta.schemaVersion} != ${ContentCard.PROJECTION_VERSION}"
+        }
+        if (requireFresh) {
+            val age = System.currentTimeMillis() - meta.builtAtMs
+            // عمر سالب كبير يعني ساعة جهاز متقدمة أو builtAt مستقبلي: غير صالح
+            if (meta.builtAtMs <= 0L || age > CARDS_FRESH_MS || age < -CLOCK_SKEW_MS) {
+                return "heartbeat age ${age / 1000}s"
+            }
+        }
+        // المقارنة بعدد المستندات المتوقع، لا بعدد الكروت نفسه: مقارنة الكروت
+        // بنفسها لا تكشف باكفيل نصف منتهٍ
+        val expected = when {
+            meta.contentCount > 0 -> meta.contentCount
+            contentCountEstimate > 0 -> contentCountEstimate.toInt()
+            else -> meta.cardCount
+        }
+        if (expected <= 0) return "no expected count"
+        val delta = cardsInSnapshot - expected
+        val tolerance = maxOf(5, Math.round(expected * 0.01f).toInt())
+        if (delta > tolerance) {
+            // كروت أكثر من الأعمال: كروت يتيمة لأعمال محذوفة، والنقر عليها
+            // يفتح تفاصيل فارغة
+            return "orphan cards: $cardsInSnapshot > $expected (tolerance $tolerance)"
+        }
+        if (-delta > tolerance) {
+            return "partial collection: $cardsInSnapshot < $expected (tolerance $tolerance)"
+        }
+        return null
+    }
 
     /**
      * قرار استخدام الكروت، من `_meta` لا من الفراغ:
@@ -538,42 +630,16 @@ class ContentRepository private constructor() {
             android.util.Log.w("ContentRepository", "Cards _meta unreadable: ${e.message}")
             return null
         }
-        if (meta.schemaVersion != ContentCard.PROJECTION_VERSION) {
-            android.util.Log.w(
-                "ContentRepository",
-                "Cards schemaVersion ${meta.schemaVersion} != ${ContentCard.PROJECTION_VERSION}"
-            )
-            return null
-        }
         val cards = cardDocs.mapNotNull { parseCard(it) }
-        // العدّاد تجميعة لا تُنفَّذ داخل الكتابة التي تنشره، فبينهما رحلة ذهاب
-        // وعودة، وقد يتأخر حتى ربع ساعة بعد كتابة محتوى. المساواة الصارمة كانت
-        // ستُسقط الجلسة كلها إلى المستندات الكاملة لأجل بطاقة أو اثنتين.
-        // والتسامح خمس بطاقات أو واحد بالمئة، فالباكفيل الناقص يفشل بفارق مئات
-        val drift = kotlin.math.abs(cards.size - meta.cardCount)
-        val tolerance = maxOf(5, Math.round(meta.cardCount * 0.01).toInt())
-        if (drift > tolerance) {
-            android.util.Log.w(
-                "ContentRepository",
-                "Cards count ${cards.size} vs cardCount ${meta.cardCount} " +
-                    "(drift $drift > $tolerance): partial collection"
-            )
-            return null
-        }
         if (cards.isEmpty()) return null
         if (cards.any { it.v != ContentCard.PROJECTION_VERSION }) {
             android.util.Log.w("ContentRepository", "A card carries an unknown projection version")
             return null
         }
-        if (requireFresh) {
-            val age = System.currentTimeMillis() - meta.builtAtMs
-            if (meta.builtAtMs <= 0L || age > CARDS_FRESH_MS) {
-                android.util.Log.w(
-                    "ContentRepository",
-                    "Cards heartbeat is ${age / 1000}s old; using the content listener"
-                )
-                return null
-            }
+        val problem = cardsGateProblem(meta, cards.size, requireFresh)
+        if (problem != null) {
+            android.util.Log.w("ContentRepository", "Cards rejected: $problem")
+            return null
         }
         return cards.map { it.toContent() }
     }
@@ -638,7 +704,11 @@ class ContentRepository private constructor() {
         repositoryScope.launch {
             seedCatalogFromDisk()
             ensureCatalogListener()
-            refreshCatalogWindow()
+            // سقوط سابق ليس نهائياً: فحص واحد خفيف في كل إطلاق، فإن صلحت
+            // الحالة رجع المسار إلى الكروت في هذه الجلسة
+            if (flagOn && stored == false) probeCardsMeta()
+            // على مسار الكروت لا معنى لعدّ المستندات الكاملة ولا لإعادة الربط
+            if (catalogMode != CatalogMode.CARDS) refreshCatalogWindow()
         }
     }
 
@@ -789,35 +859,66 @@ class ContentRepository private constructor() {
         list: List<Content>,
         isAdmin: Boolean
     ): Map<String, Content> {
-        val missing = keys.filter { it.isNotBlank() && findContent(list, it) == null }
-            .distinct()
-            .take(20)
+        val missing = keys.filter { key ->
+            key.isNotBlank() &&
+                findContent(list, key) == null &&
+                !missingFetchFailed.contains(key)
+        }.distinct()
         if (missing.isEmpty()) return emptyMap()
+
+        // دفعات: عشرة معرّفات في استعلام واحد بدل ثلاثة قراءات لكل معرّف.
+        // والناجح يخرج من قائمة الغائب، فالدورة التالية تأخذ الدفعة التالية
+        // بدل أن تعيد نفس العشرين إلى الأبد
         val out = mutableMapOf<String, Content>()
-        for (key in missing) {
+        for (batch in missing.chunked(10)) {
             try {
-                val byId = fetchContentById(key, isAdmin)
-                if (byId != null) {
-                    out[key] = byId
-                    continue
+                val snap = firestore.collection("content")
+                    .whereIn(FieldPath.documentId(), batch)
+                    .get().await()
+                snap.documents.forEach { doc ->
+                    val content = try {
+                        doc.toObject(Content::class.java)?.apply { id = doc.id }
+                    } catch (e: Exception) {
+                        null
+                    }
+                    if (content != null) {
+                        batch.firstOrNull { it == content.safeId }?.let { out[it] = content }
+                    }
                 }
-                val bySlug = firestore.collection("content")
-                    .whereEqualTo("slug", key).limit(1).get().await()
-                    .documents.firstOrNull()
-                    ?.toObject(Content::class.java)?.apply { id = it.id }
-                if (bySlug != null) {
-                    out[key] = bySlug
-                    continue
-                }
-                val byTmdb = firestore.collection("content")
-                    .whereEqualTo("tmdbId", key).limit(1).get().await()
-                    .documents.firstOrNull()
-                    ?.toObject(Content::class.java)?.apply { id = it.id }
-                if (byTmdb != null) out[key] = byTmdb
             } catch (e: Exception) {
-                android.util.Log.w("ContentRepository", "Missing content $key: ${e.message}")
+                android.util.Log.w("ContentRepository", "Missing batch by id failed: ${e.message}")
             }
         }
+
+        val stillMissing = missing.filter { it !in out.keys }
+        for (field in listOf("slug", "tmdbId")) {
+            val pending = stillMissing.filter { it !in out.keys }
+            for (batch in pending.chunked(10)) {
+                try {
+                    val snap = firestore.collection("content")
+                        .whereIn(field, batch)
+                        .get().await()
+                    snap.documents.forEach { doc ->
+                        val content = try {
+                            doc.toObject(Content::class.java)?.apply { id = doc.id }
+                        } catch (e: Exception) {
+                            null
+                        } ?: return@forEach
+                        val matched = batch.firstOrNull { key ->
+                            if (field == "slug") content.slug == key
+                            else content.tmdbId?.toString() == key
+                        }
+                        if (matched != null) out[matched] = content
+                    }
+                } catch (e: Exception) {
+                    android.util.Log.w("ContentRepository", "Missing batch by $field failed: ${e.message}")
+                }
+            }
+        }
+
+        // الفشل يُحفظ للجلسة فلا يعود يُكلّف قراءة في كل لقطة، ويأخذ مكانه
+        // في الدورة القادمة معرّف آخر
+        missing.filter { it !in out.keys }.forEach { missingFetchFailed.add(it) }
         return out
     }
 
