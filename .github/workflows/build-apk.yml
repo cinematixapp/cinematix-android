@@ -65,6 +65,13 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: ./gradlew :app:assembleRelease --no-daemon --stacktrace
 
+      - name: Verify the release APK carries the assets the app cannot run without
+        run: |
+          set -euo pipefail
+          apk="$(ls app/build/outputs/apk/release/*.apk | head -1)"
+          echo "checking $apk"
+          bash tools/verify_release_apk.sh "$apk"
+
       - name: Upload release APK artifact
         if: success()
         uses: actions/upload-artifact@v4

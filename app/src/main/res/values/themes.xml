@@ -2,13 +2,13 @@
 <resources>
 
     <style name="Theme.Cinematix" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">#000000</item>
-        <item name="android:windowSplashScreenBackground">#000000</item>
+        <item name="android:windowBackground">#141B29</item>
+        <item name="android:windowSplashScreenBackground">#141B29</item>
     </style>
 
     <!-- Splash Screen Theme -->
     <style name="Theme.Cinematix.Starting" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">#000000</item>
+        <item name="windowSplashScreenBackground">#141B29</item>
         <item name="windowSplashScreenAnimatedIcon">@mipmap/cinematix_logo</item>
         <item name="windowSplashScreenAnimationDuration">0</item>
         <item name="postSplashScreenTheme">@style/Theme.Cinematix</item>

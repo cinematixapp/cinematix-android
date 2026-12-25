@@ -207,7 +207,9 @@ class MainActivity : ComponentActivity() {
     @OptIn(UnstableApi::class)
     private fun prepareSplashPlayer() {
         val player = ExoPlayer.Builder(this).build().apply {
-            val videoUri = "android.resource://$packageName/raw/splash_video".toUri()
+            // بالمعرّف لا بالاسم النصي: المرجع النصي لا يراه مُقلّم الموارد،
+            // فحُذف الفيديو من حزمة الإصدار وظهرت شاشة سوداء بلا سبب ظاهر
+            val videoUri = "android.resource://$packageName/${R.raw.splash_video}".toUri()
             val mediaItem = MediaItem.fromUri(videoUri)
             setMediaItem(mediaItem)
             repeatMode = Player.REPEAT_MODE_OFF
@@ -1377,7 +1379,7 @@ fun SplashVideoPlayer(
 
     val exoPlayer = remember {
         splashPlayer ?: ExoPlayer.Builder(context).build().apply {
-            val videoUri = "android.resource://${context.packageName}/raw/splash_video".toUri()
+            val videoUri = "android.resource://${context.packageName}/${R.raw.splash_video}".toUri()
             val mediaItem = MediaItem.fromUri(videoUri)
             setMediaItem(mediaItem)
             repeatMode = Player.REPEAT_MODE_OFF
