@@ -6,14 +6,11 @@ import coil.Coil
 import coil.ImageLoader
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
-import coil.request.ImageRequest
 import com.cinematixapp.app.ads.AdController
 import com.cinematixapp.app.data.ContentRepository
 import com.cinematixapp.app.data.DataSource
 import com.cinematixapp.app.data.DownloadsRepository
-import com.cinematixapp.app.data.ImageUrls
 import com.cinematixapp.app.data.WsrvImageInterceptor
-import com.cinematixapp.app.ui.search.DISCOVER_CATEGORIES
 import com.google.android.gms.security.ProviderInstaller
 import com.google.firebase.messaging.FirebaseMessaging
 import kotlinx.coroutines.CoroutineScope
@@ -43,17 +40,9 @@ class CinematixApplication : Application() {
                 AdController.provider.loadRewarded(this@CinematixApplication)
             }
             step("downloads") { DownloadsRepository.init(applicationContext) }
-            step("images") {
-                DISCOVER_CATEGORIES.forEach { category ->
-                    // بعرض بطاقة الاكتشاف لا بعرض الشاشة: هذه صور تُرسم مربعة
-                    // في شبكة، وتسخينها بحجم الشاشة يستهلك ذاكرةً وشبكةً بلا فائدة
-                    val request = ImageRequest.Builder(this@CinematixApplication)
-                        .data(ImageUrls.wrap(category.imageUrl, ImageUrls.WIDTH_POSTER) ?: category.imageUrl)
-                        .size(ImageUrls.WIDTH_POSTER)
-                        .build()
-                    Coil.imageLoader(this@CinematixApplication).enqueue(request)
-                }
-            }
+            // لا تسخين لصور شاشة الاكتشاف: عرضها يُحسب من الشبكة ثلاثية الأعمدة
+            // ويتغيّر مع الكثافة، وتسخينها بعرض ثابت يخطئ الدلو على أجهزة كاملة
+            // فينزّل صوراً لشاشة قد لا يفتحها المستخدم
         }
     }
 
