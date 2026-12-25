@@ -264,6 +264,12 @@ fun PlayerScreen(
     // يوتيوب لا يمرّ بعدّاد التحضير: الاستخراج يستغرق ثانية أو ثانيتين، ثم يجب
     // أن يبدأ الفيديو. عدّاد 15 ثانية أمام مقطع قصير كان يبدو كأنه عطل
     val isYouTubeUrl = remember(videoUrl) { YouTubeStreams.isYouTube(videoUrl) }
+    // صورة الفيديو أثناء التحميل كما في الكاروان: صورة الردّ إن وصلت، وقبلها
+    // صورة يوتيوب المعروفة من المعرّف نفسه، فالشاشة السوداء لا تدوم ثانية كاملة
+    var youtubeThumbnail by remember(videoUrl) { mutableStateOf<String?>(null) }
+    val youtubeVideoId = remember(videoUrl) { YouTubeStreams.videoId(videoUrl) }
+    val youtubeLoadingImage = youtubeThumbnail
+        ?: youtubeVideoId?.let { "https://i.ytimg.com/vi/$it/hqdefault.jpg" }
 
     LaunchedEffect(isVideoReady, isYouTubeUrl) {
         if (!isVideoReady && !isYouTubeUrl) {
@@ -314,7 +320,8 @@ fun PlayerScreen(
                                 youtubeRetrying = false
                                 youtubeFailedFor = if (detail != null) state.videoUrl else null
                                 youtubeFailureDetail = detail
-                            }
+                            },
+                            onThumbnail = { youtubeThumbnail = it }
                         )
                     }
                     is PlayerUiState.Error -> {
@@ -362,13 +369,16 @@ fun PlayerScreen(
                                     fontWeight = FontWeight.Bold
                                 )
                                 if (state.cause != null) {
-                                    Text(
-                                        text = state.cause,
-                                        color = Color.White.copy(alpha = 0.5f),
-                                        fontSize = 12.sp,
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier.padding(top = 8.dp)
-                                    )
+                                    // قابل للتحديد: يصوره أو ينسخه كما هو
+                                    SelectionContainer {
+                                        Text(
+                                            text = state.cause,
+                                            color = Color.White.copy(alpha = 0.5f),
+                                            fontSize = 12.sp,
+                                            textAlign = TextAlign.Center,
+                                            modifier = Modifier.padding(top = 8.dp)
+                                        )
+                                    }
                                 }
                                 Spacer(Modifier.height(32.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -453,6 +463,25 @@ fun PlayerScreen(
                         modifier = Modifier.fillMaxSize().background(Color.Black),
                         contentAlignment = Alignment.Center
                     ) {
+                        val loadingImage = youtubeLoadingImage
+                        if (loadingImage != null) {
+                            AsyncImage(
+                                model = loadingImage,
+                                contentDescription = null,
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop,
+                                // صورة غائبة أو مرفوضة تُبقي الخلفية السوداء والدوّار،
+                                // ولا تُظهر خطأً في وجهه أبداً
+                                placeholder = ColorPainter(Color.Black),
+                                error = ColorPainter(Color.Black)
+                            )
+                            // تعتيم خفيف كي يُرى الدوّار على أي صورة
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(Color.Black.copy(alpha = 0.45f))
+                            )
+                        }
                         CircularProgressIndicator(
                             modifier = Modifier.size(44.dp),
                             color = PlayerAccentBlue,
@@ -648,6 +677,47 @@ fun PlayerScreen(
     }
 }
 
+/**
+ * وصف عطل التشغيل كما هو: اسم الصنف ورسالته، ثم سلسلة أسبابه، ورمز ردّ الخادم
+ * إن كان هو من رفض. رسالة Media3 وحدها تقول «Source error» ولا تسمّي شيئاً،
+ * والرمز هو ما يفرّق بين توقيع مرفوض ومدى متعارض ورابط ميت.
+ */
+private fun describePlaybackError(error: PlaybackException): String {
+    val parts = ArrayList<String>(4)
+    parts.add("${error.javaClass.name}: ${error.message}")
+    var cause: Throwable? = error.cause
+    var depth = 0
+    while (cause != null && depth < 3) {
+        val code = (cause as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)?.responseCode
+        val http = if (code != null) " [HTTP $code]" else ""
+        parts.add("← ${cause.javaClass.name}$http: ${cause.message}")
+        // الرابط الفاشل نفسه: هو الذي يفرّق بين معامل ناقص ومدى متعارض ورابط ميت
+        if (cause is androidx.media3.datasource.HttpDataSource.HttpDataSourceException) {
+            val uri = cause.dataSpec.uri
+            parts.add("uri: " + shortUri(uri))
+            val names = uri.queryParameterNames
+            if (names.isNotEmpty()) parts.add("params: " + names.joinToString(","))
+        }
+        cause = cause.cause
+        depth++
+    }
+    return parts.joinToString("\n")
+}
+
+/**
+ * الرابط كما هو مع معاملاته. الطول كله لا يهم: المعاملات هي الدليل، فتُقصّ
+ * البداية وحدها عند اللزوم ويبقى الاستعلام كاملاً
+ */
+private fun shortUri(uri: Uri): String {
+    val full = uri.toString()
+    val query = uri.query
+    if (query == null) return if (full.length <= 700) full else full.take(700) + "…"
+    val base = (uri.host ?: "") + (uri.path ?: "")
+    if (base.length + query.length + 1 <= 700) return "$base?$query"
+    val room = (700 - base.length - 2).coerceAtLeast(240)
+    return "$base?" + query.take(room) + "…"
+}
+
 @SuppressLint("SourceLockedOrientationActivity")
 @OptIn(UnstableApi::class)
 @Composable
@@ -663,6 +733,7 @@ fun ProfessionalPlayer(
     retryTrigger: Int = 0,
     youtubeRetry: Int = 0,
     onYouTubeFailure: (String?) -> Unit = {},
+    onThumbnail: (String?) -> Unit = {},
     isResume: Boolean = false,
     viewModel: PlayerViewModel = viewModel()
 ) {
@@ -769,6 +840,7 @@ fun ProfessionalPlayer(
         }
         if (direct != null) {
             resolvedYouTube = direct
+            onThumbnail(direct.thumbnailUrl)
             onYouTubeFailure(null)
         } else {
             val error = failure
@@ -813,12 +885,19 @@ fun ProfessionalPlayer(
 
     val youtubeOptions = resolvedYouTube?.options.orEmpty()
     val subtitleTracks = resolvedYouTube?.subtitles.orEmpty()
-    val chosenQuality = youtubeOptions.firstOrNull { it.height == selectedQuality }
-        ?: youtubeOptions.firstOrNull()
+    // التلقائي هو الرابط المدمج الواحد، كما يفعل الكاروان: رابط واحد فيه الصورة
+    // والصوت. الجودات المنفصلة تبقى في القائمة، ولا تُطلب إلا إذا اختارها هو
+    val muxedQuality = resolvedYouTube?.muxed
+    val autoQuality = muxedQuality ?: youtubeOptions.firstOrNull()
+    val chosenQuality = if (selectedQuality == 0) {
+        autoQuality
+    } else {
+        youtubeOptions.firstOrNull { it.height == selectedQuality } ?: autoQuality
+    }
     val chosenSubtitle = subtitleTracks.firstOrNull { it.languageTag == selectedSubtitleTag }
     // بعد الرجوع للمدمج: المعروض في القائمة هو المدمج لا الجودة التي فشلت
     val displayedQuality = if (forceMuxed) {
-        youtubeOptions.firstOrNull { it.muxedUrl != null } ?: chosenQuality
+        muxedQuality ?: chosenQuality
     } else {
         chosenQuality
     }
@@ -829,36 +908,23 @@ fun ProfessionalPlayer(
         else -> state.videoUrl
     }
 
-    // مصدر يوتيوب: الرابط موقّع للعميل الذي طلبه، فالتشغيل يلبس هوية ذلك العميل
-    // نفسها: نفس User-Agent ونفس رأسي اسم العميل ونسخته. لا رؤوس CDN.
+    // مصدر يوتيوب لا يلبس هوية العميل الذي جلب الرابط: الكاروان يشغّل الرابط
+    // نفسه بلا أي رأس ولا وكيل، ويعمل. إرسال الهوية كان تخميناً خاطئاً
     val isYouTubeStream = isYouTubeSource && localPlaybackUri == null
     val sourceHeaders: Map<String, String> = if (isYouTubeStream) emptyMap() else state.headers
 
-    // الهوية من النتيجة نفسها لا من ثابت في الوحدة: الطلبان يتسابقان، فالفائز
-    // قد يكون ANDROID_VR في فيديو وANDROID في آخر
-    val youtubeIdentity = resolvedYouTube?.identity
-    val youtubeClientHeaders = remember(youtubeIdentity) {
-        if (youtubeIdentity == null) {
-            emptyMap<String, String>()
-        } else {
-            mapOf(
-                "x-youtube-client-name" to youtubeIdentity.clientName,
-                "x-youtube-client-version" to youtubeIdentity.clientVersion
-            )
-        }
-    }
-
-    val dataSourceFactory = remember(state.videoUrl, sourceHeaders, localPlaybackUri, youtubeIdentity) {
+    // مصدر يوتيوب يُطلب كما يطلبه الكاروان بالضبط: لا هوية عميل، ولا رؤوس،
+    // ولا كاش على القرص، وDefaultHttpDataSource (‏HttpURLConnection، HTTP/1.1)
+    // لا OkHttp. الكاروان يثبت أن googlevideo لا يحتاج شيئاً من هذا، والكاش هو
+    // الأخطر: CacheDataSource يبني Range من المحفوظ، فيصير الطلب الثاني مختلفاً
+    val dataSourceFactory = remember(state.videoUrl, sourceHeaders, localPlaybackUri) {
         if (localPlaybackUri != null) {
             androidx.media3.datasource.DefaultDataSource.Factory(context)
         } else if (isYouTubeStream) {
-            // قبل وصول الهوية لا نرسل User-Agent إطلاقاً (سلسلة فارغة تعني ذلك
-            // في CinematixCacheManager) بدل أن نرسل هوية ليست هوية أحد
-            CinematixCacheManager.getCacheDataSourceFactory(
-                context,
-                youtubeClientHeaders,
-                userAgent = youtubeIdentity?.userAgent ?: ""
-            )
+            androidx.media3.datasource.DefaultHttpDataSource.Factory()
+                .setConnectTimeoutMs(15_000)
+                .setReadTimeoutMs(15_000)
+                .setAllowCrossProtocolRedirects(true)
         } else {
             CinematixCacheManager.getCacheDataSourceFactory(context, state.headers)
         }
@@ -868,12 +934,15 @@ fun ProfessionalPlayer(
     // المستخدم جودة أعلى من المدمج. الترجمة تُركَّب على نفس العنصر فتظهر على الفيديو
     val buildPlaybackSource: (String) -> MediaSource = { playableUri ->
         val extractorsFactory = DefaultExtractorsFactory().apply {
-            setConstantBitrateSeekingEnabled(true)
-            setMp4ExtractorFlags(Mp4Extractor.FLAG_WORKAROUND_IGNORE_EDIT_LISTS)
+            // ليوتيوب: سلوك المستخرج الافتراضي كما عند الكاروان، بلا خياراتنا
+            if (!isYouTubeStream) {
+                setConstantBitrateSeekingEnabled(true)
+                setMp4ExtractorFlags(Mp4Extractor.FLAG_WORKAROUND_IGNORE_EDIT_LISTS)
+            }
         }
         val factory = DefaultMediaSourceFactory(dataSourceFactory, extractorsFactory)
         val option = if (isYouTubeStream) chosenQuality else null
-        val muxedFallback = youtubeOptions.firstOrNull { it.muxedUrl != null }?.muxedUrl
+        val muxedFallback = muxedQuality?.videoUrl
         val videoUri = when {
             !isYouTubeStream -> playableUri
             forceMuxed -> muxedFallback ?: option?.videoUrl ?: playableUri
@@ -918,7 +987,7 @@ fun ProfessionalPlayer(
     val currentIsYouTube = rememberUpdatedState(isYouTubeStream)
     val currentChosenQuality = rememberUpdatedState(chosenQuality)
     val currentChosenSubtitle = rememberUpdatedState(chosenSubtitle)
-    val currentYouTubeOptions = rememberUpdatedState(youtubeOptions)
+    val currentMuxedQuality = rememberUpdatedState(muxedQuality)
 
     val exoPlayer = remember {
         val renderersFactory = androidx.media3.exoplayer.DefaultRenderersFactory(context).apply {
@@ -970,9 +1039,37 @@ fun ProfessionalPlayer(
                     }
 
                     override fun onPlayerError(error: PlaybackException) {
-                        // جودة مدموجة قد تفشل (رابط مرفوض أو ترميز لا يفكّه الجهاز):
-                        // نرجع للمدمج ونقولها، بدل شاشة سوداء أو انتظار بلا سبب
-                        // الترجمة تُحمَّل أثناء تحضير المصدر، ففشلها يصل هنا قبل
+                        val currentQuality = getSelectedQualityHeight(this@apply)
+                        val exoDur = this@apply.duration
+                        val safeDur = if (exoDur == C.TIME_UNSET || exoDur <= 0) duration else exoDur
+                        onProgressUpdate(currentPosition, safeDur, currentQuality)
+
+                        // 4xx ليس عطلاً في الشبكة: خادم ميت أو رابط مرفوض. إعادة
+                        // المحاولة عليه ست مرات تعني تسع ثوانٍ ثم تشخيص خاطئ
+                        val httpStatus = (error.cause as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)
+                            ?.responseCode
+                        val isConnectionFailure =
+                            error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+                                error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
+                        val isServerFailure = error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS &&
+                            httpStatus != null && httpStatus in 500..599
+                        val isDeadServer = error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS &&
+                            httpStatus != null && httpStatus in 400..499
+
+                        // 1) الشبكة و5xx أولاً: عطل عابر يُعاد عليه كما في كل مصدر
+                        // آخر، ولا يكون سبباً لخفض الجودة
+                        if ((isConnectionFailure || isServerFailure) && autoRetryCount < 6) {
+                            isMidBuffering = true
+                            autoRetryCount++
+                            scope.launch {
+                                delay(1500)
+                                this@apply.prepare()
+                                this@apply.play()
+                            }
+                            return
+                        }
+
+                        // 2) الترجمة تُحمَّل أثناء تحضير المصدر، ففشلها يصل هنا قبل
                         // أن يبدأ التشغيل. نعرفها من أنفسنا: المصدر الحالي يحمل
                         // ترجمة أم لا. فنزيلها ونكمل بلا ترجمة، والجودة لا تُمس
                         if (currentChosenSubtitle.value != null && selectedSubtitleTag != null) {
@@ -985,14 +1082,12 @@ fun ProfessionalPlayer(
                             return
                         }
 
+                        // 3) جودة منفصلة اختارها هو وفشلت فشلاً حقيقياً: نرجع للمدمج
+                        // ونقولها، بدل شاشة خطأ. الفشل العابر عولج أعلاه
                         val mergedQuality = currentChosenQuality.value
-                        val muxedFallback = currentYouTubeOptions.value.firstOrNull { it.muxedUrl != null }?.muxedUrl
-                        // الفيديو إن كان قد بدأ فعلاً فالعطل ليس من الجودة المدموجة:
-                        // ترجمة فشل تحميلها تصل من هنا أيضاً، ولا يجوز أن تُنزل الجودة
-                        val neverStarted = this@apply.playbackState != Player.STATE_READY &&
-                            this@apply.currentPosition <= 0
+                        val muxedFallback = currentMuxedQuality.value?.videoUrl
                         if (currentIsYouTube.value && mergedQuality?.audioUrl != null && !forceMuxed &&
-                            muxedFallback != null && neverStarted) {
+                            muxedFallback != null) {
                             forceMuxed = true
                             android.widget.Toast.makeText(
                                 context,
@@ -1002,49 +1097,21 @@ fun ProfessionalPlayer(
                             return
                         }
 
-                        val currentQuality = getSelectedQualityHeight(this@apply)
-                        val exoDur = this@apply.duration
-                        val safeDur = if (exoDur == C.TIME_UNSET || exoDur <= 0) duration else exoDur
-
-                        onProgressUpdate(currentPosition, safeDur, currentQuality)
-
-                        // 4xx ليس عطلاً في الشبكة: خادم ميت أو رابط مرفوض.
-                        // إعادة المحاولة عليه ست مرات تعني تسع ثوانٍ ثم تشخيص خاطئ
-                        val httpStatus = (error.cause as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)
-                            ?.responseCode
-                        val isConnectionFailure =
-                            error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
-                                error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
-                        val isServerFailure = error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS &&
-                            httpStatus != null && httpStatus in 500..599
-                        val isDeadServer = error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS &&
-                            httpStatus != null && httpStatus in 400..499
-
+                        // 4) 4xx: الخادم رفض الرابط نفسه، وإعادة المحاولة عبث
                         if (isDeadServer) {
                             isMidBuffering = false
                             viewModel.setPlaybackError(
                                 "الخادم رفض هذا العمل. جرّب خادماً آخر من قائمة الخوادم.",
-                                error.localizedMessage
+                                describePlaybackError(error)
                             )
                             return
                         }
 
-                        // المعالجة الذكية والمضمونة لأخطاء الشبكة (بدون تهنيج أو ثغرات)
+                        // 5) محاولات الشبكة استُنفدت
                         if (isConnectionFailure || isServerFailure) {
-                            if (autoRetryCount < 6) {
-                                isMidBuffering = true
-                                autoRetryCount++
-                                scope.launch {
-                                    delay(1500)
-                                    this@apply.prepare()
-                                    this@apply.play()
-                                }
-                                return
-                            } else {
-                                isMidBuffering = false
-                                viewModel.setPlaybackError("فشل الاتصال بالخادم. يرجى التحقق من سرعة الإنترنت والمحاولة مرة أخرى.", error.localizedMessage)
-                                return
-                            }
+                            isMidBuffering = false
+                            viewModel.setPlaybackError("فشل الاتصال بالخادم. يرجى التحقق من سرعة الإنترنت والمحاولة مرة أخرى.", describePlaybackError(error))
+                            return
                         }
 
                         val message = when (error.errorCode) {
@@ -1052,7 +1119,7 @@ fun ProfessionalPlayer(
                             PlaybackException.ERROR_CODE_DECODER_INIT_FAILED -> "جهازك لا يدعم تشغيل هذا الفيديو"
                             else -> "حدث خطأ أثناء التشغيل"
                         }
-                        viewModel.setPlaybackError(message, error.localizedMessage)
+                        viewModel.setPlaybackError(message, describePlaybackError(error))
                     }
 
                     override fun onPlaybackStateChanged(exoState: Int) {
@@ -1102,7 +1169,7 @@ fun ProfessionalPlayer(
 
     // مفتاح الجودة والترجمة هنا: تغييرهما يعيد بناء المصدر ويحفظ الموضع، فلا
     // يعود الفيديو إلى بدايته حين يختار المستخدم جودة أخرى
-    LaunchedEffect(effectiveVideoUri, sourceHeaders, selectedQuality, selectedSubtitleTag, forceMuxed, youtubeIdentity) {
+    LaunchedEffect(effectiveVideoUri, sourceHeaders, selectedQuality, selectedSubtitleTag, forceMuxed) {
         val playableUri = effectiveVideoUri
         if (playableUri.isNullOrBlank()) return@LaunchedEffect
         val currentPos = exoPlayer.currentPosition

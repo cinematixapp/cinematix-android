@@ -38,6 +38,14 @@ object YouTubeStreams {
     private const val PLAYER_URL = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false"
     private const val TOTAL_WAIT_MS = 20_000L
 
+    /** وكيل سطح المكتب لصفحة المشاهدة وحدها: يوتيوب يخدمها بصفحة كاملة له وحده. */
+    private const val DESKTOP_USER_AGENT =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
+            "(KHTML, like Gecko) Chrome/96.0.4664.18 Safari/537.36"
+
+    /** كوكيز البداية لصفحة المشاهدة، كما يفعل youtube_explode. */
+    private const val WATCH_COOKIES = "PREF=hl=en&tz=UTC; SOCS=CAI; GPS=1"
+
     private val JSON_TYPE = "application/json".toMediaType()
 
     /**
@@ -77,7 +85,12 @@ object YouTubeStreams {
     data class Resolved(
         val options: List<QualityOption>,
         val subtitles: List<SubtitleOption>,
-        val identity: StreamIdentity
+        val identity: StreamIdentity,
+        // أكبر صورة مصغّرة من الردّ، أو null إن لم يحمل الردّ صورة
+        val thumbnailUrl: String?,
+        // المدمج: رابط واحد فيه الصورة والصوت، وهو الافتراضي. منفصل عن القائمة
+        // لأن القائمة تُفهرس بالارتفاع، وللمدمج ارتفاع قد يحمل زوجاً أيضاً
+        val muxed: QualityOption?
     )
 
     /** عميل يوتيوب: هوية الطلب كما يعرّفها التطبيق الرسمي لنفسه. */
@@ -89,16 +102,24 @@ object YouTubeStreams {
         val extra: Map<String, Any>
     )
 
-    /** ما يعود من طلب واحد، مع العميل الذي أرسله وسبب الفشل إن فشل. */
+    /** محاولة واحدة: عميل، وطريقة طلب، واسم يظهر في رسالة الفشل. */
+    private data class Attempt(
+        val label: String,
+        val client: YtClient,
+        val watchPage: Boolean = false
+    )
+
+    /** ما يعود من محاولة، مع العميل الذي أرسلها وسبب الفشل إن فشلت. */
     private data class PlayerResult(
         val client: YtClient,
+        val label: String = client.name,
         val muxed: List<RawStream> = emptyList(),
         val videoOnly: List<RawStream> = emptyList(),
         val audioOnly: List<RawStream> = emptyList(),
         val subtitles: List<SubtitleOption> = emptyList(),
+        val thumbnail: String? = null,
         val error: String? = null
     ) {
-        val clientName: String get() = client.name
         val hasStreams: Boolean get() = muxed.isNotEmpty() || videoOnly.isNotEmpty()
     }
 
@@ -136,7 +157,14 @@ object YouTubeStreams {
         )
     )
 
-    private val clients = listOf(androidVr, androidClient)
+    // ثلاث محاولات بالتوازي: عميلان مباشران، والثالثة صفحة المشاهدة التي تعطي
+    // هوية زائر وطابع توقيع، وهي التي ينجح بها youtube_explode على الشبكات
+    // التي يردّ فيها يوتيوب العميلين المباشرين بفحص «تأكيد إنك مش بوت»
+    private val attempts = listOf(
+        Attempt("ANDROID_VR", androidVr),
+        Attempt("ANDROID", androidClient),
+        Attempt("WATCH_PAGE", androidClient, watchPage = true)
+    )
 
     /** هل هذا الرابط صفحة يوتيوب (لا ملف فيديو)؟ */
     fun isYouTube(url: String?): Boolean {
@@ -180,19 +208,25 @@ object YouTubeStreams {
         if (!isYouTube(rawUrl)) return@withContext null
         val id = videoId(rawUrl) ?: throw IOException("bad-youtube-url: ${rawUrl.take(80)}")
 
-        // الطلبان معاً، والفائز أول من ينتهي بمسارات صالحة لا أول من ننتظره.
-        // CompletionService يُعيد النتائج بترتيب انتهائها: لو تعلّق أحدهما
-        // فلا يقف الآخر في طابور خلفه، والشاشة لا تنتظر المهلة كلها
-        val pool = Executors.newFixedThreadPool(2)
-        val results = ArrayList<PlayerResult>(2)
+        // المحاولات الثلاث معاً، والفائز أول من ينتهي بمسارات صالحة لا أول من
+        // ننتظره. CompletionService يُعيد النتائج بترتيب انتهائها: لو تعلّقت
+        // واحدة فلا تقف الأخريات في طابور خلفها، والشاشة لا تنتظر المهلة كلها
+        val pool = Executors.newFixedThreadPool(attempts.size)
+        val results = ArrayList<PlayerResult>(attempts.size)
         try {
             val completion = ExecutorCompletionService<PlayerResult>(pool)
-            clients.forEach { client -> completion.submit(Callable { playerCall(id, client) }) }
+            attempts.forEach { attempt ->
+                completion.submit(
+                    Callable {
+                        if (attempt.watchPage) watchPageCall(id, attempt) else playerCall(id, attempt)
+                    }
+                )
+            }
             val deadline = System.currentTimeMillis() + TOTAL_WAIT_MS
 
             var winner: PlayerResult? = null
             var done = 0
-            while (done < clients.size && winner == null) {
+            while (done < attempts.size && winner == null) {
                 val left = deadline - System.currentTimeMillis()
                 if (left <= 0) break
                 val result = awaitOne(completion, left) ?: break
@@ -204,7 +238,7 @@ object YouTubeStreams {
             // ترجمات من الردّين: لا ننتظر الثاني ولو ميلي ثانية. ما وصل منه
             // قبل أن يستقرّ الفائز يُدمج، وما لم يصل يُترك، فلا يدفع الفتح
             // ثمناً من أجل ترجمة يحملها الردّ الفائز عادةً مثلها
-            while (done < clients.size) {
+            while (done < attempts.size) {
                 val ready = awaitReady(completion) ?: break
                 done++
                 results.add(ready)
@@ -214,7 +248,7 @@ object YouTubeStreams {
 
             Log.d(
                 TAG,
-                "streams from ${win.clientName}: muxed=${win.muxed.size} " +
+                "streams from ${win.label}: muxed=${win.muxed.size} " +
                     "video=${win.videoOnly.size} audio=${win.audioOnly.size} subs=${win.subtitles.size}"
             )
 
@@ -222,7 +256,8 @@ object YouTubeStreams {
             if (options.isEmpty()) throw IOException("no-playable-stream")
 
             val identity = StreamIdentity(win.client.name, win.client.version, win.client.userAgent)
-            Resolved(options, mergeSubtitles(results), identity)
+            val thumbnail = win.thumbnail ?: results.firstNotNullOfOrNull { it.thumbnail }
+            Resolved(options, mergeSubtitles(results), identity, thumbnail, muxedOption(win))
         } finally {
             pool.shutdownNow()
         }
@@ -251,12 +286,12 @@ object YouTubeStreams {
         null
     }
 
-    /** سبب كل عميل لرسالة الفشل: خطؤه، أو فراغه، أو انقضاء الوقت قبل ردّه. */
+    /** سبب كل محاولة لرسالة الفشل: خطؤها، أو فراغها، أو انقضاء الوقت قبل ردّها. */
     private fun reasonsFor(results: List<PlayerResult>): String {
-        val byName = results.associateBy { it.clientName }
-        return clients.joinToString(" | ") { client ->
-            val result = byName[client.name]
-            if (result == null) "${client.name}: timeout" else (result.error ?: "${client.name}: empty")
+        val byLabel = results.associateBy { it.label }
+        return attempts.joinToString(" | ") { attempt ->
+            val result = byLabel[attempt.label]
+            if (result == null) "${attempt.label}: timeout" else (result.error ?: "${attempt.label}: empty")
         }
     }
 
@@ -266,6 +301,12 @@ object YouTubeStreams {
             .groupBy { it.languageTag }
             .map { (_, list) -> list.firstOrNull { !it.auto } ?: list.first() }
             .sortedBy { it.languageTag }
+
+    /** أعلى مدمج متاح: رابط واحد فيه الصورة والصوت، أو null إن لم يحمل الردّ مدمجاً. */
+    private fun muxedOption(result: PlayerResult): QualityOption? {
+        val stream = result.muxed.firstOrNull() ?: return null
+        return QualityOption(height = stream.height, videoUrl = stream.url, audioUrl = null, muxedUrl = stream.url)
+    }
 
     /**
      * يبني قائمة الجودات: زوج منفصل (صورة + صوت) لكل ارتفاع يوفره الفيديو،
@@ -302,8 +343,20 @@ object YouTubeStreams {
         return options.values.sortedByDescending { it.height }
     }
 
-    /** طلب InnerTube واحد لعميل واحد. يُعيد ما في الردّ أو سبب فشله. */
-    private fun playerCall(videoId: String, client: YtClient): PlayerResult {
+    /**
+     * طلب InnerTube واحد. يُعيد ما في الردّ أو سبب فشله.
+     *
+     * ‎visitorData وcookies وsts تُرسل فقط في محاولة صفحة المشاهدة: هي التي
+     * تحمل هوية زائر وطابع توقيع، وهي ما يفعله youtube_explode فوق الطلب العاري
+     */
+    private fun playerCall(
+        videoId: String,
+        attempt: Attempt,
+        visitorData: String? = null,
+        cookie: String? = null,
+        signatureTimestamp: Int? = null
+    ): PlayerResult {
+        val client = attempt.client
         return try {
             val clientContext = JSONObject()
                 .put("clientName", client.name)
@@ -318,6 +371,19 @@ object YouTubeStreams {
                 .put("racyCheckOk", true)
                 .put("context", JSONObject().put("client", clientContext))
 
+            // ‎youtube_explode يرسل الطابع رقماً لا نصاً
+            if (signatureTimestamp != null) {
+                body.put(
+                    "playbackContext",
+                    JSONObject().put(
+                        "contentPlaybackContext",
+                        JSONObject()
+                            .put("html5Preference", "HTML5_PREF_WANTS")
+                            .put("signatureTimestamp", signatureTimestamp)
+                    )
+                )
+            }
+
             val request = Request.Builder()
                 .url(PLAYER_URL)
                 .post(body.toString().toRequestBody(JSON_TYPE))
@@ -327,39 +393,132 @@ object YouTubeStreams {
                 .header("x-youtube-client-version", client.version)
                 .header("origin", "https://www.youtube.com")
                 .header("sec-fetch-mode", "navigate")
+                .apply {
+                    if (!visitorData.isNullOrEmpty()) header("x-goog-visitor-id", visitorData)
+                    if (!cookie.isNullOrEmpty()) header("cookie", cookie)
+                }
                 .build()
 
             PlayerNetworkManager.okHttpClient.newCall(request).execute().use { response ->
                 val text = response.body?.string().orEmpty()
                 if (!response.isSuccessful) {
-                    PlayerResult(client, error = "${client.name}: HTTP ${response.code} ${text.take(120)}")
+                    PlayerResult(attempt.client, attempt.label, error = "${attempt.label}: HTTP ${response.code} ${text.take(120)}")
                 } else {
-                    readResponse(client, text)
+                    readResponse(attempt, text)
                 }
             }
         } catch (e: Exception) {
-            Log.w(TAG, "${client.name} player call failed: ${e.javaClass.name}: ${e.message}")
-            PlayerResult(client, error = "${client.name}: ${e.javaClass.simpleName}: ${e.message}")
+            Log.w(TAG, "${attempt.label} player call failed: ${e.javaClass.name}: ${e.message}")
+            PlayerResult(client, attempt.label, error = "${attempt.label}: ${e.javaClass.simpleName}: ${e.message}")
         }
     }
 
+    /**
+     * محاولة youtube_explode: صفحة المشاهدة أولاً، فهي تعطي كوكيز وهوية زائر
+     * (visitorData) وطابع توقيع (STS)، ثم طلب المشغّل بهذه الثلاثة. بلا واحدة
+     * منها لا يُرسل طلب ناقص: تُعدّ المحاولة فاشلة بسببها
+     */
+    private fun watchPageCall(videoId: String, attempt: Attempt): PlayerResult {
+        val label = attempt.label
+        return try {
+            val request = Request.Builder()
+                .url("https://www.youtube.com/watch?v=$videoId&bpctr=9999999999&has_verified=1&hl=en")
+                .header("user-agent", DESKTOP_USER_AGENT)
+                .header("accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                .header("accept-language", "en-us,en;q=0.5")
+                .header("sec-fetch-mode", "navigate")
+                .header("cookie", WATCH_COOKIES)
+                .build()
+
+            PlayerNetworkManager.okHttpClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    return PlayerResult(attempt.client, label, error = "$label: watch-page HTTP ${response.code}")
+                }
+                val html = response.body?.string().orEmpty()
+                if (html.isEmpty()) {
+                    return PlayerResult(attempt.client, label, error = "$label: watch-page empty")
+                }
+                val cookies = mergeCookies(response.headers.values("set-cookie"))
+                val visitor = ytcfgValue(html, "VISITOR_DATA")
+                val sts = ytcfgNumber(html, "STS")
+                if (visitor.isNullOrEmpty() || sts == null) {
+                    val missing = buildList {
+                        if (visitor.isNullOrEmpty()) add("visitorData")
+                        if (sts == null) add("STS")
+                    }
+                    return PlayerResult(
+                        attempt.client,
+                        label,
+                        error = "$label: watch-page no-ytcfg (missing ${missing.joinToString("+")})"
+                    )
+                }
+                playerCall(videoId, attempt, visitor, cookies, sts)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "$label watch page failed: ${e.javaClass.name}: ${e.message}")
+            PlayerResult(attempt.client, label, error = "$label: ${e.javaClass.simpleName}: ${e.message}")
+        }
+    }
+
+    /** قيمة نصية من ‎ytcfg.set({...}) في صفحة المشاهدة. */
+    private fun ytcfgValue(html: String, key: String): String? =
+        Regex("\"$key\"\\s*:\\s*\"([^\"]+)\"").find(html)?.groupValues?.getOrNull(1)
+
+    /** قيمة رقمية من ‎ytcfg.set({...})، مثل STS. */
+    private fun ytcfgNumber(html: String, key: String): Int? =
+        Regex("\"$key\"\\s*:\\s*\"?(\\d+)\"?").find(html)?.groupValues?.getOrNull(1)?.toIntOrNull()
+
+    /** كوكيز الصفحة: البداية، ثم ما ضبطه الردّ، والأخير يفوز عند التكرار. */
+    private fun mergeCookies(setCookies: List<String>): String {
+        val jar = LinkedHashMap<String, String>()
+        (WATCH_COOKIES.split(';') + setCookies.map { it.substringBefore(';') }).forEach { raw ->
+            val pair = raw.trim()
+            val eq = pair.indexOf('=')
+            if (eq > 0) jar[pair.substring(0, eq)] = pair.substring(eq + 1)
+        }
+        return jar.entries.joinToString("; ") { "${it.key}=${it.value}" }
+    }
+
     /** يقرأ ردّ المشغّل: الحالة، ثم المسارات، ثم الترجمات. */
-    private fun readResponse(client: YtClient, text: String): PlayerResult {
+    private fun readResponse(attempt: Attempt, text: String): PlayerResult {
         val json = JSONObject(text)
         val status = json.optJSONObject("playabilityStatus")?.optString("status").orEmpty()
         if (status != "OK") {
             val reason = json.optJSONObject("playabilityStatus")?.optString("reason").orEmpty()
-            return PlayerResult(client, error = "${client.name}: $status $reason")
+            return PlayerResult(attempt.client, attempt.label, error = "${attempt.label}: $status $reason")
         }
 
         val streaming = json.optJSONObject("streamingData")
         return PlayerResult(
-            client = client,
+            client = attempt.client,
+            label = attempt.label,
             muxed = readMuxed(streaming?.optJSONArray("formats")),
             videoOnly = readVideoOnly(streaming?.optJSONArray("adaptiveFormats")),
             audioOnly = readAudio(streaming?.optJSONArray("adaptiveFormats")),
-            subtitles = readSubtitles(json)
+            subtitles = readSubtitles(json),
+            thumbnail = readThumbnail(json)
         )
+    }
+
+    /** أكبر صورة مصغّرة في الردّ (‎videoDetails.thumbnail.thumbnails)، أو null. */
+    private fun readThumbnail(json: JSONObject): String? {
+        val list = json.optJSONObject("videoDetails")
+            ?.optJSONObject("thumbnail")
+            ?.optJSONArray("thumbnails")
+            ?: return null
+        var best: String? = null
+        var bestArea = -1
+        for (i in 0 until list.length()) {
+            val item = list.optJSONObject(i) ?: continue
+            val url = item.optString("url", "")
+            if (url.isEmpty()) continue
+            val area = item.optInt("width", 0) * item.optInt("height", 0)
+            if (area >= bestArea) {
+                bestArea = area
+                best = url
+            }
+        }
+        return best
     }
 
     /** المدمج: صورة وصوت في رابط واحد. ما جاء بـsignatureCipher يُهمل. */
