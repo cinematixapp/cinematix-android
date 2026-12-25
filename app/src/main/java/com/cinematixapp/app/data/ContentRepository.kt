@@ -6,6 +6,7 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreSettings
+import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.PersistentCacheSettings
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.Source
@@ -19,6 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
@@ -39,6 +41,9 @@ class ContentRepository private constructor() {
                 instance ?: ContentRepository().also { instance = it }
             }
         }
+
+        // حد أقصى لعدد عناصر الكتالوج المسحوبة، حتى لا يُسحب كل شيء إلى الجهاز
+        private const val CATALOG_LIMIT = 500L
 
         private val firestoreInstance: FirebaseFirestore by lazy {
             FirebaseFirestore.getInstance().apply {
@@ -66,12 +71,15 @@ class ContentRepository private constructor() {
 
     private var allContentWithSnapshots: Pair<List<Content>, List<DocumentSnapshot>>? = null
 
-    fun getSnapshotForContentId(id: String): DocumentSnapshot? {
-        return snapshotCache[id] ?: allContentWithSnapshots?.second?.find { it.id == id }
-    }
-
     fun getContentFromCache(id: String): Content? {
         return contentMemoryCache[id]
+    }
+
+    /** نسخة العمل المخزّنة محلياً (ذاكرة أو لقطة Firestore المخزّنة) بدون أنواع Firestore. */
+    fun getContentByIdFromCache(id: String): Content? {
+        contentMemoryCache[id]?.let { return it }
+        return snapshotCache[id]?.toObject(Content::class.java)?.apply { this.id = id }
+            ?: allContentWithSnapshots?.second?.find { it.id == id }?.toObject(Content::class.java)?.apply { this.id = id }
     }
 
     fun getEpisodesFromCache(seriesId: String): List<Episode>? {
@@ -90,10 +98,26 @@ class ContentRepository private constructor() {
      * Explicitly fetch specific documents from the settings collection using Source.SERVER.
      * This helps in getting the latest Hero/Top10 configuration before showing the UI.
      */
-    suspend fun fetchSettingsDocumentFromServer(id: String): DocumentSnapshot? {
+    /** الوثيقة المثبتة للصفحة (Hero) بدون تسريب أنواع Firestore للواجهة. */
+    suspend fun fetchPinnedDocumentFromServer(): PinnedDocument? {
         return try {
-            firestore.collection("settings").document(id).get(Source.SERVER).await()
+            firestore.collection("settings").document("pinned")
+                .get(Source.SERVER).await()
+                .toObject(PinnedDocument::class.java)
         } catch (e: Exception) {
+            android.util.Log.e("ContentRepository", "Pinned document fetch failed: ${e.message}")
+            null
+        }
+    }
+
+    /** قائمة Top 10 للصفحة بدون تسريب أنواع Firestore للواجهة. */
+    suspend fun fetchTop10DocumentFromServer(): Top10Document? {
+        return try {
+            firestore.collection("settings").document("site")
+                .get(Source.SERVER).await()
+                .toObject(Top10Document::class.java)
+        } catch (e: Exception) {
+            android.util.Log.e("ContentRepository", "Top10 document fetch failed: ${e.message}")
             null
         }
     }
@@ -160,131 +184,87 @@ class ContentRepository private constructor() {
     }
 
     /**
+     * المصدر الوحيد لبيانات الكتالوج.
+     *
+     * مستمع واحد فقط على مجموعة content، مرتّب ومحدود من السيرفر، وكل الشاشات
+     * وViewModels تقرأ من هذه الحالة المشتركة بدلاً من فتح مستمع لكل شاشة.
+     */
+    private val _catalog = MutableStateFlow<DataWithMetadata<List<Content>>?>(null)
+
+    @Volatile
+    private var catalogListener: ListenerRegistration? = null
+
+    private fun ensureCatalogListener() {
+        if (catalogListener != null) return
+        synchronized(this) {
+            if (catalogListener != null) return
+            catalogListener = firestore.collection("content")
+                .orderBy("updatedAt", Query.Direction.DESCENDING)
+                .limit(CATALOG_LIMIT)
+                .addSnapshotListener { snapshot, error ->
+                    if (error != null) {
+                        android.util.Log.e("ContentRepository", "Catalog listener error: ${error.message}")
+                        if (_catalog.value == null) {
+                            _catalog.value = DataWithMetadata(emptyList(), false)
+                        }
+                        return@addSnapshotListener
+                    }
+                    if (snapshot == null) return@addSnapshotListener
+                    val list = snapshot.documents.mapNotNull { doc ->
+                        try {
+                            doc.toObject(Content::class.java)?.apply {
+                                id = doc.id
+                                contentMemoryCache[doc.id] = this
+                            }
+                        } catch (e: Exception) {
+                            android.util.Log.e("ContentRepository", "Content mapping error for ${doc.id}: ${e.message}")
+                            null
+                        }
+                    }
+                    _catalog.value = DataWithMetadata(list, snapshot.metadata.isFromCache)
+                }
+        }
+    }
+
+    /** الحالة المشتركة للكتالوج. أول قراءة تبدأ المستمع مرة واحدة فقط. */
+    private val catalogFlow: Flow<DataWithMetadata<List<Content>>> by lazy {
+        ensureCatalogListener()
+        _catalog.filterNotNull()
+    }
+
+    /**
      * Fetches all content from the server and updates the local cache.
      * This is useful during the splash screen to warm up the cache for all carousels.
      */
     suspend fun fetchAllContentFromServer(): List<Content> {
-        return try {
-            // تحسين: إضافة limit وترتيب لضمان جلب أحدث البيانات فقط في البداية
-            val snapshot = firestore.collection("content")
-                .orderBy("updatedAt", Query.Direction.DESCENDING)
-                .limit(300)
-                .get(Source.SERVER)
-                .await()
-            val list = snapshot.documents.mapNotNull { doc ->
-                doc.toObject(Content::class.java)?.apply { 
-                    this.id = doc.id
-                    contentMemoryCache[doc.id] = this
-                }
-            }
-            // Clear memory caches to force a fresh UI update
-            sectionCache.clear()
-            heroCache.clear()
-
-            allContentWithSnapshots = Pair(list, snapshot.documents)
-            list
-        } catch (e: Exception) {
-            emptyList()
-        }
-    }
-
-    private suspend fun fetchAllWithSnapshots(): Pair<List<Content>, List<DocumentSnapshot>> {
-        allContentWithSnapshots?.let { return it }
-        try {
-            val cacheSnapshot = firestore.collection("content").get(Source.CACHE).await()
-            if (!cacheSnapshot.isEmpty) {
-                val docs = cacheSnapshot.documents
-                val list = docs.mapNotNull { doc -> doc.toObject(Content::class.java)?.apply { id = doc.id } }
-                allContentWithSnapshots = Pair(list, docs)
-                repositoryScope.launch {
-                    try {
-                        val serverSnapshot = firestore.collection("content").get(Source.SERVER).await()
-                        allContentWithSnapshots = Pair(serverSnapshot.documents.mapNotNull { it.toObject(Content::class.java)?.apply { id = it.id } }, serverSnapshot.documents)
-                    } catch (_: Exception) {}
-                }
-                return allContentWithSnapshots
-                    ?: Pair(emptyList(), emptyList())
-            }
-        } catch (_: Exception) {}
-
-        return try {
-            val snapshot = firestore.collection("content").get(Source.DEFAULT).await()
-            val list = snapshot.documents.mapNotNull { doc -> doc.toObject(Content::class.java)?.apply { id = doc.id } }
-            allContentWithSnapshots = Pair(list, snapshot.documents)
-            allContentWithSnapshots ?: Pair(emptyList(), emptyList())
-        } catch (_: Exception) { Pair(emptyList(), emptyList()) }
-    }
-
-    /**
-     * تدفق بيانات لجميع المحتوى النشط بدون حد أقصى، يستخدم خصيصاً للبحث الشامل
-     */
-    private val allContentForSearchFlow: Flow<DataWithMetadata<List<Content>>> by lazy {
-        callbackFlow {
-            val listener = firestore.collection("content")
-                .addSnapshotListener { snapshot, error ->
-                    if (error != null) { trySend(DataWithMetadata(emptyList(), false)); return@addSnapshotListener }
-                    if (snapshot != null) {
-                        val list = snapshot.documents.mapNotNull { doc ->
-                            doc.toObject(Content::class.java)?.apply { 
-                                id = doc.id 
-                            }
-                        }
-                        trySend(DataWithMetadata(list, snapshot.metadata.isFromCache))
-                    } else trySend(DataWithMetadata(emptyList(), false))
-                }
-            awaitClose { listener.remove() }
-        }.shareIn(repositoryScope, SharingStarted.WhileSubscribed(5000), replay = 1)
+        ensureCatalogListener()
+        _catalog.value?.data?.takeIf { it.isNotEmpty() }?.let { return it }
+        val fresh = withTimeoutOrNull(10_000L) { catalogFlow.first { it.data.isNotEmpty() } }
+        return fresh?.data ?: _catalog.value?.data ?: emptyList()
     }
 
     fun getAllContentForSearch(isAdmin: Boolean = false): Flow<DataWithMetadata<List<Content>>> {
-        return allContentForSearchFlow.map { wrapper ->
-            if (isAdmin) wrapper 
+        return catalogFlow.map { wrapper ->
+            if (isAdmin) wrapper
             else DataWithMetadata(wrapper.data.filter { it.shouldDisplay(false) }, wrapper.isFromCache)
         }
-    }
-
-    private val allActiveContentSharedFlow: Flow<DataWithMetadata<List<Content>>> by lazy {
-        callbackFlow {
-            // تحسين: إضافة limit لتقليل حجم البيانات المسحوبة عند تشغيل التطبيق (Query Optimization)
-            val listener = firestore.collection("content")
-                .orderBy("updatedAt", Query.Direction.DESCENDING)
-                .limit(300)
-                .addSnapshotListener { snapshot, error ->
-                    if (error != null) { trySend(DataWithMetadata(emptyList(), false)); return@addSnapshotListener }
-                    if (snapshot != null) {
-                        val list = snapshot.documents.mapNotNull { doc ->
-                            doc.toObject(Content::class.java)?.apply { 
-                                id = doc.id 
-                                contentMemoryCache[doc.id] = this
-                            }
-                        }
-                        trySend(DataWithMetadata(list, snapshot.metadata.isFromCache))
-                    } else trySend(DataWithMetadata(emptyList(), false))
-                }
-            awaitClose { listener.remove() }
-        }.shareIn(repositoryScope, SharingStarted.WhileSubscribed(5000), replay = 1)
     }
 
     /**
      * تدفق بيانات حي يقوم بتحديث نفسه تلقائياً عند حلول موعد نشر أي عمل مجدول.
      */
     private val liveActiveContentFlow: Flow<DataWithMetadata<List<Content>>> by lazy {
-        allActiveContentSharedFlow.flatMapLatest { metadataWrapper ->
+        catalogFlow.flatMapLatest { metadataWrapper ->
             val rawList = metadataWrapper.data
             flow {
                 while (true) {
-                    // إرسال القائمة المفلترة بناءً على الوقت الحالي
                     emit(DataWithMetadata(rawList.filter { it.shouldDisplay(false) }, metadataWrapper.isFromCache))
-                    
-                    // حساب الوقت حتى أقرب موعد نشر مجدول في القائمة الكاملة
+
                     val delayMillis = com.cinematixapp.app.utils.SchedulerHelper.getDelayUntilNextPublication(rawList)
-                    
+
                     if (delayMillis > 0) {
-                        // ننتظر حتى يحين موعد النشر القادم
                         delay(delayMillis + 1000)
-                        // تستمر الحلقة لإعادة الفلترة والإرسال وحساب الموعد التالي
                     } else {
-                        // لا توجد مواعيد نشر قادمة، ننهي الحلقة وننتظر تحديثاً من Firestore
                         break
                     }
                 }
@@ -294,18 +274,10 @@ class ContentRepository private constructor() {
 
     fun getAllActiveContentFlow(isAdmin: Boolean = false): Flow<DataWithMetadata<List<Content>>> {
         return if (isAdmin) {
-            callbackFlow {
-                val listener = firestore.collection("content").addSnapshotListener { snapshot, _ ->
-                    if (snapshot != null) {
-                        val list = snapshot.documents.mapNotNull { doc ->
-                            doc.toObject(Content::class.java)?.apply { id = doc.id }
-                        }.filter { it.shouldDisplay(true) }
-                        trySend(DataWithMetadata(list, snapshot.metadata.isFromCache))
-                    }
-                }
-                awaitClose { listener.remove() }
-            }
-        } else liveActiveContentFlow
+            catalogFlow.map { DataWithMetadata(it.data, it.isFromCache) }
+        } else {
+            liveActiveContentFlow
+        }
     }
 
     private val DEFAULT_SECTIONS_CACHE = mapOf(
@@ -943,54 +915,9 @@ class ContentRepository private constructor() {
     }
 
     suspend fun fetchAllActiveContent(isAdmin: Boolean = false): List<Content> {
-        val snap = firestore.collection("content").get().await()
-        return snap.documents.mapNotNull { it.toObject(Content::class.java)?.apply { id = it.id } }.filter { it.shouldDisplay(isAdmin) }
+        return fetchAllContentFromServer().filter { it.shouldDisplay(isAdmin) }
     }
 
-    suspend fun fetchFirestoreContentPaged(
-        type: String? = null,
-        category: String? = null,
-        limit: Int = 12,
-        lastDocument: DocumentSnapshot? = null,
-        searchQuery: String? = null,
-        kidsMode: Boolean = false,
-        ramadanMode: Boolean = false,
-        isAdmin: Boolean = false
-    ): Pair<List<Content>, DocumentSnapshot?> {
-        val allWrapper = getAllContentForSearch(isAdmin).first()
-        val all = allWrapper.data
-
-        val cleanCat = category?.trim()?.replace("+", " ")
-        val catList = if (!cleanCat.isNullOrEmpty() && cleanCat != "none") cleanCat.split(",").map { it.trim() }.filter { it.isNotEmpty() } else null
-
-        val filtered = all.filter { item ->
-            if (!item.shouldDisplay(isAdmin)) return@filter false
-            if (!type.isNullOrEmpty() && type != "all" && !item.type.equals(type, ignoreCase = true)) return@filter false
-
-            if (catList != null && catList.isNotEmpty()) {
-                val matchesAnyCat = catList.any { targetCat -> matchesCategoryFilter(item, targetCat) }
-                if (!matchesAnyCat) return@filter false
-            }
-
-            if (kidsMode && item.visibility != "kids" && !item.categories.any { cat -> SearchUtils.normalize(cat).let { n -> n.contains("اطفال") || n.contains("انيميشن") || n.contains("كرتون") } }) return@filter false
-            if (ramadanMode && !item.categories.any { SearchUtils.normalize(it).contains("رمضان") }) return@filter false
-
-            if (!searchQuery.isNullOrBlank()) {
-                val nQ = SearchUtils.normalize(searchQuery)
-                val titleMatch = SearchUtils.normalize(item.title).contains(nQ)
-                val originalTitleMatch = SearchUtils.normalize(item.originalTitle).contains(nQ)
-                val altTitlesMatch = item.alternativeTitles.any { SearchUtils.normalize(it).contains(nQ) }
-                val categoriesMatch = item.categories.any { SearchUtils.normalize(it).contains(nQ) }
-                val genresMatch = item.genres.any { SearchUtils.normalize(it).contains(nQ) }
-                val castMatch = item.cast.any { SearchUtils.normalize(it).contains(nQ) }
-
-                if (!(titleMatch || originalTitleMatch || altTitlesMatch || categoriesMatch || genresMatch || castMatch)) return@filter false
-            }
-            true
-        }.sortedByDescending { it.effectiveUpdateDate }
-
-        return filtered.take(limit) to null
-    }
 
     suspend fun fetchSimilarContent(categories: List<String>, currentId: String, limit: Int = 12, lastDocument: DocumentSnapshot? = null, isAdmin: Boolean = false): Pair<List<Content>, DocumentSnapshot?> {
         if (categories.isEmpty()) return emptyList<Content>() to null
@@ -1002,8 +929,6 @@ class ContentRepository private constructor() {
     }
 
     suspend fun fetchSimilarContentEnriched(categories: List<String>, currentId: String, isAdmin: Boolean = false): List<Content> = fetchSimilarContent(categories, currentId, isAdmin = isAdmin).first
-
-    fun enqueueMovieDownload(id: String, title: String, url: String) {}
 
     fun incrementViews(id: String) {
         if (id.isEmpty()) return

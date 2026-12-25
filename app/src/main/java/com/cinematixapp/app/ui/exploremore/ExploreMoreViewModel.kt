@@ -4,7 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.cinematixapp.app.data.Content
-import com.cinematixapp.app.data.ContentRepository
+import com.cinematixapp.app.data.ContentDataSource
+import com.cinematixapp.app.data.DataSource
 import com.cinematixapp.app.data.UiState
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.*
@@ -17,7 +18,7 @@ class ExploreMoreViewModel(
     private val ramadanMode: Boolean = false,
     private val preferencesManager: com.cinematixapp.app.PreferencesManager? = null
 ) : ViewModel() {
-    private val repository = ContentRepository.getInstance()
+    private val repository: ContentDataSource = DataSource.get()
 
     private val _uiState = MutableStateFlow<UiState>(UiState.Loading)
     val uiState: StateFlow<UiState> = _uiState.asStateFlow()

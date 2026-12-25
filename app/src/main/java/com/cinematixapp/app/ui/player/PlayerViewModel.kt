@@ -11,7 +11,8 @@ import androidx.lifecycle.viewModelScope
 import com.cinematixapp.app.PreferencesManager
 import com.cinematixapp.app.R
 import com.cinematixapp.app.data.Content
-import com.cinematixapp.app.data.ContentRepository
+import com.cinematixapp.app.data.ContentDataSource
+import com.cinematixapp.app.data.DataSource
 import com.cinematixapp.app.data.Episode
 import com.cinematixapp.app.data.PlaybackProgress
 import com.cinematixapp.app.data.Server
@@ -60,7 +61,7 @@ sealed class PlayerUiState {
 
 @SuppressLint("StaticFieldLeak") // تم السماح بها لأننا نستخدم Application Context فقط
 class PlayerViewModel : ViewModel() {
-    private val repository = ContentRepository.getInstance()
+    private val repository: ContentDataSource = DataSource.get()
     private var prefs: PreferencesManager? = null
     private var appContext: Context? = null
 

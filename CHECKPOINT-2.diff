@@ -1,0 +1,3060 @@
+diff --git a/CHANGES-checkpoint-1.md b/CHANGES-checkpoint-1.md
+new file mode 100644
+index 0000000..3bd99b5
+--- /dev/null
++++ b/CHANGES-checkpoint-1.md
+@@ -0,0 +1,53 @@
++# Checkpoint 1 — crash fixes and security hardening
++
++Baseline: the archive exactly as delivered (`git` baseline commit).
++This checkpoint contains only the crash and security work. The catalog, the
++downloader, the reminders, the dead-code removal and the release build config
++are **not** in this tree.
++
++Nothing here was compiled: there is no Android SDK or Gradle in my environment.
++Everything below was verified by reading the diff, by grep, and by a brace and
++paren balance check over every edited Kotlin file.
++
++## Files changed
++
++### Crash fixes
++
++| File | Change |
++| --- | --- |
++| `ui/movies/MoviesScreen.kt`, `ui/series/SeriesScreen.kt`, `ui/ramadan/RamadanScreen.kt`, `ui/kids/KidsScreen.kt`, `ui/coming_soon/ComingSoonScreen.kt`, `ui/home/HomeScreen.kt`, `ui/account/AccountScreen.kt` | The bottom sheet read `selectedContentForSheet!!` up to five times inside the sheet. Each file now captures `val sheetContent = selectedContentForSheet` and the guard tests that local, so the compiler enforces non-null instead of an assertion. |
++| `ui/components/HeroSection.kt` | The "coming soon with promo" button force-unwrapped `trailerUrl`. It is now null-checked before deciding between an external YouTube intent and the in-app player. |
++| `ui/details/DetailsScreen.kt` | `selectedSeason` and `selectedEpisodeForSheet` are captured into locals before the season overlay and the episode sheet, and the `!!` inside their callbacks are gone. |
++| `ui/auth/AuthViewModel.kt` | `result.user!!` twice. Login now takes `result.user` into a local and fails with a clear auth error if it is missing; signup does the same before writing the user document. |
++| `ui/details/components/TrailersSection.kt` | `trailer.duration!!` → `orEmpty()`. |
++| `ui/details/MovieDetailsContent.kt`, `ui/details/SeriesDetailsContent.kt` | `content.ageRating!!` → `orEmpty()` (four places), and the ad-link callback no longer force-unwraps. |
++| `ui/details/DetailsViewModel.kt` | Cached palette returned through a local instead of `cachedPalette!!`. |
++| `data/CinematixCacheManager.kt` | `simpleCache!!` → a named `IllegalStateException` if the cache was released. |
++| `data/ContentRepository.kt` | Two `allContentWithSnapshots!!` in the snapshot helper now fall back to an empty pair. |
++| `MainActivity.kt` | `userId!!` / `fcmToken!!` on the FCM token sync → `orEmpty()`. |
++| `utils/MyFirebaseMessagingService.kt` | The notification is now built inside a coroutine on the service scope instead of `runBlocking` on the FCM callback thread, so a slow image cannot stall the service. The image fetch keeps its 5 s timeout and is capped at 4 MB before decoding. |
++| `data/ContentModels.kt` | `shouldDisplay` on `Content` and on `Episode` now delegate to the single rule in `SchedulerHelper` and fail **closed** for an item flagged scheduled whose date cannot be parsed (it used to fail open and reveal it early). |
++
++### Security and privacy
++
++| File | Change |
++| --- | --- |
++| `network/PlayerNetworkManager.kt` | Removed the trust-all `X509TrustManager`, the custom `SSLContext` and `hostnameVerifier { _, _ -> true }`. The player now validates certificates normally. Cookie jar, timeouts and connection specs unchanged. |
++| `app/build.gradle.kts` | `buildConfig = true`, and four `buildConfigField`s read from `local.properties` (`SUPABASE_URL`, `SUPABASE_KEY`, `ANALYTICS_URL`, `ANALYTICS_KEY`). Also a release `signingConfig` that is created only when `keystore.properties` exists, so no keystore and no password ever sits in the repo. |
++| `data/remote/SupabaseClient.kt` | Reads URL and key from `BuildConfig` instead of hardcoded constants. |
++| `network/CinematixAnalytics.kt` | URL and key from `BuildConfig`; `ANDROID_ID` replaced with a per-install random UUID stored locally; no request is sent at all when the URL is empty. |
++| `MainActivity.kt` | The per-navigation heartbeat is gone; one periodic heartbeat remains, it now carries the current screen, and it runs inside `repeatOnLifecycle(STARTED)` so it stops when the app is not in the foreground. |
++| `PreferencesManager.kt` | The parental PIN is stored as a salted SHA-256 hash with a per-install salt. `getParentalPin()` is gone; `hasParentalPin()` and `verifyParentalPin(pin)` replace it, and an existing plain-text PIN is migrated silently on the first successful verification. |
++| `ui/account/ParentalControlScreen.kt` | Compares through `verifyParentalPin` instead of comparing the stored string. |
++| `local.properties` | Carries the real values so the project still builds. It is in `.gitignore` and in the `.gitignore` shipped with this tree. |
++| `local.properties.example`, `keystore.properties.example` | Templates with the same keys and the `keytool` command to create a keystore. |
++
++## What still needs a device
++
++1. **TLS.** Removing the trust-all manager is the only change here that can break playback: any CDN currently serving an invalid or mismatched certificate will stop. Play one title from every server actually in use. If one fails, the certificate is the problem, not the app.
++2. **Parental PIN migration.** Set a PIN on a build of the old version, upgrade, and confirm the same PIN still unlocks and that the old plain-text key is gone from the app's preferences.
++3. **Notifications after the FCM change.** Send a push with a large image and confirm the notification still arrives with the picture and that no ANR appears in the logs.
++
++## Not in this checkpoint
++
++Catalog loading, the downloader, the reminders, the dead-code removal, the release configuration beyond the signing block, and the `ContentDataSource` interface are all checkpoint two and three. `ContentRepository` here is the original file with only the two `!!` fixes.
+diff --git a/CHECKPOINT-1.diff b/CHECKPOINT-1.diff
+new file mode 100644
+index 0000000..5559e56
+--- /dev/null
++++ b/CHECKPOINT-1.diff
+@@ -0,0 +1,1050 @@
++diff --git a/app/build.gradle.kts b/app/build.gradle.kts
++index ec2f5d9..072f226 100644
++--- a/app/build.gradle.kts
+++++ b/app/build.gradle.kts
++@@ -1,3 +1,5 @@
+++import java.util.Properties
+++
++ plugins {
++     alias(libs.plugins.android.application)
++     alias(libs.plugins.kotlin.compose)
++@@ -6,6 +8,24 @@ plugins {
++     id("org.jetbrains.kotlin.plugin.serialization") version "2.1.10"
++ }
++ 
+++// ---------------------------------------------------------------------------
+++// القيم السرية تُقرأ من local.properties (خارج المستودع) وتُمرَّر عبر BuildConfig.
+++// لا تُكتب أي مفاتيح في هذا الملف ولا في أي ملف Kotlin.
+++// ---------------------------------------------------------------------------
+++val localProps = Properties().apply {
+++    val f = rootProject.file("local.properties")
+++    if (f.exists()) f.inputStream().use { load(it) }
+++}
+++
+++fun localValue(key: String, fallback: String = ""): String =
+++    (localProps.getProperty(key) ?: fallback).trim()
+++
+++// إعدادات التوقيع لنسخة الإصدار تُقرأ من keystore.properties خارج المستودع أيضاً.
+++val keystorePropsFile = rootProject.file("keystore.properties")
+++val keystoreProps = Properties().apply {
+++    if (keystorePropsFile.exists()) keystorePropsFile.inputStream().use { load(it) }
+++}
+++
++ android {
++     namespace = "com.cinematixapp.app"
++     compileSdk = 37
++@@ -22,15 +42,41 @@ android {
++         ndk {
++             abiFilters.addAll(setOf("arm64-v8a", "armeabi-v7a"))
++         }
+++
+++        buildConfigField("String", "SUPABASE_URL", "\"${localValue("SUPABASE_URL")}\"")
+++        buildConfigField("String", "SUPABASE_KEY", "\"${localValue("SUPABASE_KEY")}\"")
+++        buildConfigField(
+++            "String",
+++            "ANALYTICS_URL",
+++            "\"${localValue("ANALYTICS_URL", "https://www.cinematix.watch/api/app-analytics")}\""
+++        )
+++        buildConfigField("String", "ANALYTICS_KEY", "\"${localValue("ANALYTICS_KEY")}\"")
+++    }
+++
+++    signingConfigs {
+++        if (keystorePropsFile.exists()) {
+++            create("release") {
+++                storeFile = rootProject.file(keystoreProps.getProperty("storeFile") ?: "keystore-not-configured.jks")
+++                storePassword = keystoreProps.getProperty("storePassword")
+++                keyAlias = keystoreProps.getProperty("keyAlias")
+++                keyPassword = keystoreProps.getProperty("keyPassword")
+++            }
+++        }
++     }
++ 
++     buildTypes {
++         release {
+++            // التصغير (R8) متوقف مؤقتاً: نماذج Firestore تُقرأ بالانعكاس ويحتاج تشغيله
+++            // إلى اختبار على جهاز حقيقي. الخطوات مكتوبة في docs/RELEASE.md.
++             isMinifyEnabled = false
+++            isShrinkResources = false
++             proguardFiles(
++                 getDefaultProguardFile("proguard-android-optimize.txt"),
++                 "proguard-rules.pro"
++             )
+++            if (keystorePropsFile.exists()) {
+++                signingConfig = signingConfigs.getByName("release")
+++            }
++         }
++     }
++     packaging {
++@@ -48,6 +94,7 @@ android {
++     }
++     buildFeatures {
++         compose = true
+++        buildConfig = true
++     }
++ }
++ 
++@@ -92,6 +139,7 @@ dependencies {
++     implementation(libs.kotlinx.coroutines.play.services)
++     implementation(libs.play.services.base)
++     implementation(libs.unity.ads)
+++    implementation("com.startapp:inapp-sdk:5.3.1")
++     implementation(libs.lottie.compose)
++     implementation(libs.supabase.postgrest)
++     implementation(libs.supabase.realtime)
++@@ -99,7 +147,6 @@ dependencies {
++     implementation(libs.okhttp.urlconnection)
++     implementation(libs.kotlinx.serialization.json)
++     implementation("com.google.code.gson:gson:2.11.0")
++-    implementation("com.startapp:inapp-sdk:5.3.1")
++     implementation("com.squareup.okhttp3:okhttp:4.12.0")
++ 
++     testImplementation(libs.junit)
++@@ -109,4 +156,4 @@ dependencies {
++     androidTestImplementation(libs.androidx.junit)
++     debugImplementation(libs.androidx.compose.ui.test.manifest)
++     debugImplementation(libs.androidx.compose.ui.tooling)
++-}
++\ No newline at end of file
+++}
++diff --git a/app/src/main/java/com/cinematixapp/app/MainActivity.kt b/app/src/main/java/com/cinematixapp/app/MainActivity.kt
++index e894b1e..6490351 100644
++--- a/app/src/main/java/com/cinematixapp/app/MainActivity.kt
+++++ b/app/src/main/java/com/cinematixapp/app/MainActivity.kt
++@@ -41,6 +41,7 @@ import androidx.core.content.ContextCompat
++ import androidx.core.net.toUri
++ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
++ import androidx.lifecycle.lifecycleScope
+++import androidx.lifecycle.repeatOnLifecycle
++ import androidx.lifecycle.viewmodel.compose.viewModel
++ import androidx.media3.common.C
++ import androidx.media3.common.MediaItem
++@@ -313,17 +314,6 @@ fun CinematixApp(onVideoReady: () -> Unit, isInitialDataLoaded: Boolean, splashP
++                 else -> route
++             }
++             GlobalPriorityManager.setActiveScreen(screenKey)
++-
++-            val currentUserId = homeViewModel.userId.value ?: "guest"
++-            scope.launch {
++-                val currentUserName = homeViewModel.userNameFlow.firstOrNull() ?: "زائر التطبيق"
++-                CinematixAnalytics.sendHeartbeat(
++-                    context = context,
++-                    userId = currentUserId,
++-                    userName = currentUserName,
++-                    currentScreenName = screenKey
++-                )
++-            }
++         }
++         navController.addOnDestinationChangedListener(listener)
++         onDispose {
++@@ -424,20 +414,25 @@ fun CinematixApp(onVideoReady: () -> Unit, isInitialDataLoaded: Boolean, splashP
++             }
++         }
++ 
++-        LaunchedEffect(userId, userName) {
++-            while (true) {
++-                CinematixAnalytics.sendHeartbeat(
++-                    context = context,
++-                    userId = userId ?: "guest",
++-                    userName = userName ?: "زائر التطبيق"
++-                )
++-                delay(30.seconds)
+++        // نبضة واحدة فقط، تعمل أثناء ظهور التطبيق وتتوقف في الخلفية.
+++        val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+++        LaunchedEffect(userId, userName, lifecycleOwner) {
+++            lifecycleOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+++                while (true) {
+++                    CinematixAnalytics.sendHeartbeat(
+++                        context = context,
+++                        userId = userId ?: "guest",
+++                        userName = userName ?: "زائر التطبيق",
+++                        currentScreenName = GlobalPriorityManager.activeScreen.value ?: "home"
+++                    )
+++                    delay(30.seconds)
+++                }
++             }
++         }
++ 
++         LaunchedEffect(userId, fcmToken) {
++             if (!userId.isNullOrEmpty() && !fcmToken.isNullOrEmpty()) {
++-                homeViewModel.syncFcmToken(userId!!, fcmToken!!)
+++                homeViewModel.syncFcmToken(userId.orEmpty(), fcmToken.orEmpty())
++             }
++         }
++ 
++diff --git a/app/src/main/java/com/cinematixapp/app/PreferencesManager.kt b/app/src/main/java/com/cinematixapp/app/PreferencesManager.kt
++index 6f272a7..8d671a4 100644
++--- a/app/src/main/java/com/cinematixapp/app/PreferencesManager.kt
+++++ b/app/src/main/java/com/cinematixapp/app/PreferencesManager.kt
++@@ -2,6 +2,8 @@ package com.cinematixapp.app
++ 
++ import android.content.Context
++ import android.content.SharedPreferences
+++import java.security.MessageDigest
+++import java.util.UUID
++ import androidx.datastore.core.DataStore
++ import androidx.datastore.preferences.core.Preferences
++ import androidx.datastore.preferences.core.edit
++@@ -59,6 +61,8 @@ class PreferencesManager private constructor(private val context: Context) {
++         private const val PREF_NAME = "cinematix_prefs"
++         private const val KEY_KIDS_MODE_ACTIVE = "kids_mode_active"
++         private const val KEY_PARENTAL_PIN = "parental_pin"
+++        private const val KEY_PARENTAL_PIN_HASH = "parental_pin_hash_v2"
+++        private const val KEY_PARENTAL_PIN_SALT = "parental_pin_salt_v2"
++         private const val KEY_MY_LIST = "my_list_v1"
++         private const val KEY_WATCH_HISTORY = "watch_history_v1"
++         private const val KEY_LAST_CLEANUP_TIME = "last_cleanup_time"
++@@ -112,12 +116,44 @@ class PreferencesManager private constructor(private val context: Context) {
++         return sharedPreferences.getBoolean(KEY_KIDS_MODE_ACTIVE, false)
++     }
++ 
+++    /**
+++     * يُخزَّن الرمز كبصمة SHA-256 مع ملح عشوائي لكل جهاز، ولا يُخزَّن كنص صريح.
+++     */
++     fun saveParentalPin(pin: String) {
++-        sharedPreferences.edit().putString(KEY_PARENTAL_PIN, pin).apply()
+++        val salt = UUID.randomUUID().toString()
+++        sharedPreferences.edit()
+++            .putString(KEY_PARENTAL_PIN_SALT, salt)
+++            .putString(KEY_PARENTAL_PIN_HASH, hashPin(pin, salt))
+++            .remove(KEY_PARENTAL_PIN)
+++            .apply()
+++    }
+++
+++    fun hasParentalPin(): Boolean =
+++        !sharedPreferences.getString(KEY_PARENTAL_PIN_HASH, null).isNullOrEmpty() ||
+++            !sharedPreferences.getString(KEY_PARENTAL_PIN, null).isNullOrEmpty()
+++
+++    fun verifyParentalPin(pin: String): Boolean {
+++        val salt = sharedPreferences.getString(KEY_PARENTAL_PIN_SALT, null)
+++        val stored = sharedPreferences.getString(KEY_PARENTAL_PIN_HASH, null)
+++        if (!salt.isNullOrEmpty() && !stored.isNullOrEmpty()) {
+++            return MessageDigest.isEqual(
+++                hashPin(pin, salt).toByteArray(Charsets.UTF_8),
+++                stored.toByteArray(Charsets.UTF_8)
+++            )
+++        }
+++        // ترحيل تلقائي من النسخة القديمة التي كانت تحفظ الرمز كنص صريح
+++        val legacy = sharedPreferences.getString(KEY_PARENTAL_PIN, null) ?: return false
+++        if (legacy == pin) {
+++            saveParentalPin(pin)
+++            return true
+++        }
+++        return false
++     }
++ 
++-    fun getParentalPin(): String? {
++-        return sharedPreferences.getString(KEY_PARENTAL_PIN, null)
+++    private fun hashPin(pin: String, salt: String): String {
+++        val digest = MessageDigest.getInstance("SHA-256")
+++        digest.update(salt.toByteArray(Charsets.UTF_8))
+++        return digest.digest(pin.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
++     }
++ 
++     fun getLastCacheMaxUpdatedAt(): Long {
++diff --git a/app/src/main/java/com/cinematixapp/app/data/CinematixCacheManager.kt b/app/src/main/java/com/cinematixapp/app/data/CinematixCacheManager.kt
++index 691059c..d805b94 100644
++--- a/app/src/main/java/com/cinematixapp/app/data/CinematixCacheManager.kt
+++++ b/app/src/main/java/com/cinematixapp/app/data/CinematixCacheManager.kt
++@@ -37,7 +37,7 @@ object CinematixCacheManager {
++             val databaseProvider = StandaloneDatabaseProvider(contextWrapper)
++             simpleCache = SimpleCache(cacheDirectory, evictor, databaseProvider)
++         }
++-        return simpleCache!!
+++        return simpleCache ?: throw IllegalStateException("SimpleCache was released")
++     }
++ 
++     @Synchronized
++diff --git a/app/src/main/java/com/cinematixapp/app/data/ContentModels.kt b/app/src/main/java/com/cinematixapp/app/data/ContentModels.kt
++index 382629c..3bb3f8b 100644
++--- a/app/src/main/java/com/cinematixapp/app/data/ContentModels.kt
+++++ b/app/src/main/java/com/cinematixapp/app/data/ContentModels.kt
++@@ -140,18 +140,13 @@ data class Episode(
++     } catch (_: Exception) { "" }
++ 
++     fun shouldDisplay(isAdmin: Boolean = false): Boolean {
+++        // قاعدة الظهور الواحدة موجودة في SchedulerHelper فقط
++         return try {
++-            if (isAdmin) return true
++-            val scheduledFlag = safeBoolean(isScheduled)
++-            val schedTime = parseDate(scheduledAt)
++-            val now = System.currentTimeMillis()
++-
++-            if (scheduledFlag) {
++-                if (schedTime <= 0L || schedTime > now) return false
++-            }
++-            if (schedTime > now) return false
++-            true
++-        } catch (_: Exception) { true }
+++            com.cinematixapp.app.utils.SchedulerHelper.shouldDisplay(safeBoolean(isScheduled), scheduledAt, isAdmin)
+++        } catch (_: Exception) {
+++            // عند فشل قراءة التاريخ: لا نكشف عملاً مجدولاً بالخطأ
+++            try { isAdmin || !safeBoolean(isScheduled) } catch (_: Exception) { false }
+++        }
++     }
++ }
++ 
++@@ -552,18 +547,13 @@ data class Content(
++     } catch (_: Exception) { 0L }
++ 
++     fun shouldDisplay(isAdmin: Boolean = false): Boolean {
+++        // قاعدة الظهور الواحدة موجودة في SchedulerHelper فقط
++         return try {
++-            if (isAdmin) return true
++-            val scheduledFlag = safeBoolean(isScheduled)
++-            val schedTime = parseDate(scheduledAt)
++-            val now = System.currentTimeMillis()
++-
++-            if (scheduledFlag) {
++-                if (schedTime <= 0L || schedTime > now) return false
++-            }
++-            if (schedTime > now) return false
++-            true
++-        } catch (_: Exception) { true }
+++            com.cinematixapp.app.utils.SchedulerHelper.shouldDisplay(safeBoolean(isScheduled), scheduledAt, isAdmin)
+++        } catch (_: Exception) {
+++            // عند فشل قراءة التاريخ: لا نكشف عملاً مجدولاً بالخطأ
+++            try { isAdmin || !safeBoolean(isScheduled) } catch (_: Exception) { false }
+++        }
++     }
++ }
++ 
++diff --git a/app/src/main/java/com/cinematixapp/app/data/ContentRepository.kt b/app/src/main/java/com/cinematixapp/app/data/ContentRepository.kt
++index 5e0fccf..cb1982c 100644
++--- a/app/src/main/java/com/cinematixapp/app/data/ContentRepository.kt
+++++ b/app/src/main/java/com/cinematixapp/app/data/ContentRepository.kt
++@@ -202,7 +202,8 @@ class ContentRepository private constructor() {
++                         allContentWithSnapshots = Pair(serverSnapshot.documents.mapNotNull { it.toObject(Content::class.java)?.apply { id = it.id } }, serverSnapshot.documents)
++                     } catch (_: Exception) {}
++                 }
++-                return allContentWithSnapshots!!
+++                return allContentWithSnapshots
+++                    ?: Pair(emptyList(), emptyList())
++             }
++         } catch (_: Exception) {}
++ 
++@@ -210,7 +211,7 @@ class ContentRepository private constructor() {
++             val snapshot = firestore.collection("content").get(Source.DEFAULT).await()
++             val list = snapshot.documents.mapNotNull { doc -> doc.toObject(Content::class.java)?.apply { id = doc.id } }
++             allContentWithSnapshots = Pair(list, snapshot.documents)
++-            allContentWithSnapshots!!
+++            allContentWithSnapshots ?: Pair(emptyList(), emptyList())
++         } catch (_: Exception) { Pair(emptyList(), emptyList()) }
++     }
++ 
++diff --git a/app/src/main/java/com/cinematixapp/app/data/remote/SupabaseClient.kt b/app/src/main/java/com/cinematixapp/app/data/remote/SupabaseClient.kt
++index 6b457a0..0ee740b 100644
++--- a/app/src/main/java/com/cinematixapp/app/data/remote/SupabaseClient.kt
+++++ b/app/src/main/java/com/cinematixapp/app/data/remote/SupabaseClient.kt
++@@ -1,13 +1,20 @@
++ package com.cinematixapp.app.data.remote
++ 
+++import com.cinematixapp.app.BuildConfig
++ import io.github.jan.supabase.createSupabaseClient
++ import io.github.jan.supabase.postgrest.Postgrest
++ import io.github.jan.supabase.realtime.Realtime
++ import io.ktor.client.engine.okhttp.OkHttp
++ 
+++/**
+++ * بيانات Supabase تُقرأ من local.properties وقت البناء (BuildConfig) ولا تُكتب في المصدر.
+++ *
+++ * مهم: مفتاح النشر (publishable key) ليس سراً، فهو يُرسل مع كل تطبيق. الحماية الحقيقية
+++ * لبيانات التعليقات والإشعارات تأتي من سياسات RLS في مشروع Supabase نفسه.
+++ */
++ object SupabaseClient {
++-    private const val SUPABASE_URL = "https://fdgtoudlhmubrynleedh.supabase.co"
++-    private const val SUPABASE_KEY = "sb_publishable_qnRJP_KjokFunklYVeUXng_VvZYN1zJ"
+++    private val SUPABASE_URL: String = BuildConfig.SUPABASE_URL
+++    private val SUPABASE_KEY: String = BuildConfig.SUPABASE_KEY
++ 
++     val client = createSupabaseClient(
++         supabaseUrl = SUPABASE_URL,
++diff --git a/app/src/main/java/com/cinematixapp/app/network/CinematixAnalytics.kt b/app/src/main/java/com/cinematixapp/app/network/CinematixAnalytics.kt
++index e5c344c..332c867 100644
++--- a/app/src/main/java/com/cinematixapp/app/network/CinematixAnalytics.kt
+++++ b/app/src/main/java/com/cinematixapp/app/network/CinematixAnalytics.kt
++@@ -2,8 +2,8 @@ package com.cinematixapp.app.network
++ 
++ import android.content.Context
++ import android.os.Build
++-import android.provider.Settings
++ import android.util.Log
+++import com.cinematixapp.app.BuildConfig
++ import okhttp3.*
++ import okhttp3.MediaType.Companion.toMediaType
++ import okhttp3.RequestBody.Companion.toRequestBody
++@@ -11,10 +11,20 @@ import org.json.JSONObject
++ import java.io.IOException
++ import java.util.UUID
++ 
+++/**
+++ * نبضة الحضور التي يقرأها لوحة التحكم.
+++ *
+++ * - عنوان الخدمة والمفتاح يُقرآن من local.properties وقت البناء، لا من المصدر.
+++ * - معرّف الجهاز أصبح معرّف تثبيت عشوائياً يُخزَّن محلياً، بدلاً من ANDROID_ID
+++ *   الذي كان يربط الاستخدام بجهاز المستخدم عبر التطبيقات.
+++ */
++ object CinematixAnalytics {
++     private const val TAG = "CinematixAnalytics"
++-    private const val API_URL = "https://www.cinematix.watch/api/app-analytics"
++-    private const val API_KEY = "cinematix_mobile_app_sec_key_2026"
+++    private const val PREFS = "cinematix_analytics"
+++    private const val KEY_INSTALL_ID = "install_id"
+++
+++    private val API_URL: String = BuildConfig.ANALYTICS_URL
+++    private val API_KEY: String = BuildConfig.ANALYTICS_KEY
++     private val client = OkHttpClient()
++ 
++     private var lastScreenName: String = "Home"
++@@ -24,18 +34,27 @@ object CinematixAnalytics {
++         "app_sess_${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(6)}"
++     }
++ 
+++    private fun installId(context: Context): String {
+++        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+++        prefs.getString(KEY_INSTALL_ID, null)?.let { return it }
+++        val id = "inst_${UUID.randomUUID()}"
+++        prefs.edit().putString(KEY_INSTALL_ID, id).apply()
+++        return id
+++    }
+++
++     fun sendHeartbeat(
++         context: Context,
++         userId: String = "guest",
++         userName: String = "زائر التطبيق",
++         currentScreenName: String = lastScreenName
++     ) {
+++        if (API_URL.isEmpty()) return
++         lastScreenName = currentScreenName
++-        
++-        val deviceId = Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID) ?: "android_device"
+++
+++        val deviceId = installId(context)
++         val deviceModel = "${Build.MANUFACTURER} ${Build.MODEL}"
++         val osVersion = "Android ${Build.VERSION.RELEASE}"
++-        
+++
++         // Get app version safely
++         val appVersion = try {
++             val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
++diff --git a/app/src/main/java/com/cinematixapp/app/network/PlayerNetworkManager.kt b/app/src/main/java/com/cinematixapp/app/network/PlayerNetworkManager.kt
++index b5a3afe..d18f479 100644
++--- a/app/src/main/java/com/cinematixapp/app/network/PlayerNetworkManager.kt
+++++ b/app/src/main/java/com/cinematixapp/app/network/PlayerNetworkManager.kt
++@@ -6,26 +6,19 @@ import okhttp3.OkHttpClient
++ import java.net.CookieManager
++ import java.net.CookiePolicy
++ import java.util.concurrent.TimeUnit
++-import javax.net.ssl.SSLContext
++-import javax.net.ssl.TrustManager
++-import javax.net.ssl.X509TrustManager
++ 
+++/**
+++ * عميل الشبكة المستخدم في تشغيل الفيديو.
+++ *
+++ * ملاحظة أمنية: كان هذا العميل سابقاً يقبل أي شهادة TLS (trust-all + hostnameVerifier
+++ * يعيد true دائماً)، أي أن أي طرف على الشبكة كان يستطيع حقن المحتوى. أُزيل ذلك
+++ * بالكامل وأصبح التحقق من الشهادات هو التحقق الافتراضي للنظام.
+++ */
++ object PlayerNetworkManager {
++     private val cookieManager = CookieManager().apply {
++         setCookiePolicy(CookiePolicy.ACCEPT_ALL)
++     }
++ 
++-    // Trust Manager that accepts all certificates for problematic CDNs
++-    private val trustAllCerts = arrayOf<TrustManager>(object : X509TrustManager {
++-        override fun checkClientTrusted(chain: Array<out java.security.cert.X509Certificate>?, authType: String?) {}
++-        override fun checkServerTrusted(chain: Array<out java.security.cert.X509Certificate>?, authType: String?) {}
++-        override fun getAcceptedIssuers(): Array<java.security.cert.X509Certificate> = arrayOf()
++-    })
++-
++-    private val sslContext = SSLContext.getInstance("SSL").apply {
++-        init(null, trustAllCerts, java.security.SecureRandom())
++-    }
++-
++     val okHttpClient: OkHttpClient by lazy {
++         OkHttpClient.Builder()
++             .cookieJar(JavaNetCookieJar(cookieManager))
++@@ -35,9 +28,13 @@ object PlayerNetworkManager {
++             .followRedirects(true)
++             .followSslRedirects(true)
++             .retryOnConnectionFailure(true)
++-            .sslSocketFactory(sslContext.socketFactory, trustAllCerts[0] as X509TrustManager)
++-            .hostnameVerifier { _, _ -> true }
++-            .connectionSpecs(listOf(ConnectionSpec.MODERN_TLS, ConnectionSpec.COMPATIBLE_TLS, ConnectionSpec.CLEARTEXT))
+++            .connectionSpecs(
+++                listOf(
+++                    ConnectionSpec.MODERN_TLS,
+++                    ConnectionSpec.COMPATIBLE_TLS,
+++                    ConnectionSpec.CLEARTEXT
+++                )
+++            )
++             .build()
++     }
++ }
++diff --git a/app/src/main/java/com/cinematixapp/app/ui/account/AccountScreen.kt b/app/src/main/java/com/cinematixapp/app/ui/account/AccountScreen.kt
++index 32cfdd1..17796f9 100644
++--- a/app/src/main/java/com/cinematixapp/app/ui/account/AccountScreen.kt
+++++ b/app/src/main/java/com/cinematixapp/app/ui/account/AccountScreen.kt
++@@ -392,16 +392,17 @@ fun AccountScreen(
++                 Spacer(modifier = Modifier.height(114.dp))
++             }
++ 
++-            if (showMoreInfoSheet && selectedContentForSheet != null) {
+++            val sheetContent = selectedContentForSheet
+++            if (showMoreInfoSheet && sheetContent != null) {
++                 MoreInfoBottomSheet(
++-                    content = selectedContentForSheet!!,
+++                    content = sheetContent,
++                     selectedSeason = selectedSeasonForSheet,
++-                    isInMyList = viewModel.isInMyList(context, selectedContentForSheet!!.safeId),
+++                    isInMyList = viewModel.isInMyList(context, sheetContent.safeId),
++                     onDismiss = { showMoreInfoSheet = false },
++                     onDetailsClick = {
++                         showMoreInfoSheet = false
++-                        val encodedType = android.net.Uri.encode(selectedContentForSheet!!.type)
++-                        onNavigate("details_screen/${selectedContentForSheet!!.safeId}?contentType=$encodedType")
+++                        val encodedType = android.net.Uri.encode(sheetContent.type)
+++                        onNavigate("details_screen/${sheetContent.safeId}?contentType=$encodedType")
++                     },
++                     onTrailerClick = { trailerUrl ->
++                         showMoreInfoSheet = false
++@@ -420,7 +421,7 @@ fun AccountScreen(
++                         }
++                     },
++                     onMyListClick = {
++-                        viewModel.toggleMyList(context, selectedContentForSheet!!)
+++                        viewModel.toggleMyList(context, sheetContent)
++                     }
++                 )
++             }
++diff --git a/app/src/main/java/com/cinematixapp/app/ui/account/ParentalControlScreen.kt b/app/src/main/java/com/cinematixapp/app/ui/account/ParentalControlScreen.kt
++index 855c84c..08764d8 100644
++--- a/app/src/main/java/com/cinematixapp/app/ui/account/ParentalControlScreen.kt
+++++ b/app/src/main/java/com/cinematixapp/app/ui/account/ParentalControlScreen.kt
++@@ -59,7 +59,6 @@ fun ParentalControlScreen(
++     var currentState by remember {
++         mutableStateOf(if (prefs.isKidsModeActive()) ParentalState.KidsHome else ParentalState.Intro)
++     }
++-    var savedPin by remember { mutableStateOf(prefs.getParentalPin() ?: "") }
++     var tempPin by remember { mutableStateOf("") }
++     var errorMessage by remember { mutableStateOf("") }
++ 
++@@ -95,7 +94,6 @@ fun ParentalControlScreen(
++                         onBack = { currentState = ParentalState.CreatePin },
++                         onPinComplete = {
++                             if (it.trim() == tempPin.trim()) {
++-                                savedPin = it.trim()
++                                 prefs.saveParentalPin(it.trim())
++                                 prefs.setKidsModeActive(true)
++                                 currentState = ParentalState.KidsHome
++@@ -114,7 +112,7 @@ fun ParentalControlScreen(
++                         subtitle = "أدخل رمز المرور المكون من 4 أرقام للخروج من واجهة الأطفال",
++                         onBack = { currentState = ParentalState.KidsHome },
++                         onPinComplete = {
++-                            if (it.trim() == savedPin.trim()) {
+++                            if (prefs.verifyParentalPin(it.trim())) {
++                                 prefs.setKidsModeActive(false)
++                                 onBack()
++                             } else {
++diff --git a/app/src/main/java/com/cinematixapp/app/ui/auth/AuthViewModel.kt b/app/src/main/java/com/cinematixapp/app/ui/auth/AuthViewModel.kt
++index 55ee38d..62bee44 100644
++--- a/app/src/main/java/com/cinematixapp/app/ui/auth/AuthViewModel.kt
+++++ b/app/src/main/java/com/cinematixapp/app/ui/auth/AuthViewModel.kt
++@@ -40,15 +40,17 @@ class AuthViewModel : ViewModel() {
++             _authState.value = AuthState.Loading
++             try {
++                 val result = auth.signInWithEmailAndPassword(email, pass).await()
++-                
+++                val user = result.user
+++                    ?: throw IllegalStateException("auth-user-missing")
+++
++                 // Fetch Admin Status from Firestore
++-                val userDoc = FirebaseFirestore.getInstance().collection("users").document(result.user!!.uid).get().await()
+++                val userDoc = FirebaseFirestore.getInstance().collection("users").document(user.uid).get().await()
++                 val isAdmin = userDoc.getBoolean("isAdmin") ?: false
++                 val prefs = PreferencesManager.getInstance(context)
++                 prefs.saveAdminStatus(isAdmin)
++                 
++-                _currentUser.value = result.user
++-                _authState.value = AuthState.Success(result.user)
+++                _currentUser.value = user
+++                _authState.value = AuthState.Success(user)
++             } catch (e: CancellationException) {
++                 throw e
++             } catch (e: Exception) {
++@@ -81,7 +83,9 @@ class AuthViewModel : ViewModel() {
++                     "isAdmin" to false, // Default for new users
++                     "createdAt" to com.google.firebase.Timestamp.now()
++                 )
++-                FirebaseFirestore.getInstance().collection("users").document(result.user!!.uid).set(userData).await()
+++                val newUser = result.user
+++                    ?: throw IllegalStateException("auth-user-missing")
+++                FirebaseFirestore.getInstance().collection("users").document(newUser.uid).set(userData).await()
++                 
++                 val prefs = PreferencesManager.getInstance(context)
++                 prefs.saveAdminStatus(false)
++diff --git a/app/src/main/java/com/cinematixapp/app/ui/coming_soon/ComingSoonScreen.kt b/app/src/main/java/com/cinematixapp/app/ui/coming_soon/ComingSoonScreen.kt
++index 1c2636e..98773c5 100644
++--- a/app/src/main/java/com/cinematixapp/app/ui/coming_soon/ComingSoonScreen.kt
+++++ b/app/src/main/java/com/cinematixapp/app/ui/coming_soon/ComingSoonScreen.kt
++@@ -121,21 +121,22 @@ fun ComingSoonScreen(
++         }
++     }
++ 
++-    if (showMoreInfoSheet && selectedContentForSheet != null) {
+++    val sheetContent = selectedContentForSheet
+++    if (showMoreInfoSheet && sheetContent != null) {
++         MoreInfoBottomSheet(
++-            content = selectedContentForSheet!!,
++-            isInMyList = viewModel.isInMyList(selectedContentForSheet!!.safeId),
+++            content = sheetContent,
+++            isInMyList = viewModel.isInMyList(sheetContent.safeId),
++             onDismiss = { showMoreInfoSheet = false },
++             onDetailsClick = {
++                 showMoreInfoSheet = false
++-                onDetailsClick(selectedContentForSheet!!.safeId, selectedContentForSheet!!.type)
+++                onDetailsClick(sheetContent.safeId, sheetContent.type)
++             },
++             onTrailerClick = { trailerUrl ->
++                 showMoreInfoSheet = false
++-                onPlayClick(selectedContentForSheet!!.safeId, "trailer")
+++                onPlayClick(sheetContent.safeId, "trailer")
++             },
++             onMyListClick = {
++-                viewModel.toggleMyList(selectedContentForSheet!!)
+++                viewModel.toggleMyList(sheetContent)
++             }
++         )
++     }
++diff --git a/app/src/main/java/com/cinematixapp/app/ui/components/HeroSection.kt b/app/src/main/java/com/cinematixapp/app/ui/components/HeroSection.kt
++index 3c8d89b..18ef29a 100644
++--- a/app/src/main/java/com/cinematixapp/app/ui/components/HeroSection.kt
+++++ b/app/src/main/java/com/cinematixapp/app/ui/components/HeroSection.kt
++@@ -263,16 +263,18 @@ fun FeaturedHeroPager(
++                     icon = buttonIcon,
++                     onClick = {
++                         if (isSoonWithPromo) {
++-                            val url = currentContent.trailerUrl!!
++-                            if (url.contains("youtube.com") || url.contains("youtu.be")) {
++-                                try {
++-                                    val intent = Intent(Intent.ACTION_VIEW, url.toUri())
++-                                    context.startActivity(intent)
++-                                } catch (_: Exception) {
++-                                    Toast.makeText(context, "لا يمكن فتح الرابط", Toast.LENGTH_SHORT).show()
+++                            val url = currentContent.trailerUrl
+++                            if (!url.isNullOrEmpty()) {
+++                                if (url.contains("youtube.com") || url.contains("youtu.be")) {
+++                                    try {
+++                                        val intent = Intent(Intent.ACTION_VIEW, url.toUri())
+++                                        context.startActivity(intent)
+++                                    } catch (_: Exception) {
+++                                        Toast.makeText(context, "لا يمكن فتح الرابط", Toast.LENGTH_SHORT).show()
+++                                    }
+++                                } else {
+++                                    onPlayTrailer(url)
++                                 }
++-                            } else {
++-                                onPlayTrailer(url)
++                             }
++                         } else {
++                             handleAction()
++diff --git a/app/src/main/java/com/cinematixapp/app/ui/details/DetailsScreen.kt b/app/src/main/java/com/cinematixapp/app/ui/details/DetailsScreen.kt
++index cf8ac26..292d8f8 100644
++--- a/app/src/main/java/com/cinematixapp/app/ui/details/DetailsScreen.kt
+++++ b/app/src/main/java/com/cinematixapp/app/ui/details/DetailsScreen.kt
++@@ -420,10 +420,11 @@ fun DetailsScreen(
++ 
++             // Shared Overlays (Dialogs & Sheets)
++             (uiState as? DetailsUiState.Success)?.let { state ->
++-                if (showSeasonSelection && selectedSeason != null) {
+++                val seasonForOverlay = selectedSeason
+++                if (showSeasonSelection && seasonForOverlay != null) {
++                     FullSeasonSelectionOverlay(
++                         seasons = state.content.seasons,
++-                        selectedSeason = selectedSeason!!,
+++                        selectedSeason = seasonForOverlay,
++                         onSeasonSelect = {
++                             viewModel.selectSeason(it)
++                             showSeasonSelection = false
++@@ -435,10 +436,11 @@ fun DetailsScreen(
++                     )
++                 }
++ 
++-                if (showEpisodeSheet && selectedEpisodeForSheet != null) {
++-                    val hasDownloadServers = selectedEpisodeForSheet!!.servers.any { it.isActive && it.downloadUrl.isNotEmpty() }
+++                val episodeForSheet = selectedEpisodeForSheet
+++                if (showEpisodeSheet && episodeForSheet != null) {
+++                    val hasDownloadServers = episodeForSheet.servers.any { it.isActive && it.downloadUrl.isNotEmpty() }
++                     EpisodeBottomSheet(
++-                        episode = selectedEpisodeForSheet!!,
+++                        episode = episodeForSheet,
++                         seriesBackdrop = state.content.backdrop,
++                         hasDownloadServers = hasDownloadServers,
++                         dynamicColorsEnabled = isDynamicColorsEnabled,
++@@ -447,21 +449,21 @@ fun DetailsScreen(
++                         onPlay = {
++                             showEpisodeSheet = false
++                             onServersReady(
++-                                selectedEpisodeForSheet!!.servers,
++-                                selectedEpisodeForSheet!!.title,
+++                                episodeForSheet.servers,
+++                                episodeForSheet.title,
++                                 TdmAction.WATCH,
++                                 false,
++-                                selectedEpisodeForSheet!!.safeId
+++                                episodeForSheet.safeId
++                             )
++                         },
++                         onDownload = {
++                             showEpisodeSheet = false
++                             onServersReady(
++-                                selectedEpisodeForSheet!!.servers,
++-                                selectedEpisodeForSheet!!.title,
+++                                episodeForSheet.servers,
+++                                episodeForSheet.title,
++                                 TdmAction.DOWNLOAD,
++                                 false,
++-                                selectedEpisodeForSheet!!.safeId
+++                                episodeForSheet.safeId
++                             )
++                         },
++                         onReport = {
++diff --git a/app/src/main/java/com/cinematixapp/app/ui/details/DetailsViewModel.kt b/app/src/main/java/com/cinematixapp/app/ui/details/DetailsViewModel.kt
++index 0a624b7..16f21ee 100644
++--- a/app/src/main/java/com/cinematixapp/app/ui/details/DetailsViewModel.kt
+++++ b/app/src/main/java/com/cinematixapp/app/ui/details/DetailsViewModel.kt
++@@ -147,8 +147,9 @@ class DetailsViewModel(
++             return fallback
++         }
++ 
++-        if (backdropUrl == lastBackdropForPalette && cachedPalette != null) {
++-            return cachedPalette!!
+++        val cached = cachedPalette
+++        if (backdropUrl == lastBackdropForPalette && cached != null) {
+++            return cached
++         }
++ 
++         return withContext(Dispatchers.IO) {
++diff --git a/app/src/main/java/com/cinematixapp/app/ui/details/MovieDetailsContent.kt b/app/src/main/java/com/cinematixapp/app/ui/details/MovieDetailsContent.kt
++index b9c7adf..53c9f46 100644
++--- a/app/src/main/java/com/cinematixapp/app/ui/details/MovieDetailsContent.kt
+++++ b/app/src/main/java/com/cinematixapp/app/ui/details/MovieDetailsContent.kt
++@@ -239,7 +239,7 @@ fun MovieDetailsContent(
++                                         shape = RoundedCornerShape(4.dp)
++                                     ) {
++                                         Text(
++-                                            text = content.ageRating!!,
+++                                            text = content.ageRating.orEmpty(),
++                                             color = Color.White,
++                                             fontSize = 11.sp,
++                                             fontWeight = FontWeight.Bold,
++@@ -760,7 +760,7 @@ fun MovieDetailsContent(
++                                 )
++                                 Spacer(Modifier.height(4.dp))
++                                 Text(
++-                                    text = content.ageRating!!,
+++                                    text = content.ageRating.orEmpty(),
++                                     color = Color.Gray,
++                                     fontSize = 14.sp
++                                 )
++diff --git a/app/src/main/java/com/cinematixapp/app/ui/details/SeriesDetailsContent.kt b/app/src/main/java/com/cinematixapp/app/ui/details/SeriesDetailsContent.kt
++index 19019af..7a7eeaf 100644
++--- a/app/src/main/java/com/cinematixapp/app/ui/details/SeriesDetailsContent.kt
+++++ b/app/src/main/java/com/cinematixapp/app/ui/details/SeriesDetailsContent.kt
++@@ -297,7 +297,7 @@ fun SeriesDetailsContent(
++                                         shape = RoundedCornerShape(4.dp)
++                                     ) {
++                                         Text(
++-                                            text = content.ageRating!!,
+++                                            text = content.ageRating.orEmpty(),
++                                             color = Color.White,
++                                             fontSize = 11.sp,
++                                             fontWeight = FontWeight.Bold,
++@@ -684,7 +684,7 @@ fun SeriesDetailsContent(
++                             icon = Icons.Default.PlayCircleFilled,
++                             label = "الإعلان",
++                             onClick = {
++-                                onPlayClick(effectiveAdLink!!, "trailer", null)
+++                                effectiveAdLink?.let { onPlayClick(it, "trailer", null) }
++                             }
++                         )
++                     }
++@@ -1036,7 +1036,7 @@ fun SeriesDetailsContent(
++                                     )
++                                     Spacer(Modifier.height(4.dp))
++                                     Text(
++-                                        text = content.ageRating!!,
+++                                        text = content.ageRating.orEmpty(),
++                                         color = Color.Gray,
++                                         fontSize = 14.sp
++                                     )
++diff --git a/app/src/main/java/com/cinematixapp/app/ui/details/components/TrailersSection.kt b/app/src/main/java/com/cinematixapp/app/ui/details/components/TrailersSection.kt
++index 2425703..fd3acd4 100644
++--- a/app/src/main/java/com/cinematixapp/app/ui/details/components/TrailersSection.kt
+++++ b/app/src/main/java/com/cinematixapp/app/ui/details/components/TrailersSection.kt
++@@ -151,7 +151,7 @@ fun TrailerCard(
++                         .padding(horizontal = 6.dp, vertical = 2.dp)
++                 ) {
++                     Text(
++-                        text = trailer.duration!!,
+++                        text = trailer.duration.orEmpty(),
++                         color = Color.White,
++                         fontSize = 10.sp,
++                         fontWeight = FontWeight.Bold
++diff --git a/app/src/main/java/com/cinematixapp/app/ui/home/HomeScreen.kt b/app/src/main/java/com/cinematixapp/app/ui/home/HomeScreen.kt
++index 4f77bb7..83b00ce 100644
++--- a/app/src/main/java/com/cinematixapp/app/ui/home/HomeScreen.kt
+++++ b/app/src/main/java/com/cinematixapp/app/ui/home/HomeScreen.kt
++@@ -203,15 +203,16 @@ fun HomeScreen(
++         }
++     }
++ 
++-    if (showMoreInfoSheet && selectedContentForSheet != null) {
+++    val sheetContent = selectedContentForSheet
+++    if (showMoreInfoSheet && sheetContent != null) {
++         MoreInfoBottomSheet(
++-            content = selectedContentForSheet!!,
+++            content = sheetContent,
++             selectedSeason = selectedSeasonForSheet,
++-            isInMyList = viewModel.isInMyList(selectedContentForSheet!!.safeId),
+++            isInMyList = viewModel.isInMyList(sheetContent.safeId),
++             onDismiss = { showMoreInfoSheet = false },
++             onDetailsClick = {
++                 showMoreInfoSheet = false
++-                onDetailsClick(selectedContentForSheet!!.safeId, selectedContentForSheet!!.type)
+++                onDetailsClick(sheetContent.safeId, sheetContent.type)
++             },
++             onTrailerClick = { trailerUrl ->
++                 showMoreInfoSheet = false
++@@ -231,7 +232,7 @@ fun HomeScreen(
++                 }
++             },
++             onMyListClick = {
++-                viewModel.toggleMyList(selectedContentForSheet!!)
+++                viewModel.toggleMyList(sheetContent)
++             }
++         )
++     }
++diff --git a/app/src/main/java/com/cinematixapp/app/ui/kids/KidsScreen.kt b/app/src/main/java/com/cinematixapp/app/ui/kids/KidsScreen.kt
++index 581064a..20a41df 100644
++--- a/app/src/main/java/com/cinematixapp/app/ui/kids/KidsScreen.kt
+++++ b/app/src/main/java/com/cinematixapp/app/ui/kids/KidsScreen.kt
++@@ -111,21 +111,22 @@ fun KidsScreen(
++             }
++         }
++ 
++-        if (showMoreInfoSheet && selectedContentForSheet != null) {
+++        val sheetContent = selectedContentForSheet
+++        if (showMoreInfoSheet && sheetContent != null) {
++             MoreInfoBottomSheet(
++-                content = selectedContentForSheet!!,
++-                isInMyList = viewModel.isInMyList(selectedContentForSheet!!.safeId),
+++                content = sheetContent,
+++                isInMyList = viewModel.isInMyList(sheetContent.safeId),
++                 onDismiss = { showMoreInfoSheet = false },
++                 onDetailsClick = {
++                     showMoreInfoSheet = false
++-                    onDetailsClick(selectedContentForSheet!!.safeId, selectedContentForSheet!!.type)
+++                    onDetailsClick(sheetContent.safeId, sheetContent.type)
++                 },
++                 onTrailerClick = { trailerUrl ->
++                     showMoreInfoSheet = false
++-                    onPlayClick(selectedContentForSheet!!.safeId, "trailer")
+++                    onPlayClick(sheetContent.safeId, "trailer")
++                 },
++                 onMyListClick = {
++-                    viewModel.toggleMyList(selectedContentForSheet!!)
+++                    viewModel.toggleMyList(sheetContent)
++                 }
++             )
++     }
++diff --git a/app/src/main/java/com/cinematixapp/app/ui/movies/MoviesScreen.kt b/app/src/main/java/com/cinematixapp/app/ui/movies/MoviesScreen.kt
++index 0a8b496..7ccaa17 100644
++--- a/app/src/main/java/com/cinematixapp/app/ui/movies/MoviesScreen.kt
+++++ b/app/src/main/java/com/cinematixapp/app/ui/movies/MoviesScreen.kt
++@@ -112,21 +112,22 @@ fun MoviesScreen(
++             }
++         }
++ 
++-        if (showMoreInfoSheet && selectedContentForSheet != null) {
+++        val sheetContent = selectedContentForSheet
+++        if (showMoreInfoSheet && sheetContent != null) {
++             MoreInfoBottomSheet(
++-                content = selectedContentForSheet!!,
++-                isInMyList = viewModel.isInMyList(selectedContentForSheet!!.safeId),
+++                content = sheetContent,
+++                isInMyList = viewModel.isInMyList(sheetContent.safeId),
++                 onDismiss = { showMoreInfoSheet = false },
++                 onDetailsClick = {
++                     showMoreInfoSheet = false
++-                    onDetailsClick(selectedContentForSheet!!.safeId, selectedContentForSheet!!.type)
+++                    onDetailsClick(sheetContent.safeId, sheetContent.type)
++                 },
++                 onTrailerClick = { trailerUrl ->
++                     showMoreInfoSheet = false
++-                    onPlayClick(selectedContentForSheet!!.safeId, "trailer")
+++                    onPlayClick(sheetContent.safeId, "trailer")
++                 },
++                 onMyListClick = {
++-                    viewModel.toggleMyList(selectedContentForSheet!!)
+++                    viewModel.toggleMyList(sheetContent)
++                 }
++             )
++     }
++diff --git a/app/src/main/java/com/cinematixapp/app/ui/ramadan/RamadanScreen.kt b/app/src/main/java/com/cinematixapp/app/ui/ramadan/RamadanScreen.kt
++index e748e59..cc80f01 100644
++--- a/app/src/main/java/com/cinematixapp/app/ui/ramadan/RamadanScreen.kt
+++++ b/app/src/main/java/com/cinematixapp/app/ui/ramadan/RamadanScreen.kt
++@@ -116,21 +116,22 @@ fun RamadanScreen(
++         }
++     }
++ 
++-    if (showMoreInfoSheet && selectedContentForSheet != null) {
+++    val sheetContent = selectedContentForSheet
+++    if (showMoreInfoSheet && sheetContent != null) {
++         MoreInfoBottomSheet(
++-            content = selectedContentForSheet!!,
++-            isInMyList = viewModel.isInMyList(selectedContentForSheet!!.safeId),
+++            content = sheetContent,
+++            isInMyList = viewModel.isInMyList(sheetContent.safeId),
++             onDismiss = { showMoreInfoSheet = false },
++             onDetailsClick = {
++                 showMoreInfoSheet = false
++-                onDetailsClick(selectedContentForSheet!!.safeId, selectedContentForSheet!!.type)
+++                onDetailsClick(sheetContent.safeId, sheetContent.type)
++             },
++             onTrailerClick = { trailerUrl ->
++                 showMoreInfoSheet = false
++-                onPlayClick(selectedContentForSheet!!.safeId, "trailer")
+++                onPlayClick(sheetContent.safeId, "trailer")
++             },
++             onMyListClick = {
++-                viewModel.toggleMyList(selectedContentForSheet!!)
+++                viewModel.toggleMyList(sheetContent)
++             }
++         )
++     }
++diff --git a/app/src/main/java/com/cinematixapp/app/ui/series/SeriesScreen.kt b/app/src/main/java/com/cinematixapp/app/ui/series/SeriesScreen.kt
++index c2f3587..5701d9c 100644
++--- a/app/src/main/java/com/cinematixapp/app/ui/series/SeriesScreen.kt
+++++ b/app/src/main/java/com/cinematixapp/app/ui/series/SeriesScreen.kt
++@@ -112,21 +112,22 @@ fun SeriesScreen(
++         }
++     }
++ 
++-    if (showMoreInfoSheet && selectedContentForSheet != null) {
+++    val sheetContent = selectedContentForSheet
+++    if (showMoreInfoSheet && sheetContent != null) {
++         MoreInfoBottomSheet(
++-            content = selectedContentForSheet!!,
++-            isInMyList = viewModel.isInMyList(selectedContentForSheet!!.safeId),
+++            content = sheetContent,
+++            isInMyList = viewModel.isInMyList(sheetContent.safeId),
++             onDismiss = { showMoreInfoSheet = false },
++             onDetailsClick = {
++                 showMoreInfoSheet = false
++-                onDetailsClick(selectedContentForSheet!!.safeId, selectedContentForSheet!!.type)
+++                onDetailsClick(sheetContent.safeId, sheetContent.type)
++             },
++             onTrailerClick = { trailerUrl ->
++                 showMoreInfoSheet = false
++-                onPlayClick(selectedContentForSheet!!.safeId, "trailer")
+++                onPlayClick(sheetContent.safeId, "trailer")
++             },
++             onMyListClick = {
++-                viewModel.toggleMyList(selectedContentForSheet!!)
+++                viewModel.toggleMyList(sheetContent)
++             }
++         )
++     }
++diff --git a/app/src/main/java/com/cinematixapp/app/utils/MyFirebaseMessagingService.kt b/app/src/main/java/com/cinematixapp/app/utils/MyFirebaseMessagingService.kt
++index 81af020..2f922a2 100644
++--- a/app/src/main/java/com/cinematixapp/app/utils/MyFirebaseMessagingService.kt
+++++ b/app/src/main/java/com/cinematixapp/app/utils/MyFirebaseMessagingService.kt
++@@ -24,7 +24,6 @@ import kotlinx.coroutines.Dispatchers
++ import kotlinx.coroutines.SupervisorJob
++ import kotlinx.coroutines.launch
++ import kotlinx.coroutines.withTimeoutOrNull
++-import kotlinx.coroutines.runBlocking
++ import java.net.HttpURLConnection
++ import java.net.URL
++ 
++@@ -50,7 +49,9 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
++             // Save notification to database
++             saveNotificationToDb(it.title ?: "سينيماتكس", it.body ?: "", imageUrl, contentId)
++             
++-            sendNotification(it.title ?: "سينيماتكس", it.body ?: "", imageUrl, contentId, openComments, parentCommentId)
+++            serviceScope.launch {
+++                sendNotification(it.title ?: "سينيماتكس", it.body ?: "", imageUrl, contentId, openComments, parentCommentId)
+++            }
++         }
++ 
++         // Check if message contains a data payload (for custom handling).
++@@ -72,7 +73,9 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
++             if (remoteMessage.notification == null) {
++                 Log.d(TAG, "Showing notification from data payload")
++                 saveNotificationToDb(title, message, imageUrl, contentId)
++-                sendNotification(title, message, imageUrl, contentId, openComments, parentCommentId)
+++                serviceScope.launch {
+++                    sendNotification(title, message, imageUrl, contentId, openComments, parentCommentId)
+++                }
++             }
++         }
++     }
++@@ -108,7 +111,7 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
++         }
++     }
++ 
++-    private fun sendNotification(
+++    private suspend fun sendNotification(
++         title: String,
++         messageBody: String,
++         imageUrl: String?,
++@@ -154,10 +157,9 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
++ 
++         // If an image URL is provided, download and set BigPictureStyle
++         if (!imageUrl.isNullOrEmpty()) {
++-            val bitmap = runBlocking {
++-                withTimeoutOrNull(5000L) { // 5 seconds timeout
++-                    getBitmapFromUrl(imageUrl)
++-                }
+++            // لا نوقف خيط خدمة الرسائل: الطلب يعمل داخل coroutine مع مهلة زمنية
+++            val bitmap = withTimeoutOrNull(5000L) {
+++                getBitmapFromUrl(imageUrl)
++             }
++ 
++             if (bitmap != null) {
++@@ -204,8 +206,24 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
++             connection.connect()
++             
++             val inputStream = connection.inputStream
++-            val byteBuffer = inputStream.readBytes()
++-            
+++            // حد أقصى 4 ميجابايت للصورة الواحدة حتى لا تستهلك ذاكرة الخدمة
+++            val byteBuffer = inputStream.use { stream ->
+++                val out = java.io.ByteArrayOutputStream()
+++                val buffer = ByteArray(16 * 1024)
+++                var total = 0
+++                while (true) {
+++                    val read = stream.read(buffer)
+++                    if (read <= 0) break
+++                    total += read
+++                    if (total > MAX_IMAGE_BYTES) {
+++                        Log.e(TAG, "Image larger than 4 MB, skipping")
+++                        return null
+++                    }
+++                    out.write(buffer, 0, read)
+++                }
+++                out.toByteArray()
+++            }
+++
++             if (byteBuffer.isEmpty()) return null
++ 
++             val options = BitmapFactory.Options().apply {
++@@ -244,5 +262,6 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
++ 
++     companion object {
++         private const val TAG = "MyFirebaseMsgService"
+++        private const val MAX_IMAGE_BYTES = 4 * 1024 * 1024
++     }
++ }
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index ec2f5d9..072f226 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -1,3 +1,5 @@
++import java.util.Properties
++
+ plugins {
+     alias(libs.plugins.android.application)
+     alias(libs.plugins.kotlin.compose)
+@@ -6,6 +8,24 @@ plugins {
+     id("org.jetbrains.kotlin.plugin.serialization") version "2.1.10"
+ }
+ 
++// ---------------------------------------------------------------------------
++// القيم السرية تُقرأ من local.properties (خارج المستودع) وتُمرَّر عبر BuildConfig.
++// لا تُكتب أي مفاتيح في هذا الملف ولا في أي ملف Kotlin.
++// ---------------------------------------------------------------------------
++val localProps = Properties().apply {
++    val f = rootProject.file("local.properties")
++    if (f.exists()) f.inputStream().use { load(it) }
++}
++
++fun localValue(key: String, fallback: String = ""): String =
++    (localProps.getProperty(key) ?: fallback).trim()
++
++// إعدادات التوقيع لنسخة الإصدار تُقرأ من keystore.properties خارج المستودع أيضاً.
++val keystorePropsFile = rootProject.file("keystore.properties")
++val keystoreProps = Properties().apply {
++    if (keystorePropsFile.exists()) keystorePropsFile.inputStream().use { load(it) }
++}
++
+ android {
+     namespace = "com.cinematixapp.app"
+     compileSdk = 37
+@@ -22,15 +42,41 @@ android {
+         ndk {
+             abiFilters.addAll(setOf("arm64-v8a", "armeabi-v7a"))
+         }
++
++        buildConfigField("String", "SUPABASE_URL", "\"${localValue("SUPABASE_URL")}\"")
++        buildConfigField("String", "SUPABASE_KEY", "\"${localValue("SUPABASE_KEY")}\"")
++        buildConfigField(
++            "String",
++            "ANALYTICS_URL",
++            "\"${localValue("ANALYTICS_URL", "https://www.cinematix.watch/api/app-analytics")}\""
++        )
++        buildConfigField("String", "ANALYTICS_KEY", "\"${localValue("ANALYTICS_KEY")}\"")
++    }
++
++    signingConfigs {
++        if (keystorePropsFile.exists()) {
++            create("release") {
++                storeFile = rootProject.file(keystoreProps.getProperty("storeFile") ?: "keystore-not-configured.jks")
++                storePassword = keystoreProps.getProperty("storePassword")
++                keyAlias = keystoreProps.getProperty("keyAlias")
++                keyPassword = keystoreProps.getProperty("keyPassword")
++            }
++        }
+     }
+ 
+     buildTypes {
+         release {
++            // التصغير (R8) متوقف مؤقتاً: نماذج Firestore تُقرأ بالانعكاس ويحتاج تشغيله
++            // إلى اختبار على جهاز حقيقي. الخطوات مكتوبة في docs/RELEASE.md.
+             isMinifyEnabled = false
++            isShrinkResources = false
+             proguardFiles(
+                 getDefaultProguardFile("proguard-android-optimize.txt"),
+                 "proguard-rules.pro"
+             )
++            if (keystorePropsFile.exists()) {
++                signingConfig = signingConfigs.getByName("release")
++            }
+         }
+     }
+     packaging {
+@@ -48,6 +94,7 @@ android {
+     }
+     buildFeatures {
+         compose = true
++        buildConfig = true
+     }
+ }
+ 
+@@ -92,6 +139,7 @@ dependencies {
+     implementation(libs.kotlinx.coroutines.play.services)
+     implementation(libs.play.services.base)
+     implementation(libs.unity.ads)
++    implementation("com.startapp:inapp-sdk:5.3.1")
+     implementation(libs.lottie.compose)
+     implementation(libs.supabase.postgrest)
+     implementation(libs.supabase.realtime)
+@@ -99,7 +147,6 @@ dependencies {
+     implementation(libs.okhttp.urlconnection)
+     implementation(libs.kotlinx.serialization.json)
+     implementation("com.google.code.gson:gson:2.11.0")
+-    implementation("com.startapp:inapp-sdk:5.3.1")
+     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+ 
+     testImplementation(libs.junit)
+@@ -109,4 +156,4 @@ dependencies {
+     androidTestImplementation(libs.androidx.junit)
+     debugImplementation(libs.androidx.compose.ui.test.manifest)
+     debugImplementation(libs.androidx.compose.ui.tooling)
+-}
+\ No newline at end of file
++}
+diff --git a/app/src/main/java/com/cinematixapp/app/MainActivity.kt b/app/src/main/java/com/cinematixapp/app/MainActivity.kt
+index e894b1e..6490351 100644
+--- a/app/src/main/java/com/cinematixapp/app/MainActivity.kt
++++ b/app/src/main/java/com/cinematixapp/app/MainActivity.kt
+@@ -41,6 +41,7 @@ import androidx.core.content.ContextCompat
+ import androidx.core.net.toUri
+ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+ import androidx.lifecycle.lifecycleScope
++import androidx.lifecycle.repeatOnLifecycle
+ import androidx.lifecycle.viewmodel.compose.viewModel
+ import androidx.media3.common.C
+ import androidx.media3.common.MediaItem
+@@ -313,17 +314,6 @@ fun CinematixApp(onVideoReady: () -> Unit, isInitialDataLoaded: Boolean, splashP
+                 else -> route
+             }
+             GlobalPriorityManager.setActiveScreen(screenKey)
+-
+-            val currentUserId = homeViewModel.userId.value ?: "guest"
+-            scope.launch {
+-                val currentUserName = homeViewModel.userNameFlow.firstOrNull() ?: "زائر التطبيق"
+-                CinematixAnalytics.sendHeartbeat(
+-                    context = context,
+-                    userId = currentUserId,
+-                    userName = currentUserName,
+-                    currentScreenName = screenKey
+-                )
+-            }
+         }
+         navController.addOnDestinationChangedListener(listener)
+         onDispose {
+@@ -424,20 +414,25 @@ fun CinematixApp(onVideoReady: () -> Unit, isInitialDataLoaded: Boolean, splashP
+             }
+         }
+ 
+-        LaunchedEffect(userId, userName) {
+-            while (true) {
+-                CinematixAnalytics.sendHeartbeat(
+-                    context = context,
+-                    userId = userId ?: "guest",
+-                    userName = userName ?: "زائر التطبيق"
+-                )
+-                delay(30.seconds)
++        // نبضة واحدة فقط، تعمل أثناء ظهور التطبيق وتتوقف في الخلفية.
++        val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
++        LaunchedEffect(userId, userName, lifecycleOwner) {
++            lifecycleOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
++                while (true) {
++                    CinematixAnalytics.sendHeartbeat(
++                        context = context,
++                        userId = userId ?: "guest",
++                        userName = userName ?: "زائر التطبيق",
++                        currentScreenName = GlobalPriorityManager.activeScreen.value ?: "home"
++                    )
++                    delay(30.seconds)
++                }
+             }
+         }
+ 
+         LaunchedEffect(userId, fcmToken) {
+             if (!userId.isNullOrEmpty() && !fcmToken.isNullOrEmpty()) {
+-                homeViewModel.syncFcmToken(userId!!, fcmToken!!)
++                homeViewModel.syncFcmToken(userId.orEmpty(), fcmToken.orEmpty())
+             }
+         }
+ 
+diff --git a/app/src/main/java/com/cinematixapp/app/PreferencesManager.kt b/app/src/main/java/com/cinematixapp/app/PreferencesManager.kt
+index 6f272a7..8d671a4 100644
+--- a/app/src/main/java/com/cinematixapp/app/PreferencesManager.kt
++++ b/app/src/main/java/com/cinematixapp/app/PreferencesManager.kt
+@@ -2,6 +2,8 @@ package com.cinematixapp.app
+ 
+ import android.content.Context
+ import android.content.SharedPreferences
++import java.security.MessageDigest
++import java.util.UUID
+ import androidx.datastore.core.DataStore
+ import androidx.datastore.preferences.core.Preferences
+ import androidx.datastore.preferences.core.edit
+@@ -59,6 +61,8 @@ class PreferencesManager private constructor(private val context: Context) {
+         private const val PREF_NAME = "cinematix_prefs"
+         private const val KEY_KIDS_MODE_ACTIVE = "kids_mode_active"
+         private const val KEY_PARENTAL_PIN = "parental_pin"
++        private const val KEY_PARENTAL_PIN_HASH = "parental_pin_hash_v2"
++        private const val KEY_PARENTAL_PIN_SALT = "parental_pin_salt_v2"
+         private const val KEY_MY_LIST = "my_list_v1"
+         private const val KEY_WATCH_HISTORY = "watch_history_v1"
+         private const val KEY_LAST_CLEANUP_TIME = "last_cleanup_time"
+@@ -112,12 +116,44 @@ class PreferencesManager private constructor(private val context: Context) {
+         return sharedPreferences.getBoolean(KEY_KIDS_MODE_ACTIVE, false)
+     }
+ 
++    /**
++     * يُخزَّن الرمز كبصمة SHA-256 مع ملح عشوائي لكل جهاز، ولا يُخزَّن كنص صريح.
++     */
+     fun saveParentalPin(pin: String) {
+-        sharedPreferences.edit().putString(KEY_PARENTAL_PIN, pin).apply()
++        val salt = UUID.randomUUID().toString()
++        sharedPreferences.edit()
++            .putString(KEY_PARENTAL_PIN_SALT, salt)
++            .putString(KEY_PARENTAL_PIN_HASH, hashPin(pin, salt))
++            .remove(KEY_PARENTAL_PIN)
++            .apply()
++    }
++
++    fun hasParentalPin(): Boolean =
++        !sharedPreferences.getString(KEY_PARENTAL_PIN_HASH, null).isNullOrEmpty() ||
++            !sharedPreferences.getString(KEY_PARENTAL_PIN, null).isNullOrEmpty()
++
++    fun verifyParentalPin(pin: String): Boolean {
++        val salt = sharedPreferences.getString(KEY_PARENTAL_PIN_SALT, null)
++        val stored = sharedPreferences.getString(KEY_PARENTAL_PIN_HASH, null)
++        if (!salt.isNullOrEmpty() && !stored.isNullOrEmpty()) {
++            return MessageDigest.isEqual(
++                hashPin(pin, salt).toByteArray(Charsets.UTF_8),
++                stored.toByteArray(Charsets.UTF_8)
++            )
++        }
++        // ترحيل تلقائي من النسخة القديمة التي كانت تحفظ الرمز كنص صريح
++        val legacy = sharedPreferences.getString(KEY_PARENTAL_PIN, null) ?: return false
++        if (legacy == pin) {
++            saveParentalPin(pin)
++            return true
++        }
++        return false
+     }
+ 
+-    fun getParentalPin(): String? {
+-        return sharedPreferences.getString(KEY_PARENTAL_PIN, null)
++    private fun hashPin(pin: String, salt: String): String {
++        val digest = MessageDigest.getInstance("SHA-256")
++        digest.update(salt.toByteArray(Charsets.UTF_8))
++        return digest.digest(pin.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+     }
+ 
+     fun getLastCacheMaxUpdatedAt(): Long {
+diff --git a/app/src/main/java/com/cinematixapp/app/data/CinematixCacheManager.kt b/app/src/main/java/com/cinematixapp/app/data/CinematixCacheManager.kt
+index 691059c..d805b94 100644
+--- a/app/src/main/java/com/cinematixapp/app/data/CinematixCacheManager.kt
++++ b/app/src/main/java/com/cinematixapp/app/data/CinematixCacheManager.kt
+@@ -37,7 +37,7 @@ object CinematixCacheManager {
+             val databaseProvider = StandaloneDatabaseProvider(contextWrapper)
+             simpleCache = SimpleCache(cacheDirectory, evictor, databaseProvider)
+         }
+-        return simpleCache!!
++        return simpleCache ?: throw IllegalStateException("SimpleCache was released")
+     }
+ 
+     @Synchronized
+diff --git a/app/src/main/java/com/cinematixapp/app/data/ContentDataSource.kt b/app/src/main/java/com/cinematixapp/app/data/ContentDataSource.kt
+new file mode 100644
+index 0000000..60ca32c
+--- /dev/null
++++ b/app/src/main/java/com/cinematixapp/app/data/ContentDataSource.kt
+@@ -0,0 +1,103 @@
++package com.cinematixapp.app.data
++
++import kotlinx.coroutines.flow.Flow
++
++/**
++ * كل قراءة وكتابة في بيانات التطبيق تمر من هنا.
++ *
++ * الشاشات وViewModels تتحدث مع هذه الواجهة فقط، ولا تعرف Firestore ولا Supabase.
++ * التنفيذ الحالي هو FirestoreContentDataSource، وتبديل قاعدة البيانات لاحقاً يعنى
++ * كتابة تنفيذ جديد لهذه الواجهة وربطه في DataSource، بدون لمس أي شاشة.
++ */
++interface ContentDataSource {
++
++    fun getContentFromCache(id: String): Content?
++
++    fun getContentByIdFromCache(id: String): Content?
++
++    fun getEpisodesFromCache(seriesId: String): List<Episode>?
++
++    fun clearCache()
++
++    suspend fun fetchPinnedDocumentFromServer(): PinnedDocument?
++
++    suspend fun fetchTop10DocumentFromServer(): Top10Document?
++
++    suspend fun fetchHomeSectionsFromServer(pageLocation: String): List<HomeSection>
++
++    suspend fun fetchContentItemsFromServer(ids: List<String>): List<Content>
++
++    suspend fun fetchAllContentFromServer(): List<Content>
++
++    fun getAllContentForSearch(isAdmin: Boolean = false): Flow<DataWithMetadata<List<Content>>>
++
++    fun getAllActiveContentFlow(isAdmin: Boolean = false): Flow<DataWithMetadata<List<Content>>>
++
++    fun getHomeSectionsFlow(pageLocation: String, isAdmin: Boolean = false): Flow<DataWithMetadata<List<ResolvedCarousel>>>
++
++    fun resolveCarouselsLocally(pageKey: String, sections: List<HomeSection>, allContent: List<Content>): List<ResolvedCarousel>
++
++    fun getContentByCategoryFlow(type: String? = null, categories: List<String>? = null, altType: String? = null, altCategory: String? = null, limit: Int = 10, kidsMode: Boolean = false, sortBy: String? = null, isAdmin: Boolean = false): Flow<List<Content>>
++
++    fun getFilteredContentFlow(
++        type: String? = null,
++        category: String? = null,
++        searchQuery: String? = null,
++        kidsMode: Boolean = false,
++        ramadanMode: Boolean = false,
++        isAdmin: Boolean = false,
++        sourceType: String? = null,
++        contentType: String? = "automatic",
++        selectedContentIds: List<String>? = null
++    ): Flow<List<Content>>
++
++    fun getContentByIdFlow(id: String, isAdmin: Boolean = false): Flow<Content?>
++
++    fun getHeroContentFlow(pageKey: String, isAdmin: Boolean = false): Flow<DataWithMetadata<List<Content>>>
++
++    fun getTop10Flow(pageKey: String, kidsMode: Boolean = false, isAdmin: Boolean = false): Flow<DataWithMetadata<List<Content>>>
++
++    fun getStartupAdsFlow(): Flow<List<StartupAd>>
++
++    fun getSiteSettingsFlow(): Flow<SiteSettings?>
++
++    fun getMaintenanceConfigFlow(): Flow<MaintenanceConfig?>
++
++    suspend fun fetchTop10Content(pageKey: String = "home", kidsMode: Boolean = false, isAdmin: Boolean = false): List<Content>
++
++    suspend fun fetchContentById(id: String, isAdmin: Boolean = false): Content?
++
++    suspend fun fetchEpisodes(seriesId: String, isAdmin: Boolean = false): List<Episode>
++
++    suspend fun fetchEpisodeById(id: String, isAdmin: Boolean = false): Episode?
++
++    fun getEpisodesFlow(seriesId: String, isAdmin: Boolean = false): Flow<List<Episode>>
++
++    fun getCommentsFlow(contentId: String): Flow<List<Comment>>
++
++    suspend fun addComment(comment: NewComment): Result<Unit>
++
++    suspend fun sendNotification(notification: NewNotification): Result<Unit>
++
++    suspend fun syncFcmToken(userId: String, token: String): Result<Unit>
++
++    suspend fun deleteComment(commentId: String): Result<Unit>
++
++    suspend fun fetchPeopleByNames(names: List<String>): List<Person>
++
++    fun getSimilarContentFlow(categories: List<String>, currentId: String, limit: Int = 12, isAdmin: Boolean = false): Flow<List<Content>>
++
++    suspend fun fetchAllActiveContent(isAdmin: Boolean = false): List<Content>
++
++    suspend fun fetchSimilarContent(categories: List<String>, currentId: String, limit: Int = 12, lastDocument: DocumentSnapshot? = null, isAdmin: Boolean = false): Pair<List<Content>, DocumentSnapshot?>
++
++    suspend fun fetchSimilarContentEnriched(categories: List<String>, currentId: String, isAdmin: Boolean = false): List<Content>
++
++    fun incrementViews(id: String)
++
++    suspend fun toggleWatchlist(userId: String, content: Content): Result<Unit>
++
++    fun getWatchlistFlow(userId: String): Flow<List<Content>>
++
++    fun isContentInWatchlistFlow(userId: String, contentId: String): Flow<Boolean>
++}
+diff --git a/app/src/main/java/com/cinematixapp/app/data/ContentModels.kt b/app/src/main/java/com/cinematixapp/app/data/ContentModels.kt
+index 382629c..3bb3f8b 100644
+--- a/app/src/main/java/com/cinematixapp/app/data/ContentModels.kt
++++ b/app/src/main/java/com/cinematixapp/app/data/ContentModels.kt
+@@ -140,18 +140,13 @@ data class Episode(
+     } catch (_: Exception) { "" }
+ 
+     fun shouldDisplay(isAdmin: Boolean = false): Boolean {
++        // قاعدة الظهور الواحدة موجودة في SchedulerHelper فقط
+         return try {
+-            if (isAdmin) return true
+-            val scheduledFlag = safeBoolean(isScheduled)
+-            val schedTime = parseDate(scheduledAt)
+-            val now = System.currentTimeMillis()
+-
+-            if (scheduledFlag) {
+-                if (schedTime <= 0L || schedTime > now) return false
+-            }
+-            if (schedTime > now) return false
+-            true
+-        } catch (_: Exception) { true }
++            com.cinematixapp.app.utils.SchedulerHelper.shouldDisplay(safeBoolean(isScheduled), scheduledAt, isAdmin)
++        } catch (_: Exception) {
++            // عند فشل قراءة التاريخ: لا نكشف عملاً مجدولاً بالخطأ
++            try { isAdmin || !safeBoolean(isScheduled) } catch (_: Exception) { false }
++        }
+     }
+ }
+ 
+@@ -552,18 +547,13 @@ data class Content(
+     } catch (_: Exception) { 0L }
+ 
+     fun shouldDisplay(isAdmin: Boolean = false): Boolean {
++        // قاعدة الظهور الواحدة موجودة في SchedulerHelper فقط
+         return try {
+-            if (isAdmin) return true
+-            val scheduledFlag = safeBoolean(isScheduled)
+-            val schedTime = parseDate(scheduledAt)
+-            val now = System.currentTimeMillis()
+-
+-            if (scheduledFlag) {
+-                if (schedTime <= 0L || schedTime > now) return false
+-            }
+-            if (schedTime > now) return false
+-            true
+-        } catch (_: Exception) { true }
++            com.cinematixapp.app.utils.SchedulerHelper.shouldDisplay(safeBoolean(isScheduled), scheduledAt, isAdmin)
++        } catch (_: Exception) {
++            // عند فشل قراءة التاريخ: لا نكشف عملاً مجدولاً بالخطأ
++            try { isAdmin || !safeBoolean(isScheduled) } catch (_: Exception) { false }
++        }
+     }
+ }
+ 
+diff --git a/app/src/main/java/com/cinematixapp/app/data/ContentRepository.kt b/app/src/main/java/com/cinematixapp/app/data/ContentRepository.kt
+index 5e0fccf..4c0110f 100644
+--- a/app/src/main/java/com/cinematixapp/app/data/ContentRepository.kt
++++ b/app/src/main/java/com/cinematixapp/app/data/ContentRepository.kt
+@@ -6,6 +6,7 @@ import com.google.firebase.firestore.DocumentSnapshot
+ import com.google.firebase.firestore.FieldPath
+ import com.google.firebase.firestore.FirebaseFirestore
+ import com.google.firebase.firestore.FirebaseFirestoreSettings
++import com.google.firebase.firestore.ListenerRegistration
+ import com.google.firebase.firestore.PersistentCacheSettings
+ import com.google.firebase.firestore.Query
+ import com.google.firebase.firestore.Source
+@@ -19,6 +20,7 @@ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.SupervisorJob
+ import kotlinx.coroutines.channels.awaitClose
+ import kotlinx.coroutines.delay
++import kotlinx.coroutines.withTimeoutOrNull
+ import kotlinx.coroutines.flow.*
+ import kotlinx.coroutines.launch
+ import kotlinx.coroutines.tasks.await
+@@ -40,6 +42,9 @@ class ContentRepository private constructor() {
+             }
+         }
+ 
++        // حد أقصى لعدد عناصر الكتالوج المسحوبة، حتى لا يُسحب كل شيء إلى الجهاز
++        private const val CATALOG_LIMIT = 500L
++
+         private val firestoreInstance: FirebaseFirestore by lazy {
+             FirebaseFirestore.getInstance().apply {
+                 try {
+@@ -66,14 +71,17 @@ class ContentRepository private constructor() {
+ 
+     private var allContentWithSnapshots: Pair<List<Content>, List<DocumentSnapshot>>? = null
+ 
+-    fun getSnapshotForContentId(id: String): DocumentSnapshot? {
+-        return snapshotCache[id] ?: allContentWithSnapshots?.second?.find { it.id == id }
+-    }
+-
+     fun getContentFromCache(id: String): Content? {
+         return contentMemoryCache[id]
+     }
+ 
++    /** نسخة العمل المخزّنة محلياً (ذاكرة أو لقطة Firestore المخزّنة) بدون أنواع Firestore. */
++    fun getContentByIdFromCache(id: String): Content? {
++        contentMemoryCache[id]?.let { return it }
++        return snapshotCache[id]?.toObject(Content::class.java)?.apply { this.id = id }
++            ?: allContentWithSnapshots?.second?.find { it.id == id }?.toObject(Content::class.java)?.apply { this.id = id }
++    }
++
+     fun getEpisodesFromCache(seriesId: String): List<Episode>? {
+         return episodesMemoryCache[seriesId]
+     }
+@@ -90,10 +98,26 @@ class ContentRepository private constructor() {
+      * Explicitly fetch specific documents from the settings collection using Source.SERVER.
+      * This helps in getting the latest Hero/Top10 configuration before showing the UI.
+      */
+-    suspend fun fetchSettingsDocumentFromServer(id: String): DocumentSnapshot? {
++    /** الوثيقة المثبتة للصفحة (Hero) بدون تسريب أنواع Firestore للواجهة. */
++    suspend fun fetchPinnedDocumentFromServer(): PinnedDocument? {
++        return try {
++            firestore.collection("settings").document("pinned")
++                .get(Source.SERVER).await()
++                .toObject(PinnedDocument::class.java)
++        } catch (e: Exception) {
++            android.util.Log.e("ContentRepository", "Pinned document fetch failed: ${e.message}")
++            null
++        }
++    }
++
++    /** قائمة Top 10 للصفحة بدون تسريب أنواع Firestore للواجهة. */
++    suspend fun fetchTop10DocumentFromServer(): Top10Document? {
+         return try {
+-            firestore.collection("settings").document(id).get(Source.SERVER).await()
++            firestore.collection("settings").document("site")
++                .get(Source.SERVER).await()
++                .toObject(Top10Document::class.java)
+         } catch (e: Exception) {
++            android.util.Log.e("ContentRepository", "Top10 document fetch failed: ${e.message}")
+             null
+         }
+     }
+@@ -160,130 +184,87 @@ class ContentRepository private constructor() {
+     }
+ 
+     /**
+-     * Fetches all content from the server and updates the local cache.
+-     * This is useful during the splash screen to warm up the cache for all carousels.
++     * المصدر الوحيد لبيانات الكتالوج.
++     *
++     * مستمع واحد فقط على مجموعة content، مرتّب ومحدود من السيرفر، وكل الشاشات
++     * وViewModels تقرأ من هذه الحالة المشتركة بدلاً من فتح مستمع لكل شاشة.
+      */
+-    suspend fun fetchAllContentFromServer(): List<Content> {
+-        return try {
+-            // تحسين: إضافة limit وترتيب لضمان جلب أحدث البيانات فقط في البداية
+-            val snapshot = firestore.collection("content")
++    private val _catalog = MutableStateFlow<DataWithMetadata<List<Content>>?>(null)
++
++    @Volatile
++    private var catalogListener: ListenerRegistration? = null
++
++    private fun ensureCatalogListener() {
++        if (catalogListener != null) return
++        synchronized(this) {
++            if (catalogListener != null) return
++            catalogListener = firestore.collection("content")
+                 .orderBy("updatedAt", Query.Direction.DESCENDING)
+-                .limit(300)
+-                .get(Source.SERVER)
+-                .await()
+-            val list = snapshot.documents.mapNotNull { doc ->
+-                doc.toObject(Content::class.java)?.apply { 
+-                    this.id = doc.id
+-                    contentMemoryCache[doc.id] = this
++                .limit(CATALOG_LIMIT)
++                .addSnapshotListener { snapshot, error ->
++                    if (error != null) {
++                        android.util.Log.e("ContentRepository", "Catalog listener error: ${error.message}")
++                        if (_catalog.value == null) {
++                            _catalog.value = DataWithMetadata(emptyList(), false)
++                        }
++                        return@addSnapshotListener
++                    }
++                    if (snapshot == null) return@addSnapshotListener
++                    val list = snapshot.documents.mapNotNull { doc ->
++                        try {
++                            doc.toObject(Content::class.java)?.apply {
++                                id = doc.id
++                                contentMemoryCache[doc.id] = this
++                            }
++                        } catch (e: Exception) {
++                            android.util.Log.e("ContentRepository", "Content mapping error for ${doc.id}: ${e.message}")
++                            null
++                        }
++                    }
++                    _catalog.value = DataWithMetadata(list, snapshot.metadata.isFromCache)
+                 }
+-            }
+-            // Clear memory caches to force a fresh UI update
+-            sectionCache.clear()
+-            heroCache.clear()
+-
+-            allContentWithSnapshots = Pair(list, snapshot.documents)
+-            list
+-        } catch (e: Exception) {
+-            emptyList()
+         }
+     }
+ 
+-    private suspend fun fetchAllWithSnapshots(): Pair<List<Content>, List<DocumentSnapshot>> {
+-        allContentWithSnapshots?.let { return it }
+-        try {
+-            val cacheSnapshot = firestore.collection("content").get(Source.CACHE).await()
+-            if (!cacheSnapshot.isEmpty) {
+-                val docs = cacheSnapshot.documents
+-                val list = docs.mapNotNull { doc -> doc.toObject(Content::class.java)?.apply { id = doc.id } }
+-                allContentWithSnapshots = Pair(list, docs)
+-                repositoryScope.launch {
+-                    try {
+-                        val serverSnapshot = firestore.collection("content").get(Source.SERVER).await()
+-                        allContentWithSnapshots = Pair(serverSnapshot.documents.mapNotNull { it.toObject(Content::class.java)?.apply { id = it.id } }, serverSnapshot.documents)
+-                    } catch (_: Exception) {}
+-                }
+-                return allContentWithSnapshots!!
+-            }
+-        } catch (_: Exception) {}
+-
+-        return try {
+-            val snapshot = firestore.collection("content").get(Source.DEFAULT).await()
+-            val list = snapshot.documents.mapNotNull { doc -> doc.toObject(Content::class.java)?.apply { id = doc.id } }
+-            allContentWithSnapshots = Pair(list, snapshot.documents)
+-            allContentWithSnapshots!!
+-        } catch (_: Exception) { Pair(emptyList(), emptyList()) }
++    /** الحالة المشتركة للكتالوج. أول قراءة تبدأ المستمع مرة واحدة فقط. */
++    private val catalogFlow: Flow<DataWithMetadata<List<Content>>> by lazy {
++        ensureCatalogListener()
++        _catalog.filterNotNull()
+     }
+ 
+     /**
+-     * تدفق بيانات لجميع المحتوى النشط بدون حد أقصى، يستخدم خصيصاً للبحث الشامل
++     * Fetches all content from the server and updates the local cache.
++     * This is useful during the splash screen to warm up the cache for all carousels.
+      */
+-    private val allContentForSearchFlow: Flow<DataWithMetadata<List<Content>>> by lazy {
+-        callbackFlow {
+-            val listener = firestore.collection("content")
+-                .addSnapshotListener { snapshot, error ->
+-                    if (error != null) { trySend(DataWithMetadata(emptyList(), false)); return@addSnapshotListener }
+-                    if (snapshot != null) {
+-                        val list = snapshot.documents.mapNotNull { doc ->
+-                            doc.toObject(Content::class.java)?.apply { 
+-                                id = doc.id 
+-                            }
+-                        }
+-                        trySend(DataWithMetadata(list, snapshot.metadata.isFromCache))
+-                    } else trySend(DataWithMetadata(emptyList(), false))
+-                }
+-            awaitClose { listener.remove() }
+-        }.shareIn(repositoryScope, SharingStarted.WhileSubscribed(5000), replay = 1)
++    suspend fun fetchAllContentFromServer(): List<Content> {
++        ensureCatalogListener()
++        _catalog.value?.data?.takeIf { it.isNotEmpty() }?.let { return it }
++        val fresh = withTimeoutOrNull(10_000L) { catalogFlow.first { it.data.isNotEmpty() } }
++        return fresh?.data ?: _catalog.value?.data ?: emptyList()
+     }
+ 
+     fun getAllContentForSearch(isAdmin: Boolean = false): Flow<DataWithMetadata<List<Content>>> {
+-        return allContentForSearchFlow.map { wrapper ->
+-            if (isAdmin) wrapper 
++        return catalogFlow.map { wrapper ->
++            if (isAdmin) wrapper
+             else DataWithMetadata(wrapper.data.filter { it.shouldDisplay(false) }, wrapper.isFromCache)
+         }
+     }
+ 
+-    private val allActiveContentSharedFlow: Flow<DataWithMetadata<List<Content>>> by lazy {
+-        callbackFlow {
+-            // تحسين: إضافة limit لتقليل حجم البيانات المسحوبة عند تشغيل التطبيق (Query Optimization)
+-            val listener = firestore.collection("content")
+-                .orderBy("updatedAt", Query.Direction.DESCENDING)
+-                .limit(300)
+-                .addSnapshotListener { snapshot, error ->
+-                    if (error != null) { trySend(DataWithMetadata(emptyList(), false)); return@addSnapshotListener }
+-                    if (snapshot != null) {
+-                        val list = snapshot.documents.mapNotNull { doc ->
+-                            doc.toObject(Content::class.java)?.apply { 
+-                                id = doc.id 
+-                                contentMemoryCache[doc.id] = this
+-                            }
+-                        }
+-                        trySend(DataWithMetadata(list, snapshot.metadata.isFromCache))
+-                    } else trySend(DataWithMetadata(emptyList(), false))
+-                }
+-            awaitClose { listener.remove() }
+-        }.shareIn(repositoryScope, SharingStarted.WhileSubscribed(5000), replay = 1)
+-    }
+-
+     /**
+      * تدفق بيانات حي يقوم بتحديث نفسه تلقائياً عند حلول موعد نشر أي عمل مجدول.
+      */
+     private val liveActiveContentFlow: Flow<DataWithMetadata<List<Content>>> by lazy {
+-        allActiveContentSharedFlow.flatMapLatest { metadataWrapper ->
++        catalogFlow.flatMapLatest { metadataWrapper ->
+             val rawList = metadataWrapper.data
+             flow {
+                 while (true) {
+-                    // إرسال القائمة المفلترة بناءً على الوقت الحالي
+                     emit(DataWithMetadata(rawList.filter { it.shouldDisplay(false) }, metadataWrapper.isFromCache))
+-                    
+-                    // حساب الوقت حتى أقرب موعد نشر مجدول في القائمة الكاملة
++
+                     val delayMillis = com.cinematixapp.app.utils.SchedulerHelper.getDelayUntilNextPublication(rawList)
+-                    
++
+                     if (delayMillis > 0) {
+-                        // ننتظر حتى يحين موعد النشر القادم
+                         delay(delayMillis + 1000)
+-                        // تستمر الحلقة لإعادة الفلترة والإرسال وحساب الموعد التالي
+                     } else {
+-                        // لا توجد مواعيد نشر قادمة، ننهي الحلقة وننتظر تحديثاً من Firestore
+                         break
+                     }
+                 }
+@@ -293,18 +274,10 @@ class ContentRepository private constructor() {
+ 
+     fun getAllActiveContentFlow(isAdmin: Boolean = false): Flow<DataWithMetadata<List<Content>>> {
+         return if (isAdmin) {
+-            callbackFlow {
+-                val listener = firestore.collection("content").addSnapshotListener { snapshot, _ ->
+-                    if (snapshot != null) {
+-                        val list = snapshot.documents.mapNotNull { doc ->
+-                            doc.toObject(Content::class.java)?.apply { id = doc.id }
+-                        }.filter { it.shouldDisplay(true) }
+-                        trySend(DataWithMetadata(list, snapshot.metadata.isFromCache))
+-                    }
+-                }
+-                awaitClose { listener.remove() }
+-            }
+-        } else liveActiveContentFlow
++            catalogFlow.map { DataWithMetadata(it.data, it.isFromCache) }
++        } else {
++            liveActiveContentFlow
++        }
+     }
+ 
+     private val DEFAULT_SECTIONS_CACHE = mapOf(
+@@ -942,54 +915,9 @@ class ContentRepository private constructor() {
+     }
+ 
+     suspend fun fetchAllActiveContent(isAdmin: Boolean = false): List<Content> {
+-        val snap = firestore.collection("content").get().await()
+-        return snap.documents.mapNotNull { it.toObject(Content::class.java)?.apply { id = it.id } }.filter { it.shouldDisplay(isAdmin) }
++        return fetchAllContentFromServer().filter { it.shouldDisplay(isAdmin) }
+     }
+ 
+-    suspend fun fetchFirestoreContentPaged(
+-        type: String? = null,
+-        category: String? = null,
+-        limit: Int = 12,
+-        lastDocument: DocumentSnapshot? = null,
+-        searchQuery: String? = null,
+-        kidsMode: Boolean = false,
+-        ramadanMode: Boolean = false,
+-        isAdmin: Boolean = false
+-    ): Pair<List<Content>, DocumentSnapshot?> {
+-        val allWrapper = getAllContentForSearch(isAdmin).first()
+-        val all = allWrapper.data
+-
+-        val cleanCat = category?.trim()?.replace("+", " ")
+-        val catList = if (!cleanCat.isNullOrEmpty() && cleanCat != "none") cleanCat.split(",").map { it.trim() }.filter { it.isNotEmpty() } else null
+-
+-        val filtered = all.filter { item ->
+-            if (!item.shouldDisplay(isAdmin)) return@filter false
+-            if (!type.isNullOrEmpty() && type != "all" && !item.type.equals(type, ignoreCase = true)) return@filter false
+-
+-            if (catList != null && catList.isNotEmpty()) {
+-                val matchesAnyCat = catList.any { targetCat -> matchesCategoryFilter(item, targetCat) }
+-                if (!matchesAnyCat) return@filter false
+-            }
+-
+-            if (kidsMode && item.visibility != "kids" && !item.categories.any { cat -> SearchUtils.normalize(cat).let { n -> n.contains("اطفال") || n.contains("انيميشن") || n.contains("كرتون") } }) return@filter false
+-            if (ramadanMode && !item.categories.any { SearchUtils.normalize(it).contains("رمضان") }) return@filter false
+-
+-            if (!searchQuery.isNullOrBlank()) {
+-                val nQ = SearchUtils.normalize(searchQuery)
+-                val titleMatch = SearchUtils.normalize(item.title).contains(nQ)
+-                val originalTitleMatch = SearchUtils.normalize(item.originalTitle).contains(nQ)
+-                val altTitlesMatch = item.alternativeTitles.any { SearchUtils.normalize(it).contains(nQ) }
+-                val categoriesMatch = item.categories.any { SearchUtils.normalize(it).contains(nQ) }
+-                val genresMatch = item.genres.any { SearchUtils.normalize(it).contains(nQ) }
+-                val castMatch = item.cast.any { SearchUtils.normalize(it).contains(nQ) }
+-
+-                if (!(titleMatch || originalTitleMatch || altTitlesMatch || categoriesMatch || genresMatch || castMatch)) return@filter false
+-            }
+-            true
+-        }.sortedByDescending { it.effectiveUpdateDate }
+-
+-        return filtered.take(limit) to null
+-    }
+ 
+     suspend fun fetchSimilarContent(categories: List<String>, currentId: String, limit: Int = 12, lastDocument: DocumentSnapshot? = null, isAdmin: Boolean = false): Pair<List<Content>, DocumentSnapshot?> {
+         if (categories.isEmpty()) return emptyList<Content>() to null
+@@ -1002,8 +930,6 @@ class ContentRepository private constructor() {
+ 
+     suspend fun fetchSimilarContentEnriched(categories: List<String>, currentId: String, isAdmin: Boolean = false): List<Content> = fetchSimilarContent(categories, currentId, isAdmin = isAdmin).first
+ 
+-    fun enqueueMovieDownload(id: String, title: String, url: String) {}
+-
+     fun incrementViews(id: String) {
+         if (id.isEmpty()) return
+         repositoryScope.launch {
+diff --git a/app/src/main/java/com/cinematixapp/app/data/DataSource.kt b/app/src/main/java/com/cinematixapp/app/data/DataSource.kt
+new file mode 100644
+index 0000000..9d8c12b
+--- /dev/null
++++ b/app/src/main/java/com/cinematixapp/app/data/DataSource.kt
+@@ -0,0 +1,30 @@
++package com.cinematixapp.app.data
++
++/**
++ * نقطة الربط الوحيدة بين الواجهة والتنفيذ.
++ *
++ * لتبديل قاعدة البيانات لاحقاً: اكتب تنفيذ ContentDataSource جديداً (مثلاً
++ * SupabaseContentDataSource أو ApiContentDataSource) واستبدل السطر داخل default()
++ * فقط. لا شيء في الشاشات أو الـ ViewModels يحتاج تعديلاً.
++ */
++object DataSource {
++
++    @Volatile
++    private var current: ContentDataSource? = null
++
++    fun get(): ContentDataSource = current ?: synchronized(this) {
++        current ?: default().also { current = it }
++    }
++
++    /** يُستخدم في الاختبارات أو لتبديل التنفيذ أثناء التشغيل. */
++    fun set(dataSource: ContentDataSource) {
++        current = dataSource
++    }
++
++    fun reset() {
++        current = null
++    }
++
++    private fun default(): ContentDataSource =
++        FirestoreContentDataSource(ContentRepository.getInstance())
++}
+diff --git a/app/src/main/java/com/cinematixapp/app/data/FirestoreContentDataSource.kt b/app/src/main/java/com/cinematixapp/app/data/FirestoreContentDataSource.kt
+new file mode 100644
+index 0000000..31e7164
+--- /dev/null
++++ b/app/src/main/java/com/cinematixapp/app/data/FirestoreContentDataSource.kt
+@@ -0,0 +1,99 @@
++package com.cinematixapp.app.data
++
++/**
++ * التنفيذ الحالي لواجهة ContentDataSource، وكل ما فيه يمر إلى ContentRepository
++ * الذي يتحدث مع Firestore وSupabase.
++ */
++class FirestoreContentDataSource(
++    private val repo: ContentRepository
++) : ContentDataSource {
++
++    override fun getContentFromCache(id: String): Content? = repo.getContentFromCache(id)
++
++    override fun getContentByIdFromCache(id: String): Content? = repo.getContentByIdFromCache(id)
++
++    override fun getEpisodesFromCache(seriesId: String): List<Episode>? = repo.getEpisodesFromCache(seriesId)
++
++    override fun clearCache() { repo.clearCache() }
++
++    override suspend fun fetchPinnedDocumentFromServer(): PinnedDocument? = repo.fetchPinnedDocumentFromServer()
++
++    override suspend fun fetchTop10DocumentFromServer(): Top10Document? = repo.fetchTop10DocumentFromServer()
++
++    override suspend fun fetchHomeSectionsFromServer(pageLocation: String): List<HomeSection> = repo.fetchHomeSectionsFromServer(pageLocation)
++
++    override suspend fun fetchContentItemsFromServer(ids: List<String>): List<Content> = repo.fetchContentItemsFromServer(ids)
++
++    override suspend fun fetchAllContentFromServer(): List<Content> = repo.fetchAllContentFromServer()
++
++    override fun getAllContentForSearch(isAdmin: Boolean): Flow<DataWithMetadata<List<Content>>> = repo.getAllContentForSearch(isAdmin)
++
++    override fun getAllActiveContentFlow(isAdmin: Boolean): Flow<DataWithMetadata<List<Content>>> = repo.getAllActiveContentFlow(isAdmin)
++
++    override fun getHomeSectionsFlow(pageLocation: String, isAdmin: Boolean): Flow<DataWithMetadata<List<ResolvedCarousel>>> = repo.getHomeSectionsFlow(pageLocation, isAdmin)
++
++    override fun resolveCarouselsLocally(pageKey: String, sections: List<HomeSection>, allContent: List<Content>): List<ResolvedCarousel> = repo.resolveCarouselsLocally(pageKey, sections, allContent)
++
++    override fun getContentByCategoryFlow(type: String?, categories: List<String>?, altType: String?, altCategory: String?, limit: Int, kidsMode: Boolean, sortBy: String?, isAdmin: Boolean): Flow<List<Content>> = repo.getContentByCategoryFlow(type, categories, altType, altCategory, limit, kidsMode, sortBy, isAdmin)
++
++    override fun getFilteredContentFlow(
++        type: String?,
++        category: String?,
++        searchQuery: String?,
++        kidsMode: Boolean,
++        ramadanMode: Boolean,
++        isAdmin: Boolean,
++        sourceType: String?,
++        contentType: String?,
++        selectedContentIds: List<String>?): Flow<List<Content>> = repo.getFilteredContentFlow(type, category, searchQuery, kidsMode, ramadanMode, isAdmin, sourceType, contentType, selectedContentIds)
++
++    override fun getContentByIdFlow(id: String, isAdmin: Boolean): Flow<Content?> = repo.getContentByIdFlow(id, isAdmin)
++
++    override fun getHeroContentFlow(pageKey: String, isAdmin: Boolean): Flow<DataWithMetadata<List<Content>>> = repo.getHeroContentFlow(pageKey, isAdmin)
++
++    override fun getTop10Flow(pageKey: String, kidsMode: Boolean, isAdmin: Boolean): Flow<DataWithMetadata<List<Content>>> = repo.getTop10Flow(pageKey, kidsMode, isAdmin)
++
++    override fun getStartupAdsFlow(): Flow<List<StartupAd>> = repo.getStartupAdsFlow()
++
++    override fun getSiteSettingsFlow(): Flow<SiteSettings?> = repo.getSiteSettingsFlow()
++
++    override fun getMaintenanceConfigFlow(): Flow<MaintenanceConfig?> = repo.getMaintenanceConfigFlow()
++
++    override suspend fun fetchTop10Content(pageKey: String, kidsMode: Boolean, isAdmin: Boolean): List<Content> = repo.fetchTop10Content(pageKey, kidsMode, isAdmin)
++
++    override suspend fun fetchContentById(id: String, isAdmin: Boolean): Content? = repo.fetchContentById(id, isAdmin)
++
++    override suspend fun fetchEpisodes(seriesId: String, isAdmin: Boolean): List<Episode> = repo.fetchEpisodes(seriesId, isAdmin)
++
++    override suspend fun fetchEpisodeById(id: String, isAdmin: Boolean): Episode? = repo.fetchEpisodeById(id, isAdmin)
++
++    override fun getEpisodesFlow(seriesId: String, isAdmin: Boolean): Flow<List<Episode>> = repo.getEpisodesFlow(seriesId, isAdmin)
++
++    override fun getCommentsFlow(contentId: String): Flow<List<Comment>> = repo.getCommentsFlow(contentId)
++
++    override suspend fun addComment(comment: NewComment): Result<Unit> = repo.addComment(comment)
++
++    override suspend fun sendNotification(notification: NewNotification): Result<Unit> = repo.sendNotification(notification)
++
++    override suspend fun syncFcmToken(userId: String, token: String): Result<Unit> = repo.syncFcmToken(userId, token)
++
++    override suspend fun deleteComment(commentId: String): Result<Unit> = repo.deleteComment(commentId)
++
++    override suspend fun fetchPeopleByNames(names: List<String>): List<Person> = repo.fetchPeopleByNames(names)
++
++    override fun getSimilarContentFlow(categories: List<String>, currentId: String, limit: Int, isAdmin: Boolean): Flow<List<Content>> = repo.getSimilarContentFlow(categories, currentId, limit, isAdmin)
++
++    override suspend fun fetchAllActiveContent(isAdmin: Boolean): List<Content> = repo.fetchAllActiveContent(isAdmin)
++
++    override suspend fun fetchSimilarContent(categories: List<String>, currentId: String, limit: Int, lastDocument: DocumentSnapshot?, isAdmin: Boolean): Pair<List<Content>, DocumentSnapshot?> = repo.fetchSimilarContent(categories, currentId, limit, lastDocument, isAdmin)
++
++    override suspend fun fetchSimilarContentEnriched(categories: List<String>, currentId: String, isAdmin: Boolean): List<Content> = repo.fetchSimilarContentEnriched(categories, currentId, isAdmin)
++
++    override fun incrementViews(id: String) { repo.incrementViews(id) }
++
++    override suspend fun toggleWatchlist(userId: String, content: Content): Result<Unit> = repo.toggleWatchlist(userId, content)
++
++    override fun getWatchlistFlow(userId: String): Flow<List<Content>> = repo.getWatchlistFlow(userId)
++
++    override fun isContentInWatchlistFlow(userId: String, contentId: String): Flow<Boolean> = repo.isContentInWatchlistFlow(userId, contentId)
++}
+diff --git a/app/src/main/java/com/cinematixapp/app/data/remote/SupabaseClient.kt b/app/src/main/java/com/cinematixapp/app/data/remote/SupabaseClient.kt
+index 6b457a0..0ee740b 100644
+--- a/app/src/main/java/com/cinematixapp/app/data/remote/SupabaseClient.kt
++++ b/app/src/main/java/com/cinematixapp/app/data/remote/SupabaseClient.kt
+@@ -1,13 +1,20 @@
+ package com.cinematixapp.app.data.remote
+ 
++import com.cinematixapp.app.BuildConfig
+ import io.github.jan.supabase.createSupabaseClient
+ import io.github.jan.supabase.postgrest.Postgrest
+ import io.github.jan.supabase.realtime.Realtime
+ import io.ktor.client.engine.okhttp.OkHttp
+ 
++/**
++ * بيانات Supabase تُقرأ من local.properties وقت البناء (BuildConfig) ولا تُكتب في المصدر.
++ *
++ * مهم: مفتاح النشر (publishable key) ليس سراً، فهو يُرسل مع كل تطبيق. الحماية الحقيقية
++ * لبيانات التعليقات والإشعارات تأتي من سياسات RLS في مشروع Supabase نفسه.
++ */
+ object SupabaseClient {
+-    private const val SUPABASE_URL = "https://fdgtoudlhmubrynleedh.supabase.co"
+-    private const val SUPABASE_KEY = "sb_publishable_qnRJP_KjokFunklYVeUXng_VvZYN1zJ"
++    private val SUPABASE_URL: String = BuildConfig.SUPABASE_URL
++    private val SUPABASE_KEY: String = BuildConfig.SUPABASE_KEY
+ 
+     val client = createSupabaseClient(
+         supabaseUrl = SUPABASE_URL,
+diff --git a/app/src/main/java/com/cinematixapp/app/network/CinematixAnalytics.kt b/app/src/main/java/com/cinematixapp/app/network/CinematixAnalytics.kt
+index e5c344c..332c867 100644
+--- a/app/src/main/java/com/cinematixapp/app/network/CinematixAnalytics.kt
++++ b/app/src/main/java/com/cinematixapp/app/network/CinematixAnalytics.kt
+@@ -2,8 +2,8 @@ package com.cinematixapp.app.network
+ 
+ import android.content.Context
+ import android.os.Build
+-import android.provider.Settings
+ import android.util.Log
++import com.cinematixapp.app.BuildConfig
+ import okhttp3.*
+ import okhttp3.MediaType.Companion.toMediaType
+ import okhttp3.RequestBody.Companion.toRequestBody
+@@ -11,10 +11,20 @@ import org.json.JSONObject
+ import java.io.IOException
+ import java.util.UUID
+ 
++/**
++ * نبضة الحضور التي يقرأها لوحة التحكم.
++ *
++ * - عنوان الخدمة والمفتاح يُقرآن من local.properties وقت البناء، لا من المصدر.
++ * - معرّف الجهاز أصبح معرّف تثبيت عشوائياً يُخزَّن محلياً، بدلاً من ANDROID_ID
++ *   الذي كان يربط الاستخدام بجهاز المستخدم عبر التطبيقات.
++ */
+ object CinematixAnalytics {
+     private const val TAG = "CinematixAnalytics"
+-    private const val API_URL = "https://www.cinematix.watch/api/app-analytics"
+-    private const val API_KEY = "cinematix_mobile_app_sec_key_2026"
++    private const val PREFS = "cinematix_analytics"
++    private const val KEY_INSTALL_ID = "install_id"
++
++    private val API_URL: String = BuildConfig.ANALYTICS_URL
++    private val API_KEY: String = BuildConfig.ANALYTICS_KEY
+     private val client = OkHttpClient()
+ 
+     private var lastScreenName: String = "Home"
+@@ -24,18 +34,27 @@ object CinematixAnalytics {
+         "app_sess_${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(6)}"
+     }
+ 
++    private fun installId(context: Context): String {
++        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
++        prefs.getString(KEY_INSTALL_ID, null)?.let { return it }
++        val id = "inst_${UUID.randomUUID()}"
++        prefs.edit().putString(KEY_INSTALL_ID, id).apply()
++        return id
++    }
++
+     fun sendHeartbeat(
+         context: Context,
+         userId: String = "guest",
+         userName: String = "زائر التطبيق",
+         currentScreenName: String = lastScreenName
+     ) {
++        if (API_URL.isEmpty()) return
+         lastScreenName = currentScreenName
+-        
+-        val deviceId = Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID) ?: "android_device"
++
++        val deviceId = installId(context)
+         val deviceModel = "${Build.MANUFACTURER} ${Build.MODEL}"
+         val osVersion = "Android ${Build.VERSION.RELEASE}"
+-        
++
+         // Get app version safely
+         val appVersion = try {
+             val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
+diff --git a/app/src/main/java/com/cinematixapp/app/network/PlayerNetworkManager.kt b/app/src/main/java/com/cinematixapp/app/network/PlayerNetworkManager.kt
+index b5a3afe..d18f479 100644
+--- a/app/src/main/java/com/cinematixapp/app/network/PlayerNetworkManager.kt
++++ b/app/src/main/java/com/cinematixapp/app/network/PlayerNetworkManager.kt
+@@ -6,26 +6,19 @@ import okhttp3.OkHttpClient
+ import java.net.CookieManager
+ import java.net.CookiePolicy
+ import java.util.concurrent.TimeUnit
+-import javax.net.ssl.SSLContext
+-import javax.net.ssl.TrustManager
+-import javax.net.ssl.X509TrustManager
+ 
++/**
++ * عميل الشبكة المستخدم في تشغيل الفيديو.
++ *
++ * ملاحظة أمنية: كان هذا العميل سابقاً يقبل أي شهادة TLS (trust-all + hostnameVerifier
++ * يعيد true دائماً)، أي أن أي طرف على الشبكة كان يستطيع حقن المحتوى. أُزيل ذلك
++ * بالكامل وأصبح التحقق من الشهادات هو التحقق الافتراضي للنظام.
++ */
+ object PlayerNetworkManager {
+     private val cookieManager = CookieManager().apply {
+         setCookiePolicy(CookiePolicy.ACCEPT_ALL)
+     }
+ 
+-    // Trust Manager that accepts all certificates for problematic CDNs
+-    private val trustAllCerts = arrayOf<TrustManager>(object : X509TrustManager {
+-        override fun checkClientTrusted(chain: Array<out java.security.cert.X509Certificate>?, authType: String?) {}
+-        override fun checkServerTrusted(chain: Array<out java.security.cert.X509Certificate>?, authType: String?) {}
+-        override fun getAcceptedIssuers(): Array<java.security.cert.X509Certificate> = arrayOf()
+-    })
+-
+-    private val sslContext = SSLContext.getInstance("SSL").apply {
+-        init(null, trustAllCerts, java.security.SecureRandom())
+-    }
+-
+     val okHttpClient: OkHttpClient by lazy {
+         OkHttpClient.Builder()
+             .cookieJar(JavaNetCookieJar(cookieManager))
+@@ -35,9 +28,13 @@ object PlayerNetworkManager {
+             .followRedirects(true)
+             .followSslRedirects(true)
+             .retryOnConnectionFailure(true)
+-            .sslSocketFactory(sslContext.socketFactory, trustAllCerts[0] as X509TrustManager)
+-            .hostnameVerifier { _, _ -> true }
+-            .connectionSpecs(listOf(ConnectionSpec.MODERN_TLS, ConnectionSpec.COMPATIBLE_TLS, ConnectionSpec.CLEARTEXT))
++            .connectionSpecs(
++                listOf(
++                    ConnectionSpec.MODERN_TLS,
++                    ConnectionSpec.COMPATIBLE_TLS,
++                    ConnectionSpec.CLEARTEXT
++                )
++            )
+             .build()
+     }
+ }
+diff --git a/app/src/main/java/com/cinematixapp/app/ui/account/AccountScreen.kt b/app/src/main/java/com/cinematixapp/app/ui/account/AccountScreen.kt
+index 32cfdd1..17796f9 100644
+--- a/app/src/main/java/com/cinematixapp/app/ui/account/AccountScreen.kt
++++ b/app/src/main/java/com/cinematixapp/app/ui/account/AccountScreen.kt
+@@ -392,16 +392,17 @@ fun AccountScreen(
+                 Spacer(modifier = Modifier.height(114.dp))
+             }
+ 
+-            if (showMoreInfoSheet && selectedContentForSheet != null) {
++            val sheetContent = selectedContentForSheet
++            if (showMoreInfoSheet && sheetContent != null) {
+                 MoreInfoBottomSheet(
+-                    content = selectedContentForSheet!!,
++                    content = sheetContent,
+                     selectedSeason = selectedSeasonForSheet,
+-                    isInMyList = viewModel.isInMyList(context, selectedContentForSheet!!.safeId),
++                    isInMyList = viewModel.isInMyList(context, sheetContent.safeId),
+                     onDismiss = { showMoreInfoSheet = false },
+                     onDetailsClick = {
+                         showMoreInfoSheet = false
+-                        val encodedType = android.net.Uri.encode(selectedContentForSheet!!.type)
+-                        onNavigate("details_screen/${selectedContentForSheet!!.safeId}?contentType=$encodedType")
++                        val encodedType = android.net.Uri.encode(sheetContent.type)
++                        onNavigate("details_screen/${sheetContent.safeId}?contentType=$encodedType")
+                     },
+                     onTrailerClick = { trailerUrl ->
+                         showMoreInfoSheet = false
+@@ -420,7 +421,7 @@ fun AccountScreen(
+                         }
+                     },
+                     onMyListClick = {
+-                        viewModel.toggleMyList(context, selectedContentForSheet!!)
++                        viewModel.toggleMyList(context, sheetContent)
+                     }
+                 )
+             }
+diff --git a/app/src/main/java/com/cinematixapp/app/ui/account/ParentalControlScreen.kt b/app/src/main/java/com/cinematixapp/app/ui/account/ParentalControlScreen.kt
+index 855c84c..08764d8 100644
+--- a/app/src/main/java/com/cinematixapp/app/ui/account/ParentalControlScreen.kt
++++ b/app/src/main/java/com/cinematixapp/app/ui/account/ParentalControlScreen.kt
+@@ -59,7 +59,6 @@ fun ParentalControlScreen(
+     var currentState by remember {
+         mutableStateOf(if (prefs.isKidsModeActive()) ParentalState.KidsHome else ParentalState.Intro)
+     }
+-    var savedPin by remember { mutableStateOf(prefs.getParentalPin() ?: "") }
+     var tempPin by remember { mutableStateOf("") }
+     var errorMessage by remember { mutableStateOf("") }
+ 
+@@ -95,7 +94,6 @@ fun ParentalControlScreen(
+                         onBack = { currentState = ParentalState.CreatePin },
+                         onPinComplete = {
+                             if (it.trim() == tempPin.trim()) {
+-                                savedPin = it.trim()
+                                 prefs.saveParentalPin(it.trim())
+                                 prefs.setKidsModeActive(true)
+                                 currentState = ParentalState.KidsHome
+@@ -114,7 +112,7 @@ fun ParentalControlScreen(
+                         subtitle = "أدخل رمز المرور المكون من 4 أرقام للخروج من واجهة الأطفال",
+                         onBack = { currentState = ParentalState.KidsHome },
+                         onPinComplete = {
+-                            if (it.trim() == savedPin.trim()) {
++                            if (prefs.verifyParentalPin(it.trim())) {
+                                 prefs.setKidsModeActive(false)
+                                 onBack()
+                             } else {
+diff --git a/app/src/main/java/com/cinematixapp/app/ui/account/ProfileViewModel.kt b/app/src/main/java/com/cinematixapp/app/ui/account/ProfileViewModel.kt
+index 7a10e2f..8e1a3a5 100644
+--- a/app/src/main/java/com/cinematixapp/app/ui/account/ProfileViewModel.kt
++++ b/app/src/main/java/com/cinematixapp/app/ui/account/ProfileViewModel.kt
+@@ -6,7 +6,8 @@ import androidx.lifecycle.viewModelScope
+ import com.cinematixapp.app.PreferencesManager
+ import com.cinematixapp.app.data.Content
+ import com.cinematixapp.app.data.PlaybackProgress
+-import com.cinematixapp.app.data.ContentRepository
++import com.cinematixapp.app.data.ContentDataSource
++import com.cinematixapp.app.data.DataSource
+ import com.google.firebase.auth.FirebaseAuth
+ import com.google.firebase.firestore.FirebaseFirestore
+ import kotlinx.coroutines.CancellationException
+@@ -21,7 +22,7 @@ import kotlinx.coroutines.tasks.await
+ 
+ class ProfileViewModel : ViewModel() {
+ 
+-    private val repository = ContentRepository.getInstance()
++    private val repository: ContentDataSource = DataSource.get()
+ 
+     private val _myList = MutableStateFlow<List<Content>>(emptyList())
+     val myList: StateFlow<List<Content>> = _myList.asStateFlow()
+diff --git a/app/src/main/java/com/cinematixapp/app/ui/auth/AuthViewModel.kt b/app/src/main/java/com/cinematixapp/app/ui/auth/AuthViewModel.kt
+index 55ee38d..62bee44 100644
+--- a/app/src/main/java/com/cinematixapp/app/ui/auth/AuthViewModel.kt
++++ b/app/src/main/java/com/cinematixapp/app/ui/auth/AuthViewModel.kt
+@@ -40,15 +40,17 @@ class AuthViewModel : ViewModel() {
+             _authState.value = AuthState.Loading
+             try {
+                 val result = auth.signInWithEmailAndPassword(email, pass).await()
+-                
++                val user = result.user
++                    ?: throw IllegalStateException("auth-user-missing")
++
+                 // Fetch Admin Status from Firestore
+-                val userDoc = FirebaseFirestore.getInstance().collection("users").document(result.user!!.uid).get().await()
++                val userDoc = FirebaseFirestore.getInstance().collection("users").document(user.uid).get().await()
+                 val isAdmin = userDoc.getBoolean("isAdmin") ?: false
+                 val prefs = PreferencesManager.getInstance(context)
+                 prefs.saveAdminStatus(isAdmin)
+                 
+-                _currentUser.value = result.user
+-                _authState.value = AuthState.Success(result.user)
++                _currentUser.value = user
++                _authState.value = AuthState.Success(user)
+             } catch (e: CancellationException) {
+                 throw e
+             } catch (e: Exception) {
+@@ -81,7 +83,9 @@ class AuthViewModel : ViewModel() {
+                     "isAdmin" to false, // Default for new users
+                     "createdAt" to com.google.firebase.Timestamp.now()
+                 )
+-                FirebaseFirestore.getInstance().collection("users").document(result.user!!.uid).set(userData).await()
++                val newUser = result.user
++                    ?: throw IllegalStateException("auth-user-missing")
++                FirebaseFirestore.getInstance().collection("users").document(newUser.uid).set(userData).await()
+                 
+                 val prefs = PreferencesManager.getInstance(context)
+                 prefs.saveAdminStatus(false)
+diff --git a/app/src/main/java/com/cinematixapp/app/ui/coming_soon/ComingSoonScreen.kt b/app/src/main/java/com/cinematixapp/app/ui/coming_soon/ComingSoonScreen.kt
+index 1c2636e..98773c5 100644
+--- a/app/src/main/java/com/cinematixapp/app/ui/coming_soon/ComingSoonScreen.kt
++++ b/app/src/main/java/com/cinematixapp/app/ui/coming_soon/ComingSoonScreen.kt
+@@ -121,21 +121,22 @@ fun ComingSoonScreen(
+         }
+     }
+ 
+-    if (showMoreInfoSheet && selectedContentForSheet != null) {
++    val sheetContent = selectedContentForSheet
++    if (showMoreInfoSheet && sheetContent != null) {
+         MoreInfoBottomSheet(
+-            content = selectedContentForSheet!!,
+-            isInMyList = viewModel.isInMyList(selectedContentForSheet!!.safeId),
++            content = sheetContent,
++            isInMyList = viewModel.isInMyList(sheetContent.safeId),
+             onDismiss = { showMoreInfoSheet = false },
+             onDetailsClick = {
+                 showMoreInfoSheet = false
+-                onDetailsClick(selectedContentForSheet!!.safeId, selectedContentForSheet!!.type)
++                onDetailsClick(sheetContent.safeId, sheetContent.type)
+             },
+             onTrailerClick = { trailerUrl ->
+                 showMoreInfoSheet = false
+-                onPlayClick(selectedContentForSheet!!.safeId, "trailer")
++                onPlayClick(sheetContent.safeId, "trailer")
+             },
+             onMyListClick = {
+-                viewModel.toggleMyList(selectedContentForSheet!!)
++                viewModel.toggleMyList(sheetContent)
+             }
+         )
+     }
+diff --git a/app/src/main/java/com/cinematixapp/app/ui/components/HeroSection.kt b/app/src/main/java/com/cinematixapp/app/ui/components/HeroSection.kt
+index 3c8d89b..18ef29a 100644
+--- a/app/src/main/java/com/cinematixapp/app/ui/components/HeroSection.kt
++++ b/app/src/main/java/com/cinematixapp/app/ui/components/HeroSection.kt
+@@ -263,16 +263,18 @@ fun FeaturedHeroPager(
+                     icon = buttonIcon,
+                     onClick = {
+                         if (isSoonWithPromo) {
+-                            val url = currentContent.trailerUrl!!
+-                            if (url.contains("youtube.com") || url.contains("youtu.be")) {
+-                                try {
+-                                    val intent = Intent(Intent.ACTION_VIEW, url.toUri())
+-                                    context.startActivity(intent)
+-                                } catch (_: Exception) {
+-                                    Toast.makeText(context, "لا يمكن فتح الرابط", Toast.LENGTH_SHORT).show()
++                            val url = currentContent.trailerUrl
++                            if (!url.isNullOrEmpty()) {
++                                if (url.contains("youtube.com") || url.contains("youtu.be")) {
++                                    try {
++                                        val intent = Intent(Intent.ACTION_VIEW, url.toUri())
++                                        context.startActivity(intent)
++                                    } catch (_: Exception) {
++                                        Toast.makeText(context, "لا يمكن فتح الرابط", Toast.LENGTH_SHORT).show()
++                                    }
++                                } else {
++                                    onPlayTrailer(url)
+                                 }
+-                            } else {
+-                                onPlayTrailer(url)
+                             }
+                         } else {
+                             handleAction()
+diff --git a/app/src/main/java/com/cinematixapp/app/ui/details/DetailsScreen.kt b/app/src/main/java/com/cinematixapp/app/ui/details/DetailsScreen.kt
+index cf8ac26..292d8f8 100644
+--- a/app/src/main/java/com/cinematixapp/app/ui/details/DetailsScreen.kt
++++ b/app/src/main/java/com/cinematixapp/app/ui/details/DetailsScreen.kt
+@@ -420,10 +420,11 @@ fun DetailsScreen(
+ 
+             // Shared Overlays (Dialogs & Sheets)
+             (uiState as? DetailsUiState.Success)?.let { state ->
+-                if (showSeasonSelection && selectedSeason != null) {
++                val seasonForOverlay = selectedSeason
++                if (showSeasonSelection && seasonForOverlay != null) {
+                     FullSeasonSelectionOverlay(
+                         seasons = state.content.seasons,
+-                        selectedSeason = selectedSeason!!,
++                        selectedSeason = seasonForOverlay,
+                         onSeasonSelect = {
+                             viewModel.selectSeason(it)
+                             showSeasonSelection = false
+@@ -435,10 +436,11 @@ fun DetailsScreen(
+                     )
+                 }
+ 
+-                if (showEpisodeSheet && selectedEpisodeForSheet != null) {
+-                    val hasDownloadServers = selectedEpisodeForSheet!!.servers.any { it.isActive && it.downloadUrl.isNotEmpty() }
++                val episodeForSheet = selectedEpisodeForSheet
++                if (showEpisodeSheet && episodeForSheet != null) {
++                    val hasDownloadServers = episodeForSheet.servers.any { it.isActive && it.downloadUrl.isNotEmpty() }
+                     EpisodeBottomSheet(
+-                        episode = selectedEpisodeForSheet!!,
++                        episode = episodeForSheet,
+                         seriesBackdrop = state.content.backdrop,
+                         hasDownloadServers = hasDownloadServers,
+                         dynamicColorsEnabled = isDynamicColorsEnabled,
+@@ -447,21 +449,21 @@ fun DetailsScreen(
+                         onPlay = {
+                             showEpisodeSheet = false
+                             onServersReady(
+-                                selectedEpisodeForSheet!!.servers,
+-                                selectedEpisodeForSheet!!.title,
++                                episodeForSheet.servers,
++                                episodeForSheet.title,
+                                 TdmAction.WATCH,
+                                 false,
+-                                selectedEpisodeForSheet!!.safeId
++                                episodeForSheet.safeId
+                             )
+                         },
+                         onDownload = {
+                             showEpisodeSheet = false
+                             onServersReady(
+-                                selectedEpisodeForSheet!!.servers,
+-                                selectedEpisodeForSheet!!.title,
++                                episodeForSheet.servers,
++                                episodeForSheet.title,
+                                 TdmAction.DOWNLOAD,
+                                 false,
+-                                selectedEpisodeForSheet!!.safeId
++                                episodeForSheet.safeId
+                             )
+                         },
+                         onReport = {
+diff --git a/app/src/main/java/com/cinematixapp/app/ui/details/DetailsViewModel.kt b/app/src/main/java/com/cinematixapp/app/ui/details/DetailsViewModel.kt
+index 0a624b7..e2752a2 100644
+--- a/app/src/main/java/com/cinematixapp/app/ui/details/DetailsViewModel.kt
++++ b/app/src/main/java/com/cinematixapp/app/ui/details/DetailsViewModel.kt
+@@ -50,7 +50,7 @@ class DetailsViewModel(
+         private val sessionEpisodesCache = mutableMapOf<String, List<Episode>>()
+     }
+ 
+-    private val repository = ContentRepository.getInstance()
++    private val repository: ContentDataSource = DataSource.get()
+ 
+     private val contentId: String? = contentIdFromFactory ?: savedStateHandle["contentId"]
+ 
+@@ -147,8 +147,9 @@ class DetailsViewModel(
+             return fallback
+         }
+ 
+-        if (backdropUrl == lastBackdropForPalette && cachedPalette != null) {
+-            return cachedPalette!!
++        val cached = cachedPalette
++        if (backdropUrl == lastBackdropForPalette && cached != null) {
++            return cached
+         }
+ 
+         return withContext(Dispatchers.IO) {
+@@ -356,7 +357,7 @@ class DetailsViewModel(
+         detailsJob?.cancel()
+         detailsJob = viewModelScope.launch {
+             val adminStatus = _isAdmin.value
+-            val cachedContent = repository.getContentFromCache(id) ?: repository.getSnapshotForContentId(id)?.toObject(Content::class.java)?.apply { this.id = id }
++            val cachedContent = repository.getContentByIdFromCache(id)
+             val cachedEpisodes = repository.getEpisodesFromCache(id) ?: lastFetchedEpisodes
+ 
+             if (cachedContent != null && cachedContent.shouldDisplay(adminStatus)) {
+diff --git a/app/src/main/java/com/cinematixapp/app/ui/details/MovieDetailsContent.kt b/app/src/main/java/com/cinematixapp/app/ui/details/MovieDetailsContent.kt
+index b9c7adf..53c9f46 100644
+--- a/app/src/main/java/com/cinematixapp/app/ui/details/MovieDetailsContent.kt
++++ b/app/src/main/java/com/cinematixapp/app/ui/details/MovieDetailsContent.kt
+@@ -239,7 +239,7 @@ fun MovieDetailsContent(
+                                         shape = RoundedCornerShape(4.dp)
+                                     ) {
+                                         Text(
+-                                            text = content.ageRating!!,
++                                            text = content.ageRating.orEmpty(),
+                                             color = Color.White,
+                                             fontSize = 11.sp,
+                                             fontWeight = FontWeight.Bold,
+@@ -760,7 +760,7 @@ fun MovieDetailsContent(
+                                 )
+                                 Spacer(Modifier.height(4.dp))
+                                 Text(
+-                                    text = content.ageRating!!,
++                                    text = content.ageRating.orEmpty(),
+                                     color = Color.Gray,
+                                     fontSize = 14.sp
+                                 )
+diff --git a/app/src/main/java/com/cinematixapp/app/ui/details/SeriesDetailsContent.kt b/app/src/main/java/com/cinematixapp/app/ui/details/SeriesDetailsContent.kt
+index 19019af..7a7eeaf 100644
+--- a/app/src/main/java/com/cinematixapp/app/ui/details/SeriesDetailsContent.kt
++++ b/app/src/main/java/com/cinematixapp/app/ui/details/SeriesDetailsContent.kt
+@@ -297,7 +297,7 @@ fun SeriesDetailsContent(
+                                         shape = RoundedCornerShape(4.dp)
+                                     ) {
+                                         Text(
+-                                            text = content.ageRating!!,
++                                            text = content.ageRating.orEmpty(),
+                                             color = Color.White,
+                                             fontSize = 11.sp,
+                                             fontWeight = FontWeight.Bold,
+@@ -684,7 +684,7 @@ fun SeriesDetailsContent(
+                             icon = Icons.Default.PlayCircleFilled,
+                             label = "الإعلان",
+                             onClick = {
+-                                onPlayClick(effectiveAdLink!!, "trailer", null)
++                                effectiveAdLink?.let { onPlayClick(it, "trailer", null) }
+                             }
+                         )
+                     }
+@@ -1036,7 +1036,7 @@ fun SeriesDetailsContent(
+                                     )
+                                     Spacer(Modifier.height(4.dp))
+                                     Text(
+-                                        text = content.ageRating!!,
++                                        text = content.ageRating.orEmpty(),
+                                         color = Color.Gray,
+                                         fontSize = 14.sp
+                                     )
+diff --git a/app/src/main/java/com/cinematixapp/app/ui/details/components/TrailersSection.kt b/app/src/main/java/com/cinematixapp/app/ui/details/components/TrailersSection.kt
+index 2425703..fd3acd4 100644
+--- a/app/src/main/java/com/cinematixapp/app/ui/details/components/TrailersSection.kt
++++ b/app/src/main/java/com/cinematixapp/app/ui/details/components/TrailersSection.kt
+@@ -151,7 +151,7 @@ fun TrailerCard(
+                         .padding(horizontal = 6.dp, vertical = 2.dp)
+                 ) {
+                     Text(
+-                        text = trailer.duration!!,
++                        text = trailer.duration.orEmpty(),
+                         color = Color.White,
+                         fontSize = 10.sp,
+                         fontWeight = FontWeight.Bold
+diff --git a/app/src/main/java/com/cinematixapp/app/ui/exploremore/ExploreMoreViewModel.kt b/app/src/main/java/com/cinematixapp/app/ui/exploremore/ExploreMoreViewModel.kt
+index 43f3287..89db03c 100644
+--- a/app/src/main/java/com/cinematixapp/app/ui/exploremore/ExploreMoreViewModel.kt
++++ b/app/src/main/java/com/cinematixapp/app/ui/exploremore/ExploreMoreViewModel.kt
+@@ -4,7 +4,8 @@ import androidx.lifecycle.ViewModel
+ import androidx.lifecycle.ViewModelProvider
+ import androidx.lifecycle.viewModelScope
+ import com.cinematixapp.app.data.Content
+-import com.cinematixapp.app.data.ContentRepository
++import com.cinematixapp.app.data.ContentDataSource
++import com.cinematixapp.app.data.DataSource
+ import com.cinematixapp.app.data.UiState
+ import kotlinx.coroutines.Job
+ import kotlinx.coroutines.flow.*
+@@ -17,7 +18,7 @@ class ExploreMoreViewModel(
+     private val ramadanMode: Boolean = false,
+     private val preferencesManager: com.cinematixapp.app.PreferencesManager? = null
+ ) : ViewModel() {
+-    private val repository = ContentRepository.getInstance()
++    private val repository: ContentDataSource = DataSource.get()
+ 
+     private val _uiState = MutableStateFlow<UiState>(UiState.Loading)
+     val uiState: StateFlow<UiState> = _uiState.asStateFlow()
+diff --git a/app/src/main/java/com/cinematixapp/app/ui/home/HomeScreen.kt b/app/src/main/java/com/cinematixapp/app/ui/home/HomeScreen.kt
+index 4f77bb7..83b00ce 100644
+--- a/app/src/main/java/com/cinematixapp/app/ui/home/HomeScreen.kt
++++ b/app/src/main/java/com/cinematixapp/app/ui/home/HomeScreen.kt
+@@ -203,15 +203,16 @@ fun HomeScreen(
+         }
+     }
+ 
+-    if (showMoreInfoSheet && selectedContentForSheet != null) {
++    val sheetContent = selectedContentForSheet
++    if (showMoreInfoSheet && sheetContent != null) {
+         MoreInfoBottomSheet(
+-            content = selectedContentForSheet!!,
++            content = sheetContent,
+             selectedSeason = selectedSeasonForSheet,
+-            isInMyList = viewModel.isInMyList(selectedContentForSheet!!.safeId),
++            isInMyList = viewModel.isInMyList(sheetContent.safeId),
+             onDismiss = { showMoreInfoSheet = false },
+             onDetailsClick = {
+                 showMoreInfoSheet = false
+-                onDetailsClick(selectedContentForSheet!!.safeId, selectedContentForSheet!!.type)
++                onDetailsClick(sheetContent.safeId, sheetContent.type)
+             },
+             onTrailerClick = { trailerUrl ->
+                 showMoreInfoSheet = false
+@@ -231,7 +232,7 @@ fun HomeScreen(
+                 }
+             },
+             onMyListClick = {
+-                viewModel.toggleMyList(selectedContentForSheet!!)
++                viewModel.toggleMyList(sheetContent)
+             }
+         )
+     }
+diff --git a/app/src/main/java/com/cinematixapp/app/ui/home/HomeViewModel.kt b/app/src/main/java/com/cinematixapp/app/ui/home/HomeViewModel.kt
+index aa2ca90..6498fd0 100644
+--- a/app/src/main/java/com/cinematixapp/app/ui/home/HomeViewModel.kt
++++ b/app/src/main/java/com/cinematixapp/app/ui/home/HomeViewModel.kt
+@@ -13,7 +13,8 @@ import kotlinx.coroutines.coroutineScope
+ import kotlinx.coroutines.withContext
+ import com.cinematixapp.app.data.Episode
+ import com.cinematixapp.app.data.Server
+-import com.cinematixapp.app.data.ContentRepository
++import com.cinematixapp.app.data.ContentDataSource
++import com.cinematixapp.app.data.DataSource
+ import com.cinematixapp.app.data.UiState
+ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.Job
+@@ -46,7 +47,7 @@ data class PlaybackSessionData(
+ )
+ 
+ class HomeViewModel : ViewModel() {
+-    private val repository = ContentRepository.getInstance()
++    private val repository: ContentDataSource = DataSource.get()
+     private var prioritizeJob: Job? = null
+     private var heroObserveJob: Job? = null
+     private var top10ObserveJob: Job? = null
+@@ -564,17 +565,14 @@ class HomeViewModel : ViewModel() {
+                 }
+ 
+                 // Now launch specific fetches concurrently
+-                val pinnedTask = async { repository.fetchSettingsDocumentFromServer("pinned") }
+-                val siteTask = async { repository.fetchSettingsDocumentFromServer("site") }
++                val pinnedTask = async { repository.fetchPinnedDocumentFromServer() }
++                val siteTask = async { repository.fetchTop10DocumentFromServer() }
+                 val sectionsTask = async { repository.fetchHomeSectionsFromServer("home") }
+ 
+                 // Process pinned (Hero) as soon as it's ready
+                 launch {
+-                    val pinnedSnap = pinnedTask.await()
+-                    val pinnedDoc = try {
+-                        pinnedSnap?.toObject(com.cinematixapp.app.data.PinnedDocument::class.java)
+-                    } catch (_: Exception) { null }
+-                    
++                    val pinnedDoc = pinnedTask.await()
++
+                     val heroItemsConfig = pinnedDoc?.getItemsForPage("home") ?: emptyList()
+                     if (heroItemsConfig.isNotEmpty() && allContent.isNotEmpty()) {
+                         val heroItems = heroItemsConfig.mapNotNull { pinned ->
+@@ -590,11 +588,8 @@ class HomeViewModel : ViewModel() {
+ 
+                 // Process site (Top 10) as soon as it's ready
+                 launch {
+-                    val siteSnap = siteTask.await()
+-                    val top10Ids = try {
+-                        siteSnap?.toObject(com.cinematixapp.app.data.Top10Document::class.java)
+-                            ?.getItemsForPage("home")?.map { it.safeContentId } ?: emptyList()
+-                    } catch (_: Exception) { emptyList() }
++                    val top10Doc = siteTask.await()
++                    val top10Ids = top10Doc?.getItemsForPage("home")?.map { it.safeContentId } ?: emptyList()
+                     
+                     if (top10Ids.isNotEmpty() && allContent.isNotEmpty()) {
+                         val top10Items = top10Ids.mapNotNull { id ->
+diff --git a/app/src/main/java/com/cinematixapp/app/ui/kids/KidsScreen.kt b/app/src/main/java/com/cinematixapp/app/ui/kids/KidsScreen.kt
+index 581064a..20a41df 100644
+--- a/app/src/main/java/com/cinematixapp/app/ui/kids/KidsScreen.kt
++++ b/app/src/main/java/com/cinematixapp/app/ui/kids/KidsScreen.kt
+@@ -111,21 +111,22 @@ fun KidsScreen(
+             }
+         }
+ 
+-        if (showMoreInfoSheet && selectedContentForSheet != null) {
++        val sheetContent = selectedContentForSheet
++        if (showMoreInfoSheet && sheetContent != null) {
+             MoreInfoBottomSheet(
+-                content = selectedContentForSheet!!,
+-                isInMyList = viewModel.isInMyList(selectedContentForSheet!!.safeId),
++                content = sheetContent,
++                isInMyList = viewModel.isInMyList(sheetContent.safeId),
+                 onDismiss = { showMoreInfoSheet = false },
+                 onDetailsClick = {
+                     showMoreInfoSheet = false
+-                    onDetailsClick(selectedContentForSheet!!.safeId, selectedContentForSheet!!.type)
++                    onDetailsClick(sheetContent.safeId, sheetContent.type)
+                 },
+                 onTrailerClick = { trailerUrl ->
+                     showMoreInfoSheet = false
+-                    onPlayClick(selectedContentForSheet!!.safeId, "trailer")
++                    onPlayClick(sheetContent.safeId, "trailer")
+                 },
+                 onMyListClick = {
+-                    viewModel.toggleMyList(selectedContentForSheet!!)
++                    viewModel.toggleMyList(sheetContent)
+                 }
+             )
+     }
+diff --git a/app/src/main/java/com/cinematixapp/app/ui/kids/KidsViewModel.kt b/app/src/main/java/com/cinematixapp/app/ui/kids/KidsViewModel.kt
+index 876a0f9..dc6d001 100644
+--- a/app/src/main/java/com/cinematixapp/app/ui/kids/KidsViewModel.kt
++++ b/app/src/main/java/com/cinematixapp/app/ui/kids/KidsViewModel.kt
+@@ -3,7 +3,8 @@ package com.cinematixapp.app.ui.kids
+ import androidx.lifecycle.ViewModel
+ import androidx.lifecycle.viewModelScope
+ import com.cinematixapp.app.data.Content
+-import com.cinematixapp.app.data.ContentRepository
++import com.cinematixapp.app.data.ContentDataSource
++import com.cinematixapp.app.data.DataSource
+ import com.cinematixapp.app.data.UiState
+ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.flow.MutableStateFlow
+@@ -12,7 +13,7 @@ import kotlinx.coroutines.flow.asStateFlow
+ import kotlinx.coroutines.launch
+ 
+ class KidsViewModel : ViewModel() {
+-    private val repository = ContentRepository.getInstance()
++    private val repository: ContentDataSource = DataSource.get()
+     private var prefs: com.cinematixapp.app.PreferencesManager? = null
+ 
+     fun setPreferencesManager(preferencesManager: com.cinematixapp.app.PreferencesManager) {
+diff --git a/app/src/main/java/com/cinematixapp/app/ui/movies/MoviesScreen.kt b/app/src/main/java/com/cinematixapp/app/ui/movies/MoviesScreen.kt
+index 0a8b496..7ccaa17 100644
+--- a/app/src/main/java/com/cinematixapp/app/ui/movies/MoviesScreen.kt
++++ b/app/src/main/java/com/cinematixapp/app/ui/movies/MoviesScreen.kt
+@@ -112,21 +112,22 @@ fun MoviesScreen(
+             }
+         }
+ 
+-        if (showMoreInfoSheet && selectedContentForSheet != null) {
++        val sheetContent = selectedContentForSheet
++        if (showMoreInfoSheet && sheetContent != null) {
+             MoreInfoBottomSheet(
+-                content = selectedContentForSheet!!,
+-                isInMyList = viewModel.isInMyList(selectedContentForSheet!!.safeId),
++                content = sheetContent,
++                isInMyList = viewModel.isInMyList(sheetContent.safeId),
+                 onDismiss = { showMoreInfoSheet = false },
+                 onDetailsClick = {
+                     showMoreInfoSheet = false
+-                    onDetailsClick(selectedContentForSheet!!.safeId, selectedContentForSheet!!.type)
++                    onDetailsClick(sheetContent.safeId, sheetContent.type)
+                 },
+                 onTrailerClick = { trailerUrl ->
+                     showMoreInfoSheet = false
+-                    onPlayClick(selectedContentForSheet!!.safeId, "trailer")
++                    onPlayClick(sheetContent.safeId, "trailer")
+                 },
+                 onMyListClick = {
+-                    viewModel.toggleMyList(selectedContentForSheet!!)
++                    viewModel.toggleMyList(sheetContent)
+                 }
+             )
+     }
+diff --git a/app/src/main/java/com/cinematixapp/app/ui/movies/MoviesViewModel.kt b/app/src/main/java/com/cinematixapp/app/ui/movies/MoviesViewModel.kt
+index 200c744..dce8c0a 100644
+--- a/app/src/main/java/com/cinematixapp/app/ui/movies/MoviesViewModel.kt
++++ b/app/src/main/java/com/cinematixapp/app/ui/movies/MoviesViewModel.kt
+@@ -3,7 +3,8 @@ package com.cinematixapp.app.ui.movies
+ import androidx.lifecycle.ViewModel
+ import androidx.lifecycle.viewModelScope
+ import com.cinematixapp.app.data.Content
+-import com.cinematixapp.app.data.ContentRepository
++import com.cinematixapp.app.data.ContentDataSource
++import com.cinematixapp.app.data.DataSource
+ import com.cinematixapp.app.data.UiState
+ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.Job
+@@ -11,7 +12,7 @@ import kotlinx.coroutines.flow.*
+ import kotlinx.coroutines.launch
+ 
+ class MoviesViewModel : ViewModel() {
+-    private val repository = ContentRepository.getInstance()
++    private val repository: ContentDataSource = DataSource.get()
+     private var observeJob: Job? = null
+     private var prefs: com.cinematixapp.app.PreferencesManager? = null
+ 
+diff --git a/app/src/main/java/com/cinematixapp/app/ui/player/PlayerViewModel.kt b/app/src/main/java/com/cinematixapp/app/ui/player/PlayerViewModel.kt
+index 0523690..7c06c39 100644
+--- a/app/src/main/java/com/cinematixapp/app/ui/player/PlayerViewModel.kt
++++ b/app/src/main/java/com/cinematixapp/app/ui/player/PlayerViewModel.kt
+@@ -11,7 +11,8 @@ import androidx.lifecycle.viewModelScope
+ import com.cinematixapp.app.PreferencesManager
+ import com.cinematixapp.app.R
+ import com.cinematixapp.app.data.Content
+-import com.cinematixapp.app.data.ContentRepository
++import com.cinematixapp.app.data.ContentDataSource
++import com.cinematixapp.app.data.DataSource
+ import com.cinematixapp.app.data.Episode
+ import com.cinematixapp.app.data.PlaybackProgress
+ import com.cinematixapp.app.data.Server
+@@ -60,7 +61,7 @@ sealed class PlayerUiState {
+ 
+ @SuppressLint("StaticFieldLeak") // تم السماح بها لأننا نستخدم Application Context فقط
+ class PlayerViewModel : ViewModel() {
+-    private val repository = ContentRepository.getInstance()
++    private val repository: ContentDataSource = DataSource.get()
+     private var prefs: PreferencesManager? = null
+     private var appContext: Context? = null
+ 
+diff --git a/app/src/main/java/com/cinematixapp/app/ui/ramadan/RamadanScreen.kt b/app/src/main/java/com/cinematixapp/app/ui/ramadan/RamadanScreen.kt
+index e748e59..cc80f01 100644
+--- a/app/src/main/java/com/cinematixapp/app/ui/ramadan/RamadanScreen.kt
++++ b/app/src/main/java/com/cinematixapp/app/ui/ramadan/RamadanScreen.kt
+@@ -116,21 +116,22 @@ fun RamadanScreen(
+         }
+     }
+ 
+-    if (showMoreInfoSheet && selectedContentForSheet != null) {
++    val sheetContent = selectedContentForSheet
++    if (showMoreInfoSheet && sheetContent != null) {
+         MoreInfoBottomSheet(
+-            content = selectedContentForSheet!!,
+-            isInMyList = viewModel.isInMyList(selectedContentForSheet!!.safeId),
++            content = sheetContent,
++            isInMyList = viewModel.isInMyList(sheetContent.safeId),
+             onDismiss = { showMoreInfoSheet = false },
+             onDetailsClick = {
+                 showMoreInfoSheet = false
+-                onDetailsClick(selectedContentForSheet!!.safeId, selectedContentForSheet!!.type)
++                onDetailsClick(sheetContent.safeId, sheetContent.type)
+             },
+             onTrailerClick = { trailerUrl ->
+                 showMoreInfoSheet = false
+-                onPlayClick(selectedContentForSheet!!.safeId, "trailer")
++                onPlayClick(sheetContent.safeId, "trailer")
+             },
+             onMyListClick = {
+-                viewModel.toggleMyList(selectedContentForSheet!!)
++                viewModel.toggleMyList(sheetContent)
+             }
+         )
+     }
+diff --git a/app/src/main/java/com/cinematixapp/app/ui/ramadan/RamadanViewModel.kt b/app/src/main/java/com/cinematixapp/app/ui/ramadan/RamadanViewModel.kt
+index 86fb889..6764289 100644
+--- a/app/src/main/java/com/cinematixapp/app/ui/ramadan/RamadanViewModel.kt
++++ b/app/src/main/java/com/cinematixapp/app/ui/ramadan/RamadanViewModel.kt
+@@ -3,7 +3,8 @@ package com.cinematixapp.app.ui.ramadan
+ import androidx.lifecycle.ViewModel
+ import androidx.lifecycle.viewModelScope
+ import com.cinematixapp.app.data.Content
+-import com.cinematixapp.app.data.ContentRepository
++import com.cinematixapp.app.data.ContentDataSource
++import com.cinematixapp.app.data.DataSource
+ import com.cinematixapp.app.data.UiState
+ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.flow.MutableStateFlow
+@@ -12,7 +13,7 @@ import kotlinx.coroutines.flow.asStateFlow
+ import kotlinx.coroutines.launch
+ 
+ class RamadanViewModel : ViewModel() {
+-    private val repository = ContentRepository.getInstance()
++    private val repository: ContentDataSource = DataSource.get()
+     private var prefs: com.cinematixapp.app.PreferencesManager? = null
+ 
+     fun setPreferencesManager(preferencesManager: com.cinematixapp.app.PreferencesManager) {
+diff --git a/app/src/main/java/com/cinematixapp/app/ui/search/SearchViewModel.kt b/app/src/main/java/com/cinematixapp/app/ui/search/SearchViewModel.kt
+index bb3d414..abf87db 100644
+--- a/app/src/main/java/com/cinematixapp/app/ui/search/SearchViewModel.kt
++++ b/app/src/main/java/com/cinematixapp/app/ui/search/SearchViewModel.kt
+@@ -3,7 +3,8 @@ package com.cinematixapp.app.ui.search
+ import androidx.lifecycle.ViewModel
+ import androidx.lifecycle.viewModelScope
+ import com.cinematixapp.app.data.Content
+-import com.cinematixapp.app.data.ContentRepository
++import com.cinematixapp.app.data.ContentDataSource
++import com.cinematixapp.app.data.DataSource
+ import com.cinematixapp.app.utils.SearchUtils
+ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.Job
+@@ -15,7 +16,7 @@ import kotlinx.coroutines.launch
+ import kotlinx.coroutines.withContext
+ 
+ class SearchViewModel : ViewModel() {
+-    private val repository = ContentRepository.getInstance()
++    private val repository: ContentDataSource = DataSource.get()
+ 
+     private val _searchQuery = MutableStateFlow("")
+     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+diff --git a/app/src/main/java/com/cinematixapp/app/ui/series/SeriesScreen.kt b/app/src/main/java/com/cinematixapp/app/ui/series/SeriesScreen.kt
+index c2f3587..5701d9c 100644
+--- a/app/src/main/java/com/cinematixapp/app/ui/series/SeriesScreen.kt
++++ b/app/src/main/java/com/cinematixapp/app/ui/series/SeriesScreen.kt
+@@ -112,21 +112,22 @@ fun SeriesScreen(
+         }
+     }
+ 
+-    if (showMoreInfoSheet && selectedContentForSheet != null) {
++    val sheetContent = selectedContentForSheet
++    if (showMoreInfoSheet && sheetContent != null) {
+         MoreInfoBottomSheet(
+-            content = selectedContentForSheet!!,
+-            isInMyList = viewModel.isInMyList(selectedContentForSheet!!.safeId),
++            content = sheetContent,
++            isInMyList = viewModel.isInMyList(sheetContent.safeId),
+             onDismiss = { showMoreInfoSheet = false },
+             onDetailsClick = {
+                 showMoreInfoSheet = false
+-                onDetailsClick(selectedContentForSheet!!.safeId, selectedContentForSheet!!.type)
++                onDetailsClick(sheetContent.safeId, sheetContent.type)
+             },
+             onTrailerClick = { trailerUrl ->
+                 showMoreInfoSheet = false
+-                onPlayClick(selectedContentForSheet!!.safeId, "trailer")
++                onPlayClick(sheetContent.safeId, "trailer")
+             },
+             onMyListClick = {
+-                viewModel.toggleMyList(selectedContentForSheet!!)
++                viewModel.toggleMyList(sheetContent)
+             }
+         )
+     }
+diff --git a/app/src/main/java/com/cinematixapp/app/ui/series/SeriesViewModel.kt b/app/src/main/java/com/cinematixapp/app/ui/series/SeriesViewModel.kt
+index a75876c..59cbd2b 100644
+--- a/app/src/main/java/com/cinematixapp/app/ui/series/SeriesViewModel.kt
++++ b/app/src/main/java/com/cinematixapp/app/ui/series/SeriesViewModel.kt
+@@ -3,7 +3,8 @@ package com.cinematixapp.app.ui.series
+ import androidx.lifecycle.ViewModel
+ import androidx.lifecycle.viewModelScope
+ import com.cinematixapp.app.data.Content
+-import com.cinematixapp.app.data.ContentRepository
++import com.cinematixapp.app.data.ContentDataSource
++import com.cinematixapp.app.data.DataSource
+ import com.cinematixapp.app.data.UiState
+ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.Job
+@@ -13,7 +14,7 @@ import kotlinx.coroutines.flow.asStateFlow
+ import kotlinx.coroutines.launch
+ 
+ class SeriesViewModel : ViewModel() {
+-    private val repository = ContentRepository.getInstance()
++    private val repository: ContentDataSource = DataSource.get()
+     private var observeJob: Job? = null
+     private var prefs: com.cinematixapp.app.PreferencesManager? = null
+ 
+diff --git a/app/src/main/java/com/cinematixapp/app/ui/settings_and_info/SettingsScreen.kt b/app/src/main/java/com/cinematixapp/app/ui/settings_and_info/SettingsScreen.kt
+index a7be351..937dc10 100644
+--- a/app/src/main/java/com/cinematixapp/app/ui/settings_and_info/SettingsScreen.kt
++++ b/app/src/main/java/com/cinematixapp/app/ui/settings_and_info/SettingsScreen.kt
+@@ -35,7 +35,8 @@ import androidx.lifecycle.viewModelScope
+ import androidx.lifecycle.viewmodel.compose.viewModel
+ import com.cinematixapp.app.PreferencesManager
+ import com.cinematixapp.app.data.CinematixCacheManager
+-import com.cinematixapp.app.data.ContentRepository
++import com.cinematixapp.app.data.ContentDataSource
++import com.cinematixapp.app.data.DataSource
+ import com.cinematixapp.app.data.SiteSettings
+ import androidx.annotation.OptIn
+ import androidx.media3.common.util.UnstableApi
+@@ -55,7 +56,7 @@ import java.io.File
+ import java.util.Locale
+ 
+ class SettingsViewModel : ViewModel() {
+-    private val repository = ContentRepository.getInstance()
++    private val repository: ContentDataSource = DataSource.get()
+     private var prefs: PreferencesManager? = null
+     private var lastSettings: SiteSettings? = null
+ 
+@@ -140,7 +141,7 @@ class SettingsViewModel : ViewModel() {
+                 context.imageLoader.memoryCache?.clear()
+ 
+                 // 3. مسح كاش البيانات (ContentRepository)
+-                ContentRepository.getInstance().clearCache()
++                DataSource.get().clearCache()
+ 
+                 // 4. حذف محتويات المجلد بالكامل
+                 val success = context.cacheDir?.deleteRecursively() ?: false
+diff --git a/app/src/main/java/com/cinematixapp/app/ui/viewall/ViewAllViewModel.kt b/app/src/main/java/com/cinematixapp/app/ui/viewall/ViewAllViewModel.kt
+index 16114c2..c356f42 100644
+--- a/app/src/main/java/com/cinematixapp/app/ui/viewall/ViewAllViewModel.kt
++++ b/app/src/main/java/com/cinematixapp/app/ui/viewall/ViewAllViewModel.kt
+@@ -4,7 +4,8 @@ import androidx.lifecycle.ViewModel
+ import androidx.lifecycle.ViewModelProvider
+ import androidx.lifecycle.viewModelScope
+ import com.cinematixapp.app.data.Content
+-import com.cinematixapp.app.data.ContentRepository
++import com.cinematixapp.app.data.ContentDataSource
++import com.cinematixapp.app.data.DataSource
+ import com.cinematixapp.app.data.UiState
+ import kotlinx.coroutines.flow.*
+ import kotlinx.coroutines.launch
+@@ -21,7 +22,7 @@ class ViewAllViewModel(
+     private val contentType: String? = "automatic",
+     private val selectedContentIds: List<String>? = null
+ ) : ViewModel() {
+-    private val repository = ContentRepository.getInstance()
++    private val repository: ContentDataSource = DataSource.get()
+     private val baseInitialContent: List<Content> = initialContent
+ 
+     private val _uiState = MutableStateFlow<UiState>(UiState.Loading)
+diff --git a/app/src/main/java/com/cinematixapp/app/utils/MyFirebaseMessagingService.kt b/app/src/main/java/com/cinematixapp/app/utils/MyFirebaseMessagingService.kt
+index 81af020..2f922a2 100644
+--- a/app/src/main/java/com/cinematixapp/app/utils/MyFirebaseMessagingService.kt
++++ b/app/src/main/java/com/cinematixapp/app/utils/MyFirebaseMessagingService.kt
+@@ -24,7 +24,6 @@ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.SupervisorJob
+ import kotlinx.coroutines.launch
+ import kotlinx.coroutines.withTimeoutOrNull
+-import kotlinx.coroutines.runBlocking
+ import java.net.HttpURLConnection
+ import java.net.URL
+ 
+@@ -50,7 +49,9 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
+             // Save notification to database
+             saveNotificationToDb(it.title ?: "سينيماتكس", it.body ?: "", imageUrl, contentId)
+             
+-            sendNotification(it.title ?: "سينيماتكس", it.body ?: "", imageUrl, contentId, openComments, parentCommentId)
++            serviceScope.launch {
++                sendNotification(it.title ?: "سينيماتكس", it.body ?: "", imageUrl, contentId, openComments, parentCommentId)
++            }
+         }
+ 
+         // Check if message contains a data payload (for custom handling).
+@@ -72,7 +73,9 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
+             if (remoteMessage.notification == null) {
+                 Log.d(TAG, "Showing notification from data payload")
+                 saveNotificationToDb(title, message, imageUrl, contentId)
+-                sendNotification(title, message, imageUrl, contentId, openComments, parentCommentId)
++                serviceScope.launch {
++                    sendNotification(title, message, imageUrl, contentId, openComments, parentCommentId)
++                }
+             }
+         }
+     }
+@@ -108,7 +111,7 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
+         }
+     }
+ 
+-    private fun sendNotification(
++    private suspend fun sendNotification(
+         title: String,
+         messageBody: String,
+         imageUrl: String?,
+@@ -154,10 +157,9 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
+ 
+         // If an image URL is provided, download and set BigPictureStyle
+         if (!imageUrl.isNullOrEmpty()) {
+-            val bitmap = runBlocking {
+-                withTimeoutOrNull(5000L) { // 5 seconds timeout
+-                    getBitmapFromUrl(imageUrl)
+-                }
++            // لا نوقف خيط خدمة الرسائل: الطلب يعمل داخل coroutine مع مهلة زمنية
++            val bitmap = withTimeoutOrNull(5000L) {
++                getBitmapFromUrl(imageUrl)
+             }
+ 
+             if (bitmap != null) {
+@@ -204,8 +206,24 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
+             connection.connect()
+             
+             val inputStream = connection.inputStream
+-            val byteBuffer = inputStream.readBytes()
+-            
++            // حد أقصى 4 ميجابايت للصورة الواحدة حتى لا تستهلك ذاكرة الخدمة
++            val byteBuffer = inputStream.use { stream ->
++                val out = java.io.ByteArrayOutputStream()
++                val buffer = ByteArray(16 * 1024)
++                var total = 0
++                while (true) {
++                    val read = stream.read(buffer)
++                    if (read <= 0) break
++                    total += read
++                    if (total > MAX_IMAGE_BYTES) {
++                        Log.e(TAG, "Image larger than 4 MB, skipping")
++                        return null
++                    }
++                    out.write(buffer, 0, read)
++                }
++                out.toByteArray()
++            }
++
+             if (byteBuffer.isEmpty()) return null
+ 
+             val options = BitmapFactory.Options().apply {
+@@ -244,5 +262,6 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
+ 
+     companion object {
+         private const val TAG = "MyFirebaseMsgService"
++        private const val MAX_IMAGE_BYTES = 4 * 1024 * 1024
+     }
+ }

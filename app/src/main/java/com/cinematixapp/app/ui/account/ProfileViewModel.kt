@@ -6,7 +6,8 @@ import androidx.lifecycle.viewModelScope
 import com.cinematixapp.app.PreferencesManager
 import com.cinematixapp.app.data.Content
 import com.cinematixapp.app.data.PlaybackProgress
-import com.cinematixapp.app.data.ContentRepository
+import com.cinematixapp.app.data.ContentDataSource
+import com.cinematixapp.app.data.DataSource
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.CancellationException
@@ -21,7 +22,7 @@ import kotlinx.coroutines.tasks.await
 
 class ProfileViewModel : ViewModel() {
 
-    private val repository = ContentRepository.getInstance()
+    private val repository: ContentDataSource = DataSource.get()
 
     private val _myList = MutableStateFlow<List<Content>>(emptyList())
     val myList: StateFlow<List<Content>> = _myList.asStateFlow()

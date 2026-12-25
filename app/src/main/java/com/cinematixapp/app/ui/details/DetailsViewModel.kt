@@ -50,7 +50,7 @@ class DetailsViewModel(
         private val sessionEpisodesCache = mutableMapOf<String, List<Episode>>()
     }
 
-    private val repository = ContentRepository.getInstance()
+    private val repository: ContentDataSource = DataSource.get()
 
     private val contentId: String? = contentIdFromFactory ?: savedStateHandle["contentId"]
 
@@ -357,7 +357,7 @@ class DetailsViewModel(
         detailsJob?.cancel()
         detailsJob = viewModelScope.launch {
             val adminStatus = _isAdmin.value
-            val cachedContent = repository.getContentFromCache(id) ?: repository.getSnapshotForContentId(id)?.toObject(Content::class.java)?.apply { this.id = id }
+            val cachedContent = repository.getContentByIdFromCache(id)
             val cachedEpisodes = repository.getEpisodesFromCache(id) ?: lastFetchedEpisodes
 
             if (cachedContent != null && cachedContent.shouldDisplay(adminStatus)) {

@@ -1,0 +1,99 @@
+package com.cinematixapp.app.data
+
+/**
+ * التنفيذ الحالي لواجهة ContentDataSource، وكل ما فيه يمر إلى ContentRepository
+ * الذي يتحدث مع Firestore وSupabase.
+ */
+class FirestoreContentDataSource(
+    private val repo: ContentRepository
+) : ContentDataSource {
+
+    override fun getContentFromCache(id: String): Content? = repo.getContentFromCache(id)
+
+    override fun getContentByIdFromCache(id: String): Content? = repo.getContentByIdFromCache(id)
+
+    override fun getEpisodesFromCache(seriesId: String): List<Episode>? = repo.getEpisodesFromCache(seriesId)
+
+    override fun clearCache() { repo.clearCache() }
+
+    override suspend fun fetchPinnedDocumentFromServer(): PinnedDocument? = repo.fetchPinnedDocumentFromServer()
+
+    override suspend fun fetchTop10DocumentFromServer(): Top10Document? = repo.fetchTop10DocumentFromServer()
+
+    override suspend fun fetchHomeSectionsFromServer(pageLocation: String): List<HomeSection> = repo.fetchHomeSectionsFromServer(pageLocation)
+
+    override suspend fun fetchContentItemsFromServer(ids: List<String>): List<Content> = repo.fetchContentItemsFromServer(ids)
+
+    override suspend fun fetchAllContentFromServer(): List<Content> = repo.fetchAllContentFromServer()
+
+    override fun getAllContentForSearch(isAdmin: Boolean): Flow<DataWithMetadata<List<Content>>> = repo.getAllContentForSearch(isAdmin)
+
+    override fun getAllActiveContentFlow(isAdmin: Boolean): Flow<DataWithMetadata<List<Content>>> = repo.getAllActiveContentFlow(isAdmin)
+
+    override fun getHomeSectionsFlow(pageLocation: String, isAdmin: Boolean): Flow<DataWithMetadata<List<ResolvedCarousel>>> = repo.getHomeSectionsFlow(pageLocation, isAdmin)
+
+    override fun resolveCarouselsLocally(pageKey: String, sections: List<HomeSection>, allContent: List<Content>): List<ResolvedCarousel> = repo.resolveCarouselsLocally(pageKey, sections, allContent)
+
+    override fun getContentByCategoryFlow(type: String?, categories: List<String>?, altType: String?, altCategory: String?, limit: Int, kidsMode: Boolean, sortBy: String?, isAdmin: Boolean): Flow<List<Content>> = repo.getContentByCategoryFlow(type, categories, altType, altCategory, limit, kidsMode, sortBy, isAdmin)
+
+    override fun getFilteredContentFlow(
+        type: String?,
+        category: String?,
+        searchQuery: String?,
+        kidsMode: Boolean,
+        ramadanMode: Boolean,
+        isAdmin: Boolean,
+        sourceType: String?,
+        contentType: String?,
+        selectedContentIds: List<String>?): Flow<List<Content>> = repo.getFilteredContentFlow(type, category, searchQuery, kidsMode, ramadanMode, isAdmin, sourceType, contentType, selectedContentIds)
+
+    override fun getContentByIdFlow(id: String, isAdmin: Boolean): Flow<Content?> = repo.getContentByIdFlow(id, isAdmin)
+
+    override fun getHeroContentFlow(pageKey: String, isAdmin: Boolean): Flow<DataWithMetadata<List<Content>>> = repo.getHeroContentFlow(pageKey, isAdmin)
+
+    override fun getTop10Flow(pageKey: String, kidsMode: Boolean, isAdmin: Boolean): Flow<DataWithMetadata<List<Content>>> = repo.getTop10Flow(pageKey, kidsMode, isAdmin)
+
+    override fun getStartupAdsFlow(): Flow<List<StartupAd>> = repo.getStartupAdsFlow()
+
+    override fun getSiteSettingsFlow(): Flow<SiteSettings?> = repo.getSiteSettingsFlow()
+
+    override fun getMaintenanceConfigFlow(): Flow<MaintenanceConfig?> = repo.getMaintenanceConfigFlow()
+
+    override suspend fun fetchTop10Content(pageKey: String, kidsMode: Boolean, isAdmin: Boolean): List<Content> = repo.fetchTop10Content(pageKey, kidsMode, isAdmin)
+
+    override suspend fun fetchContentById(id: String, isAdmin: Boolean): Content? = repo.fetchContentById(id, isAdmin)
+
+    override suspend fun fetchEpisodes(seriesId: String, isAdmin: Boolean): List<Episode> = repo.fetchEpisodes(seriesId, isAdmin)
+
+    override suspend fun fetchEpisodeById(id: String, isAdmin: Boolean): Episode? = repo.fetchEpisodeById(id, isAdmin)
+
+    override fun getEpisodesFlow(seriesId: String, isAdmin: Boolean): Flow<List<Episode>> = repo.getEpisodesFlow(seriesId, isAdmin)
+
+    override fun getCommentsFlow(contentId: String): Flow<List<Comment>> = repo.getCommentsFlow(contentId)
+
+    override suspend fun addComment(comment: NewComment): Result<Unit> = repo.addComment(comment)
+
+    override suspend fun sendNotification(notification: NewNotification): Result<Unit> = repo.sendNotification(notification)
+
+    override suspend fun syncFcmToken(userId: String, token: String): Result<Unit> = repo.syncFcmToken(userId, token)
+
+    override suspend fun deleteComment(commentId: String): Result<Unit> = repo.deleteComment(commentId)
+
+    override suspend fun fetchPeopleByNames(names: List<String>): List<Person> = repo.fetchPeopleByNames(names)
+
+    override fun getSimilarContentFlow(categories: List<String>, currentId: String, limit: Int, isAdmin: Boolean): Flow<List<Content>> = repo.getSimilarContentFlow(categories, currentId, limit, isAdmin)
+
+    override suspend fun fetchAllActiveContent(isAdmin: Boolean): List<Content> = repo.fetchAllActiveContent(isAdmin)
+
+    override suspend fun fetchSimilarContent(categories: List<String>, currentId: String, limit: Int, lastDocument: DocumentSnapshot?, isAdmin: Boolean): Pair<List<Content>, DocumentSnapshot?> = repo.fetchSimilarContent(categories, currentId, limit, lastDocument, isAdmin)
+
+    override suspend fun fetchSimilarContentEnriched(categories: List<String>, currentId: String, isAdmin: Boolean): List<Content> = repo.fetchSimilarContentEnriched(categories, currentId, isAdmin)
+
+    override fun incrementViews(id: String) { repo.incrementViews(id) }
+
+    override suspend fun toggleWatchlist(userId: String, content: Content): Result<Unit> = repo.toggleWatchlist(userId, content)
+
+    override fun getWatchlistFlow(userId: String): Flow<List<Content>> = repo.getWatchlistFlow(userId)
+
+    override fun isContentInWatchlistFlow(userId: String, contentId: String): Flow<Boolean> = repo.isContentInWatchlistFlow(userId, contentId)
+}

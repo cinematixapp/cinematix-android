@@ -13,7 +13,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import com.cinematixapp.app.data.Episode
 import com.cinematixapp.app.data.Server
-import com.cinematixapp.app.data.ContentRepository
+import com.cinematixapp.app.data.ContentDataSource
+import com.cinematixapp.app.data.DataSource
 import com.cinematixapp.app.data.UiState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -46,7 +47,7 @@ data class PlaybackSessionData(
 )
 
 class HomeViewModel : ViewModel() {
-    private val repository = ContentRepository.getInstance()
+    private val repository: ContentDataSource = DataSource.get()
     private var prioritizeJob: Job? = null
     private var heroObserveJob: Job? = null
     private var top10ObserveJob: Job? = null
@@ -564,17 +565,14 @@ class HomeViewModel : ViewModel() {
                 }
 
                 // Now launch specific fetches concurrently
-                val pinnedTask = async { repository.fetchSettingsDocumentFromServer("pinned") }
-                val siteTask = async { repository.fetchSettingsDocumentFromServer("site") }
+                val pinnedTask = async { repository.fetchPinnedDocumentFromServer() }
+                val siteTask = async { repository.fetchTop10DocumentFromServer() }
                 val sectionsTask = async { repository.fetchHomeSectionsFromServer("home") }
 
                 // Process pinned (Hero) as soon as it's ready
                 launch {
-                    val pinnedSnap = pinnedTask.await()
-                    val pinnedDoc = try {
-                        pinnedSnap?.toObject(com.cinematixapp.app.data.PinnedDocument::class.java)
-                    } catch (_: Exception) { null }
-                    
+                    val pinnedDoc = pinnedTask.await()
+
                     val heroItemsConfig = pinnedDoc?.getItemsForPage("home") ?: emptyList()
                     if (heroItemsConfig.isNotEmpty() && allContent.isNotEmpty()) {
                         val heroItems = heroItemsConfig.mapNotNull { pinned ->
@@ -590,11 +588,8 @@ class HomeViewModel : ViewModel() {
 
                 // Process site (Top 10) as soon as it's ready
                 launch {
-                    val siteSnap = siteTask.await()
-                    val top10Ids = try {
-                        siteSnap?.toObject(com.cinematixapp.app.data.Top10Document::class.java)
-                            ?.getItemsForPage("home")?.map { it.safeContentId } ?: emptyList()
-                    } catch (_: Exception) { emptyList() }
+                    val top10Doc = siteTask.await()
+                    val top10Ids = top10Doc?.getItemsForPage("home")?.map { it.safeContentId } ?: emptyList()
                     
                     if (top10Ids.isNotEmpty() && allContent.isNotEmpty()) {
                         val top10Items = top10Ids.mapNotNull { id ->

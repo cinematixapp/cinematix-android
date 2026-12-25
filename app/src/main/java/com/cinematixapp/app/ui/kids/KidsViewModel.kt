@@ -3,7 +3,8 @@ package com.cinematixapp.app.ui.kids
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.cinematixapp.app.data.Content
-import com.cinematixapp.app.data.ContentRepository
+import com.cinematixapp.app.data.ContentDataSource
+import com.cinematixapp.app.data.DataSource
 import com.cinematixapp.app.data.UiState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -12,7 +13,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 class KidsViewModel : ViewModel() {
-    private val repository = ContentRepository.getInstance()
+    private val repository: ContentDataSource = DataSource.get()
     private var prefs: com.cinematixapp.app.PreferencesManager? = null
 
     fun setPreferencesManager(preferencesManager: com.cinematixapp.app.PreferencesManager) {

@@ -35,7 +35,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.cinematixapp.app.PreferencesManager
 import com.cinematixapp.app.data.CinematixCacheManager
-import com.cinematixapp.app.data.ContentRepository
+import com.cinematixapp.app.data.ContentDataSource
+import com.cinematixapp.app.data.DataSource
 import com.cinematixapp.app.data.SiteSettings
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
@@ -55,7 +56,7 @@ import java.io.File
 import java.util.Locale
 
 class SettingsViewModel : ViewModel() {
-    private val repository = ContentRepository.getInstance()
+    private val repository: ContentDataSource = DataSource.get()
     private var prefs: PreferencesManager? = null
     private var lastSettings: SiteSettings? = null
 
@@ -140,7 +141,7 @@ class SettingsViewModel : ViewModel() {
                 context.imageLoader.memoryCache?.clear()
 
                 // 3. مسح كاش البيانات (ContentRepository)
-                ContentRepository.getInstance().clearCache()
+                DataSource.get().clearCache()
 
                 // 4. حذف محتويات المجلد بالكامل
                 val success = context.cacheDir?.deleteRecursively() ?: false
