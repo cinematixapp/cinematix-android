@@ -367,14 +367,21 @@ data class Content(
     @get:PropertyName("mobileCropPositionY") @set:PropertyName("mobileCropPositionY") var mobileCropPositionY: Double? = null,
     @get:PropertyName("maxEpisodeNumber") @set:PropertyName("maxEpisodeNumber") var firestoreMaxEpisodeNumber: Any? = null,
     @get:PropertyName("trailers") @set:PropertyName("trailers") var trailers: List<Trailer> = emptyList(),
-    @get:PropertyName("views") @set:PropertyName("views") var views: Any? = null
+    @get:PropertyName("views") @set:PropertyName("views") var views: Any? = null,
+    // حقول تأتي من الكارت وحده. مستند content لا يحملها، فتبقى بقيمها الافتراضية
+    // عند القراءة الكاملة، وتُحمل عبر copy() كما هي.
+    @get:PropertyName("cardEpisodic") @set:PropertyName("cardEpisodic") var cardEpisodic: Boolean = false,
+    @get:PropertyName("cardHasUpcomingSeason") @set:PropertyName("cardHasUpcomingSeason") var cardHasUpcomingSeason: Boolean = false,
+    @get:PropertyName("cardNextEpisodeAt") @set:PropertyName("cardNextEpisodeAt") var cardNextEpisodeAt: Long = 0L
 ) {
     val safeId: String get() = safeString(id)
     val safeRating: String get() = try { rating?.toString() ?: "0.0" } catch (_: Exception) { "0.0" }
     val safeReleaseYear: Int get() = safeInt(releaseYear)
     val safeViews: Long get() = safeLong(views)
 
-    val isEpisodic: Boolean get() = type == "series" || type == "program"
+    // الكارت يعرف الإجابة بدقة (يشمل الأنيمي والمسلسلات ذات المواسم)،
+    // فنأخذها منه إن وُجدت وإلا نوع العمل كما كان
+    val isEpisodic: Boolean get() = cardEpisodic || type == "series" || type == "program"
 
     /**
      * يحسب متوسط مدة الحلقات بشكل ذكي إذا كانت مدة العمل الأساسية غير متوفرة.

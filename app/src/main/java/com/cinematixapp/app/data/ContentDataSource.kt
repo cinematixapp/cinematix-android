@@ -75,7 +75,16 @@ interface ContentDataSource {
 
     fun getHomeSectionsFlow(pageLocation: String, isAdmin: Boolean = false): Flow<DataWithMetadata<List<ResolvedCarousel>>>
 
-    fun resolveCarouselsLocally(pageKey: String, sections: List<HomeSection>, allContent: List<Content>): List<ResolvedCarousel>
+    /**
+     * [extras] تحمل المستندات الكاملة التي جُلبت لمعرّفات بلا كارت (قاعدة ج)،
+     * فلا يسقط صف يدوي لأن كارت لم يكن قد وُلد بعد.
+     */
+    fun resolveCarouselsLocally(
+        pageKey: String,
+        sections: List<HomeSection>,
+        allContent: List<Content>,
+        extras: Map<String, Content> = emptyMap()
+    ): List<ResolvedCarousel>
 
     fun getContentByCategoryFlow(type: String? = null, categories: List<String>? = null, altType: String? = null, altCategory: String? = null, limit: Int = 10, kidsMode: Boolean = false, sortBy: String? = null, isAdmin: Boolean = false): Flow<List<Content>>
 

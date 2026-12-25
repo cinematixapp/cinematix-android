@@ -1,0 +1,151 @@
+package com.cinematixapp.app.data
+
+import com.google.firebase.firestore.DocumentSnapshot
+
+/**
+ * كارت المحتوى كما تنتجه Cloud Function `syncContentCard` في مجموعة `content_cards`.
+ *
+ * 31 حقلاً بالضبط، نسخة المشروع [PROJECTION_VERSION]. الشكل ملك الدالة وليس
+ * التطبيق: لا يُضاف حقل هنا، ولا يُكتب في المجموعة من العميل إطلاقاً.
+ * ما ليس في الكارت (الوصف، المواسم، الحلقات، السيرفرات، الإعلان) يأتي من
+ * مستند `content/{id}` في شاشة التفاصيل وحدها.
+ */
+data class ContentCard(
+    val v: Int = 0,
+    val id: String = "",
+    val slug: String = "",
+    val tmdbId: String = "",
+    val title: String = "",
+    val originalTitle: String = "",
+    val logoUrl: String = "",
+    val isLogoEnabled: Boolean = true,
+    val poster: String = "",
+    val backdrop: String = "",
+    val horizontalPoster: String = "",
+    val top10Poster: String = "",
+    val bannerNote: String = "",
+    val description: String = "",
+    val alternativeTitles: List<String> = emptyList(),
+    val trailerUrl: String = "",
+    val enableMobileCrop: Boolean = false,
+    val latestSeasonPoster: String = "",
+    val latestSeasonBackdrop: String = "",
+    val type: String = "movie",
+    val categories: List<String> = emptyList(),
+    val genres: List<String> = emptyList(),
+    val cast: List<String> = emptyList(),
+    val country: String = "",
+    val releaseYear: Int = 0,
+    val rating: Double = 0.0,
+    val views: Long = 0L,
+    val visibility: String = "general",
+    val status: String = "",
+    val isUpcoming: Boolean = false,
+    val isEpisodic: Boolean = false,
+    val seasonCount: Int = 0,
+    val episodeCount: Int = 0,
+    val latestSeasonNumber: Int = 0,
+    val hasUpcomingSeason: Boolean = false,
+    val nextEpisodeAt: String = "",
+    val isScheduled: Boolean = false,
+    val scheduledAt: String = "",
+    val createdAt: String = "",
+    val updatedAt: String = ""
+) {
+
+    /** يحوّل الكارت إلى نموذج العرض نفسه الذي تستخدمه الشاشات، بلا مواسم ولا حلقات. */
+    fun toContent(): Content = Content(
+        id = id,
+        title = title,
+        logoUrl = logoUrl,
+        isLogoEnabled = isLogoEnabled,
+        // فن الموسم الأخير جاهز في الكارت: هذا ما كان applyLatestSeasonData
+        // يفعله بقراءة المواسم، فلا تحتاج القوائم مواسم بعد اليوم
+        poster = latestSeasonPoster.ifEmpty { poster },
+        backdrop = latestSeasonBackdrop.ifEmpty { backdrop },
+        horizontalPoster = horizontalPoster,
+        top10Poster = top10Poster,
+        description = description,
+        alternativeTitles = alternativeTitles,
+        trailerUrl = trailerUrl,
+        enableMobileCrop = enableMobileCrop,
+        rating = rating,
+        releaseYear = releaseYear,
+        type = type,
+        categories = categories,
+        genres = genres,
+        cast = cast,
+        bannerNote = bannerNote,
+        originalTitle = originalTitle,
+        slug = slug,
+        tmdbId = tmdbId,
+        country = country,
+        isUpcoming = isUpcoming,
+        visibility = visibility,
+        views = views,
+        scheduledAt = scheduledAt,
+        isScheduled = isScheduled,
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+        cardEpisodic = isEpisodic,
+        cardHasUpcomingSeason = hasUpcomingSeason,
+        cardNextEpisodeAt = parseDate(nextEpisodeAt)
+    )
+
+    companion object {
+        /** النسخة التي بُني لها هذا التطبيق. كارت بنسخة أخرى يعني مساراً قديماً. */
+        const val PROJECTION_VERSION = 1
+
+        fun fromSnapshot(doc: DocumentSnapshot): ContentCard {
+            fun s(key: String): String = (doc.get(key) as? String)?.trim() ?: ""
+            fun b(key: String): Boolean = doc.getBoolean(key) ?: false
+            fun i(key: String): Int = (doc.get(key) as? Number)?.toInt() ?: 0
+            fun names(key: String): List<String> =
+                (doc.get(key) as? List<*>)?.mapNotNull { it as? String }?.filter { it.isNotBlank() }
+                    ?: emptyList()
+
+            return ContentCard(
+                v = i("v"),
+                id = s("id").ifEmpty { doc.id },
+                slug = s("slug"),
+                tmdbId = s("tmdbId"),
+                title = s("title"),
+                originalTitle = s("originalTitle"),
+                logoUrl = s("logoUrl"),
+                isLogoEnabled = doc.getBoolean("isLogoEnabled") ?: true,
+                poster = s("poster"),
+                backdrop = s("backdrop"),
+                horizontalPoster = s("horizontalPoster"),
+                top10Poster = s("top10Poster"),
+                bannerNote = s("bannerNote"),
+                description = s("description"),
+                alternativeTitles = names("alternativeTitles"),
+                trailerUrl = s("trailerUrl"),
+                enableMobileCrop = b("enableMobileCrop"),
+                latestSeasonPoster = s("latestSeasonPoster"),
+                latestSeasonBackdrop = s("latestSeasonBackdrop"),
+                type = s("type").ifEmpty { "movie" },
+                categories = names("categories"),
+                genres = names("genres"),
+                cast = names("cast"),
+                country = s("country"),
+                releaseYear = i("releaseYear"),
+                rating = (doc.get("rating") as? Number)?.toDouble() ?: 0.0,
+                views = (doc.get("views") as? Number)?.toLong() ?: 0L,
+                visibility = s("visibility").ifEmpty { "general" },
+                status = s("status"),
+                isUpcoming = b("isUpcoming"),
+                isEpisodic = b("isEpisodic"),
+                seasonCount = i("seasonCount"),
+                episodeCount = i("episodeCount"),
+                latestSeasonNumber = i("latestSeasonNumber"),
+                hasUpcomingSeason = b("hasUpcomingSeason"),
+                nextEpisodeAt = s("nextEpisodeAt"),
+                isScheduled = b("isScheduled"),
+                scheduledAt = s("scheduledAt"),
+                createdAt = s("createdAt"),
+                updatedAt = s("updatedAt")
+            )
+        }
+    }
+}

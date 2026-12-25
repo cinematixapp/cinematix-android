@@ -438,6 +438,16 @@ object DownloadsRepository {
                     }
                     // عبر الخدمة وبواجهة أمامية: استئناف بلا خدمة أمامية يُقتل
                     // بمجرد خروج المستخدم من التطبيق، فيصير التعافي شكلياً
+                    // R1: هذا هو الشيء الوحيد الذي يرفع راية الإيقاف العامة التي
+                    // يضعها مُنشئ DownloadManager. بدونها لا يبدأ syncTasks شيئاً،
+                    // فيبقى تنزيل قُتل مع العملية في الطابور إلى الأبد.
+                    // لا يمسّ أسباب الإيقاف الفردية، فما أوقفه المستخدم يبقى موقوفاً.
+                    try {
+                        m.resumeDownloads()
+                    } catch (e: Exception) {
+                        Log.e(TAG, "resumeDownloads failed: ${e.message}")
+                    }
+
                     val ctx = appContext
                     if (ctx != null) {
                         timedOut.forEach { id ->

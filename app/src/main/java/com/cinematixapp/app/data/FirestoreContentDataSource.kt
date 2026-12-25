@@ -35,7 +35,12 @@ class FirestoreContentDataSource(
 
     override fun getHomeSectionsFlow(pageLocation: String, isAdmin: Boolean): Flow<DataWithMetadata<List<ResolvedCarousel>>> = repo.getHomeSectionsFlow(pageLocation, isAdmin)
 
-    override fun resolveCarouselsLocally(pageKey: String, sections: List<HomeSection>, allContent: List<Content>): List<ResolvedCarousel> = repo.resolveCarouselsLocally(pageKey, sections, allContent)
+    override fun resolveCarouselsLocally(
+        pageKey: String,
+        sections: List<HomeSection>,
+        allContent: List<Content>,
+        extras: Map<String, Content>
+    ): List<ResolvedCarousel> = repo.resolveCarouselsLocally(pageKey, sections, allContent, extras)
 
     override fun getContentByCategoryFlow(type: String?, categories: List<String>?, altType: String?, altCategory: String?, limit: Int, kidsMode: Boolean, sortBy: String?, isAdmin: Boolean): Flow<List<Content>> = repo.getContentByCategoryFlow(type, categories, altType, altCategory, limit, kidsMode, sortBy, isAdmin)
 

@@ -22,6 +22,7 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -98,6 +99,7 @@ import com.cinematixapp.app.ui.support.RequestContentScreen
 import com.cinematixapp.app.ui.system.MaintenanceScreen
 import com.cinematixapp.app.ui.system.UpdateScreen
 import com.cinematixapp.app.ui.theme.CinematixBackground
+import com.cinematixapp.app.ui.theme.CinematixCyan
 import com.cinematixapp.app.ui.theme.CinematixTheme
 import com.cinematixapp.app.ui.viewall.ViewAllScreen
 import com.cinematixapp.app.utils.ConnectivityObserver
@@ -270,6 +272,7 @@ fun CinematixApp(
 
     var lastDisconnectTime by remember { mutableLongStateOf(0L) }
     var showNoInternetScreen by remember { mutableStateOf(false) }
+    var staleDismissed by remember { mutableStateOf(false) }
 
     var isProfileSetupActive by remember { mutableStateOf(false) }
 
@@ -532,7 +535,14 @@ fun CinematixApp(
             ) {
                 Scaffold(
                     containerColor = CinematixBackground,
-                    contentWindowInsets = WindowInsets(0, 0, 0, 0)
+                    contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                    // شريط الكتالوج القديم في topBar: يأخذ مساحته ويضغط المحتوى
+                    // عبر innerPadding، فلا يغطي بطاقة ولا آخر صف
+                    topBar = {
+                        if (catalogStale && currentRoute in topLevelRoutes && !staleDismissed) {
+                            StaleCatalogBanner(onDismiss = { staleDismissed = true })
+                        }
+                    }
                 ) { innerPadding ->
                     Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
                         val topTabs = listOf("home", "movies", "series", "search", "account")
@@ -1200,31 +1210,6 @@ fun CinematixApp(
                 }
             }
 
-            // كتالوج من القرص لا يتحدث: تنبيه صغير بدل الصمت.
-            // على شاشات التصفح فقط، وفي الأسفل فوق شريط التنقل: لا يغطي
-            // واجهة الفيلم ولا يظهر فوق المشغل إطلاقاً
-            if (catalogStale && currentRoute in topLevelRoutes) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .navigationBarsPadding()
-                        .padding(
-                            start = 16.dp,
-                            end = 16.dp,
-                            bottom = if (showBottomBar) 88.dp else 16.dp
-                        )
-                        .background(Color(0xE61A1A1A), RoundedCornerShape(8.dp))
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                ) {
-                    Text(
-                        text = "تعذّر تحديث المحتوى. ما تراه قد يكون قديماً",
-                        color = Color.White.copy(alpha = 0.9f),
-                        fontSize = 12.sp,
-                        textAlign = TextAlign.Center
-                    )
-                }
-            }
-
             if (homeViewModel.showUpdateUI && canShowUpdate) {
                 UpdateScreen(
                     onUpdateClick = { homeViewModel.startApkDownload(context, homeViewModel.updateUrl) },
@@ -1447,4 +1432,35 @@ fun SplashVideoPlayer(
         },
         modifier = Modifier.fillMaxSize()
     )
+}
+
+/**
+ * شريط «الكتالوج لا يتحدث». يعيش في topBar داخل Scaffold، فيأخذ مساحته
+ * ويضغط المحتوى عبر innerPadding بدل أن يغطي بطاقة أو آخر صف.
+ */
+@Composable
+private fun StaleCatalogBanner(onDismiss: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Color(0xFF1C1C1E))
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "تعذّر تحديث المحتوى. ما تراه قد يكون قديماً",
+            color = Color.White.copy(alpha = 0.9f),
+            fontSize = 12.sp,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            text = "إخفاء",
+            color = CinematixCyan,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier
+                .clickable { onDismiss() }
+                .padding(start = 12.dp, top = 4.dp, bottom = 4.dp)
+        )
+    }
 }

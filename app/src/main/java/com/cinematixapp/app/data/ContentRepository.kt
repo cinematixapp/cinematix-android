@@ -4,6 +4,7 @@ import com.cinematixapp.app.data.remote.SupabaseClient
 import com.cinematixapp.app.utils.SearchUtils
 import com.google.firebase.firestore.AggregateSource
 import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.QuerySnapshot
 import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreSettings
@@ -50,10 +51,20 @@ class ContentRepository private constructor() {
         // إطلاقاً ما دام عدد الوثائق داخل السقف، فيبقى المستمع كاملاً وحياً.
         private const val CATALOG_LIMIT = 1500L
 
+        // مجموعة الكروت الخفيفة، ومستند الحالة داخلها، ومفتاح التشغيل في Remote Config
+        private const val CARDS_COLLECTION = "content_cards"
+        private const val CARDS_META_DOC = "_meta"
+        private const val KEY_USE_CARDS = "use_content_cards"
+
+        // عمر يُعتبر بعده builtAt نبضةً متوقفة: الدالة تكتب الكارت مع كل تعديل،
+        // وbuiltAt يُحدَّث معها، فثلاثة أيام بلا تحديث تعني دالةً توقفت
+        private const val CARDS_FRESH_MS = 72L * 60L * 60L * 1000L
+
         // قرار النافذة يُحفظ بين التشغيلات حتى لا ينتظر أول إطار عدّاداً على الشبكة
         private const val PREFS_NAME = "catalog_state"
         private const val KEY_WINDOWED = "windowed"
         private const val KEY_HAD_SNAPSHOT = "had_snapshot"
+        private const val KEY_CARDS_MODE = "cards_mode"
 
         private val firestoreInstance: FirebaseFirestore by lazy {
             FirebaseFirestore.getInstance().apply {
@@ -219,6 +230,18 @@ class ContentRepository private constructor() {
     @Volatile
     private var catalogPrefs: android.content.SharedPreferences? = null
 
+    /** أي مصدر يغذّي الكتالوج في هذه الجلسة. القرار يُتخذ مرة ولا يُخلط. */
+    private enum class CatalogMode { UNKNOWN, CARDS, LEGACY }
+
+    @Volatile
+    private var catalogMode = CatalogMode.UNKNOWN
+
+    private data class CardsMeta(
+        val schemaVersion: Int,
+        val cardCount: Int,
+        val builtAtMs: Long
+    )
+
     private val _catalogStale = MutableStateFlow(false)
 
     /** كتالوج من القرص بلا مستمع حي: يُعرض في الواجهة بدل الصمت. */
@@ -296,6 +319,33 @@ class ContentRepository private constructor() {
      */
     private suspend fun seedCatalogFromDisk() {
         if (_catalog.value != null) return
+
+        // 1) كاش الكروت: هو نفسه ما سيقرأه المستمع، فلا يظهر ما لن يبقى.
+        //    لا نزرع منه إلا إذا اجتاز نفس فحص _meta (بلا شرط الحداثة)
+        if (catalogMode != CatalogMode.LEGACY) {
+            try {
+                val cardsSnap = firestore.collection(CARDS_COLLECTION).get(Source.CACHE).await()
+                if (!cardsSnap.isEmpty) {
+                    val seeded = evaluateCards(cardsSnap, requireFresh = false)
+                    if (seeded != null) {
+                        catalogMode = CatalogMode.CARDS
+                        val written = _catalog.compareAndSet(
+                            null,
+                            DataWithMetadata(seeded, true)
+                        )
+                        android.util.Log.d(
+                            "ContentRepository",
+                            "Catalog seeded from cards: ${seeded.size} items (applied=$written)"
+                        )
+                        return
+                    }
+                }
+            } catch (e: Exception) {
+                android.util.Log.d("ContentRepository", "No cards on disk yet: ${e.message}")
+            }
+        }
+
+        // 2) كاش المستندات الكاملة (المسار القديم)
         try {
             val snapshot = catalogQuery()
                 .get(Source.CACHE)
@@ -324,6 +374,87 @@ class ContentRepository private constructor() {
         if (catalogListener != null) return
         synchronized(this) {
             if (catalogListener != null) return
+            if (catalogMode == CatalogMode.LEGACY) {
+                attachContentListener()
+                armListenerWatchdog()
+                return
+            }
+            attachCardsListener()
+        }
+        armListenerWatchdog()
+    }
+
+    /** مستمع الكروت: بلا حد، لأن 1500 كارت تعني نافذة بلا معنى. */
+    private fun attachCardsListener() {
+        catalogListener = try {
+            firestore.collection(CARDS_COLLECTION).addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    android.util.Log.e("ContentRepository", "Cards listener error: ${error.message}")
+                    // مستمع ساقط مع بيانات معروضة = كتالوج صامت، نفس حالة المسار القديم
+                    _catalogStale.value = true
+                    return@addSnapshotListener
+                }
+                if (snapshot == null) return@addSnapshotListener
+                if (catalogMode == CatalogMode.LEGACY) return@addSnapshotListener
+
+                val fromCache = snapshot.metadata.isFromCache
+                // لقطة الكاش تُعرض كأول إطار؛ القرار النهائي من الخادم وحده
+                val cards = evaluateCards(snapshot, requireFresh = !fromCache)
+                if (cards == null) {
+                    if (!fromCache) {
+                        android.util.Log.w(
+                            "ContentRepository",
+                            "content_cards unusable on the server; using the content listener"
+                        )
+                        switchToLegacy()
+                    }
+                    return@addSnapshotListener
+                }
+
+                catalogMode = CatalogMode.CARDS
+                if (!fromCache) persistCardsMode(true)
+                catalogSnapshots++
+                if (_catalogStale.value) _catalogStale.value = false
+                markHadSnapshot()
+                _catalog.value = DataWithMetadata(cards, fromCache)
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("ContentRepository", "Cards listener attach failed: ${e.message}")
+            null
+        }
+    }
+
+    /**
+     * قاعدة أ وب: العودة إلى المسار القديم لهذه الجلسة. الكتالوج الحالي لا
+     * يُمسح؛ أول لقطة من المستمع القديم تستبدله كاملاً، فلا تختلط المصادر
+     * داخل قائمة واحدة.
+     */
+    private fun switchToLegacy() {
+        if (catalogMode == CatalogMode.LEGACY && catalogListener != null) return
+        catalogMode = CatalogMode.LEGACY
+        persistCardsMode(false)
+        synchronized(this) {
+            catalogListener?.remove()
+            catalogListener = null
+        }
+        ensureCatalogListener()
+    }
+
+    private fun persistCardsMode(cards: Boolean) {
+        catalogPrefs?.edit()?.putBoolean(KEY_CARDS_MODE, cards)?.apply()
+    }
+
+    private fun parseCard(doc: DocumentSnapshot): ContentCard? = try {
+        ContentCard.fromSnapshot(doc)
+    } catch (e: Exception) {
+        android.util.Log.e("ContentRepository", "Card mapping error for ${doc.id}: ${e.message}")
+        null
+    }
+
+    private fun attachContentListener() {
+        catalogMode = CatalogMode.LEGACY
+        synchronized(this) {
+            if (catalogListener != null) return
             // الاستعلام يأتي من catalogQuery(): بلا حد ما دام العدد داخل السقف،
             // ومع الحد بمعرّف الوثيقة فقط فوقه. لا orderBy على updatedAt، لأنه
             // كان يُسقط كل وثيقة بلا هذا الحقل. الترتيب للواجهة في الذاكرة.
@@ -341,9 +472,7 @@ class ContentRepository private constructor() {
                     if (snapshot == null) return@addSnapshotListener
                     catalogSnapshots++
                     if (_catalogStale.value) _catalogStale.value = false
-                    if (catalogPrefs?.getBoolean(KEY_HAD_SNAPSHOT, false) != true) {
-                        catalogPrefs?.edit()?.putBoolean(KEY_HAD_SNAPSHOT, true)?.apply()
-                    }
+                    markHadSnapshot()
                     val list = snapshot.documents.mapNotNull { doc ->
                         try {
                             doc.toObject(Content::class.java)?.apply {
@@ -362,7 +491,90 @@ class ContentRepository private constructor() {
                 null
             }
         }
-        armListenerWatchdog()
+    }
+
+    /**
+     * مفتاح التشغيل من Remote Config: يُطفئ الكروت بلا إصدار جديد.
+     * بلا قيمة مضبوطة في اللوحة تُعتبر مفعّلة.
+     */
+    private fun cardsFlagEnabled(): Boolean = try {
+        val rc = com.google.firebase.remoteconfig.FirebaseRemoteConfig.getInstance()
+        val value = rc.getValue(KEY_USE_CARDS)
+        if (value.source ==
+            com.google.firebase.remoteconfig.FirebaseRemoteConfig.VALUE_SOURCE_STATIC
+        ) {
+            true
+        } else {
+            rc.getBoolean(KEY_USE_CARDS)
+        }
+    } catch (e: Exception) {
+        android.util.Log.w("ContentRepository", "Cards flag unreadable, assuming on: ${e.message}")
+        true
+    }
+
+    private fun parseCardsMeta(doc: DocumentSnapshot): CardsMeta = CardsMeta(
+        schemaVersion = (doc.get("schemaVersion") as? Number)?.toInt() ?: -1,
+        cardCount = (doc.get("cardCount") as? Number)?.toInt() ?: -1,
+        builtAtMs = parseDate(doc.get("builtAt"))
+    )
+
+    /**
+     * قرار استخدام الكروت، من `_meta` لا من الفراغ:
+     * نسخة مخطط نعرفها، وعدد الكروت مطابق لِـ cardCount (نصف مجموعة ليست مجموعة)،
+     * وbuiltAt حديث — وهو نبضة تكشف دالة توقفت، وهو ما لا يكشفه العدّ.
+     * [requireFresh] تُخفَّض للقطات الكاش، فتُعرض كأول إطار ثم يصححها الخادم.
+     */
+    private fun evaluateCards(snapshot: QuerySnapshot, requireFresh: Boolean): List<Content>? {
+        val metaDoc = snapshot.documents.firstOrNull { it.id == CARDS_META_DOC }
+        val cardDocs = snapshot.documents.filter { it.id != CARDS_META_DOC }
+
+        if (metaDoc == null) {
+            android.util.Log.w("ContentRepository", "content_cards has no _meta document")
+            return null
+        }
+        val meta = try {
+            parseCardsMeta(metaDoc)
+        } catch (e: Exception) {
+            android.util.Log.w("ContentRepository", "Cards _meta unreadable: ${e.message}")
+            return null
+        }
+        if (meta.schemaVersion != ContentCard.PROJECTION_VERSION) {
+            android.util.Log.w(
+                "ContentRepository",
+                "Cards schemaVersion ${meta.schemaVersion} != ${ContentCard.PROJECTION_VERSION}"
+            )
+            return null
+        }
+        val cards = cardDocs.mapNotNull { parseCard(it) }
+        if (cards.size != meta.cardCount) {
+            android.util.Log.w(
+                "ContentRepository",
+                "Cards count ${cards.size} != cardCount ${meta.cardCount} (partial collection)"
+            )
+            return null
+        }
+        if (cards.isEmpty()) return null
+        if (cards.any { it.v != ContentCard.PROJECTION_VERSION }) {
+            android.util.Log.w("ContentRepository", "A card carries an unknown projection version")
+            return null
+        }
+        if (requireFresh) {
+            val age = System.currentTimeMillis() - meta.builtAtMs
+            if (meta.builtAtMs <= 0L || age > CARDS_FRESH_MS) {
+                android.util.Log.w(
+                    "ContentRepository",
+                    "Cards heartbeat is ${age / 1000}s old; using the content listener"
+                )
+                return null
+            }
+        }
+        return cards.map { it.toContent() }
+    }
+
+    private fun markHadSnapshot() {
+        if (catalogPrefs?.getBoolean(KEY_HAD_SNAPSHOT, false) != true) {
+            catalogPrefs?.edit()?.putBoolean(KEY_HAD_SNAPSHOT, true)?.apply()
+        }
     }
 
     /**
@@ -403,6 +615,19 @@ class ContentRepository private constructor() {
         catalogPrefs = context.applicationContext
             .getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE)
         catalogWindowed = catalogPrefs?.getBoolean(KEY_WINDOWED, false) ?: false
+
+        // القرار مرة واحدة لكل إطلاق: علم الإعدادات أولاً، ثم قرار الجلسة السابقة.
+        // المسار القديم كامل أو لا شيء للجلسة، لا يُخلط في منتصف الطريق
+        val flagOn = cardsFlagEnabled()
+        val stored = catalogPrefs?.let {
+            if (it.contains(KEY_CARDS_MODE)) it.getBoolean(KEY_CARDS_MODE, false) else null
+        }
+        catalogMode = when {
+            !flagOn -> CatalogMode.LEGACY
+            stored == false -> CatalogMode.LEGACY
+            else -> CatalogMode.UNKNOWN
+        }
+        if (!flagOn) android.util.Log.d("ContentRepository", "Cards disabled by config")
         repositoryScope.launch {
             seedCatalogFromDisk()
             ensureCatalogListener()
@@ -528,16 +753,78 @@ class ContentRepository private constructor() {
             val merged = mutableListOf<HomeSection>()
             merged.addAll(visibleDynamic)
             defaults.forEach { d -> if (!dynamicTitlesNormalized.contains(SearchUtils.normalize(d.title))) merged.add(d) }
-            val resolved = resolveCarouselsLocally(pageKey, merged.sortedBy { it.positionIndex }, allContent)
+            val ordered = merged.sortedBy { it.positionIndex }
+            val manualKeys = ordered.filter { it.contentType == "manual" }
+                .flatMap { it.selectedContentIds }
+            val extras = fetchMissingContent(manualKeys, allContent, isAdmin)
+            val resolved = resolveCarouselsLocally(pageKey, ordered, allContent, extras)
             DataWithMetadata(resolved, isFromCache)
         }.distinctUntilChanged()
     }
 
-    fun resolveCarouselsLocally(pageKey: String, sections: List<HomeSection>, allContent: List<Content>): List<ResolvedCarousel> {
-        val contentMap = allContent.associateBy { it.safeId }
+    /**
+     * مطابقة اللوحة نفسها: id، ثم slug، ثم tmdbId.
+     * extractIdString في اللوحة يطابق الثلاثة، فلو خالفناها لاختفى صف يدوي بصمت.
+     */
+    private fun findContent(list: List<Content>, key: String): Content? {
+        if (key.isBlank()) return null
+        return list.firstOrNull { it.safeId == key }
+            ?: list.firstOrNull { it.slug.isNotBlank() && it.slug == key }
+            ?: list.firstOrNull { it.tmdbId?.toString()?.takeIf { v -> v.isNotBlank() } == key }
+    }
+
+    /**
+     * قاعدة ج: معرّف معروف بلا كارت يُجلب مستنده وحده بدل إسقاط الصف.
+     * محدود بعشرين معرّفاً في كل تمريرة، وفقط للمعرّفات الغائبة فعلاً.
+     */
+    private suspend fun fetchMissingContent(
+        keys: List<String>,
+        list: List<Content>,
+        isAdmin: Boolean
+    ): Map<String, Content> {
+        val missing = keys.filter { it.isNotBlank() && findContent(list, it) == null }
+            .distinct()
+            .take(20)
+        if (missing.isEmpty()) return emptyMap()
+        val out = mutableMapOf<String, Content>()
+        for (key in missing) {
+            try {
+                val byId = fetchContentById(key, isAdmin)
+                if (byId != null) {
+                    out[key] = byId
+                    continue
+                }
+                val bySlug = firestore.collection("content")
+                    .whereEqualTo("slug", key).limit(1).get().await()
+                    .documents.firstOrNull()
+                    ?.toObject(Content::class.java)?.apply { id = it.id }
+                if (bySlug != null) {
+                    out[key] = bySlug
+                    continue
+                }
+                val byTmdb = firestore.collection("content")
+                    .whereEqualTo("tmdbId", key).limit(1).get().await()
+                    .documents.firstOrNull()
+                    ?.toObject(Content::class.java)?.apply { id = it.id }
+                if (byTmdb != null) out[key] = byTmdb
+            } catch (e: Exception) {
+                android.util.Log.w("ContentRepository", "Missing content $key: ${e.message}")
+            }
+        }
+        return out
+    }
+
+    fun resolveCarouselsLocally(
+        pageKey: String,
+        sections: List<HomeSection>,
+        allContent: List<Content>,
+        extras: Map<String, Content>
+    ): List<ResolvedCarousel> {
         return sections.mapNotNull { section ->
             val resolvedItems = if (section.contentType == "manual") {
-                section.selectedContentIds.mapNotNull { contentMap[it] }
+                section.selectedContentIds.mapNotNull { key ->
+                    findContent(allContent, key) ?: extras[key]
+                }
             } else {
                 var filtered = allContent
 
@@ -570,6 +857,18 @@ class ContentRepository private constructor() {
                             } || section.filterCategory.any { targetCat -> matchesCategoryFilter(item, targetCat) }
                         }
                     }
+                }
+
+                // «قريباً» يعتمد على الكارت: موسم قادم أو حلقة مجدولة، بدل السير
+                // على المواسم والحلقات. بلا كروت (المسار القديم) لا يتغير شيء
+                val isSoonSection = section.id.contains("soon", ignoreCase = true) ||
+                    section.filterCategory.any { SearchUtils.normalize(it).contains("قريب") }
+                if (isSoonSection) {
+                    val now = System.currentTimeMillis()
+                    val upcoming = allContent.filter {
+                        it.cardHasUpcomingSeason || it.cardNextEpisodeAt > now
+                    }
+                    filtered = (filtered + upcoming).distinctBy { it.safeId }
                 }
 
                 if (pageKey == "kids") filtered = filtered.filter { it.visibility == "kids" || it.categories.any { cat -> SearchUtils.normalize(cat).let { n -> n.contains("اطفال") || n.contains("انيميشن") || n.contains("كرتون") } } }
@@ -835,8 +1134,11 @@ class ContentRepository private constructor() {
             val all = metadataWrapper.data
 
             if (isManual && !selectedContentIds.isNullOrEmpty()) {
-                val contentMap = all.associateBy { it.safeId }
-                var manualItems = selectedContentIds.mapNotNull { contentMap[it] }
+                // نفس مطابقة اللوحة (id/slug/tmdbId) ونفس قاعدة ج للمعرّف بلا كارت
+                val extras = fetchMissingContent(selectedContentIds, all, isAdmin)
+                var manualItems = selectedContentIds.mapNotNull { key ->
+                    findContent(all, key) ?: extras[key]
+                }
 
                 if (!searchQuery.isNullOrBlank()) {
                     val nQ = SearchUtils.normalize(searchQuery)
@@ -942,8 +1244,11 @@ class ContentRepository private constructor() {
                 return@combine DataWithMetadata(fallback, isFromCache)
             }
 
+            val keys = pinnedItems.map { it.safeContentId }
+            val extras = fetchMissingContent(keys, allContent, isAdmin)
             val resolved = pinnedItems.mapNotNull { pinned ->
-                val content = allContent.find { it.safeId == pinned.safeContentId }
+                val content = findContent(allContent, pinned.safeContentId)
+                    ?: extras[pinned.safeContentId]
                 content?.applyLatestSeasonData(pinned.bannerNote)
             }
             
@@ -970,8 +1275,9 @@ class ContentRepository private constructor() {
             }
 
             val ids = top10Doc?.getItemsForPage(epk)?.map { it.safeContentId } ?: emptyList()
+            val extras = fetchMissingContent(ids, allContent, isAdmin)
             val resolved = ids.mapNotNull { id ->
-                allContent.find { it.safeId == id }?.applyLatestSeasonData()
+                (findContent(allContent, id) ?: extras[id])?.applyLatestSeasonData()
             }.take(10)
 
             DataWithMetadata(resolved, isFromCache)

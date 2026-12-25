@@ -406,6 +406,19 @@ class PlayerViewModel : ViewModel() {
                 }
             }
 
+            // الكتالوج قد يكون كروتاً بلا مواسم: نطلب المستند الكامل للسلسلة
+            // حتى تُبنى قائمة الحلقات داخل المشغل كما هي اليوم
+            val partialParent = parentContent
+            if (partialParent != null &&
+                partialParent.seasons.isEmpty() &&
+                (partialParent.isEpisodic || type == "episode")
+            ) {
+                val seriesId = partialParent.safeId
+                parentContent = withContext(Dispatchers.IO) {
+                    repository.fetchContentById(seriesId, isAdmin)
+                } ?: partialParent
+            }
+
             val ep = currentEp
             if (ep != null && parentContent != null) {
                 val savedQuality = getSavedQuality(id, ep.safeSeriesId)
