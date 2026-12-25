@@ -3,6 +3,7 @@ package com.cinematixapp.app.data
 import android.content.Context
 import com.cinematixapp.app.PreferencesManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
