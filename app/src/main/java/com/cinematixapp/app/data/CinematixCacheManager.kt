@@ -37,7 +37,7 @@ object CinematixCacheManager {
             val databaseProvider = StandaloneDatabaseProvider(contextWrapper)
             simpleCache = SimpleCache(cacheDirectory, evictor, databaseProvider)
         }
-        return simpleCache!!
+        return simpleCache ?: throw IllegalStateException("SimpleCache was released")
     }
 
     @Synchronized

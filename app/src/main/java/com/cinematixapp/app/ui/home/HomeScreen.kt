@@ -203,15 +203,16 @@ fun HomeScreen(
         }
     }
 
-    if (showMoreInfoSheet && selectedContentForSheet != null) {
+    val sheetContent = selectedContentForSheet
+    if (showMoreInfoSheet && sheetContent != null) {
         MoreInfoBottomSheet(
-            content = selectedContentForSheet!!,
+            content = sheetContent,
             selectedSeason = selectedSeasonForSheet,
-            isInMyList = viewModel.isInMyList(selectedContentForSheet!!.safeId),
+            isInMyList = viewModel.isInMyList(sheetContent.safeId),
             onDismiss = { showMoreInfoSheet = false },
             onDetailsClick = {
                 showMoreInfoSheet = false
-                onDetailsClick(selectedContentForSheet!!.safeId, selectedContentForSheet!!.type)
+                onDetailsClick(sheetContent.safeId, sheetContent.type)
             },
             onTrailerClick = { trailerUrl ->
                 showMoreInfoSheet = false
@@ -231,7 +232,7 @@ fun HomeScreen(
                 }
             },
             onMyListClick = {
-                viewModel.toggleMyList(selectedContentForSheet!!)
+                viewModel.toggleMyList(sheetContent)
             }
         )
     }

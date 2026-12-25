@@ -59,7 +59,6 @@ fun ParentalControlScreen(
     var currentState by remember {
         mutableStateOf(if (prefs.isKidsModeActive()) ParentalState.KidsHome else ParentalState.Intro)
     }
-    var savedPin by remember { mutableStateOf(prefs.getParentalPin() ?: "") }
     var tempPin by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf("") }
 
@@ -95,7 +94,6 @@ fun ParentalControlScreen(
                         onBack = { currentState = ParentalState.CreatePin },
                         onPinComplete = {
                             if (it.trim() == tempPin.trim()) {
-                                savedPin = it.trim()
                                 prefs.saveParentalPin(it.trim())
                                 prefs.setKidsModeActive(true)
                                 currentState = ParentalState.KidsHome
@@ -114,7 +112,7 @@ fun ParentalControlScreen(
                         subtitle = "أدخل رمز المرور المكون من 4 أرقام للخروج من واجهة الأطفال",
                         onBack = { currentState = ParentalState.KidsHome },
                         onPinComplete = {
-                            if (it.trim() == savedPin.trim()) {
+                            if (prefs.verifyParentalPin(it.trim())) {
                                 prefs.setKidsModeActive(false)
                                 onBack()
                             } else {

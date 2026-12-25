@@ -40,15 +40,17 @@ class AuthViewModel : ViewModel() {
             _authState.value = AuthState.Loading
             try {
                 val result = auth.signInWithEmailAndPassword(email, pass).await()
-                
+                val user = result.user
+                    ?: throw IllegalStateException("auth-user-missing")
+
                 // Fetch Admin Status from Firestore
-                val userDoc = FirebaseFirestore.getInstance().collection("users").document(result.user!!.uid).get().await()
+                val userDoc = FirebaseFirestore.getInstance().collection("users").document(user.uid).get().await()
                 val isAdmin = userDoc.getBoolean("isAdmin") ?: false
                 val prefs = PreferencesManager.getInstance(context)
                 prefs.saveAdminStatus(isAdmin)
                 
-                _currentUser.value = result.user
-                _authState.value = AuthState.Success(result.user)
+                _currentUser.value = user
+                _authState.value = AuthState.Success(user)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -81,7 +83,9 @@ class AuthViewModel : ViewModel() {
                     "isAdmin" to false, // Default for new users
                     "createdAt" to com.google.firebase.Timestamp.now()
                 )
-                FirebaseFirestore.getInstance().collection("users").document(result.user!!.uid).set(userData).await()
+                val newUser = result.user
+                    ?: throw IllegalStateException("auth-user-missing")
+                FirebaseFirestore.getInstance().collection("users").document(newUser.uid).set(userData).await()
                 
                 val prefs = PreferencesManager.getInstance(context)
                 prefs.saveAdminStatus(false)

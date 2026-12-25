@@ -297,7 +297,7 @@ fun SeriesDetailsContent(
                                         shape = RoundedCornerShape(4.dp)
                                     ) {
                                         Text(
-                                            text = content.ageRating!!,
+                                            text = content.ageRating.orEmpty(),
                                             color = Color.White,
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
@@ -684,7 +684,7 @@ fun SeriesDetailsContent(
                             icon = Icons.Default.PlayCircleFilled,
                             label = "الإعلان",
                             onClick = {
-                                onPlayClick(effectiveAdLink!!, "trailer", null)
+                                effectiveAdLink?.let { onPlayClick(it, "trailer", null) }
                             }
                         )
                     }
@@ -1036,7 +1036,7 @@ fun SeriesDetailsContent(
                                     )
                                     Spacer(Modifier.height(4.dp))
                                     Text(
-                                        text = content.ageRating!!,
+                                        text = content.ageRating.orEmpty(),
                                         color = Color.Gray,
                                         fontSize = 14.sp
                                     )

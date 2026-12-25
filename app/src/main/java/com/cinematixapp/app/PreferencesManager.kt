@@ -2,6 +2,8 @@ package com.cinematixapp.app
 
 import android.content.Context
 import android.content.SharedPreferences
+import java.security.MessageDigest
+import java.util.UUID
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
@@ -59,6 +61,8 @@ class PreferencesManager private constructor(private val context: Context) {
         private const val PREF_NAME = "cinematix_prefs"
         private const val KEY_KIDS_MODE_ACTIVE = "kids_mode_active"
         private const val KEY_PARENTAL_PIN = "parental_pin"
+        private const val KEY_PARENTAL_PIN_HASH = "parental_pin_hash_v2"
+        private const val KEY_PARENTAL_PIN_SALT = "parental_pin_salt_v2"
         private const val KEY_MY_LIST = "my_list_v1"
         private const val KEY_WATCH_HISTORY = "watch_history_v1"
         private const val KEY_LAST_CLEANUP_TIME = "last_cleanup_time"
@@ -112,12 +116,44 @@ class PreferencesManager private constructor(private val context: Context) {
         return sharedPreferences.getBoolean(KEY_KIDS_MODE_ACTIVE, false)
     }
 
+    /**
+     * يُخزَّن الرمز كبصمة SHA-256 مع ملح عشوائي لكل جهاز، ولا يُخزَّن كنص صريح.
+     */
     fun saveParentalPin(pin: String) {
-        sharedPreferences.edit().putString(KEY_PARENTAL_PIN, pin).apply()
+        val salt = UUID.randomUUID().toString()
+        sharedPreferences.edit()
+            .putString(KEY_PARENTAL_PIN_SALT, salt)
+            .putString(KEY_PARENTAL_PIN_HASH, hashPin(pin, salt))
+            .remove(KEY_PARENTAL_PIN)
+            .apply()
     }
 
-    fun getParentalPin(): String? {
-        return sharedPreferences.getString(KEY_PARENTAL_PIN, null)
+    fun hasParentalPin(): Boolean =
+        !sharedPreferences.getString(KEY_PARENTAL_PIN_HASH, null).isNullOrEmpty() ||
+            !sharedPreferences.getString(KEY_PARENTAL_PIN, null).isNullOrEmpty()
+
+    fun verifyParentalPin(pin: String): Boolean {
+        val salt = sharedPreferences.getString(KEY_PARENTAL_PIN_SALT, null)
+        val stored = sharedPreferences.getString(KEY_PARENTAL_PIN_HASH, null)
+        if (!salt.isNullOrEmpty() && !stored.isNullOrEmpty()) {
+            return MessageDigest.isEqual(
+                hashPin(pin, salt).toByteArray(Charsets.UTF_8),
+                stored.toByteArray(Charsets.UTF_8)
+            )
+        }
+        // ترحيل تلقائي من النسخة القديمة التي كانت تحفظ الرمز كنص صريح
+        val legacy = sharedPreferences.getString(KEY_PARENTAL_PIN, null) ?: return false
+        if (legacy == pin) {
+            saveParentalPin(pin)
+            return true
+        }
+        return false
+    }
+
+    private fun hashPin(pin: String, salt: String): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        digest.update(salt.toByteArray(Charsets.UTF_8))
+        return digest.digest(pin.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
     }
 
     fun getLastCacheMaxUpdatedAt(): Long {

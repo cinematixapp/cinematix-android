@@ -392,16 +392,17 @@ fun AccountScreen(
                 Spacer(modifier = Modifier.height(114.dp))
             }
 
-            if (showMoreInfoSheet && selectedContentForSheet != null) {
+            val sheetContent = selectedContentForSheet
+            if (showMoreInfoSheet && sheetContent != null) {
                 MoreInfoBottomSheet(
-                    content = selectedContentForSheet!!,
+                    content = sheetContent,
                     selectedSeason = selectedSeasonForSheet,
-                    isInMyList = viewModel.isInMyList(context, selectedContentForSheet!!.safeId),
+                    isInMyList = viewModel.isInMyList(context, sheetContent.safeId),
                     onDismiss = { showMoreInfoSheet = false },
                     onDetailsClick = {
                         showMoreInfoSheet = false
-                        val encodedType = android.net.Uri.encode(selectedContentForSheet!!.type)
-                        onNavigate("details_screen/${selectedContentForSheet!!.safeId}?contentType=$encodedType")
+                        val encodedType = android.net.Uri.encode(sheetContent.type)
+                        onNavigate("details_screen/${sheetContent.safeId}?contentType=$encodedType")
                     },
                     onTrailerClick = { trailerUrl ->
                         showMoreInfoSheet = false
@@ -420,7 +421,7 @@ fun AccountScreen(
                         }
                     },
                     onMyListClick = {
-                        viewModel.toggleMyList(context, selectedContentForSheet!!)
+                        viewModel.toggleMyList(context, sheetContent)
                     }
                 )
             }

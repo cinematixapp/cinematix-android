@@ -151,7 +151,7 @@ fun TrailerCard(
                         .padding(horizontal = 6.dp, vertical = 2.dp)
                 ) {
                     Text(
-                        text = trailer.duration!!,
+                        text = trailer.duration.orEmpty(),
                         color = Color.White,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold

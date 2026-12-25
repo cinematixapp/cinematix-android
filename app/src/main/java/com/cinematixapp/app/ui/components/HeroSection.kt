@@ -263,16 +263,18 @@ fun FeaturedHeroPager(
                     icon = buttonIcon,
                     onClick = {
                         if (isSoonWithPromo) {
-                            val url = currentContent.trailerUrl!!
-                            if (url.contains("youtube.com") || url.contains("youtu.be")) {
-                                try {
-                                    val intent = Intent(Intent.ACTION_VIEW, url.toUri())
-                                    context.startActivity(intent)
-                                } catch (_: Exception) {
-                                    Toast.makeText(context, "لا يمكن فتح الرابط", Toast.LENGTH_SHORT).show()
+                            val url = currentContent.trailerUrl
+                            if (!url.isNullOrEmpty()) {
+                                if (url.contains("youtube.com") || url.contains("youtu.be")) {
+                                    try {
+                                        val intent = Intent(Intent.ACTION_VIEW, url.toUri())
+                                        context.startActivity(intent)
+                                    } catch (_: Exception) {
+                                        Toast.makeText(context, "لا يمكن فتح الرابط", Toast.LENGTH_SHORT).show()
+                                    }
+                                } else {
+                                    onPlayTrailer(url)
                                 }
-                            } else {
-                                onPlayTrailer(url)
                             }
                         } else {
                             handleAction()

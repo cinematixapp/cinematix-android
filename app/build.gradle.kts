@@ -1,9 +1,29 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.google.gms.google.services)
     alias(libs.plugins.ksp)
     id("org.jetbrains.kotlin.plugin.serialization") version "2.1.10"
+}
+
+// ---------------------------------------------------------------------------
+// القيم السرية تُقرأ من local.properties (خارج المستودع) وتُمرَّر عبر BuildConfig.
+// لا تُكتب أي مفاتيح في هذا الملف ولا في أي ملف Kotlin.
+// ---------------------------------------------------------------------------
+val localProps = Properties().apply {
+    val f = rootProject.file("local.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+
+fun localValue(key: String, fallback: String = ""): String =
+    (localProps.getProperty(key) ?: fallback).trim()
+
+// إعدادات التوقيع لنسخة الإصدار تُقرأ من keystore.properties خارج المستودع أيضاً.
+val keystorePropsFile = rootProject.file("keystore.properties")
+val keystoreProps = Properties().apply {
+    if (keystorePropsFile.exists()) keystorePropsFile.inputStream().use { load(it) }
 }
 
 android {
@@ -22,15 +42,41 @@ android {
         ndk {
             abiFilters.addAll(setOf("arm64-v8a", "armeabi-v7a"))
         }
+
+        buildConfigField("String", "SUPABASE_URL", "\"${localValue("SUPABASE_URL")}\"")
+        buildConfigField("String", "SUPABASE_KEY", "\"${localValue("SUPABASE_KEY")}\"")
+        buildConfigField(
+            "String",
+            "ANALYTICS_URL",
+            "\"${localValue("ANALYTICS_URL", "https://www.cinematix.watch/api/app-analytics")}\""
+        )
+        buildConfigField("String", "ANALYTICS_KEY", "\"${localValue("ANALYTICS_KEY")}\"")
+    }
+
+    signingConfigs {
+        if (keystorePropsFile.exists()) {
+            create("release") {
+                storeFile = rootProject.file(keystoreProps.getProperty("storeFile") ?: "keystore-not-configured.jks")
+                storePassword = keystoreProps.getProperty("storePassword")
+                keyAlias = keystoreProps.getProperty("keyAlias")
+                keyPassword = keystoreProps.getProperty("keyPassword")
+            }
+        }
     }
 
     buildTypes {
         release {
+            // التصغير (R8) متوقف مؤقتاً: نماذج Firestore تُقرأ بالانعكاس ويحتاج تشغيله
+            // إلى اختبار على جهاز حقيقي. الخطوات مكتوبة في docs/RELEASE.md.
             isMinifyEnabled = false
+            isShrinkResources = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            if (keystorePropsFile.exists()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
     packaging {
@@ -48,6 +94,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -92,6 +139,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.play.services.base)
     implementation(libs.unity.ads)
+    implementation("com.startapp:inapp-sdk:5.3.1")
     implementation(libs.lottie.compose)
     implementation(libs.supabase.postgrest)
     implementation(libs.supabase.realtime)
@@ -99,7 +147,6 @@ dependencies {
     implementation(libs.okhttp.urlconnection)
     implementation(libs.kotlinx.serialization.json)
     implementation("com.google.code.gson:gson:2.11.0")
-    implementation("com.startapp:inapp-sdk:5.3.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
     testImplementation(libs.junit)

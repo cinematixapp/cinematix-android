@@ -202,7 +202,8 @@ class ContentRepository private constructor() {
                         allContentWithSnapshots = Pair(serverSnapshot.documents.mapNotNull { it.toObject(Content::class.java)?.apply { id = it.id } }, serverSnapshot.documents)
                     } catch (_: Exception) {}
                 }
-                return allContentWithSnapshots!!
+                return allContentWithSnapshots
+                    ?: Pair(emptyList(), emptyList())
             }
         } catch (_: Exception) {}
 
@@ -210,7 +211,7 @@ class ContentRepository private constructor() {
             val snapshot = firestore.collection("content").get(Source.DEFAULT).await()
             val list = snapshot.documents.mapNotNull { doc -> doc.toObject(Content::class.java)?.apply { id = doc.id } }
             allContentWithSnapshots = Pair(list, snapshot.documents)
-            allContentWithSnapshots!!
+            allContentWithSnapshots ?: Pair(emptyList(), emptyList())
         } catch (_: Exception) { Pair(emptyList(), emptyList()) }
     }
 

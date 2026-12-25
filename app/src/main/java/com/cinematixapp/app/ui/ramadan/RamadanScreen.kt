@@ -116,21 +116,22 @@ fun RamadanScreen(
         }
     }
 
-    if (showMoreInfoSheet && selectedContentForSheet != null) {
+    val sheetContent = selectedContentForSheet
+    if (showMoreInfoSheet && sheetContent != null) {
         MoreInfoBottomSheet(
-            content = selectedContentForSheet!!,
-            isInMyList = viewModel.isInMyList(selectedContentForSheet!!.safeId),
+            content = sheetContent,
+            isInMyList = viewModel.isInMyList(sheetContent.safeId),
             onDismiss = { showMoreInfoSheet = false },
             onDetailsClick = {
                 showMoreInfoSheet = false
-                onDetailsClick(selectedContentForSheet!!.safeId, selectedContentForSheet!!.type)
+                onDetailsClick(sheetContent.safeId, sheetContent.type)
             },
             onTrailerClick = { trailerUrl ->
                 showMoreInfoSheet = false
-                onPlayClick(selectedContentForSheet!!.safeId, "trailer")
+                onPlayClick(sheetContent.safeId, "trailer")
             },
             onMyListClick = {
-                viewModel.toggleMyList(selectedContentForSheet!!)
+                viewModel.toggleMyList(sheetContent)
             }
         )
     }

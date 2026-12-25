@@ -1,13 +1,20 @@
 package com.cinematixapp.app.data.remote
 
+import com.cinematixapp.app.BuildConfig
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.realtime.Realtime
 import io.ktor.client.engine.okhttp.OkHttp
 
+/**
+ * بيانات Supabase تُقرأ من local.properties وقت البناء (BuildConfig) ولا تُكتب في المصدر.
+ *
+ * مهم: مفتاح النشر (publishable key) ليس سراً، فهو يُرسل مع كل تطبيق. الحماية الحقيقية
+ * لبيانات التعليقات والإشعارات تأتي من سياسات RLS في مشروع Supabase نفسه.
+ */
 object SupabaseClient {
-    private const val SUPABASE_URL = "https://fdgtoudlhmubrynleedh.supabase.co"
-    private const val SUPABASE_KEY = "sb_publishable_qnRJP_KjokFunklYVeUXng_VvZYN1zJ"
+    private val SUPABASE_URL: String = BuildConfig.SUPABASE_URL
+    private val SUPABASE_KEY: String = BuildConfig.SUPABASE_KEY
 
     val client = createSupabaseClient(
         supabaseUrl = SUPABASE_URL,

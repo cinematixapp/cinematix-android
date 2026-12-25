@@ -140,18 +140,13 @@ data class Episode(
     } catch (_: Exception) { "" }
 
     fun shouldDisplay(isAdmin: Boolean = false): Boolean {
+        // قاعدة الظهور الواحدة موجودة في SchedulerHelper فقط
         return try {
-            if (isAdmin) return true
-            val scheduledFlag = safeBoolean(isScheduled)
-            val schedTime = parseDate(scheduledAt)
-            val now = System.currentTimeMillis()
-
-            if (scheduledFlag) {
-                if (schedTime <= 0L || schedTime > now) return false
-            }
-            if (schedTime > now) return false
-            true
-        } catch (_: Exception) { true }
+            com.cinematixapp.app.utils.SchedulerHelper.shouldDisplay(safeBoolean(isScheduled), scheduledAt, isAdmin)
+        } catch (_: Exception) {
+            // عند فشل قراءة التاريخ: لا نكشف عملاً مجدولاً بالخطأ
+            try { isAdmin || !safeBoolean(isScheduled) } catch (_: Exception) { false }
+        }
     }
 }
 
@@ -552,18 +547,13 @@ data class Content(
     } catch (_: Exception) { 0L }
 
     fun shouldDisplay(isAdmin: Boolean = false): Boolean {
+        // قاعدة الظهور الواحدة موجودة في SchedulerHelper فقط
         return try {
-            if (isAdmin) return true
-            val scheduledFlag = safeBoolean(isScheduled)
-            val schedTime = parseDate(scheduledAt)
-            val now = System.currentTimeMillis()
-
-            if (scheduledFlag) {
-                if (schedTime <= 0L || schedTime > now) return false
-            }
-            if (schedTime > now) return false
-            true
-        } catch (_: Exception) { true }
+            com.cinematixapp.app.utils.SchedulerHelper.shouldDisplay(safeBoolean(isScheduled), scheduledAt, isAdmin)
+        } catch (_: Exception) {
+            // عند فشل قراءة التاريخ: لا نكشف عملاً مجدولاً بالخطأ
+            try { isAdmin || !safeBoolean(isScheduled) } catch (_: Exception) { false }
+        }
     }
 }
 

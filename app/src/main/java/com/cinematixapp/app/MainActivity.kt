@@ -41,6 +41,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -313,17 +314,6 @@ fun CinematixApp(onVideoReady: () -> Unit, isInitialDataLoaded: Boolean, splashP
                 else -> route
             }
             GlobalPriorityManager.setActiveScreen(screenKey)
-
-            val currentUserId = homeViewModel.userId.value ?: "guest"
-            scope.launch {
-                val currentUserName = homeViewModel.userNameFlow.firstOrNull() ?: "زائر التطبيق"
-                CinematixAnalytics.sendHeartbeat(
-                    context = context,
-                    userId = currentUserId,
-                    userName = currentUserName,
-                    currentScreenName = screenKey
-                )
-            }
         }
         navController.addOnDestinationChangedListener(listener)
         onDispose {
@@ -424,20 +414,25 @@ fun CinematixApp(onVideoReady: () -> Unit, isInitialDataLoaded: Boolean, splashP
             }
         }
 
-        LaunchedEffect(userId, userName) {
-            while (true) {
-                CinematixAnalytics.sendHeartbeat(
-                    context = context,
-                    userId = userId ?: "guest",
-                    userName = userName ?: "زائر التطبيق"
-                )
-                delay(30.seconds)
+        // نبضة واحدة فقط، تعمل أثناء ظهور التطبيق وتتوقف في الخلفية.
+        val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+        LaunchedEffect(userId, userName, lifecycleOwner) {
+            lifecycleOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                while (true) {
+                    CinematixAnalytics.sendHeartbeat(
+                        context = context,
+                        userId = userId ?: "guest",
+                        userName = userName ?: "زائر التطبيق",
+                        currentScreenName = GlobalPriorityManager.activeScreen.value ?: "home"
+                    )
+                    delay(30.seconds)
+                }
             }
         }
 
         LaunchedEffect(userId, fcmToken) {
             if (!userId.isNullOrEmpty() && !fcmToken.isNullOrEmpty()) {
-                homeViewModel.syncFcmToken(userId!!, fcmToken!!)
+                homeViewModel.syncFcmToken(userId.orEmpty(), fcmToken.orEmpty())
             }
         }
 

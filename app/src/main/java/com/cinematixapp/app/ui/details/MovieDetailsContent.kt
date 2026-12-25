@@ -239,7 +239,7 @@ fun MovieDetailsContent(
                                         shape = RoundedCornerShape(4.dp)
                                     ) {
                                         Text(
-                                            text = content.ageRating!!,
+                                            text = content.ageRating.orEmpty(),
                                             color = Color.White,
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
@@ -760,7 +760,7 @@ fun MovieDetailsContent(
                                 )
                                 Spacer(Modifier.height(4.dp))
                                 Text(
-                                    text = content.ageRating!!,
+                                    text = content.ageRating.orEmpty(),
                                     color = Color.Gray,
                                     fontSize = 14.sp
                                 )

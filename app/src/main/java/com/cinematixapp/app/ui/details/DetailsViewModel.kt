@@ -147,8 +147,9 @@ class DetailsViewModel(
             return fallback
         }
 
-        if (backdropUrl == lastBackdropForPalette && cachedPalette != null) {
-            return cachedPalette!!
+        val cached = cachedPalette
+        if (backdropUrl == lastBackdropForPalette && cached != null) {
+            return cached
         }
 
         return withContext(Dispatchers.IO) {

@@ -24,7 +24,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.coroutines.runBlocking
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -50,7 +49,9 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
             // Save notification to database
             saveNotificationToDb(it.title ?: "سينيماتكس", it.body ?: "", imageUrl, contentId)
             
-            sendNotification(it.title ?: "سينيماتكس", it.body ?: "", imageUrl, contentId, openComments, parentCommentId)
+            serviceScope.launch {
+                sendNotification(it.title ?: "سينيماتكس", it.body ?: "", imageUrl, contentId, openComments, parentCommentId)
+            }
         }
 
         // Check if message contains a data payload (for custom handling).
@@ -72,7 +73,9 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
             if (remoteMessage.notification == null) {
                 Log.d(TAG, "Showing notification from data payload")
                 saveNotificationToDb(title, message, imageUrl, contentId)
-                sendNotification(title, message, imageUrl, contentId, openComments, parentCommentId)
+                serviceScope.launch {
+                    sendNotification(title, message, imageUrl, contentId, openComments, parentCommentId)
+                }
             }
         }
     }
@@ -108,7 +111,7 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
         }
     }
 
-    private fun sendNotification(
+    private suspend fun sendNotification(
         title: String,
         messageBody: String,
         imageUrl: String?,
@@ -154,10 +157,9 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
 
         // If an image URL is provided, download and set BigPictureStyle
         if (!imageUrl.isNullOrEmpty()) {
-            val bitmap = runBlocking {
-                withTimeoutOrNull(5000L) { // 5 seconds timeout
-                    getBitmapFromUrl(imageUrl)
-                }
+            // لا نوقف خيط خدمة الرسائل: الطلب يعمل داخل coroutine مع مهلة زمنية
+            val bitmap = withTimeoutOrNull(5000L) {
+                getBitmapFromUrl(imageUrl)
             }
 
             if (bitmap != null) {
@@ -204,8 +206,24 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
             connection.connect()
             
             val inputStream = connection.inputStream
-            val byteBuffer = inputStream.readBytes()
-            
+            // حد أقصى 4 ميجابايت للصورة الواحدة حتى لا تستهلك ذاكرة الخدمة
+            val byteBuffer = inputStream.use { stream ->
+                val out = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(16 * 1024)
+                var total = 0
+                while (true) {
+                    val read = stream.read(buffer)
+                    if (read <= 0) break
+                    total += read
+                    if (total > MAX_IMAGE_BYTES) {
+                        Log.e(TAG, "Image larger than 4 MB, skipping")
+                        return null
+                    }
+                    out.write(buffer, 0, read)
+                }
+                out.toByteArray()
+            }
+
             if (byteBuffer.isEmpty()) return null
 
             val options = BitmapFactory.Options().apply {
@@ -244,5 +262,6 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
 
     companion object {
         private const val TAG = "MyFirebaseMsgService"
+        private const val MAX_IMAGE_BYTES = 4 * 1024 * 1024
     }
 }

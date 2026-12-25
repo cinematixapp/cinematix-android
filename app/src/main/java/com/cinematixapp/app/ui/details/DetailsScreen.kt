@@ -420,10 +420,11 @@ fun DetailsScreen(
 
             // Shared Overlays (Dialogs & Sheets)
             (uiState as? DetailsUiState.Success)?.let { state ->
-                if (showSeasonSelection && selectedSeason != null) {
+                val seasonForOverlay = selectedSeason
+                if (showSeasonSelection && seasonForOverlay != null) {
                     FullSeasonSelectionOverlay(
                         seasons = state.content.seasons,
-                        selectedSeason = selectedSeason!!,
+                        selectedSeason = seasonForOverlay,
                         onSeasonSelect = {
                             viewModel.selectSeason(it)
                             showSeasonSelection = false
@@ -435,10 +436,11 @@ fun DetailsScreen(
                     )
                 }
 
-                if (showEpisodeSheet && selectedEpisodeForSheet != null) {
-                    val hasDownloadServers = selectedEpisodeForSheet!!.servers.any { it.isActive && it.downloadUrl.isNotEmpty() }
+                val episodeForSheet = selectedEpisodeForSheet
+                if (showEpisodeSheet && episodeForSheet != null) {
+                    val hasDownloadServers = episodeForSheet.servers.any { it.isActive && it.downloadUrl.isNotEmpty() }
                     EpisodeBottomSheet(
-                        episode = selectedEpisodeForSheet!!,
+                        episode = episodeForSheet,
                         seriesBackdrop = state.content.backdrop,
                         hasDownloadServers = hasDownloadServers,
                         dynamicColorsEnabled = isDynamicColorsEnabled,
@@ -447,21 +449,21 @@ fun DetailsScreen(
                         onPlay = {
                             showEpisodeSheet = false
                             onServersReady(
-                                selectedEpisodeForSheet!!.servers,
-                                selectedEpisodeForSheet!!.title,
+                                episodeForSheet.servers,
+                                episodeForSheet.title,
                                 TdmAction.WATCH,
                                 false,
-                                selectedEpisodeForSheet!!.safeId
+                                episodeForSheet.safeId
                             )
                         },
                         onDownload = {
                             showEpisodeSheet = false
                             onServersReady(
-                                selectedEpisodeForSheet!!.servers,
-                                selectedEpisodeForSheet!!.title,
+                                episodeForSheet.servers,
+                                episodeForSheet.title,
                                 TdmAction.DOWNLOAD,
                                 false,
-                                selectedEpisodeForSheet!!.safeId
+                                episodeForSheet.safeId
                             )
                         },
                         onReport = {
