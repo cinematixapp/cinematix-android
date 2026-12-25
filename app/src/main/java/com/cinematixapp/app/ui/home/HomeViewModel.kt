@@ -433,7 +433,7 @@ class HomeViewModel : ViewModel() {
      * رابط التسخين المسبق: ملفوف بعرض الشريحة نفسها حتى يصيب الكاش الذي
      * ستقرأه البطاقة. لو لفّ كل طلب بعرضه الخاص لنزّلت البطاقة صورتها مرة ثانية.
      */
-    private fun prefetchUrl(url: String, width: Int): String = ImageUrls.wrap(url, width) ?: url
+    private fun prefetchUrl(url: String, width: Int): String = ImageUrls.resolve(url, width) ?: url
 
     private fun preloadHeroImages(items: List<Content>) {
         val context = prefs?.getContext() ?: return

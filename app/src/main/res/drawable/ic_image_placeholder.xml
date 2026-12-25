@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  عنصر نائب للصور: رمز صورة واضح بدل بطاقة فارغة لا يُعرف أهي بلا ملصق في
+  البيانات أم فشل تحميل. شفاف الخلفية ليعمل فوق أي لون بطاقة، وأبيض شبه شفاف
+  ليظهر على الفاتح والداكن.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp"
+    android:height="96dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+
+    <path
+        android:fillColor="#33FFFFFF"
+        android:pathData="M14,10h68a10,10 0,0 1,10 10v56a10,10 0,0 1,-10 10h-68a10,10 0,0 1,-10 -10v-56a10,10 0,0 1,10 -10z" />
+
+    <path
+        android:fillColor="#66FFFFFF"
+        android:pathData="M14,68l20,-26l14,18l10,-12l20,20z" />
+
+    <path
+        android:fillColor="#66FFFFFF"
+        android:pathData="M66,34m-9,0a9,9 0,1 1,18 0a9,9 0,1 1,-18 0" />
+</vector>

@@ -32,7 +32,9 @@ MISSING=""
 for prefix in \
   res/raw/splash_video \
   res/drawable-nodpi/onboarding_1 \
+  res/drawable-nodpi/onboarding_2 \
   res/drawable-nodpi/onboarding_3 \
+  res/drawable-nodpi/onboarding_4 \
   res/drawable-nodpi/onboarding_5 \
   res/drawable/ic_notification \
   res/mipmap-anydpi-v26/cinematix_logo

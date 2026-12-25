@@ -7,6 +7,7 @@ import coil.network.HttpException
 import coil.request.ErrorResult
 import coil.request.ImageResult
 import coil.size.pxOrElse
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import java.net.ConnectException
 import java.net.NoRouteToHostException
@@ -22,8 +23,15 @@ import javax.net.ssl.SSLException
  * جديد يُنسى يبقى بطيئاً بلا أن يلاحظه أحد. هنا كل طلب يمرّ من نفس النقطة،
  * والمقاس يأتي من Coil نفسه (مقاس الشريحة بالبكسل) لا من رقم مكتوب بيد.
  *
- * الكاش: الرابط الملفوف هو مفتاح الكاش على القرص وفي الذاكرة، لأن Coil يقرأ
- * الكاش بعد هذا الاعتراض لا قبله.
+ * الكاش: الرابط النهائي (دلو TMDB أو غلاف wsrv) هو مفتاح الكاش على القرص وفي
+ * الذاكرة، لأن Coil يقرأ الكاش بعد هذا الاعتراض لا قبله.
+ *
+ * [proxyEnabled] من Remote Config ويتحكم بوكيل wsrv وحده: مقاس TMDB يُطبَّق
+ * دائماً لأنه لا يمرّ بخدمة خارجية. إطفاء الوكيل لا يمنع تحسيناً مجانياً.
+ *
+ * الفشل: محاولة ثانية واحدة بعد مهلة قصيرة على الرابط الأصلي، ثم يُترك الفشل
+ * يظهر كعنصر نائب. Coil لا يعيد المحاولة من نفسه، فبلا هذا تبقى البطاقة فارغة
+ * حتى تُعاد دورة العرض.
  *
  * الزمن: للوكيل سقف خاص به أقصر من مهلة عميل الصور (30 ثانية). خدمة تقبل
  * الطلب ثم تسكت ليست أسوأ من خدمة ساقطة فقط، بل أسوأ: كل صورة تنتظر السقف
@@ -31,48 +39,54 @@ import javax.net.ssl.SSLException
  *
  * القاطع: يُحتسب فيه سقوط الوكيل فقط — تعذّر الاتصال به (خطأ اتصال أو DNS أو
  * TLS) أو 5xx منه. لا يُحتسب 4xx (الصورة هي الميتة)، ولا المهلة (الشبكة بطيئة
- * لا الوكيل ساقط). إطفاء الوكيل على شبكة بطيئة يجعل التطبيق ينزّل الأصول
- * الكاملة، وهو أسوأ ما يمكن فعله بها.
+ * لا الوكيل ساقط).
  */
-class WsrvImageInterceptor : Interceptor {
+class RemoteImageInterceptor(
+    private val proxyEnabled: Boolean = true
+) : Interceptor {
 
     private val consecutiveFailures = AtomicInteger(0)
     private val disabledUntil = AtomicLong(0L)
 
     override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
         val request = chain.request
-        if (System.currentTimeMillis() < disabledUntil.get()) return chain.proceed(request)
 
         val url = when (val data = request.data) {
             is String -> data
             is Uri -> data.toString()
             else -> null
-        } ?: return chain.proceed(request)
+        }
 
         val width = chain.size.width.pxOrElse { ImageUrls.DEFAULT_WIDTH }
-        val wrapped = ImageUrls.wrap(url, width) ?: return chain.proceed(request)
+        val proxyAllowed = proxyEnabled && System.currentTimeMillis() >= disabledUntil.get()
+        val target = url?.let { ImageUrls.resolve(it, width, proxyAllowed) }
 
-        val result = withTimeoutOrNull(WSRV_TIMEOUT_MS) {
-            chain.proceed(request.newBuilder().data(wrapped).build())
-        }
-        if (result == null) {
-            // بطء لا سقوط: لا يُحتسب في القاطع. إلغاء المهلة يلغي نداء OkHttp
-            // نفسه، فلا يبقى طلب معلّق في الخلفية
-            Log.w(TAG, "wsrv timed out after ${WSRV_TIMEOUT_MS}ms, original URL instead")
-            return chain.proceed(request)
-        }
-        if (result !is ErrorResult) {
-            consecutiveFailures.set(0)
-            return result
-        }
-        if (isProxyDown(result.throwable)) {
-            onFailure()
+        val first = if (target != null) request.newBuilder().data(target).build() else request
+        val firstIsProxy = target != null && ImageUrls.isProxyUrl(target)
+
+        val firstResult: ImageResult? = if (firstIsProxy) {
+            withTimeoutOrNull(WSRV_TIMEOUT_MS) { chain.proceed(first) }
         } else {
-            // الوكيل ردّ أو تأخّر: ليس سقوطاً، ويُصفّر العدّاد لأنه حيّ
-            consecutiveFailures.set(0)
+            chain.proceed(first)
         }
-        Log.w(TAG, "wsrv failed, original URL instead: ${result.throwable.message}")
-        return chain.proceed(request)
+
+        if (firstResult != null && firstResult !is ErrorResult) {
+            consecutiveFailures.set(0)
+            return firstResult
+        }
+
+        // فشل (أو سكت الوكيل حتى السقف): لا يُحتسب في القاطع إلا سقوط حقيقي
+        if (firstIsProxy && firstResult != null) {
+            if (isProxyDown(firstResult.throwable)) onFailure() else consecutiveFailures.set(0)
+        }
+        Log.w(TAG, "image failed, one retry: ${firstResult?.throwable?.message ?: "timeout"}")
+
+        // محاولة ثانية واحدة بعد مهلة قصيرة: قد يكون الفشل عابراً، وCoil لا
+        // يعيد المحاولة بنفسه فيبقى العنصر نائباً بلا سبب ظاهر
+        delay(RETRY_DELAY_MS)
+        val second = chain.proceed(request)
+        if (second !is ErrorResult) consecutiveFailures.set(0)
+        return second
     }
 
     /**
@@ -109,10 +123,13 @@ class WsrvImageInterceptor : Interceptor {
     }
 
     private companion object {
-        const val TAG = "WsrvImage"
+        const val TAG = "RemoteImage"
 
         /** أقصر من مهلة عميل الصور (30 ثانية) بفارق واضح */
         const val WSRV_TIMEOUT_MS = 8_000L
+
+        /** مهلة المحاولة الثانية: عابرة تكفي، وطويلة تكفي لشبكة بطيئة */
+        const val RETRY_DELAY_MS = 400L
 
         const val FAILURES_BEFORE_DISABLE = 3
         const val DISABLE_MS = 10 * 60 * 1000L

@@ -10,7 +10,7 @@ import com.cinematixapp.app.ads.AdController
 import com.cinematixapp.app.data.ContentRepository
 import com.cinematixapp.app.data.DataSource
 import com.cinematixapp.app.data.DownloadsRepository
-import com.cinematixapp.app.data.WsrvImageInterceptor
+import com.cinematixapp.app.data.RemoteImageInterceptor
 import com.cinematixapp.app.data.WatchlistSync
 import com.google.android.gms.security.ProviderInstaller
 import com.google.firebase.messaging.FirebaseMessaging
@@ -93,14 +93,29 @@ class CinematixApplication : Application() {
             .connectTimeout(30, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)
+            // بلا هذا الرأس يقدّم TMDB صيغة jpeg: 37,889 بايت مقابل 26,482
+            // لنفس الصورة بصيغة webp. Coil لا يرسل Accept من نفسه
+            .addInterceptor { chain ->
+                val request = chain.request()
+                if (request.header("Accept") != null) {
+                    chain.proceed(request)
+                } else {
+                    chain.proceed(
+                        request.newBuilder()
+                            .header("Accept", "image/webp,image/*;q=0.9")
+                            .build()
+                    )
+                }
+            }
             .build()
 
         val imageLoader = ImageLoader.Builder(this)
             .okHttpClient(okHttpClient)
             // كل صورة بعيدة تمرّ من هنا: العرض والتحويل إلى wsrv في مكان واحد
             .components {
-                // مفتاح إطفاء من Remote Config: سوق يقيّد wsrv لا ينتظر إصداراً
-                if (imageProxyEnabled()) add(WsrvImageInterceptor())
+                // مقاس TMDB يُطبَّق دائماً؛ مفتاح Remote Config يتحكم بوكيل wsrv
+                // وحده، فسوق يقيّد wsrv لا ينتظر إصداراً ولا يخسر التحسين المجاني
+                add(RemoteImageInterceptor(proxyEnabled = imageProxyEnabled()))
             }
             .memoryCache { MemoryCache.Builder(this).maxSizePercent(0.40).build() }
             .diskCache {
@@ -111,6 +126,9 @@ class CinematixApplication : Application() {
                     .build()
             }
             .crossfade(true)
+            // عنصر نائب موحّد: بطاقة بلا صورة تبدو الآن «صورة ناقصة» لا «بطاقة فارغة»
+            .placeholder(R.drawable.ic_image_placeholder)
+            .error(R.drawable.ic_image_placeholder)
             .build()
         Coil.setImageLoader(imageLoader)
     }
