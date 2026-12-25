@@ -1,14 +1,34 @@
 # ---------------------------------------------------------------------------
-# مسودة قواعد الحفظ، للاستخدام عند تشغيل R8 (isMinifyEnabled = true).
-# التصغير متوقف حالياً، وهذه القواعد تحتاج تجربة نسخة إصدار على جهاز قبل النشر.
+# قواعد الحفظ لـ R8 (isMinifyEnabled = true في نسخة الإصدار).
+# نماذج Firestore تُبنى بالانعكاس عبر toObject، فحذف الأسماء أو الحقول يكسر التطبيق
+# وقت التشغيل لا وقت البناء. لذلك نحفظ كل ما يُقرأ بالانعكاس.
 # ---------------------------------------------------------------------------
 
-# نماذج Firestore تُقرأ بالانعكاس عبر toObject: أسماء الحقول والخصائص يجب أن تبقى
+# أسماء الأنواع والحقول والتوقيعات والوسوم — Firestore و kotlinx.serialization يعتمدان عليها
+-keepattributes Signature,InnerClasses,EnclosingMethod
+-keepattributes *Annotation*,RuntimeVisibleAnnotations,RuntimeInvisibleAnnotations,RuntimeVisibleParameterAnnotations
+-keepattributes Exceptions,SourceFile,LineNumberTable
+
+# نماذج البيانات: كل ما تحت data يُقرأ بالانعكاس (Content, HomeSection, PinnedDocument, Top10Document ...)
 -keep class com.cinematixapp.app.data.** { *; }
 -keepclassmembers class com.cinematixapp.app.data.** { *; }
+-keepnames class com.cinematixapp.app.data.**
+
+# أي حقل أو دالة تحمل وسم Firestore يجب أن يبقى باسمه
+-keepclassmembers class * {
+    @com.google.firebase.firestore.* <fields>;
+    @com.google.firebase.firestore.* <methods>;
+}
+
+# الأنواع المختومة والـ enums التي تحملها النماذج
+-keepclassmembers enum * { *; }
+-keep class com.cinematixapp.app.data.**$* { *; }
+
+# نماذج الواجهة التي تُقرأ من Firestore أو من JSON
+-keep class com.cinematixapp.app.ui.search.** { *; }
+-keep class com.cinematixapp.app.network.** { *; }
 
 # kotlinx.serialization
--keepattributes *Annotation*, InnerClasses
 -dontnote kotlinx.serialization.**
 -keepclassmembers class kotlinx.serialization.json.** { *** Companion; }
 -keepclasseswithmembers class kotlinx.serialization.json.** { kotlinx.serialization.KSerializer serializer(...); }
@@ -20,12 +40,14 @@
 -dontwarn io.github.jan.supabase.**
 -dontwarn io.ktor.**
 -dontwarn org.slf4j.**
--keep class io.ktor.** { *; }
 -keep class io.github.jan.supabase.** { *; }
+-keep class io.ktor.** { *; }
 
-# Firebase
--keep class com.firebase.** { *; }
+# Firebase: قواعده تأتي داخل المكتبات، وهذا احتياط صريح
 -keep class com.google.firebase.** { *; }
+-keep class com.firebase.** { *; }
 -dontwarn com.google.firebase.**
+-keep class com.google.android.gms.** { *; }
+-dontwarn com.google.android.gms.**
 
 # Unity Ads و Media3 يوفّران قواعدهما داخل المكتبة
