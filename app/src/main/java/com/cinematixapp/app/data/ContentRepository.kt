@@ -545,30 +545,36 @@ class ContentRepository private constructor() {
      */
     private suspend fun probeCardsMeta() {
         try {
-            withTimeoutOrNull(4000) {
+            // أربع رحلات متتالية: _meta، وعدّ الكروت، وعدّ النسخة، وعدّ content
+            withTimeoutOrNull(8000) {
                 val metaDoc = firestore.collection(CARDS_COLLECTION)
                     .document(CARDS_META_DOC).get().await()
                 if (!metaDoc.exists()) return@withTimeoutOrNull
                 val meta = parseCardsMeta(metaDoc)
 
-                // لا نرقّي إلى الكروت إلا بشرط أقسى من شرط المستمع، وإلا دار
-                // الاثنان: الفحص يمر، المستمع يرفض، رجوع، ثم الفحص مرة أخرى
-                // في الإطلاق التالي — تحميلان كاملان في كل إطلاق
-                val badVersion = firestore.collection(CARDS_COLLECTION)
-                    .whereNotEqualTo("v", ContentCard.PROJECTION_VERSION)
-                    .limit(1)
-                    .get().await()
-                if (!badVersion.isEmpty) {
-                    android.util.Log.d(
-                        "ContentRepository",
-                        "Cards probe refused: a card carries v != ${ContentCard.PROJECTION_VERSION}"
-                    )
-                    return@withTimeoutOrNull
-                }
-
                 val total = firestore.collection(CARDS_COLLECTION)
                     .count().get(AggregateSource.SERVER).await().count
                 val cardsInSnapshot = (total - 1).toInt() // ناقص _meta
+
+                // لا نرقّي إلى الكروت إلا بشرط أقسى من شرط المستمع، وإلا دار
+                // الاثنان: الفحص يمر، المستمع يرفض، رجوع، ثم الفحص مرة أخرى
+                // في الإطلاق التالي — تحميلان كاملان في كل إطلاق.
+                //
+                // عدّاد يساوي بدل whereNotEqualTo: الاستعلام بالنفي لا يرى
+                // وثيقة لا تحمل الحقل أصلاً، وهي بالضبط حالة باكفيل نصف مكتوب.
+                // وwhereEqualTo لا يطابق إلا وثيقة فيها الحقل، فالعدّ يكشف
+                // الغائب والخاطئ والمختلط بتجميعة واحدة
+                val withVersion = firestore.collection(CARDS_COLLECTION)
+                    .whereEqualTo("v", ContentCard.PROJECTION_VERSION)
+                    .count().get(AggregateSource.SERVER).await().count
+                if (withVersion.toInt() < cardsInSnapshot) {
+                    android.util.Log.d(
+                        "ContentRepository",
+                        "Cards probe refused: ${cardsInSnapshot - withVersion.toInt()} cards " +
+                            "without v = ${ContentCard.PROJECTION_VERSION}"
+                    )
+                    return@withTimeoutOrNull
+                }
 
                 // العدد المتوقع: من _meta، وإلا تجميعة content، وإلا نحسبها الآن
                 if (meta.contentCount <= 0 && contentCountEstimate <= 0) {
@@ -736,15 +742,18 @@ class ContentRepository private constructor() {
         repositoryScope.launch {
             seedCatalogFromDisk()
             ensureCatalogListener()
-            if (stored == false) {
-                // مسار قديم: العدّ أولاً حتى يجد الفحص عدداً متوقعاً حقيقياً،
-                // ثم فحص الاستعادة. الفحص يحتاج المستمع القديم مربوطاً، وهذا
-                // ترتيبه
-                if (catalogMode != CatalogMode.CARDS) refreshCatalogWindow()
-                if (flagOn) probeCardsMeta()
-            } else if (catalogMode != CatalogMode.CARDS) {
-                // على مسار الكروت لا معنى لعدّ المستندات الكاملة ولا لإعادة الربط
-                refreshCatalogWindow()
+            when {
+                stored == false -> {
+                    // مسار قديم: العدّ أولاً حتى يجد الفحص عدداً متوقعاً حقيقياً،
+                    // ثم فحص الاستعادة. الفحص يحتاج المستمع القديم مربوطاً
+                    if (catalogMode != CatalogMode.CARDS) refreshCatalogWindow()
+                    if (flagOn) probeCardsMeta()
+                }
+                catalogMode == CatalogMode.UNKNOWN -> {
+                    // لم يُقرر بعد وقد يكون مسار كروت: العدّ هنا كان يعيد ربط
+                    // المستمع ويحمّل المجموعة مرة ثانية. لا نعدّ حتى يُقرر
+                }
+                else -> refreshCatalogWindow()
             }
         }
     }
