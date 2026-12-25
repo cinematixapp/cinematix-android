@@ -186,3 +186,30 @@
 # nanojson: قارئ/باني JSON
 -keep class com.grack.nanojson.** { *; }
 -dontwarn com.grack.nanojson.**
+
+# --- NewPipeExtractor (YouTube extraction) and its reflection-heavy dependencies ---
+# NewPipeExtractor يبني مستخرجات الخدمات بالانعكاس (Class.forName على أسماء
+# أصناف الخدمات ودوال تحليل HTML)، فيحتاج إبقاءً صريحاً كي لا يحذفه R8
+# في نسخة release ويصبح الاستخراج معطلاً بلا أي أثر في السجل.
+-keep class org.schabi.newpipe.** { *; }
+-keep interface org.schabi.newpipe.** { *; }
+-dontwarn org.schabi.newpipe.**
+-keepclassmembers class org.schabi.newpipe.** {
+    public <init>(...);
+}
+-keepattributes Signature,InnerClasses,EnclosingMethod
+
+# Rhino يُحمّل أصناف المحسّن والمترجم بأسمائها وقت تشغيل جافاسكربت يوتيوب،
+# وحذفها لا يظهر إلا في نسخة release عند أول فيديو يحتاج توقيعاً
+-keep class org.mozilla.javascript.** { *; }
+-keep class org.mozilla.classfile.** { *; }
+-dontwarn org.mozilla.javascript.**
+-dontwarn org.mozilla.classfile.**
+
+# jsoup: المحلّل ومنتقي العناصر
+-keep class org.jsoup.** { *; }
+-dontwarn org.jsoup.**
+
+# nanojson: قارئ/باني JSON
+-keep class com.grack.nanojson.** { *; }
+-dontwarn com.grack.nanojson.**

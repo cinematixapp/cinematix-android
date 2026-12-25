@@ -38,6 +38,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -232,6 +233,8 @@ fun PlayerScreen(
     // فشل استخراج رابط يوتيوب حالة صريحة، مربوطة بالرابط الذي فشل نفسه: فالبطاقة
     // لا تبقى على فيديو تالٍ ولا على سيرفر آخر، وشاشة التحميل لا تدور بلا سبب.
     var youtubeFailedFor by remember { mutableStateOf<String?>(null) }
+    // نص الاستثناء كما هو: نسخة الإصدار مصغّرة، فالسطر الذي يظهر هنا هو الحقيقة
+    var youtubeFailureDetail by remember { mutableStateOf<String?>(null) }
     var youtubeRetrying by remember { mutableStateOf(false) }
     var youtubeRetry by remember(videoUrl) { mutableIntStateOf(0) }
     val currentVideoUrl = (uiState as? PlayerUiState.Success)?.videoUrl
@@ -303,9 +306,10 @@ fun PlayerScreen(
                             contentReadyToShow = true,
                             retryTrigger = retryTrigger,
                             youtubeRetry = youtubeRetry,
-                            onYouTubeFailure = { failed ->
+                            onYouTubeFailure = { detail ->
                                 youtubeRetrying = false
-                                youtubeFailedFor = if (failed) state.videoUrl else null
+                                youtubeFailedFor = if (detail != null) state.videoUrl else null
+                                youtubeFailureDetail = detail
                             }
                         )
                     }
@@ -558,6 +562,21 @@ fun PlayerScreen(
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier.padding(horizontal = 24.dp)
                             )
+                            // سبب الفشل كما هو، ليُقرأ من الشاشة بلا logcat
+                            if (!youtubeFailureDetail.isNullOrBlank()) {
+                                Spacer(Modifier.height(12.dp))
+                                SelectionContainer {
+                                    Text(
+                                        text = youtubeFailureDetail.orEmpty(),
+                                        color = Color.White.copy(alpha = 0.42f),
+                                        fontSize = 11.sp,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 8,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 20.dp)
+                                    )
+                                }
+                            }
                             Spacer(Modifier.height(24.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Button(
@@ -622,7 +641,7 @@ fun ProfessionalPlayer(
     contentReadyToShow: Boolean,
     retryTrigger: Int = 0,
     youtubeRetry: Int = 0,
-    onYouTubeFailure: (Boolean) -> Unit = {},
+    onYouTubeFailure: (String?) -> Unit = {},
     isResume: Boolean = false,
     viewModel: PlayerViewModel = viewModel()
 ) {
@@ -710,7 +729,7 @@ fun ProfessionalPlayer(
         resolvedYouTube = null
         // الملف المنزّل يسبق الشبكة: لا استخراج ولا بطاقة فشل فوق تشغيل سليم
         if (!isYouTubeSource || localPlaybackUri != null) {
-            onYouTubeFailure(false)
+            onYouTubeFailure(null)
             return@LaunchedEffect
         }
         var failure: Throwable? = null
@@ -729,7 +748,7 @@ fun ProfessionalPlayer(
         }
         if (direct != null) {
             resolvedYouTube = direct
-            onYouTubeFailure(false)
+            onYouTubeFailure(null)
         } else {
             val error = failure
             // إن كان السبب protobuf نسمّيه: تعارض نسخه يظهر عند التشغيل لا عند البناء
@@ -741,15 +760,18 @@ fun ProfessionalPlayer(
                     if (protobuf != null) " | PROTOBUF_RUNTIME_MISMATCH: $protobuf" else ""
             )
             try {
-                com.google.firebase.crashlytics.FirebaseCrashlytics.getInstance()
-                    .log(
-                        (if (protobuf != null) "PROTOBUF_RUNTIME_MISMATCH " else "") +
-                            "youtube extraction failed: ${state.videoUrl.take(120)} :: $detail"
-                    )
+                val crashlytics = com.google.firebase.crashlytics.FirebaseCrashlytics.getInstance()
+                crashlytics.log(
+                    (if (protobuf != null) "PROTOBUF_RUNTIME_MISMATCH " else "") +
+                        "youtube extraction failed: ${state.videoUrl.take(120)} :: $detail"
+                )
+                // ‎log() أثرٌ فقط ولا ينشئ تقريراً؛ recordException هو ما يظهر
+                // في لوحة Crashlytics كعطل غير قاتل
+                if (error != null) crashlytics.recordException(error)
             } catch (_: Exception) {
                 // تسجيل الأعطال لا يُسقط التشغيل
             }
-            onYouTubeFailure(true)
+            onYouTubeFailure(describeFailure(error))
         }
     }
 
@@ -2651,6 +2673,26 @@ private fun getTrackName(format: Format, trackType: Int): String {
         C.TRACK_TYPE_TEXT -> format.label ?: format.language ?: "ترجمة عربية"
         else -> "مسار التبديل"
     }
+}
+
+/**
+ * نص الفشل كما هو مع سلسلة الأسباب القصيرة، لأن السطر المفيد غالباً هو الداخلي.
+ * لا يُترجم ولا يُختصر: نسخة الإصدار مصغّرة، فأسماء الأصناف قد تكون مبهمة
+ * والرسالة هي ما يسمّي السبب.
+ */
+private fun describeFailure(error: Throwable?): String {
+    if (error == null) return "unknown error"
+    val lines = mutableListOf<String>()
+    var current: Throwable? = error
+    var depth = 0
+    while (current != null && depth < 4) {
+        val name = current.javaClass.name
+        val message = current.message?.trim().orEmpty()
+        lines.add(if (message.isEmpty()) name else "$name: $message")
+        current = current.cause
+        depth++
+    }
+    return lines.joinToString("\n")
 }
 
 private fun formatTime(timeMs: Long): String {
