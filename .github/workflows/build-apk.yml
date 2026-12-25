@@ -89,7 +89,34 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew :app:assembleRelease --no-daemon --stacktrace
+        run: |
+          set -o pipefail
+          ./gradlew :app:assembleRelease --no-daemon --stacktrace 2>&1 | tee "$RUNNER_TEMP/release-build.log"
+
+      - name: Put the release build failure where it can be read
+        if: failure()
+        run: |
+          set -uo pipefail
+          log="$RUNNER_TEMP/release-build.log"
+          {
+            echo "### Release build failed"
+            echo ""
+            echo '```'
+            if [ -f "$log" ]; then
+              grep -nE 'What went wrong|FAILURE:|Missing class|error:|Caused by|Execution failed|BUILD FAILED' -A 4 "$log" | head -120 || tail -120 "$log"
+            else
+              echo "no gradle log was written"
+            fi
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the release build log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-build-log
+          path: ${{ runner.temp }}/release-build.log
+          if-no-files-found: warn
 
       - name: Release APK contents (diagnostic)
         if: always()
