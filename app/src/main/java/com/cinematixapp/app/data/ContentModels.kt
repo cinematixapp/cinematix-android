@@ -389,56 +389,60 @@ data class Content(
      * يحسب متوسط مدة الحلقات بشكل ذكي إذا كانت مدة العمل الأساسية غير متوفرة.
      * تم تحسينه لمنع الوميض وضمان دقة الحساب.
      */
-    val smartDuration: String? by lazy {
+    // getter لا `by lazy`: الخاصية المفوضة تُنشئ حقلاً مخفياً اسمه
+    // smartDuration$delegate، وGson يكتبه في ملف الكاش ثم يرفض قراءته
+    // ("Interfaces can't be instantiated ... kotlin.Lazy")، فيُحذف الملف
+    // وتضيع نسخة الجهاز كلها. لا شيء يستحق التخزين المؤقت هنا: حساب نصّي
+    // رخيص يُعاد في كل قراءة
+    val smartDuration: String?
+        get() = computeSmartDuration()
+
+    /** المدة المعلنة، وإلا متوسط أول حلقتين، وإلا null. */
+    private fun computeSmartDuration(): String? {
         val baseDuration = episodeDuration ?: duration
         if (baseDuration != null && baseDuration.toString().isNotBlank()) {
-            return@lazy baseDuration.toString()
+            return baseDuration.toString()
         }
 
         // Fallback: حساب المتوسط من أول حلقتين متوفرتين للمسلسلات
-        if (isEpisodic) {
-            // جلب كافة الحلقات من كافة المواسم
-            val allEpisodes = seasons.flatMap { it.episodes }
-            if (allEpisodes.isEmpty()) return@lazy null
+        if (!isEpisodic) return null
+        val allEpisodes = seasons.flatMap { it.episodes }
+        if (allEpisodes.isEmpty()) return null
 
-            val durations = allEpisodes.take(2).mapNotNull { ep ->
-                val d = ep.duration
-                when (d) {
-                    is Number -> d.toInt()
-                    is String -> {
-                        val clean = d.lowercase()
-                        when {
-                            clean.contains("h") || clean.contains("m") -> {
-                                val hRegex = "(\\d+)\\s*h".toRegex()
-                                val mRegex = "(\\d+)\\s*m".toRegex()
-                                val h = hRegex.find(clean)?.groupValues?.get(1)?.toIntOrNull() ?: 0
-                                val m = mRegex.find(clean)?.groupValues?.get(1)?.toIntOrNull() ?: 0
-                                if (h > 0 || m > 0) h * 60 + m else null
-                            }
-                            clean.contains(":") -> {
-                                val parts = clean.split(":")
-                                if (parts.size >= 3) {
-                                    val h = parts[0].toIntOrNull() ?: 0
-                                    val m = parts[1].toIntOrNull() ?: 0
-                                    h * 60 + m
-                                } else if (parts.size == 2) {
-                                    val m = parts[0].toIntOrNull() ?: 0
-                                    if (m > 0) m else null
-                                } else null
-                            }
-                            else -> d.filter { it.isDigit() }.toIntOrNull()
+        val durations = allEpisodes.take(2).mapNotNull { ep ->
+            val d = ep.duration
+            when (d) {
+                is Number -> d.toInt()
+                is String -> {
+                    val clean = d.lowercase()
+                    when {
+                        clean.contains("h") || clean.contains("m") -> {
+                            val hRegex = "(\\d+)\\s*h".toRegex()
+                            val mRegex = "(\\d+)\\s*m".toRegex()
+                            val h = hRegex.find(clean)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+                            val m = mRegex.find(clean)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+                            if (h > 0 || m > 0) h * 60 + m else null
                         }
+                        clean.contains(":") -> {
+                            val parts = clean.split(":")
+                            if (parts.size >= 3) {
+                                val h = parts[0].toIntOrNull() ?: 0
+                                val m = parts[1].toIntOrNull() ?: 0
+                                h * 60 + m
+                            } else if (parts.size == 2) {
+                                val m = parts[0].toIntOrNull() ?: 0
+                                if (m > 0) m else null
+                            } else null
+                        }
+                        else -> d.filter { it.isDigit() }.toIntOrNull()
                     }
-                    else -> null
                 }
-            }.filter { it > 0 }
-
-            if (durations.isNotEmpty()) {
-                val average = durations.average().toInt()
-                return@lazy average.toString()
+                else -> null
             }
-        }
-        null
+        }.filter { it > 0 }
+
+        if (durations.isEmpty()) return null
+        return durations.average().toInt().toString()
     }
 
     fun toMyListContent(): Content {

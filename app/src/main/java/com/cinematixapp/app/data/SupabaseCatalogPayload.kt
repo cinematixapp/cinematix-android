@@ -64,7 +64,9 @@ object SupabaseCatalogPayload {
         val cards: List<ContentCard>,
         val builtAtMs: Long,
         val bytes: Int,
-        val elapsedMs: Long
+        val elapsedMs: Long,
+        /** قديمة أو وقتها في المستقبل: تُخدَم، والواجهة تقول إنها لم تُحدَّث */
+        val stale: Boolean = false
     )
 
     private val http: OkHttpClient by lazy {
@@ -209,16 +211,11 @@ object SupabaseCatalogPayload {
         if (builtAtMs <= 0L) {
             throw PayloadException("no builtAtMs and no parseable builtAt")
         }
+        // العمر لا يُسقط الحمولة: كتالوج قديم أفضل من شاشة فارغة، والسقوط
+        // إلى فايربيز المستنفد أسوأ من عرضه مع تنبيه «لم يُحدَّث». وكذلك
+        // انحراف ساعة الجهاز: بطاقات صحيحة لا تُرفض لأن الوقت يبدو غريباً
         val now = System.currentTimeMillis()
-        if (builtAtMs > now + clockSkewMs) {
-            throw PayloadException("builtAtMs is ${(builtAtMs - now) / 60_000L}m in the future")
-        }
-        val age = now - builtAtMs
-        if (age > freshMs) {
-            throw PayloadException(
-                "payload is ${age / 3_600_000L}h old (limit ${freshMs / 3_600_000L}h)"
-            )
-        }
+        val stale = (now - builtAtMs) > freshMs || builtAtMs > now + clockSkewMs
 
         val cardsJson = data.optJSONArray("cards")
             ?: throw PayloadException(
@@ -250,7 +247,13 @@ object SupabaseCatalogPayload {
             throw PayloadException("cardCount $declared != ${cards.size} cards present")
         }
 
-        return Payload(cards = cards, builtAtMs = builtAtMs, bytes = bytes, elapsedMs = elapsedMs)
+        return Payload(
+            cards = cards,
+            builtAtMs = builtAtMs,
+            bytes = bytes,
+            elapsedMs = elapsedMs,
+            stale = stale
+        )
     }
 
     /** builtAtMs الرقمي أولاً، ثم builtAt النصّي (ISO) كبديل. */

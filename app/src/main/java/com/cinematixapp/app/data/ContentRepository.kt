@@ -328,6 +328,14 @@ class ContentRepository private constructor() {
     @Volatile
     private var awaitingNetwork = false
 
+    /**
+     * جواب قاطع بأن لا حمولة في أي مصدر. مستمع المجموعة يُربط فقط بعده:
+     * محاولة انتهت بفشل عارض ليست إذناً بدفع ٦٢٩ قراءة، وكان جامع ينتظر
+     * القفل يربطه بمجرد أن يُكمل القفل، حتى في مسار الاستسلام.
+     */
+    @Volatile
+    private var payloadAbsent = false
+
     private var payloadPollJob: Job? = null
 
     /** معرّفات فشل جلبها في هذه الجلسة: لا نعيد المحاولة عليها كل لقطة. */
@@ -432,6 +440,9 @@ class ContentRepository private constructor() {
             }
             return
         }
+        // محاولة انتهت بلا جواب قاطع (فشل عارض أو استسلام): لا مستمع.
+        // الربط مسموح فقط بعد ABSENT، أو حين لم تُحاول الحمولة قط
+        if (pending != null && !payloadAbsent) return
         synchronized(this) {
             if (catalogListener != null) return
             attachContentListener()
@@ -607,8 +618,12 @@ class ContentRepository private constructor() {
         startCatalogAttempt("retry")
     }
 
-    /** حمولة الكتالوج الواحدة كما تصل: البطاقات ووقت بنائها. */
-    private data class HomePayload(val cards: List<Content>, val builtAtMs: Long)
+    /** حمولة الكتالوج الواحدة كما تصل: البطاقات ووقت بنائها وهل هي قديمة. */
+    private data class HomePayload(
+        val cards: List<Content>,
+        val builtAtMs: Long,
+        val stale: Boolean = false
+    )
 
     /**
      * الحمولة من Supabase: المصدر الأول للكتالوج.
@@ -656,7 +671,7 @@ class ContentRepository private constructor() {
                 "age=${(System.currentTimeMillis() - payload.builtAtMs) / 60_000L}m"
         )
         serveCatalog(
-            HomePayload(payload.cards.map { it.toContent() }, payload.builtAtMs),
+            HomePayload(payload.cards.map { it.toContent() }, payload.builtAtMs, payload.stale),
             "supabase",
             CatalogMode.SUPABASE
         )
@@ -718,7 +733,14 @@ class ContentRepository private constructor() {
         appliedPayloadBuiltAt = payload.builtAtMs
         catalogSnapshots++
         markHadSnapshot()
-        if (_catalogStale.value) _catalogStale.value = false
+        // حمولة قديمة تُخدَم معلَّمة، لا تُرفض. والراية تُضبط من الحمولة نفسها
+        _catalogStale.value = payload.stale
+        // نجاح الحمولة يعني أن مستمع المجموعة لم يبقَ له سبب: إن كان قد
+        // رُبط في محاولة سابقة يزال الآن، وإلا دفعنا قراءات لا تُقرأ
+        synchronized(this) {
+            catalogListener?.remove()
+            catalogListener = null
+        }
         _catalogFailed.value = false
         _catalogEmpty.value = payload.cards.isEmpty()
         _catalog.value = DataWithMetadata(payload.cards, false)
@@ -831,13 +853,9 @@ class ContentRepository private constructor() {
             rejectFirestorePayload("no builtAt and no builtAtMs")
             return null
         }
-        val age = System.currentTimeMillis() - builtAt
-        if (age > CARDS_FRESH_MS) {
-            rejectFirestorePayload(
-                "built ${age / 3_600_000L}h ago (limit ${CARDS_FRESH_MS / 3_600_000L}h)"
-            )
-            return null
-        }
+        // العمر لا يرفض الحمولة: تُخدَم معلَّمة بأنها قديمة، وهو أفضل من
+        // النزول إلى مستمع المجموعة على حساب حدّ مستنفد
+        val stale = (System.currentTimeMillis() - builtAt) > CARDS_FRESH_MS
 
         // شكلان: مستند واحد يحمل cards، أو فهرس يحمل parts وأجزاءه في
         // app_status/home_payload_p0..pN
@@ -870,7 +888,7 @@ class ContentRepository private constructor() {
             rejectFirestorePayload("cardCount $declared vs ${cards.size} present")
             return null
         }
-        return HomePayload(cards.map { it.toContent() }, builtAt)
+        return HomePayload(cards.map { it.toContent() }, builtAt, stale)
     }
 
     /**
@@ -1119,7 +1137,18 @@ class ContentRepository private constructor() {
                 // ٢. Supabase أولاً
                 when (trySupabaseOnce()) {
                     SourceOutcome.SERVED -> return
-                    SourceOutcome.TRANSIENT -> Unit
+                    SourceOutcome.TRANSIENT -> {
+                        // عطل عارض متكرر: تُجرَّب وثيقة فايربيز أيضاً — قراءة
+                        // واحدة، لا ٦٢٩ — بدل الانتظار حتى نهاية التراجع.
+                        // من المحاولة الثالثة: الأولى قد تكون سبق الشبكة
+                        if (attempt >= 3) {
+                            when (tryFirestorePayloadOnce()) {
+                                SourceOutcome.SERVED -> return
+                                SourceOutcome.ABSENT -> break
+                                SourceOutcome.TRANSIENT -> Unit
+                            }
+                        }
+                    }
                     SourceOutcome.ABSENT -> {
                         // ٣. جواب قاطع: يُجرَّب صف الحمولة في فايربيز
                         when (tryFirestorePayloadOnce()) {
@@ -1142,6 +1171,7 @@ class ContentRepository private constructor() {
             }
 
             // ٤. لا حمولة في أي مصدر بجواب قاطع: مستندات المحتوى
+            payloadAbsent = true
             logServedPath("content", 0)
             seedCatalogFromDisk()
             // من هنا لا حمولة: يُفتح الباب للمستمع قبل ربطه، وإلا انتظر نفسه
@@ -1185,10 +1215,12 @@ class ContentRepository private constructor() {
     private fun startCatalogAttempt(reason: String) {
         val running = catalogAttemptJob
         if (running?.isActive == true) {
-            // المحاولة الجارية تُلغى عندما يكون المطلوب محاولة فورية: زر
-            // إعادة المحاولة، أو عودة الشبكة، أو عودة التطبيق للمقدمة.
-            // غير ذلك (الإقلاع) لا تُزاحم محاولة قائمة
-            if (reason == "foreground" || reason == "network" || reason == "retry") {
+            // المحاولة الجارية تُلغى فقط حين يطلب المستخدم محاولة فورية أو
+            // تعود الشبكة بعد غيابها. أما «عودة التطبيق إلى المقدمة» فلا
+            // تُلغي محاولة قائمة: أول ON_START يصل بعد الإقلاع مباشرة، وكان
+            // يلغي محاولة warmUp ويعيد إرسال الطلب قبل أن تجهز الشبكة —
+            // أي أنه هو نفسه سبب فشل DNS في أول ثانية
+            if (reason == "retry" || reason == "network") {
                 running.cancel()
             } else {
                 return
@@ -1197,6 +1229,7 @@ class ContentRepository private constructor() {
         Diagnostics.catalogAttempts = 0
         Diagnostics.nextRetryAt = 0L
         _catalogFailed.value = false
+        payloadAbsent = false
         // قفل المستمع يُنشأ هنا قبل الإطلاق، فلا يرى جامعٌ قديماً قفلاً منتهياً
         val gate = CompletableDeferred<Unit>()
         payloadAttempt = gate
@@ -1973,7 +2006,7 @@ class ContentRepository private constructor() {
                 android.util.Log.e("ContentRepository", "Content mapping error for $id: ${e.message}")
                             Diagnostics.note(
                                 "map",
-                                "$id: ${e.javaClass.simpleName}: ${e.message}"
+                                "${doc.id}: ${e.javaClass.simpleName}: ${e.message}"
                             )
                 trySend(null)
             }
