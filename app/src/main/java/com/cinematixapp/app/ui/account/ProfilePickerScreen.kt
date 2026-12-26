@@ -98,6 +98,11 @@ fun ProfilePickerScreen(
     // رُفضت قراءة ملفات الموقع؟ يُقال في سطر، لا يُتظاهر بأن الحساب بلا ملفات
     var siteUnreadable by remember { mutableStateOf(false) }
 
+    // الإدارة من نفس الشاشة: تبديل، وإضافة، وتعديل، وحذف في مكان واحد
+    var managing by remember { mutableStateOf(false) }
+    var editingProfile by remember { mutableStateOf<ViewingProfile?>(null) }
+    var deletingProfile by remember { mutableStateOf<ViewingProfile?>(null) }
+
     // تبديل مؤجَّل: لا يُنفَّذ قبل التحقق من رمز الأبوين عند الخروج من ملف أطفال
     var pendingSwitch by remember { mutableStateOf<ViewingProfile?>(null) }
     var pinError by remember { mutableStateOf("") }
@@ -112,6 +117,26 @@ fun ProfilePickerScreen(
         profiles = repository.cachedProfiles(prefs)
         activeId = repository.activeProfileId(prefs)
         siteUnreadable = prefs.siteProfilesUnreadableFlow.first()
+    }
+
+    fun removeProfile(profile: ViewingProfile) {
+        scope.launch {
+            deletingProfile = null
+            errorMessage = ""
+            // الملف الوحيد لا يُحذف: الحساب بلا ملف يعود إلى شاشة لا مخرج منها
+            if (profiles.size <= 1) {
+                errorMessage = "لا يمكن حذف الملف الوحيد في الحساب"
+                return@launch
+            }
+            val uid = FirebaseAuth.getInstance().currentUser?.uid
+            repository.delete(context, uid, profile.id).fold(
+                onSuccess = {
+                    profiles = repository.cachedProfiles(prefs)
+                    activeId = repository.activeProfileId(prefs)
+                },
+                onFailure = { errorMessage = it.message ?: "تعذّر حذف الملف" }
+            )
+        }
     }
 
     fun performSwitch(profile: ViewingProfile) {
@@ -157,6 +182,17 @@ fun ProfilePickerScreen(
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold
                 )
+                Spacer(modifier = Modifier.weight(1f))
+                if (profiles.isNotEmpty()) {
+                    TextButton(onClick = { managing = !managing }) {
+                        Text(
+                            text = if (managing) "تم" else "إدارة",
+                            color = CinematixCyan,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
             }
 
             if (siteUnreadable) {
@@ -194,8 +230,13 @@ fun ProfilePickerScreen(
                         ProfileTile(
                             profile = profile,
                             isActive = profile.id == activeId,
+                            managing = managing,
+                            onEdit = { editingProfile = profile },
+                            onDelete = { deletingProfile = profile },
                             onClick = {
-                                if (profile.id != activeId) {
+                                if (managing) {
+                                    editingProfile = profile
+                                } else if (profile.id != activeId) {
                                     val leavingKids = activeProfile?.isKids == true && !profile.isKids
                                     if (leavingKids && prefs.hasParentalPin()) {
                                         pendingSwitch = profile
@@ -256,6 +297,79 @@ fun ProfilePickerScreen(
         )
     }
 
+    // تعديل ملف: نفس شاشة الاسم والصورة، على الملف المختار
+    editingProfile?.let { target ->
+        ProfileCreationFlow(
+            mode = ProfileFlowMode.EditProfile,
+            target = target,
+            onCancel = { editingProfile = null },
+            onDone = {
+                editingProfile = null
+                profiles = repository.cachedProfiles(prefs)
+                activeId = repository.activeProfileId(prefs)
+                errorMessage = ""
+            }
+        )
+    }
+
+    // حذف ملف: تأكيد صريح قبل الكتابة، والملف الوحيد محميّ
+    deletingProfile?.let { target ->
+        Dialog(
+            onDismissRequest = { deletingProfile = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(PremiumBackgroundGradient),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(28.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(Color(0xFF16243D))
+                        .padding(22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = "حذف «${target.name}»؟",
+                        color = Color.White,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "يُحذف ملفه وسجلّ مشاهدته وقائمته، ولا يمكن التراجع",
+                        color = Color.White.copy(alpha = 0.65f),
+                        fontSize = 13.sp,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(18.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        TextButton(onClick = { deletingProfile = null }) {
+                            Text(
+                                text = "إلغاء",
+                                color = Color.White.copy(alpha = 0.8f),
+                                fontSize = 14.sp
+                            )
+                        }
+                        TextButton(onClick = { removeProfile(target) }) {
+                            Text(
+                                text = "حذف",
+                                color = Color(0xFFFF6B6B),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // الخروج من ملف أطفال يحتاج رمز ولي الأمر: الدخول لا يحتاج رمزاً
     pendingSwitch?.let { target ->
         Dialog(
@@ -290,6 +404,9 @@ fun ProfilePickerScreen(
 private fun ProfileTile(
     profile: ViewingProfile,
     isActive: Boolean,
+    managing: Boolean,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
     onClick: () -> Unit
 ) {
     Column(
@@ -355,6 +472,29 @@ private fun ProfileTile(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+
+        if (managing) {
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "تعديل",
+                    color = CinematixCyan,
+                    fontSize = 12.sp,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { onEdit() }
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+                Text(
+                    text = "حذف",
+                    color = Color(0xFFFF6B6B),
+                    fontSize = 12.sp,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { onDelete() }
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+            }
+        }
     }
 }
 

@@ -118,6 +118,12 @@ class HomeViewModel : ViewModel() {
                 _maintenanceConfig.value = config
             }
         }
+
+        viewModelScope.launch {
+            repository.catalogFailedFlow().collect { failed ->
+                _catalogFailed.value = failed
+            }
+        }
     }
 
     private val _heroState = MutableStateFlow<UiState>(UiState.Loading)
@@ -128,6 +134,10 @@ class HomeViewModel : ViewModel() {
 
     private val _isReady = MutableStateFlow(false)
     val isReady: StateFlow<Boolean> = _isReady.asStateFlow()
+
+    /** فشل التحميل بلا نسخة على الجهاز: الواجهة تُبدّل الهيكل برسالة وزر. */
+    private val _catalogFailed = MutableStateFlow(false)
+    val catalogFailed: StateFlow<Boolean> = _catalogFailed.asStateFlow()
 
     var showUpdateUI by mutableStateOf(false)
     var isForceUpdate by mutableStateOf(false)

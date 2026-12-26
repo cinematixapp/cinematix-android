@@ -596,91 +596,111 @@ fun CinematixBottomNavigation(
         Triple("حسابي", "account", CinematixIcons.PersonCropCircleFill to CinematixIcons.PersonCropCircle)
     )
 
+    // من لقطات المرجع: كبسولة عائمة، والمحدد دائرة أكبر منها تتجاوزها من أعلى
+    // وأسفل. الكبسولة تُرسم وحدها، والدائرة طفل فوقها لا داخلها، فلا يقصّها
+    // الأب. والقياسات من الصورة: 56 للكبسولة و64 للدائرة، أي 4 أعلى و4 أسفل
+    val capsuleHeight = 56.dp
+    val selectedSize = 64.dp
+    val capsuleColor = Color(0xFF16161A).copy(alpha = 0.92f)
+    val selectedFill = Color(0xFF2E2E35)
+    val idleColor = Color(0xFF9C9CA6)
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+            // شريط النظام: الشريط العائم لا يجلس فوق أزرار الجهاز
+            .navigationBarsPadding()
+            .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
         contentAlignment = Alignment.Center
     ) {
-        Surface(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(74.dp)
+                .height(capsuleHeight)
                 .shadow(
-                    elevation = 20.dp,
+                    elevation = 18.dp,
                     shape = RoundedCornerShape(100.dp),
-                    ambientColor = Color.Black.copy(alpha = 0.5f),
-                    spotColor = Color.Black.copy(alpha = 0.6f)
-                ),
-            shape = RoundedCornerShape(100.dp),
-            color = CinematixBackground.copy(alpha = 0.90f),
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f))
+                    ambientColor = Color.Black.copy(alpha = 0.45f),
+                    spotColor = Color.Black.copy(alpha = 0.55f)
+                )
+                .clip(RoundedCornerShape(100.dp))
+                .background(capsuleColor)
+                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(100.dp))
+        )
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(selectedSize),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                items.forEach { (label, route, icons) ->
-                    val isSelected = currentRoute == route
+            items.forEach { (label, route, icons) ->
+                val isSelected = currentRoute == route
 
-                    val contentColor by animateColorAsState(
-                        targetValue = if (isSelected) CinematixCyan else Color.White.copy(alpha = 0.60f),
-                        label = "tab_content_color"
-                    )
+                // الأبيض للمحدد وحده، والرمادي للبقية: لا خط ولا صندوق
+                val contentColor by animateColorAsState(
+                    targetValue = if (isSelected) Color.White else idleColor,
+                    label = "tab_content_color"
+                )
 
-                    val itemBgColor by animateColorAsState(
-                        targetValue = if (isSelected) CinematixCyan.copy(alpha = 0.12f) else Color.Transparent,
-                        label = "tab_bg_color"
-                    )
-
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .padding(horizontal = 3.dp, vertical = 4.dp)
-                            .clip(RoundedCornerShape(100.dp))
-                            .background(itemBgColor)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = {
-                                    if (!isSelected) {
-                                        onNavigate(route)
-                                    }
-                                }
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = { if (!isSelected) onNavigate(route) }
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (isSelected) {
+                        Box(
+                            modifier = Modifier
+                                .size(selectedSize)
+                                .clip(CircleShape)
+                                .background(selectedFill),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                imageVector = if (isSelected) icons.first else icons.second,
-                                contentDescription = label,
-                                modifier = Modifier.size(24.dp),
-                                tint = contentColor
-                            )
-
-                            Spacer(modifier = Modifier.height(3.dp))
-
-                            Text(
-                                text = label,
-                                fontSize = 11.5.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = contentColor,
-                                maxLines = 1,
-                                overflow = TextOverflow.Visible,
-                                textAlign = TextAlign.Center
-                            )
+                            TabItemContent(icons.first, label, contentColor, selected = true)
                         }
+                    } else {
+                        TabItemContent(icons.second, label, contentColor, selected = false)
                     }
                 }
             }
         }
+    }
+}
+
+/** أيقونة فوق نصّها: الحجم والمسافة نفساهما في الحالتين، فيتساوى الارتفاع. */
+@Composable
+private fun TabItemContent(
+    icon: ImageVector,
+    label: String,
+    color: Color,
+    selected: Boolean
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            modifier = Modifier.size(if (selected) 23.dp else 22.dp),
+            tint = color
+        )
+        Spacer(modifier = Modifier.height(3.dp))
+        Text(
+            text = label,
+            fontSize = 10.5.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Visible,
+            textAlign = TextAlign.Center
+        )
     }
 }

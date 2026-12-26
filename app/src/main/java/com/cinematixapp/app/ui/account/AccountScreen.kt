@@ -132,7 +132,6 @@ fun AccountScreen(
         auth.currentUser?.isEmailVerified ?: true
     }
 
-    var showEditMenu by remember { mutableStateOf(false) }
     var showAvatarSheet by remember { mutableStateOf(false) }
     var showVisitorSetup by remember { mutableStateOf(false) }
 
@@ -295,67 +294,29 @@ fun AccountScreen(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                // Name
-                var isEditingName by remember { mutableStateOf(false) }
-                var nameInput by remember { mutableStateOf(userName ?: "") }
-
-                if (isEditingName) {
-                    OutlinedTextField(
-                        value = nameInput,
-                        onValueChange = { nameInput = it },
-                        modifier = Modifier.padding(horizontal = 32.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = CinematixCyan,
-                            unfocusedBorderColor = Color.White.copy(alpha = 0.3f),
-                            focusedTextColor = Color.White
-                        ),
-                        trailingIcon = {
-                            IconButton(onClick = {
-                                viewModel.updateUserName(context, nameInput)
-                                isEditingName = false
-                            }) {
-                                Icon(Icons.Default.Check, contentDescription = null, tint = CinematixCyan)
-                            }
-                        }
+                // الاسم والشيفرون مدخل إلى «من يشاهد؟» ومنه الإدارة: كان
+                // الشيفرون يفتح قائمة تعديل الاسم وحدها، فلا سبيل من الشاشة
+                // إلى تبديل ملف أو إدارته
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onNavigate("profiles") }
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = userName ?: "مستخدم",
+                        color = Color.White,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold
                     )
-                } else {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.clickable { showEditMenu = true }
-                    ) {
-                        Text(
-                            text = userName ?: "مستخدم",
-                            color = Color.White,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Box {
-                            Icon(
-                                Icons.Default.KeyboardArrowDown,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            
-                            DropdownMenu(
-                                expanded = showEditMenu,
-                                onDismissRequest = { showEditMenu = false },
-                                modifier = Modifier.background(Color(0xFF1F2937))
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text("تعديل الاسم", color = Color.White) },
-                                    onClick = {
-                                        showEditMenu = false
-                                        isEditingName = true
-                                    },
-                                    leadingIcon = {
-                                        Icon(Icons.Default.Edit, contentDescription = null, tint = Color.White)
-                                    }
-                                )
-                            }
-                        }
-                    }
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Icon(
+                        Icons.Default.KeyboardArrowDown,
+                        contentDescription = "تبديل الملف",
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(32.dp))
@@ -563,7 +524,7 @@ fun ProfileSetupFlow(
             val hasChildren by viewModel.hasChildren.collectAsState()
 
             val isButtonEnabled = when (currentStep) {
-                1 -> nameInput.isNotBlank()
+                1 -> nameInput.trim().length >= com.cinematixapp.app.data.ProfileRepository.MIN_NAME
                 2 -> gender != null && ageRange != null && hasChildren != null
                 else -> true
             }

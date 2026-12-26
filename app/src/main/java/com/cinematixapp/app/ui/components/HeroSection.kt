@@ -57,12 +57,14 @@ fun SharedHeroCarousel(
     onToggleMyList: (Content) -> Unit,
     isInMyList: (String) -> Boolean,
     hasProgress: (Content) -> Boolean = { false },
-    onPlayTrailer: (String) -> Unit = {}
+    onPlayTrailer: (String) -> Unit = {},
+    // الهيكل العظمي لطلبٍ جارٍ فقط: شاشة تعرف أن الطلب فشل بلا كاش
+    // تمرّر false وتعرض رسالة صريحة بدلاً منه
+    showShimmer: Boolean = true
 ) {
     when (heroState) {
-        // التعديل هنا: دمج حالة الخطأ مع حالة التحميل لضمان التحميل الصامت تماماً
         is UiState.Loading, is UiState.Error -> {
-            ShimmerHeroSection()
+            if (showShimmer) ShimmerHeroSection()
         }
         is UiState.Success -> {
             FeaturedHeroPager(

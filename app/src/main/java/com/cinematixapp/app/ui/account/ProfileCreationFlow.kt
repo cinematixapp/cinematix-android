@@ -71,6 +71,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cinematixapp.app.PreferencesManager
 import com.cinematixapp.app.data.ProfileRepository
+import com.cinematixapp.app.data.ViewingProfile
+import kotlinx.coroutines.CancellationException
 import com.cinematixapp.app.ui.components.BundledImage
 import com.cinematixapp.app.ui.components.BundledImages
 import com.cinematixapp.app.ui.components.followsRtl
@@ -85,7 +87,10 @@ enum class ProfileFlowMode {
     FirstRun,
 
     /** ملف إضافي من «من يشاهد؟»: الاسم والصورة فقط، بلا خطوات. */
-    AddProfile
+    AddProfile,
+
+    /** تعديل ملف قائم من الإدارة: الاسم والصورة والنوع، بلا خطوات. */
+    EditProfile
 }
 
 private enum class CreationStep { Identity, Demographics, Series, Films }
@@ -151,14 +156,20 @@ fun ProfileCreationFlow(
     mode: ProfileFlowMode,
     onDone: () -> Unit,
     onCancel: () -> Unit,
-    initialName: String = ""
+    initialName: String = "",
+    target: ViewingProfile? = null
 ) {
     val context = LocalContext.current
     val prefs = remember { PreferencesManager.getInstance(context) }
     val repository = remember { ProfileRepository.getInstance() }
     val scope = rememberCoroutineScope()
 
-    val active = remember { repository.activeProfile(prefs) }
+    // الملف الذي يُعدَّل: هو المطلوب من الإدارة، وإلا النشط كما كان
+    val editing = remember(mode, target) {
+        if (mode == ProfileFlowMode.EditProfile) target ?: repository.activeProfile(prefs)
+        else null
+    }
+    val active = remember { editing ?: repository.activeProfile(prefs) }
 
     val personalisation = mode == ProfileFlowMode.FirstRun
     val steps = remember(personalisation) {
@@ -201,13 +212,16 @@ fun ProfileCreationFlow(
     fun finish() {
         if (saving) return
         val trimmed = name.trim()
-        if (trimmed.isEmpty()) {
-            errorMessage = "اكتب اسماً للملف"
+        // حرف واحد اسمٌ يقبله الموقع ويرفضه التطبيق: ملف «b» كان يُنشأ بلا اعتراض
+        if (trimmed.length < ProfileRepository.MIN_NAME) {
+            errorMessage = "الاسم يجب أن يكون حرفين على الأقل"
             return
         }
         scope.launch {
             saving = true
             errorMessage = ""
+            var saved = false
+            try {
             val uid = FirebaseAuth.getInstance().currentUser?.uid
             val chosenAvatar = avatarUrl.ifBlank { ProfileAvatars.default }
             val chosenGender = gender.orEmpty()
@@ -221,6 +235,16 @@ fun ProfileCreationFlow(
             val editsExisting = personalisation && active != null &&
                 active.id.isNotEmpty() && !active.isSiteProfile
             val result: Result<Unit> = when {
+                mode == ProfileFlowMode.EditProfile && editing != null -> repository.update(
+                    context,
+                    uid,
+                    editing.copy(
+                        name = trimmed,
+                        avatarUrl = chosenAvatar,
+                        isKids = isKids
+                    )
+                ).map { Unit }
+
                 editsExisting && active != null -> repository.update(
                     context,
                     uid,
@@ -253,7 +277,6 @@ fun ProfileCreationFlow(
             }
 
             if (result.isFailure) {
-                saving = false
                 errorMessage = result.exceptionOrNull()?.message ?: "تعذّر حفظ الملف"
                 return@launch
             }
@@ -267,11 +290,28 @@ fun ProfileCreationFlow(
                 prefs.saveFilmGenres(chosenFilms)
             }
             // التوجيه ينتهي هنا: لا يُحتجز المستخدم في شاشة إعداد، ويبقى في
-            // الحساب صفّ «أكمل إعداد ملفك» لمن خرج قبل أن يتمّه
-            if (!uid.isNullOrEmpty()) repository.markSetupCompleted(uid)
-
-            saving = false
-            onDone()
+            // الحساب صفّ «أكمل إعداد ملفك» لمن خرج قبل أن يتمّه. وفشل هذا
+            // الختم لا يُحوّل ملفاً أُنشئ فعلاً إلى رسالة خطأ
+            if (!uid.isNullOrEmpty()) {
+                try {
+                    repository.markSetupCompleted(uid)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    android.util.Log.w("ProfileCreationFlow", "setupCompleted not saved: ${e.message}")
+                }
+            }
+            saved = true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                errorMessage = e.message ?: "تعذّر حفظ الملف"
+            } finally {
+                // الزر يرجع لحالته في كل الحالات: نجاحاً وفشلاً واستثناءً.
+                // بقاؤه معلّقاً بعد نجاح العملية هو ما رآه في اللقطات
+                saving = false
+            }
+            if (saved) onDone()
         }
     }
 
@@ -343,8 +383,11 @@ fun ProfileCreationFlow(
                 ) { current ->
                     when (current) {
                         CreationStep.Identity -> IdentityStep(
+                            title = if (mode == ProfileFlowMode.EditProfile) "عدّل الملف" else "أنشئ ملف شخصي",
                             name = name,
                             onNameChange = { name = it; errorMessage = "" },
+                            nameTooShort = name.isNotBlank() &&
+                                name.trim().length < ProfileRepository.MIN_NAME,
                             avatarUrl = avatarUrl,
                             onPickAvatar = { pickingAvatar = true },
                             isKids = isKids,
@@ -402,7 +445,8 @@ fun ProfileCreationFlow(
                     }
 
                     val enabled = !saving && when (step) {
-                        CreationStep.Identity -> name.isNotBlank()
+                        CreationStep.Identity ->
+                            name.trim().length >= ProfileRepository.MIN_NAME
                         // الشاشة تتيح المتابعة بعد أول اختيار، كما في اللقطات
                         CreationStep.Demographics ->
                             gender != null || ageRange != null || hasChildren != null
@@ -412,6 +456,7 @@ fun ProfileCreationFlow(
 
                     FlowButton(
                         text = when {
+                            mode == ProfileFlowMode.EditProfile -> "حفظ"
                             step == CreationStep.Identity && !personalisation -> "إنشاء الملف"
                             step == CreationStep.Demographics -> "أرسل وابدأ المشاهدة"
                             else -> "متابعة"
@@ -538,8 +583,10 @@ private fun StepDots(current: Int, total: Int) {
 
 @Composable
 private fun IdentityStep(
+    title: String,
     name: String,
     onNameChange: (String) -> Unit,
+    nameTooShort: Boolean,
     avatarUrl: String,
     onPickAvatar: () -> Unit,
     isKids: Boolean,
@@ -557,7 +604,7 @@ private fun IdentityStep(
         Spacer(modifier = Modifier.height(12.dp))
 
         Text(
-            text = "أنشئ ملف شخصي",
+            text = title,
             color = TitleText,
             fontSize = 22.sp,
             fontWeight = FontWeight.Bold,
@@ -631,6 +678,20 @@ private fun IdentityStep(
                 .padding(horizontal = 18.dp)
                 .height(53.dp)
         )
+
+        // السبب يُقال تحت الحقل لا يُترك للزر المعطّل: زر رمادي بلا كلمة
+        // يبدو عطلاً، لا شرطاً
+        if (nameTooShort) {
+            Text(
+                text = "الاسم يجب أن يكون حرفين على الأقل",
+                color = Color(0xFFFF6B6B),
+                fontSize = 12.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, top = 6.dp)
+            )
+        }
 
         Spacer(modifier = Modifier.height(14.dp))
 

@@ -53,6 +53,7 @@ fun RamadanScreen(
     val top10Items by viewModel.top10State.collectAsState()
     val dynamicSections by viewModel.dynamicSections.collectAsState()
     val isDynamicLoading by viewModel.isDynamicLoading.collectAsState()
+    val catalogFailed by viewModel.catalogFailed.collectAsState()
 
     var showMoreInfoSheet by remember { mutableStateOf(false) }
     var selectedContentForSheet by remember { mutableStateOf<com.cinematixapp.app.data.Content?>(null) }
@@ -64,6 +65,11 @@ fun RamadanScreen(
             .background(CinematixBackground)
     ) {
         val listState = rememberLazyListState()
+        
+        // فشل بلا نسخة على الجهاز: لا هيكل عظمي بلا نهاية، بل رسالة وزر
+        val nothingToShow = catalogFailed &&
+            heroState !is com.cinematixapp.app.data.UiState.Success &&
+            dynamicSections.isEmpty()
 
         Box(
             modifier = Modifier.fillMaxSize()
@@ -73,10 +79,17 @@ fun RamadanScreen(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                // فشل بلا نسخة: الرسالة أولاً، والهيكل لا يُعرض
+                if (nothingToShow) {
+                    item(key = "load_failed") {
+                        CatalogLoadFailedState(onRetry = { viewModel.retryCatalog() })
+                    }
+                }
                 // 1. Hero Section
                 item(key = "hero_section_ramadan") {
                     SharedHeroCarousel(
                         heroState = heroState,
+                            showShimmer = !nothingToShow,
                         onDetailsClick = onDetailsClick,
                         onMoreInfoClick = { content ->
                             selectedContentForSheet = content
@@ -92,7 +105,7 @@ fun RamadanScreen(
                 // 2. Dynamic Sections
                 standardDynamicSections(
                     dynamicSections = dynamicSections,
-                    isDynamicLoading = isDynamicLoading,
+                    isDynamicLoading = isDynamicLoading && !nothingToShow,
                     onItemClick = onItemClick,
                     onViewAllClick = onViewAllClick,
                     onSectionInjected = { section, _ ->

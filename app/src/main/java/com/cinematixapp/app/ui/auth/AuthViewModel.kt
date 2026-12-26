@@ -191,6 +191,36 @@ class AuthViewModel : ViewModel() {
                     }
                 }
 
+                // شكل شاهد: الحساب الجديد يحمل ملفين لا ملفاً — الأساسي باسم
+                // الاسم الأول، و«أطفال» بمحتواه المخصص وحده. وإن كان للحساب
+                // ملف أطفال أصلاً (حساب موقع مثلاً) لا يُضاف ثانٍ
+                val afterSignup = profiles.cachedProfiles(prefs)
+                if (afterSignup.isNotEmpty() && afterSignup.none { it.isKids } &&
+                    profiles.canAddMore(prefs)
+                ) {
+                    val primaryId = prefs.activeProfileId()
+                    val kids = profiles.create(
+                        context = context,
+                        uid = newUser.uid,
+                        name = "أطفال",
+                        avatarUrl = ProfileAvatars.default,
+                        gender = "",
+                        birthYear = "",
+                        birthMonth = "",
+                        isKids = true
+                    )
+                    if (kids.isSuccess) {
+                        // create() يجعل الجديد نشطاً. الأساسي يعود نشطاً قبل
+                        // خطوات التفضيل، وإلا عدّلها المستخدم على ملف الأطفال
+                        profiles.switchTo(context, primaryId)
+                    } else {
+                        android.util.Log.w(
+                            "AuthViewModel",
+                            "Kids profile not created: ${kids.exceptionOrNull()?.message}"
+                        )
+                    }
+                }
+
                 // تحقق البريد يُرسل ولا يحجب: حساب ببريد غير مؤكد يعمل كاملاً
                 try {
                     newUser.sendEmailVerification()

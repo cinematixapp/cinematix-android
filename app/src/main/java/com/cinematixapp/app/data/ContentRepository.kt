@@ -297,6 +297,15 @@ class ContentRepository private constructor() {
     /** كتالوج من القرص بلا مستمع حي: يُعرض في الواجهة بدل الصمت. */
     fun catalogStaleFlow(): StateFlow<Boolean> = _catalogStale
 
+    /**
+     * فشل بلا نسخة على الجهاز: لا لقطة ولا كاش، فلا شيء يُعرض. الراية تُعلَّم
+     * مرة عند الفشل وتُمسح عند أول نجاح أو إعادة محاولة، فتعرف الواجهة أن
+     * تُبدّل الهيكل العظمي برسالة صريحة وزر إعادة محاولة.
+     */
+    private val _catalogFailed = MutableStateFlow(false)
+
+    fun catalogFailedFlow(): StateFlow<Boolean> = _catalogFailed
+
     @Volatile
     private var catalogSnapshots = 0
 
@@ -436,6 +445,8 @@ class ContentRepository private constructor() {
                     if (_catalog.value == null) {
                         _catalog.value = DataWithMetadata(cachedCatalog ?: emptyList(), cachedCatalog != null)
                     }
+                    // بلا نسخة على الجهاز لا شيء يُعرض: تُعلَّم الحالة للواجهة
+                    if (cachedCatalog == null) _catalogFailed.value = true
                     return@addSnapshotListener
                 }
                 if (snapshot == null) return@addSnapshotListener
@@ -462,6 +473,7 @@ class ContentRepository private constructor() {
                 if (!fromCache) persistCardsMode(true)
                 catalogSnapshots++
                 if (_catalogStale.value) _catalogStale.value = false
+                _catalogFailed.value = false
                 markHadSnapshot()
                 _catalog.value = DataWithMetadata(cards, fromCache)
                 rememberCatalog(cards)
@@ -515,6 +527,7 @@ class ContentRepository private constructor() {
                         if (_catalog.value == null) {
                             _catalog.value = DataWithMetadata(emptyList(), false)
                         }
+                        if (cachedCatalog == null) _catalogFailed.value = true
                         return@addSnapshotListener
                     }
                     if (snapshot == null) return@addSnapshotListener
@@ -522,6 +535,7 @@ class ContentRepository private constructor() {
                     if (snapshot.metadata.isFromCache) return@addSnapshotListener
                     catalogSnapshots++
                     if (_catalogStale.value) _catalogStale.value = false
+                    _catalogFailed.value = false
                     markHadSnapshot()
                     val list = snapshot.documents.mapNotNull { doc ->
                         try {
@@ -726,13 +740,16 @@ class ContentRepository private constructor() {
         repositoryScope.launch {
             // مؤشر قصير لا دوّار بلا نهاية: بعد ست ثوانٍ تُعرض نسخة الجهاز
             // إن وُجدت، ويُقال صراحةً إن المحتوى لم يُحدَّث
-            delay(6000)
+            // بلا نسخة على الجهاز لا شيء ينتظر: أربع ثوانٍ ثم رسالة صريحة.
+            // ومع نسخة، ست ثوانٍ قبل عرضها معلَّمة بأنها لم تُحدَّث
+            delay(if (cachedCatalog == null) 4000 else 6000)
             if (catalogSnapshots > 0) return@launch
             _catalogStale.value = true
             if (_catalog.value == null) {
                 val fallback = cachedCatalog
                 _catalog.value = DataWithMetadata(fallback ?: emptyList(), fallback != null)
             }
+            if (cachedCatalog == null) _catalogFailed.value = true
             android.util.Log.w(
                 "ContentRepository",
                 "No catalog snapshot within 6s; showing ${if (cachedCatalog != null) "the device copy" else "an empty catalog"}"
@@ -747,6 +764,7 @@ class ContentRepository private constructor() {
      */
     fun retryCatalog() {
         catalogRetried = false
+        _catalogFailed.value = false
         payloadPollJob?.cancel()
         payloadPollJob = null
         servedPath = null
@@ -888,6 +906,7 @@ class ContentRepository private constructor() {
             catalogSnapshots++
             markHadSnapshot()
             if (_catalogStale.value) _catalogStale.value = false
+            _catalogFailed.value = false
             _catalog.value = DataWithMetadata(payload.cards, false)
             rememberCatalog(payload.cards)
             logServedPath("payload", payload.cards.size)

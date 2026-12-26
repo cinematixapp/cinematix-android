@@ -73,6 +73,7 @@ fun HomeScreen(
     val top10Items by viewModel.top10State.collectAsStateWithLifecycle()
     val dynamicSections by viewModel.dynamicSections.collectAsStateWithLifecycle()
     val isDynamicLoading by viewModel.isDynamicLoading.collectAsStateWithLifecycle()
+    val catalogFailed by viewModel.catalogFailed.collectAsStateWithLifecycle()
     val pageKey by viewModel.pageKey.collectAsStateWithLifecycle()
     val watchHistory by viewModel.watchHistory.collectAsStateWithLifecycle()
 
@@ -117,6 +118,11 @@ fun HomeScreen(
     ) {
         val listState = rememberLazyListState()
 
+        // فشل بلا نسخة على الجهاز: لا شيء يُنتظر، فلا هيكل عظمي بلا نهاية
+        val nothingToShow = catalogFailed &&
+            heroState !is UiState.Success &&
+            dynamicSections.isEmpty()
+
         Box(
             modifier = Modifier.fillMaxSize()
         ) {
@@ -128,21 +134,27 @@ fun HomeScreen(
             ) {
                 // 1. Hero Section
                 item(key = "hero_section") {
-                    SharedHeroCarousel(
-                        heroState = heroState,
-                        onDetailsClick = onDetailsClick,
-                        onMoreInfoClick = onMoreInfoClick,
-                        onToggleMyList = onToggleMyList,
-                        isInMyList = isInMyList,
-                        hasProgress = hasProgress,
-                        onPlayTrailer = { url -> onPlayClick(url, "trailer") }
-                    )
+                    if (nothingToShow) {
+                        // الهيكل العظمي حالةُ طلبٍ جارٍ فقط. طلبٌ فشل بلا نسخة
+                        // على الجهاز يقول ذلك صراحةً ويعطي مخرجاً
+                        CatalogLoadFailedState(onRetry = { viewModel.retryCatalog() })
+                    } else {
+                        SharedHeroCarousel(
+                            heroState = heroState,
+                            onDetailsClick = onDetailsClick,
+                            onMoreInfoClick = onMoreInfoClick,
+                            onToggleMyList = onToggleMyList,
+                            isInMyList = isInMyList,
+                            hasProgress = hasProgress,
+                            onPlayTrailer = { url -> onPlayClick(url, "trailer") }
+                        )
+                    }
                 }
 
                 // 2. Dynamic Sections (Includes merged original sections)
                 standardDynamicSections(
                     dynamicSections = dynamicSections,
-                    isDynamicLoading = isDynamicLoading,
+                    isDynamicLoading = isDynamicLoading && !nothingToShow,
                     onItemClick = onItemClick,
                     onViewAllClick = onViewAllClick,
                     onSectionInjected = { section, _ ->

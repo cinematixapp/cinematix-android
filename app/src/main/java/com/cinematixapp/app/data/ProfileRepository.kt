@@ -23,6 +23,9 @@ class ProfileRepository private constructor(private val remote: ProfilesDataSour
          */
         const val MAX_PROFILES = 5
 
+        /** أقل طول مقبول لاسم الملف بعد التشذيب: حرف واحد اسم لا ملف. */
+        const val MIN_NAME = 2
+
         @Volatile
         private var instance: ProfileRepository? = null
 
@@ -232,8 +235,10 @@ class ProfileRepository private constructor(private val remote: ProfilesDataSour
         val prefs = PreferencesManager.getInstance(context)
         val trimmed = name.trim()
 
-        if (trimmed.isEmpty()) {
-            return@withContext Result.failure(ProfileException("اكتب اسماً للملف"))
+        if (trimmed.length < MIN_NAME) {
+            return@withContext Result.failure(
+                ProfileException("الاسم يجب أن يكون حرفين على الأقل")
+            )
         }
         if (trimmed.length > ViewingProfile.MAX_NAME) {
             return@withContext Result.failure(
@@ -287,8 +292,10 @@ class ProfileRepository private constructor(private val remote: ProfilesDataSour
         withContext(Dispatchers.IO) {
             val prefs = PreferencesManager.getInstance(context)
             val trimmed = profile.name.trim()
-            if (trimmed.isEmpty()) {
-                return@withContext Result.failure(ProfileException("اكتب اسماً للملف"))
+            if (trimmed.length < MIN_NAME) {
+                return@withContext Result.failure(
+                    ProfileException("الاسم يجب أن يكون حرفين على الأقل")
+                )
             }
             if (trimmed.length > ViewingProfile.MAX_NAME) {
                 return@withContext Result.failure(
