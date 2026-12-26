@@ -38,6 +38,11 @@ class AuthViewModel : ViewModel() {
     private val _resetMessage = MutableStateFlow<String?>(null)
     val resetMessage: StateFlow<String?> = _resetMessage.asStateFlow()
 
+    // رسائل التوثيق منفصلة عن رسائل الدخول: الأولى تخصّ شاشة الحساب،
+    // والثانية شاشة الدخول، ولو اشتركا لظهرت رسالة في شاشة لم تطلبها
+    private val _verificationMessage = MutableStateFlow<String?>(null)
+    val verificationMessage: StateFlow<String?> = _verificationMessage.asStateFlow()
+
     fun loginUser(context: android.content.Context, email: String, pass: String) {
         if (email.isBlank() || pass.isEmpty()) {
             _authState.value = AuthState.Error("يرجى إدخال البريد الإلكتروني وكلمة المرور")
@@ -334,19 +339,31 @@ class AuthViewModel : ViewModel() {
         }
     }
 
-    /** إعادة إرسال رابط التحقق. لا يحجب شيئاً، ولا يغيّر حالة الدخول. */
+    /**
+     * إعادة إرسال رابط التحقق. لا يحجب شيئاً، ولا يغيّر حالة الدخول، ولا
+     * يُرسل لحساب مؤكَّد أصلاً: الرسالة نفسها تقول ذلك بدل إرسال بلا معنى.
+     */
     fun sendVerificationEmail() {
         val user = auth.currentUser ?: return
+        if (user.isEmailVerified) {
+            _verificationMessage.value = "بريدك مؤكَّد بالفعل"
+            return
+        }
         viewModelScope.launch {
             try {
                 user.sendEmailVerification()
-                _resetMessage.value = "أرسلنا رابط التحقق إلى ${user.email ?: "بريدك"}"
+                _verificationMessage.value =
+                    "بعتنالك لينك التوثيق على ${user.email ?: "بريدك"}"
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _resetMessage.value = mapFirebaseError(e)
+                _verificationMessage.value = mapFirebaseError(e)
             }
         }
+    }
+
+    fun clearVerificationMessage() {
+        _verificationMessage.value = null
     }
 
     fun clearResetMessage() {

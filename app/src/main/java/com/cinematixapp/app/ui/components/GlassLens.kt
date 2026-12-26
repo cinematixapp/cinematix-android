@@ -54,8 +54,11 @@ internal class GlassLensShader {
         val r = runtime ?: return false
         if (shot !== lastShot) {
             val bmp = readableBitmap(shot) ?: return false
-            bitmapShader = BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-            r.setInputShader("u_img", bitmapShader)
+            // مرجع محلي غير nullable: setInputShader يريد Shader، والحقل
+            // نفسه nullable فلا يُمرَّر مباشرة
+            val bs = BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+            bitmapShader = bs
+            r.setInputShader("u_img", bs)
             lastShot = shot
         }
         r.setFloatUniform("u_size", sizeWidthPx, sizeHeightPx)

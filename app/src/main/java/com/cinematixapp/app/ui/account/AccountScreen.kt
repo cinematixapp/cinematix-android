@@ -44,6 +44,10 @@ import com.cinematixapp.app.ui.components.CinematixHeader
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import android.widget.Toast
 import android.content.Intent
 import android.net.Uri
 import com.cinematixapp.app.ui.components.CinematixBottomNavigation
@@ -103,7 +107,31 @@ fun AccountScreen(
         auth.addAuthStateListener(listener)
         onDispose { auth.removeAuthStateListener(listener) }
     }
+
+    // Firebase لا تنادي AuthStateListener عند تأكيد البريد: فتح اللينك يوثّق
+    // الحساب في الخادم وحده، والنسخة المحلية تبقى قديمة حتى تُقرأ من جديد،
+    // فيظل البادج على حاله بعد الرجوع من المتصفح. نعيد القراءة عند كل عودة
+    // إلى الواجهة وعند أول ظهور، والباقي يتبع الحالة وحدها
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(Unit) { reloadEmailVerification(auth) { emailVerified = it } }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                reloadEmailVerification(auth) { emailVerified = it }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val authViewModel: com.cinematixapp.app.ui.auth.AuthViewModel = viewModel()
+
+    // نتيجة زر إعادة الإرسال تظهر مرة واحدة ثم تُمسح، فلا تعود عند العودة
+    val verificationMessage by authViewModel.verificationMessage.collectAsState()
+    LaunchedEffect(verificationMessage) {
+        val message = verificationMessage ?: return@LaunchedEffect
+        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        authViewModel.clearVerificationMessage()
+    }
 
     val scope = rememberCoroutineScope()
 
@@ -1396,39 +1424,69 @@ private fun SignOutRow(onSignOut: () -> Unit) {
 }
 
 /**
- * صف «بريدك غير مؤكَّد» داخل مجموعة الحساب: الحالة نفسها والزر نفسه
- * (إعادة إرسال رابط التأكيد)، والشكل صار شكل بقية الصفوف.
+ * تأكيد البريد لا يمرّ على AuthStateListener: فتح اللينك يوثّق الحساب في
+ * الخادم فقط، ونسخة الحساب المحلية تبقى كما هي حتى تُقرأ من جديد. هذه
+ * إعادة قراءة واحدة، بلا أي أثر على الدخول أو على أي شرط آخر.
+ */
+private fun reloadEmailVerification(
+    auth: com.google.firebase.auth.FirebaseAuth,
+    onResult: (Boolean) -> Unit
+) {
+    val user = auth.currentUser ?: return
+    user.reload()
+        .addOnSuccessListener { onResult(auth.currentUser?.isEmailVerified == true) }
+        .addOnFailureListener { e ->
+            android.util.Log.w("AccountScreen", "Verification reload failed: ${e.message}")
+        }
+}
+
+/**
+ * صف «بريدك غير مؤكَّد» داخل مجموعة الحساب: الحالة، ثم زر إعادة الإرسال
+ * في سطر مستقل. العبارة كاملة لا تتّسع بجانب نصّين في صف واحد.
  */
 @Composable
 private fun AccountEmailNoticeRow(onVerify: () -> Unit) {
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 14.dp, horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(vertical = 14.dp, horizontal = 16.dp)
     ) {
-        Icon(
-            imageVector = CupIcons.Info,
-            contentDescription = null,
-            tint = CinematixYellow,
-            modifier = Modifier.size(24.dp)
-        )
-        Spacer(modifier = Modifier.width(16.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = "بريدك غير مؤكَّد",
-                color = Color.White.copy(alpha = 0.95f),
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = CupIcons.Email,
+                contentDescription = null,
+                tint = CinematixYellow,
+                modifier = Modifier.size(24.dp)
             )
-            Text(
-                text = "أرسلنا رابطاً عند التسجيل، ويمكن إرساله مرة أخرى",
-                color = Color.White.copy(alpha = 0.6f),
-                fontSize = 12.sp
-            )
+            Spacer(modifier = Modifier.width(16.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "بريدك غير مؤكَّد",
+                    color = Color.White.copy(alpha = 0.95f),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                Text(
+                    text = "أرسلنا رابطاً عند التسجيل، ويمكن إرساله مرة أخرى",
+                    color = Color.White.copy(alpha = 0.6f),
+                    fontSize = 12.sp
+                )
+            }
         }
-        TextButton(onClick = onVerify) {
-            Text(text = "أرسل", color = CinematixCyan, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        TextButton(onClick = onVerify, modifier = Modifier.fillMaxWidth()) {
+            Icon(
+                imageVector = CupIcons.Send,
+                contentDescription = null,
+                tint = CinematixCyan,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "ابعتلي لينك التوثيق تاني",
+                color = CinematixCyan,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold
+            )
         }
     }
 }

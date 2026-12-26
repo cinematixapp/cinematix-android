@@ -39,7 +39,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.GraphicsLayer
+import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.draw.drawBehind
@@ -787,11 +787,27 @@ fun CinematixBottomNavigation(
                                 // اللقطة: لا كلفة على الرسم في بقية الوقت
                                 lensHidden = true
                                 shotActive.value = true
-                                withFrameNanos { }
-                                withFrameNanos { }
-                                shot = layer.toImageBitmap()
-                                shotActive.value = false
-                                lensHidden = false
+                                try {
+                                    // إطاران: الأول يمحو الفقاعة من الرسم،
+                                    // والثاني يضمن أن الطبقة سُجّلت بلا فقاعة
+                                    withFrameNanos { }
+                                    withFrameNanos { }
+                                    shot = layer.toImageBitmap()
+                                } catch (e: kotlinx.coroutines.CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    // فشل اللقطة لا يوقف الشريط: الفقاعة
+                                    // الشفافة تعود كما كانت
+                                    android.util.Log.w(
+                                        "CinematixNav",
+                                        "lens capture failed: ${e.message}"
+                                    )
+                                } finally {
+                                    // الحالتان تعودان دائماً، وإلا بقيت الفقاعة
+                                    // مخفيّة أو الطبقة تُسجَّل بلا نهاية
+                                    shotActive.value = false
+                                    lensHidden = false
+                                }
                             }
                         }
                         var travelled = 0f
