@@ -11,11 +11,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cinematixapp.app.ErrorReporter
+import kotlinx.coroutines.delay
 
 /**
  * سطح تشخيصي لا يحجب: سطر واحد، وتفاصيل عند الطلب، وإغلاق.
@@ -29,6 +32,15 @@ fun ErrorSurfaceHost(modifier: Modifier = Modifier) {
     val model by ErrorReporter.current.collectAsState()
     val shown = model ?: return
     var expanded by remember(shown) { mutableStateOf(false) }
+    // نسخة كاملة بدل لقطة مقصوصة: التتبّع كله وسجل التنقّل
+    val clipboard = LocalClipboardManager.current
+    var copied by remember(shown) { mutableStateOf(false) }
+    LaunchedEffect(copied) {
+        if (copied) {
+            delay(1600)
+            copied = false
+        }
+    }
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -55,6 +67,16 @@ fun ErrorSurfaceHost(modifier: Modifier = Modifier) {
                         Text(
                             text = if (expanded) "إخفاء" else "التفاصيل",
                             color = Color(0xFF8AB4F8),
+                            fontSize = 12.sp
+                        )
+                    }
+                    TextButton(onClick = {
+                        clipboard.setText(AnnotatedString(shown.copyText))
+                        copied = true
+                    }) {
+                        Text(
+                            text = if (copied) "تم النسخ" else "نسخ",
+                            color = if (copied) Color(0xFF7EE787) else Color(0xFF8AB4F8),
                             fontSize = 12.sp
                         )
                     }

@@ -1,6 +1,7 @@
 package com.cinematixapp.app.data
 
 import com.cinematixapp.app.data.local.HomeCatalogCache
+import com.cinematixapp.app.ErrorReporter
 import com.cinematixapp.app.data.remote.SupabaseClient
 import com.cinematixapp.app.utils.SearchUtils
 import com.google.firebase.firestore.DocumentSnapshot
@@ -844,7 +845,11 @@ class ContentRepository private constructor() {
             val rawList = metadataWrapper.data
             flow {
                 while (true) {
-                    emit(DataWithMetadata(rawList.filter { it.shouldDisplay(false) }, metadataWrapper.isFromCache))
+                    val visible = rawList.filter { it.shouldDisplay(false) }
+                    ErrorReporter.noteData(
+                        "catalog raw=${rawList.size} visible=${visible.size} cache=${metadataWrapper.isFromCache}"
+                    )
+                    emit(DataWithMetadata(visible, metadataWrapper.isFromCache))
 
                     val delayMillis = com.cinematixapp.app.utils.SchedulerHelper.getDelayUntilNextPublication(rawList)
 
@@ -918,7 +923,14 @@ class ContentRepository private constructor() {
 
     fun getHomeSectionsFlow(pageLocation: String, isAdmin: Boolean = false): Flow<DataWithMetadata<List<ResolvedCarousel>>> {
         val pageKey = pageLocation.trim().lowercase()
-        val firestoreSectionsFlow = firestore.collection("home_sections").whereEqualTo("pageLocation", pageLocation).addSnapshotListenerFlow<HomeSection>()
+        val firestoreSectionsFlow = firestore.collection("home_sections")
+            .whereEqualTo("pageLocation", pageLocation)
+            .addSnapshotListenerFlow<HomeSection>()
+            .onEach { w ->
+                ErrorReporter.noteData(
+                    "sections[$pageLocation] n=${w.data.size} cache=${w.isFromCache}"
+                )
+            }
         val allContentFlow = getAllActiveContentFlow(isAdmin)
 
         return combine(firestoreSectionsFlow, allContentFlow) { firestoreSectionsWrapper, allContentWrapper ->
@@ -1457,10 +1469,18 @@ class ContentRepository private constructor() {
     }
 
     fun getHeroContentFlow(pageKey: String, isAdmin: Boolean = false): Flow<DataWithMetadata<List<Content>>> {
-        val pinnedFlow = pinnedSettingsFlow
-        val allContentFlow = getAllActiveContentFlow(isAdmin)
+        // قياس لا نظرية: من أصدر من الطرفين وبأي حجم، ومن صمت
+        val pinnedFlow = pinnedSettingsFlow.onEach { w ->
+            ErrorReporter.noteData(
+                "hero[$pageKey] pinned doc=${if (w.data != null) "yes" else "null"} cache=${w.isFromCache}"
+            )
+        }
+        val allContentFlow = getAllActiveContentFlow(isAdmin).onEach { w ->
+            ErrorReporter.noteData("hero[$pageKey] all n=${w.data.size} cache=${w.isFromCache}")
+        }
 
         return combine(pinnedFlow, allContentFlow) { pinnedWrapper, allContentWrapper ->
+            ErrorReporter.noteData("hero[$pageKey] COMBINE fired")
             val pinnedDoc = pinnedWrapper.data
             val pinnedItems = pinnedDoc?.getItemsForPage(pageKey) ?: emptyList()
             val allContent = allContentWrapper.data
@@ -1472,6 +1492,9 @@ class ContentRepository private constructor() {
                     .sortedByDescending { it.effectiveUpdateDate }
                     .take(5)
                     .map { it.applyLatestSeasonData() }
+                ErrorReporter.noteData(
+                    "hero[$pageKey] FALLBACK from=${allContent.size} took=${fallback.size}"
+                )
                 return@combine DataWithMetadata(fallback, isFromCache)
             }
 

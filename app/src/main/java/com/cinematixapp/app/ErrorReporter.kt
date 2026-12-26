@@ -11,7 +11,12 @@ import java.util.Date
 import java.util.Locale
 
 /** ما يُعرض على الشاشة: سطر قصير للعين، ونصّ كامل للقطة الشاشة. */
-internal data class ErrorSurfaceModel(val line: String, val details: String)
+internal data class ErrorSurfaceModel(
+    val line: String,
+    val details: String,
+    /** النصّ الكامل للنسخ: بلا اقتطاع التتبّع */
+    val copyText: String = details
+)
 
 /**
  * مسؤول الأخطاء الوحيد.
@@ -72,6 +77,22 @@ internal object ErrorReporter {
     /** هل رُكِّبت هذه الشاشة بعد هذه اللحظة؟ الفرق بين «التنقّل تمّ» و«الشاشة ظهرت» */
     fun screenShownSince(route: String, sinceMs: Long): Boolean =
         lastShownRoute == route && lastShownAt >= sinceMs
+
+    // سجل البيانات: من أصدر ومن صمت. مقيَّد العدد حتى لا يملأه تدفّق ثرثار
+    private val dataHistory = ArrayDeque<String>()
+    private const val DATA_HISTORY_MAX = 40
+
+    fun noteData(line: String) {
+        val stamp = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
+        synchronized(dataHistory) {
+            dataHistory.addLast("$stamp  $line")
+            while (dataHistory.size > DATA_HISTORY_MAX) dataHistory.removeFirst()
+        }
+    }
+
+    fun dataHistoryText(): String = synchronized(dataHistory) {
+        if (dataHistory.isEmpty()) "-" else dataHistory.joinToString("\n")
+    }
 
     fun navHistoryText(): String = synchronized(navHistory) {
         if (navHistory.isEmpty()) "-" else navHistory.joinToString("\n")
@@ -144,10 +165,8 @@ internal object ErrorReporter {
         // رقم الإصدار وحده لا يفرّق بين بناءين (1.0.3 (2) على كل بناء)،
         // وGIT_SHA مولَّد من git وقت البناء: هو ما يعرّف الكوميت بالضبط
         val version = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) / ${BuildConfig.GIT_SHA}"
-        val stack = error.stackTraceToString()
-            .lineSequence()
-            .take(STACK_LINES)
-            .joinToString("\n")
+        val fullStack = error.stackTraceToString()
+        val stack = fullStack.lineSequence().take(STACK_LINES).joinToString("\n")
         val details = buildString {
             append("النوع: ").append(type).append('\n')
             append("الرسالة: ").append(message).append('\n')
@@ -157,11 +176,15 @@ internal object ErrorReporter {
             append("الإصدار: ").append(version).append('\n')
             append("الوقت: ").append(time).append('\n')
             append("سجل التنقّل:\n").append(navHistoryText()).append('\n')
+            append("سجل البيانات:\n").append(dataHistoryText()).append('\n')
             append("--- أول ").append(STACK_LINES).append(" سطراً ---\n")
             append(stack)
         }
         val shortName = type.substringAfterLast('.')
-        return ErrorSurfaceModel("خطأ: $shortName — اضغط للتفاصيل", details)
+        // النسخ يأخذ كل شيء: التتبّع كاملاً وسجل التنقّل، لا ما يعرضه السطح
+        val copyText = details.substringBefore("--- أول $STACK_LINES سطراً ---") +
+            "--- التتبّع كاملاً ---\n" + fullStack
+        return ErrorSurfaceModel("خطأ: $shortName — اضغط للتفاصيل", details, copyText)
     }
 
     private fun writeLog(context: Context, model: ErrorSurfaceModel) {

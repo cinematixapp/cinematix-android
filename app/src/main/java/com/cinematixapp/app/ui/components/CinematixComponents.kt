@@ -953,7 +953,9 @@ fun CinematixBottomNavigation(
                                         delay(16)
                                         waitedShown += 16
                                     }
-                                    if (!ErrorReporter.screenShownSince(target, tappedAt)) {
+                                    if (matchedIndexLatest.value == landedTab &&
+                                        !ErrorReporter.screenShownSince(target, tappedAt)
+                                    ) {
                                         ErrorReporter.report(
                                             IllegalStateException(
                                                 "screen-not-composed: $target (route arrived)"

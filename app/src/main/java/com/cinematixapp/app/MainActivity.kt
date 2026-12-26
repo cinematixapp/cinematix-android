@@ -672,9 +672,10 @@ fun CinematixApp(
                                 }
                             }
                         ) {
-                            composable("home") {
-                                // «الشاشة رُكِّبت» ≠ «التنقّل تمّ»
-                                LaunchedEffect(Unit) { ErrorReporter.noteScreenShown("home") }
+                            composable("home") { entry ->
+                                // أول سطر في جسم الوجهة: التركيب نفسه، لا أثر
+                                // مؤجَّل ولا تسمية يدوية — الـroute الحقيقي
+                                ErrorReporter.noteScreenShown(entry.destination.route ?: "home")
                                 HomeScreen(
                                     // نفس الـViewModel على مستوى النشاط: entry
                                     // جديد لكل ضغطة، لكن البيانات لا تُجلب
@@ -722,9 +723,10 @@ fun CinematixApp(
                                     onMenuClick = { scope.launch { drawerState.open() } }
                                 )
                             }
-                            composable("movies") {
-                                // «الشاشة رُكِّبت» ≠ «التنقّل تمّ»
-                                LaunchedEffect(Unit) { ErrorReporter.noteScreenShown("movies") }
+                            composable("movies") { entry ->
+                                // أول سطر في جسم الوجهة: التركيب نفسه، لا أثر
+                                // مؤجَّل ولا تسمية يدوية — الـroute الحقيقي
+                                ErrorReporter.noteScreenShown(entry.destination.route ?: "movies")
                                 MoviesScreen(
                                     onItemClick = { id, type ->
                                         if (id.isNotEmpty()) {
@@ -768,9 +770,10 @@ fun CinematixApp(
                                     onMenuClick = { scope.launch { drawerState.open() } }
                                 )
                             }
-                            composable("series") {
-                                // «الشاشة رُكِّبت» ≠ «التنقّل تمّ»
-                                LaunchedEffect(Unit) { ErrorReporter.noteScreenShown("series") }
+                            composable("series") { entry ->
+                                // أول سطر في جسم الوجهة: التركيب نفسه، لا أثر
+                                // مؤجَّل ولا تسمية يدوية — الـroute الحقيقي
+                                ErrorReporter.noteScreenShown(entry.destination.route ?: "series")
                                 SeriesScreen(
                                     onItemClick = { id, type ->
                                         if (id.isNotEmpty()) {
@@ -814,9 +817,10 @@ fun CinematixApp(
                                     onMenuClick = { scope.launch { drawerState.open() } }
                                 )
                             }
-                            composable("search") {
-                                // «الشاشة رُكِّبت» ≠ «التنقّل تمّ»
-                                LaunchedEffect(Unit) { ErrorReporter.noteScreenShown("search") }
+                            composable("search") { entry ->
+                                // أول سطر في جسم الوجهة: التركيب نفسه، لا أثر
+                                // مؤجَّل ولا تسمية يدوية — الـroute الحقيقي
+                                ErrorReporter.noteScreenShown(entry.destination.route ?: "search")
                                 SearchScreen(
                                     onItemClick = { id, type ->
                                         if (id.isNotEmpty()) {
@@ -931,9 +935,10 @@ fun CinematixApp(
                                     onMenuClick = { scope.launch { drawerState.open() } }
                                 )
                             }
-                            composable("account") {
-                                // «الشاشة رُكِّبت» ≠ «التنقّل تمّ»
-                                LaunchedEffect(Unit) { ErrorReporter.noteScreenShown("account") }
+                            composable("account") { entry ->
+                                // أول سطر في جسم الوجهة: التركيب نفسه، لا أثر
+                                // مؤجَّل ولا تسمية يدوية — الـroute الحقيقي
+                                ErrorReporter.noteScreenShown(entry.destination.route ?: "account")
                                 AccountScreen(
                                     onNavigate = onNavigateToDestination,
                                     onPlayClick = { id, type ->
