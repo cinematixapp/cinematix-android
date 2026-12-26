@@ -71,7 +71,9 @@ class ContentRepository private constructor() {
         // الحمولة الواحدة: الكتالوج كله في وثيقة واحدة، قراءة واحدة لكل إقلاع
         private const val HOME_PAYLOAD_COLLECTION = "app_status"
         private const val HOME_PAYLOAD_DOC = "home_payload"
-        private const val PAYLOAD_READ_TIMEOUT_MS = 4000L
+        // مهلة قصيرة: الوثيقة الغائبة يردّ بها Firestore في رحلة واحدة، والمهلة
+        // هنا فقط لقطع قراءة معلّقة — لا انتظار سخي على حساب أول إطار
+        private const val PAYLOAD_READ_TIMEOUT_MS = 1200L
         private const val PAYLOAD_POLL_MS = 5L * 60L * 1000L
         private const val KEY_USE_CARDS = "use_content_cards"
 
@@ -810,15 +812,33 @@ class ContentRepository private constructor() {
             android.util.Log.d("ContentRepository", "Home payload carries a card of an unknown version")
             return null
         }
+        // العدد المعلن شرط لا معلومة: بطاقة تالفة في المنتصف تُسقطها mapNotNull
+        // فتبقى حمولة تُقرأ بلا خطأ وتعرض كتالوجاً ناقصاً بصمت. غياب العدد
+        // نفسه رفض، لأن الكاتب يضعه دائماً ولا نثق أنه فعل
         val declared = (snapshot.get("cardCount") as? Number)?.toInt() ?: -1
-        if (declared > 0 && declared != cards.size) {
+        if (declared != cards.size) {
             android.util.Log.d(
                 "ContentRepository",
-                "Home payload incomplete: $declared declared, ${cards.size} present"
+                "Home payload rejected: cardCount $declared vs ${cards.size} present"
             )
             return null
         }
+
+        // عمر الحمولة: تُبنى عند حفظ في لوحة الإدارة، فقد تبقى أسابيع. حمولة
+        // أقدم من نافذة الكروت نفسها تُرفض ليعمل مسار المجموعة وبوّابته
         val builtAt = snapshot.getTimestamp("builtAt")?.toDate()?.time ?: 0L
+        if (builtAt <= 0L) {
+            android.util.Log.d("ContentRepository", "Home payload rejected: no builtAt")
+            return null
+        }
+        val age = System.currentTimeMillis() - builtAt
+        if (age > CARDS_FRESH_MS) {
+            android.util.Log.d(
+                "ContentRepository",
+                "Home payload rejected: built ${age / 3_600_000L}h ago"
+            )
+            return null
+        }
         return HomePayload(cards.map { it.toContent() }, builtAt)
     }
 
@@ -841,7 +861,10 @@ class ContentRepository private constructor() {
                 delay(PAYLOAD_POLL_MS)
                 if (catalogMode != CatalogMode.PAYLOAD) return@launch
                 val fresh = readHomePayload() ?: continue
-                if (fresh.builtAtMs != 0L && fresh.builtAtMs == appliedPayloadBuiltAt) continue
+                // بلا builtAt لا شيء يُطبَّق: وإلا لأُعيد تطبيق الحمولة وكتابتها
+                // على القرص كل خمس دقائق بلا نهاية
+                if (fresh.builtAtMs <= 0L) continue
+                if (fresh.builtAtMs == appliedPayloadBuiltAt) continue
                 appliedPayloadBuiltAt = fresh.builtAtMs
                 _catalog.value = DataWithMetadata(fresh.cards, false)
                 rememberCatalog(fresh.cards)
