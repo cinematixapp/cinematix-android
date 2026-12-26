@@ -1128,7 +1128,13 @@ class ContentRepository private constructor() {
     }
 
     private inline fun <reified T : Any> Query.addSnapshotListenerFlow(): Flow<DataWithMetadata<List<T>>> = callbackFlow {
-        val listener = addSnapshotListener { snapshot, _ ->
+        val listener = addSnapshotListener { snapshot, error ->
+            // الخطأ يُمرَّر لا يُطرح أرضاً: قناة تُغلق بخطأ تُخرج Failed فوراً
+            // عند القارئ، بدل أن تُصمت وتترك الشاشة تنتظر
+            if (error != null) {
+                close(error)
+                return@addSnapshotListener
+            }
             if (snapshot != null) {
                 val list = snapshot.documents.mapNotNull { doc ->
                     try {
@@ -1175,7 +1181,11 @@ class ContentRepository private constructor() {
     }
 
     private inline fun <reified T : Any> com.google.firebase.firestore.DocumentReference.addDocumentSnapshotListenerFlow(): Flow<DataWithMetadata<T?>> = callbackFlow {
-        val listener = addSnapshotListener { snapshot, _ ->
+        val listener = addSnapshotListener { snapshot, error ->
+            if (error != null) {
+                close(error)
+                return@addSnapshotListener
+            }
             if (snapshot != null && snapshot.exists()) {
                 try {
                     val obj = snapshot.toObject(T::class.java)
