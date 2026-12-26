@@ -6,6 +6,13 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -600,48 +607,41 @@ fun CinematixBottomNavigation(
     onNavigate: (String) -> Unit,
     hazeState: HazeState
 ) {
+    // ترتيب منطقي: ٠ الرئيسية … ٤ حسابي. الشريط نفسه LTR دائماً كما في
+    // nav.dart:211، والعربية تُدار بعكس رقم الفتحة وحده (_slot/_tabOf في
+    // nav.dart:57-58)، فلا يوجد أي حساب مرآة في الهندسة
     val items = listOf(
-        // أشكال Cupertino من ملف الخط نفسه: المفرّغ لغير المختار والمصمت
-        // للمختار، والتبديل حاد عند منتصف السحب كما في الكروان
         Triple("الرئيسية", "home", CinematixIcons.NavHouseFill to CinematixIcons.NavHouse),
         Triple("أفلام", "movies", CinematixIcons.NavFilmFill to CinematixIcons.NavFilm),
         Triple("مسلسلات", "series", CinematixIcons.NavTvFill to CinematixIcons.NavTv),
         Triple("تصفح", "search", CinematixIcons.NavMagnifier to CinematixIcons.NavMagnifier),
         Triple("حسابي", "account", CinematixIcons.NavPersonFill to CinematixIcons.NavPerson)
     )
-
+    val count = items.size
     val density = LocalDensity.current
-    val layoutDirection = LocalLayoutDirection.current
-    val isRtl = layoutDirection == LayoutDirection.Rtl
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val haptics = LocalHapticFeedback.current
 
-    // تشخيص الزجاج على الجهاز نفسه بلا بناء جديد:
-    //   adb shell setprop log.tag.CinematixNav DEBUG
-    // فيطبع haze قراراته (المصادر والمساحات والتحديد) في logcat
-    androidx.compose.runtime.SideEffect {
-        if (android.util.Log.isLoggable("CinematixNav", android.util.Log.DEBUG)) {
-            dev.chrisbanes.haze.HazeLogger.enabled = true
-        }
-    }
+    fun slotOf(index: Int): Int = if (isRtl) count - 1 - index else index
+    fun tabOf(slot: Int): Int = if (isRtl) count - 1 - slot else slot
 
-    // أرقام nav.dart حرفياً:
-    //   h = 74، _pad = 6، ضغط = h × 1.40 = 103.6، راحة = h - 2×_pad = 62
-    //   الهامش الجانبي 10، والأسفل 10 + ٦٠٪ من هامش شريط النظام (١٦ إن لم يوجد)
-    val capsuleHeight = 74.dp
+    // nav.dart:32 — _h = 74، _pad = 6
+    val h = 74.dp
     val pad = 6.dp
-    val pressedDiameter = capsuleHeight * 1.4f
-    val restHeight = capsuleHeight - pad * 2
-    val gestureInset = with(density) {
-        WindowInsets.navigationBars.getBottom(this).toDp()
-    }
-    val bottomInset = 10.dp + (if (gestureInset > 0.dp) gestureInset else 16.dp) * 0.6f
+    val restLensH = h - pad * 2
+    val pressedSize = h * 1.4f
+    val capsuleRadius = h / 2
 
-    // BackdropFilter سيغما 28 على المحورين في الكروان؛ haze يرسم الطبقة المسجَّلة
-    // من محتوى الصفحات بنفس نصف القطر
+    // nav.dart:204-206 — 10 + (bottom > 0 ? bottom * .6 : 6)
+    val systemBottom = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
+    val bottomPad = 10.dp + (if (systemBottom > 0.dp) systemBottom * 0.6f else 6.dp)
+
+    val matchedIndex = items.indexOfFirst { it.second == currentRoute }
+    val matchedSlot = if (matchedIndex >= 0) slotOf(matchedIndex) else -1
+
+    // nav.dart:235 — BackdropFilter(ImageFilter.blur(sigmaX: 28, sigmaY: 28))
     val blurStyle = remember {
         HazeBlurStyle {
-            // صريحاً لا اعتماداً على الافتراضي: هو يُشتق من إصدار النظام،
-            // فجهازٌ يُرجع false يُطفئ البلور بلا أي أثر في الكود
             blurEnabled(true)
             blurRadius(28.dp)
             noiseFactor(0f)
@@ -649,262 +649,82 @@ fun CinematixBottomNavigation(
         }
     }
 
-    // مسار غير موجود في الشريط يبقى -1: لا يُسقط على الفتحة الأولى بصمت
-    val matchedIndex = items.indexOfFirst { it.second == currentRoute }
-    val currentMatched by rememberUpdatedState(matchedIndex)
-
-    // ------------------------------------------------------------------
-    // نابضان يُكامَلان يدوياً كل إطار، كما في الكروان: لا AnimationController
-    // ولا منحنى. dt محدود بـ[0.001، 1/30] حتى لا يفجّر إطارٌ بطيء المُكامل.
-    // الموضع: k=620 c=40 أثناء السحب، وk=330 c=24 في الاستقرار.
-    // الضغط: k=420 c=17 نمواً، وk=300 c=21 انكماشاً.
-    // ------------------------------------------------------------------
-    var pos by remember {
-        mutableFloatStateOf(if (matchedIndex >= 0) matchedIndex.toFloat() else 0f)
+    // تشخيص الزجاج على الجهاز نفسه بلا بناء جديد:
+    //   adb shell setprop log.tag.CinematixNav DEBUG
+    androidx.compose.runtime.SideEffect {
+        if (android.util.Log.isLoggable("CinematixNav", android.util.Log.DEBUG)) {
+            dev.chrisbanes.haze.HazeLogger.enabled = true
+        }
     }
-    var posVel by remember { mutableFloatStateOf(0f) }
-    var targetPos by remember { mutableFloatStateOf(pos) }
-    var press by remember { mutableFloatStateOf(0f) }
-    var pressVel by remember { mutableFloatStateOf(0f) }
+
+    // نابضان nav.dart يُعاد كتابتهما كما هما: k وc هما ثابتا nav.dart نفسه،
+    // والصيغة ζ = c / (2×√k) تحوّلهما إلى (stiffness, dampingRatio) بلا تغيير
+    // في الفيزياء. التكامل نفسه يتركّه Compose لإطارات النظام، فلا يمكن أن
+    // تتوقف الحلقة ويبقى الموضع أو الضغط مجمداً كما حدث في cp73.
+    val posAnim = remember { Animatable(if (matchedSlot >= 0) matchedSlot.toFloat() else 0f) }
+    val pressAnim = remember { Animatable(0f) }
+    var posTarget by remember { mutableFloatStateOf(posAnim.value) }
     var pressTarget by remember { mutableFloatStateOf(0f) }
     var dragging by remember { mutableStateOf(false) }
     // آخر تبويب هبط عليه سحبٌ في هذا الشريط: تغيّر المسار بسببه لا يُعاد لقطه
     var dragLanded by remember { mutableStateOf<Int?>(null) }
 
-    // النابضان يعملان حين توجد حركة فعلاً: الشرط مشتق من الحالة نفسها
-    // (busy) لا من راية ترفعها الإيماءة وتُنزلها. في النسخة السابقة كانت
-    // الراية تبقى true بينما الحلقة ماتت (إلغاء الإيماءة عند التنقّل)، فلا
-    // يعود شيء يوقظها: يتجمد الموضع والضغط عند آخر قيمة، وهو ما رُئي على
-    // الهاتف، فقاعة بحجم الضغط في غير فتحتها.
-    LaunchedEffect(Unit) {
-        snapshotFlow {
-            dragging || targetPos != pos || pressTarget != press ||
-                kotlin.math.abs(posVel) > 0.01f || kotlin.math.abs(pressVel) > 0.01f
-        }.collectLatest { busy ->
-            if (!busy) {
-                pos = targetPos
-                press = pressTarget
-                posVel = 0f
-                pressVel = 0f
-                return@collectLatest
-            }
-            var last = 0L
-            while (true) {
-                val now = withFrameNanos { it }
-                if (last == 0L) {
-                    last = now
-                    continue
-                }
-                val dt = ((now - last) / 1_000_000_000f).coerceIn(0.001f, 1f / 30f)
-                last = now
-
-                val k = if (dragging) 620f else 330f
-                val c = if (dragging) 40f else 24f
-                posVel += (-k * (pos - targetPos) - c * posVel) * dt
-                pos += posVel * dt
-
-                val pk = if (pressTarget > 0.5f) 420f else 300f
-                val pc = if (pressTarget > 0.5f) 17f else 21f
-                pressVel += (-pk * (press - pressTarget) - pc * pressVel) * dt
-                press += pressVel * dt
-
-                // الاستقرار: |target-pos| < 0.0008 و|vel| < 0.01 و|target-press| < 0.001
-                val settled = !dragging &&
-                    kotlin.math.abs(targetPos - pos) < 0.0008f &&
-                    kotlin.math.abs(posVel) < 0.01f &&
-                    kotlin.math.abs(pressTarget - press) < 0.001f &&
-                    kotlin.math.abs(pressVel) < 0.01f
-                if (settled) {
-                    pos = targetPos
-                    posVel = 0f
-                    press = pressTarget
-                    pressVel = 0f
-                    return@collectLatest
-                }
-            }
+    // pos: سحب k=620 c=40 ← ζ=0.80322، استقرار k=330 c=24 ← ζ=0.66058
+    LaunchedEffect(posTarget, dragging) {
+        val spec = if (dragging) {
+            spring<Float>(dampingRatio = 0.80322f, stiffness = 620f)
+        } else {
+            spring<Float>(dampingRatio = 0.66058f, stiffness = 330f)
         }
+        posAnim.animateTo(posTarget, spec)
     }
-
+    // press: نمو k=420 c=17 ← ζ=0.41475، انكماش k=300 c=21 ← ζ=0.60622
+    LaunchedEffect(pressTarget) {
+        val spec = if (pressTarget > 0.5f) {
+            spring<Float>(dampingRatio = 0.41475f, stiffness = 420f)
+        } else {
+            spring<Float>(dampingRatio = 0.60622f, stiffness = 300f)
+        }
+        pressAnim.animateTo(pressTarget, spec)
+    }
     // المسار هو المصدر الوحيد: تغيّرٌ لم يأتِ من سحب في الشريط يحرّك الهدف
-    // بنابض الاستقرار (k=330 c=24)، وإن كان الموضع بعيداً يلحقه النابض
-    LaunchedEffect(matchedIndex) {
+    LaunchedEffect(matchedIndex, matchedSlot) {
         if (matchedIndex < 0) return@LaunchedEffect
         if (dragLanded == matchedIndex) {
             dragLanded = null
             return@LaunchedEffect
         }
-        targetPos = matchedIndex.toFloat()
+        posTarget = matchedSlot.toFloat()
     }
 
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxWidth()
-            // لمسة تبدأ على الكبسولة لا تُسرق بسحب الحافة أو زر الرئيسية
-            .systemGestureExclusion()
-            .padding(start = 10.dp, end = 10.dp, bottom = bottomInset)
-            .height(pressedDiameter),
-        // المحاذاة من أعلى اليسار عمداً: الفقاعة تُوضع بإحداثي مطلق
-        contentAlignment = Alignment.TopStart
-    ) {
-        val slotW = (maxWidth - pad * 2) / items.size
-        val p = press.coerceIn(0f, 1.2f)
-        // تمطيط سائل: st = (|vel| × 0.05).clamp(0, 0.28) × press
-        val st = (kotlin.math.abs(posVel) * 0.05f).coerceIn(0f, 0.28f) * press
-        // العرض يذهب إلى 103.6 والعرض في الراحة slotW + 8، والارتفاع إلى 103.6
-        // والارتفاع في الراحة 62، مع التمطيط
-        val lensW = ((slotW + 8.dp) + (pressedDiameter - (slotW + 8.dp)) * p) * (1f + st)
-        val lensH = (restHeight + (pressedDiameter - restHeight) * p) / (1f + st * 0.7f)
-        val lensRadius = lensH / 2
-        // left = _pad + pos × slotW + (slotW - lensW)/2، وفي العربية الفتحة
-        // صفر على اليمين فيُعكس الحساب
-        val slotLeft = if (isRtl) {
-            maxWidth - pad - slotW * (pos + 1f)
-        } else {
-            pad + slotW * pos
-        }
-        // عند الراحة (p < 0.05) تُقيَّد الفقاعة داخل الكبسولة: clamp(2, w-2-lensW)
-        val lensLeft = if (p < 0.05f) {
-            (slotLeft + (slotW - lensW) / 2).coerceIn(2.dp, maxWidth - 2.dp - lensW)
-        } else {
-            slotLeft + (slotW - lensW) / 2
-        }
-        // الكبسولة ملتصقة بأسفل الصندوق كما في nav.dart (SizedBox ارتفاعه
-        // ٧٤ ثم Stack بلا قصّ)، والفقاعة تتمركز على الكبسولة لا على صندوق
-        // الضغط، فتخرج فوقها وتحتها عند الضغط بدل أن تنزاح الكبسولة
-        val lensTop = (pressedDiameter - capsuleHeight) + (capsuleHeight - lensH) / 2
-
-        // سطر واحد لكل رسم يُثبت ما هو مرسوم فعلاً لا ما نظنّه: يُقرأ في
-        // logcat بوسم CinematixNav، وفيه أرقام الراحة والضغط
-        android.util.Log.d(
-            "CinematixNav",
-            "route=" + currentRoute +
-                " matched=" + matchedIndex +
-                " pos=" + "%.3f".format(java.util.Locale.US, pos) +
-                " target=" + "%.3f".format(java.util.Locale.US, targetPos) +
-                " press=" + "%.3f".format(java.util.Locale.US, press) +
-                " p=" + "%.3f".format(java.util.Locale.US, p) +
-                " lensW=" + "%.1f".format(java.util.Locale.US, lensW.value) + "dp" +
-                " lensH=" + "%.1f".format(java.util.Locale.US, lensH.value) + "dp" +
-                " left=" + "%.1f".format(java.util.Locale.US, lensLeft.value) + "dp" +
-                " top=" + "%.1f".format(java.util.Locale.US, lensTop.value) + "dp" +
-                " capsule=" + capsuleHeight.value + "dp"
-        )
-
-        // الظل خارج القصّ: أسود ٣٥٪، ضباب ٢٨، إزاحة (0,10). Compose لا يعبّر
-        // عن spread، فيُرسم على صندوق مُزاح بدل صبغ الكبسولة
-        Box(
+    // nav.dart:207-209 — LayoutBuilder: عرض فقط، ثم الصندوق ارتفاعه 74 وحده
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        BoxWithConstraints(
             modifier = Modifier
-                .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .height(capsuleHeight)
-                .absoluteOffset(y = 10.dp)
-                .shadow(
-                    elevation = 28.dp,
-                    shape = RoundedCornerShape(capsuleHeight / 2),
-                    ambientColor = Color.Black.copy(alpha = 0.35f),
-                    spotColor = Color.Black.copy(alpha = 0.35f)
-                )
-        )
-
-        // الكبسولة: بلور حقيقي من محتوى الصفحات، ثم الصبغة الرمادية المتدرّجة
-        // #B9BCC6 ٢٦٪ ← #7C7F8A ٣٠٪، ثم الحدّ
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .height(capsuleHeight)
-                .clip(RoundedCornerShape(capsuleHeight / 2))
-                .hazeBlur(input = HazeInput.Sources(hazeState), style = blurStyle)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color(0xFFB9BCC6).copy(alpha = 0.26f),
-                            Color(0xFF7C7F8A).copy(alpha = 0.30f)
-                        )
-                    )
-                )
-                .border(
-                    width = 1.2.dp,
-                    brush = Brush.linearGradient(
-                        colorStops = arrayOf(
-                            0.0f to Color.White.copy(alpha = 0.55f),
-                            0.5f to Color.White.copy(alpha = 0.10f),
-                            1.0f to Color.White.copy(alpha = 0.30f)
-                        )
-                    ),
-                    shape = RoundedCornerShape(capsuleHeight / 2)
-                )
-        )
-
-        // ظل الفقاعة: أسود ١٠٪+١٢٪×p، ضباب ١٠+١٠×p، إزاحة (0، 2+4×p)
-        Box(
-            modifier = Modifier
-                .absoluteOffset(x = lensLeft, y = lensTop + (2.dp + 4.dp * p))
-                .size(width = lensW, height = lensH)
-                .shadow(
-                    elevation = 10.dp + 10.dp * p,
-                    shape = RoundedCornerShape(lensRadius),
-                    ambientColor = Color.Black.copy(alpha = 0.10f + 0.12f * p),
-                    spotColor = Color.Black.copy(alpha = 0.10f + 0.12f * p)
-                )
-        )
-
-        // الفقاعة تحت الأيقونات: بلا عدسة يجب أن تبقى تحتها وإلا حجبت المحدد
-        Box(
-            modifier = Modifier
-                // absoluteOffset لا offset: الثاني يُعكس في RTL، والموضع
-                // هنا محسوب من اليسار في الحالتين
-                .absoluteOffset(x = lensLeft, y = lensTop)
-                .size(width = lensW, height = lensH)
-                .clip(RoundedCornerShape(lensRadius))
-                // في الراحة: أبيض ٢٠٪ ← ٩٪ وإطار أبيض ٣٠٪ — أرقام nav.dart
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color.White.copy(alpha = 0.20f - p * 0.08f),
-                            Color.White.copy(alpha = 0.09f - p * 0.03f)
-                        )
-                    )
-                )
-                .border(
-                    width = 1.dp + 0.4.dp * p,
-                    color = Color.White.copy(alpha = 0.30f + 0.35f * p),
-                    shape = RoundedCornerShape(lensRadius)
-                )
-        )
-
-        Row(
-            modifier = Modifier
-                .align(Alignment.Center)
-                .fillMaxWidth()
-                .height(capsuleHeight)
-                .padding(horizontal = pad)
-                .pointerInput(items.size, slotW) {
-                    // _slotAt: ((dx - pad) / slotW - 0.5).clamp(0, n-1)، ومعكوسة
-                    // في العربية لأن الفتحة صفر على اليمين
+                // لمسة تبدأ على الكبسولة لا تُسرق بسحب الحافة أو زر الرئيسية
+                .systemGestureExclusion()
+                .padding(start = 10.dp, end = 10.dp, bottom = bottomPad)
+                .height(h)
+                .pointerInput(count) {
+                    // nav.dart:57 — ((dx - _pad) / slotW - .5).clamp(0, n-1)
                     fun slotAt(x: Float): Float {
-                        val w = slotW.toPx()
-                        if (w <= 0f) return pos
-                        val raw = if (isRtl) {
-                            (size.width - pad.toPx() - x) / w - 0.5f
-                        } else {
-                            (x - pad.toPx()) / w - 0.5f
-                        }
-                        return raw.coerceIn(0f, (items.size - 1).toFloat())
+                        val slotWpx = (size.width - 2 * pad.toPx()) / count
+                        if (slotWpx <= 0f) return posTarget
+                        return ((x - pad.toPx()) / slotWpx - 0.5f)
+                            .coerceIn(0f, (count - 1).toFloat())
                     }
 
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
-                        // النزول: الهدف يقفز إلى الفتحة تحت الإصبع، والضغط إلى ١
-                        targetPos = Math.round(slotAt(down.position.x)).toFloat()
+                        posTarget = Math.round(slotAt(down.position.x)).toFloat()
                         pressTarget = 1f
                         dragging = false
                         down.consume()
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        var lastSlot = Math.round(targetPos)
+                        var lastSlot = Math.round(posTarget)
                         var travelled = 0f
                         var lastX = down.position.x
-                        // إلغاء اللمسة حالة مستقلة: لا تُثبّت تبويباً
                         var cancelled = false
                         try {
                             while (true) {
@@ -924,8 +744,8 @@ fun CinematixBottomNavigation(
                                 // السحب يبدأ بعد ٦ نقاط سفر، لا من أول حركة
                                 if (!dragging && travelled > 6.dp.toPx()) dragging = true
                                 if (dragging) {
-                                    targetPos = slotAt(change.position.x)
-                                    val nearest = Math.round(targetPos)
+                                    posTarget = slotAt(change.position.x)
+                                    val nearest = Math.round(posTarget)
                                     if (nearest != lastSlot) {
                                         lastSlot = nearest
                                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -938,66 +758,236 @@ fun CinematixBottomNavigation(
                             dragging = false
                         }
                         if (cancelled) {
-                            // يعود إلى التبويب المفتوح، ولا تنقّل — وهو الفرق
-                            // الوحيد المقصود عن الكروان، حيث كان الإلغاء يفتح
-                            // التبويب الذي بدأ منه السحب
-                            targetPos = if (currentMatched >= 0) currentMatched.toFloat() else pos
+                            // يعود إلى التبويب المفتوح، ولا تنقّل
+                            posTarget = if (matchedSlot >= 0) matchedSlot.toFloat() else posTarget
                         } else {
-                            // الرفع: الهدف إلى أقرب فتحة، ثم التنقّل
-                            val landed = Math.round(slotAt(lastX)).coerceIn(0, items.size - 1)
-                            targetPos = landed.toFloat()
+                            val landedSlot = Math.round(slotAt(lastX)).coerceIn(0, count - 1)
+                            posTarget = landedSlot.toFloat()
+                            val landedTab = tabOf(landedSlot)
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            if (landed != currentMatched) {
-                                dragLanded = landed
-                                onNavigate(items[landed].second)
+                            if (landedTab != matchedIndex) {
+                                dragLanded = landedTab
+                                onNavigate(items[landedTab].second)
                             }
                         }
                     }
                 },
-            verticalAlignment = Alignment.CenterVertically
+            contentAlignment = Alignment.TopStart
         ) {
-            items.forEachIndexed { index, item ->
-                // prox = (1 - |slot - pos|).clamp(0,1)
-                val prox = (1f - kotlin.math.abs(index - pos)).coerceIn(0f, 1f)
-                // التبديل حاد عند النصف، واللون متصل
-                val on = matchedIndex >= 0 && prox > 0.5f
-                val tint = androidx.compose.ui.graphics.lerp(
-                    Color.White.copy(alpha = 0.70f),
-                    Color.White,
-                    prox
+            val slotW = (maxWidth - pad * 2) / count
+            val pos = posAnim.value
+            val press = pressAnim.value
+            val p = press.coerceIn(0f, 1.2f)
+            // تمطيط سائل: st = (|vel| × 0.05).clamp(0, 0.28) × press
+            val st = (kotlin.math.abs(posAnim.velocity) * 0.05f).coerceIn(0f, 0.28f) * press
+            // راحة: العرض slotW + 8 والارتفاع 62. ضغط: كلاهما 103.6
+            val lensW = ((slotW + 8.dp) + (pressedSize - (slotW + 8.dp)) * p) * (1f + st)
+            val lensH = (restLensH + (pressedSize - restLensH) * p) / (1f + st * 0.7f)
+            val lensRadius = lensH / 2
+            // left = _pad + pos × slotW + (slotW − lensW)/2، مقصوصة عند الراحة
+            val lensLeftRaw = pad + slotW * pos + (slotW - lensW) / 2
+            val lensLeft = if (p < 0.05f) {
+                lensLeftRaw.coerceIn(2.dp, maxWidth - 2.dp - lensW)
+            } else {
+                lensLeftRaw
+            }
+            // top = (74 − lensH)/2، سالب عند الضغط فتخرج الفقاعة عن الصندوق
+            val lensTop = (h - lensH) / 2
+
+            // أرقام الراحة والضغط في السجل نفسه، بالـdp وبالبكسل
+            val pxW = with(density) { lensW.toPx() }
+            val pxH = with(density) { lensH.toPx() }
+            val pxLeft = with(density) { lensLeft.toPx() }
+            val pxTop = with(density) { lensTop.toPx() }
+            android.util.Log.d(
+                "CinematixNav",
+                String.format(
+                    java.util.Locale.US,
+                    "route=%s routes=%s matched=%d slot=%d pos=%.3f target=%.3f press=%.3f p=%.3f " +
+                        "lensW=%.2fdp/%.1fpx lensH=%.2fdp/%.1fpx left=%.2fdp/%.1fpx " +
+                        "top=%.2fdp/%.1fpx h=%.0fdp slotW=%.2fdp",
+                    currentRoute, items.joinToString(separator = ",", transform = { it.second }),
+                    matchedIndex, matchedSlot, pos, posTarget, press, p,
+                    lensW.value, pxW, lensH.value, pxH, lensLeft.value, pxLeft,
+                    lensTop.value, pxTop, h.value, slotW.value
                 )
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
+            )
+
+            // (أ) ظل الكبسولة وحده: أسود ٣٥٪، ضباب ٢٨، إزاحة (0,10)،
+            // وspread −4 يُترجم بتصغير الصندوق ٤ نقاط (nav.dart:227)
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .fillMaxWidth()
+                    .height(h)
+                    .absoluteOffset(y = 10.dp)
+                    .padding(4.dp)
+                    .shadow(
+                        elevation = 28.dp,
+                        shape = RoundedCornerShape(capsuleRadius - 4.dp),
+                        ambientColor = Color.Black.copy(alpha = 0.35f),
+                        spotColor = Color.Black.copy(alpha = 0.35f)
+                    )
+            )
+
+            // (ب) الكبسولة: قصّ بنصف قطر ٣٧، ثم بلور الخلفية، ثم الصبغة
+            // #B9BCC6 ٢٦٪ ← #7C7F8A ٣٠٪ (nav.dart:235-238)
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .fillMaxWidth()
+                    .height(h)
+                    .clip(RoundedCornerShape(capsuleRadius))
+                    .hazeBlur(input = HazeInput.Sources(hazeState), style = blurStyle)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color(0xFFB9BCC6).copy(alpha = 0.26f),
+                                Color(0xFF7C7F8A).copy(alpha = 0.30f)
+                            )
+                        )
+                    )
+            )
+
+            // (ج) الحدّ: خطّ ١.٢ على RRect مصغّر ٠.٦، بتدرّج أبيض
+            // ٥٥٪ ← ١٠٪ عند المنتصف ← ٣٠٪ (nav.dart:229-233)
+            Canvas(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .fillMaxWidth()
+                    .height(h)
+            ) {
+                val deflate = 0.6.dp.toPx()
+                drawRoundRect(
+                    brush = Brush.linearGradient(
+                        colorStops = arrayOf(
+                            0.0f to Color.White.copy(alpha = 0.55f),
+                            0.5f to Color.White.copy(alpha = 0.10f),
+                            1.0f to Color.White.copy(alpha = 0.30f)
+                        )
+                    ),
+                    topLeft = Offset(deflate, deflate),
+                    size = Size(size.width - 2 * deflate, size.height - 2 * deflate),
+                    cornerRadius = CornerRadius(capsuleRadius.toPx() - deflate),
+                    style = Stroke(width = 1.2.dp.toPx())
+                )
+            }
+
+            // (د) الصف: حشو أفقي ٦، خمس فتحات متساوية، وكل فتحة تأخذ
+            // تبويبها بعكس الرقم في العربية
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .fillMaxWidth()
+                    .height(h)
+                    .padding(horizontal = pad),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                for (slot in 0 until count) {
+                    val item = items[tabOf(slot)]
+                    // prox = (1 − |slot − pos|).clamp(0,1)
+                    val prox = (1f - kotlin.math.abs(slot - pos)).coerceIn(0f, 1f)
+                    // التبديل حاد عند النصف، واللون متصل (nav.dart:141)
+                    val on = matchedSlot >= 0 && prox > 0.5f
+                    val tint = lerp(Color.White.copy(alpha = 0.70f), Color.White, prox)
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = if (on) item.third.first else item.third.second,
-                            contentDescription = item.first,
-                            modifier = Modifier
-                                .size(25.dp)
-                                .scale(1f + 0.10f * prox * press.coerceIn(0f, 1f)),
-                            tint = tint
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = item.first,
-                            fontSize = 11.sp,
-                            fontWeight = if (on) FontWeight.W800 else FontWeight.W500,
-                            color = tint,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Clip,
-                            textAlign = TextAlign.Center
-                        )
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = if (on) item.third.first else item.third.second,
+                                contentDescription = item.first,
+                                modifier = Modifier
+                                    .size(25.dp)
+                                    .scale(1f + 0.10f * prox * press.coerceIn(0f, 1f)),
+                                tint = tint
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = item.first,
+                                fontSize = 11.sp,
+                                fontWeight = if (on) FontWeight.W800 else FontWeight.W500,
+                                color = tint,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Clip,
+                                textAlign = TextAlign.Center
+                            )
+                        }
                     }
                 }
             }
+
+            // (هـ) الفقاعة، مكتوبة أخيراً فتُرسم فوق كل ما سبق (nav.dart:222،
+            // Stack(clipBehavior: Clip.none)). ظلّها أولاً ثم هي
+            val lastLensPx = remember { intArrayOf(0, 0) }
+            val lastLensAt = remember { floatArrayOf(Float.NaN, Float.NaN) }
+
+            Box(
+                modifier = Modifier
+                    .absoluteOffset(x = lensLeft, y = lensTop + (2.dp + 4.dp * p))
+                    .size(width = lensW, height = lensH)
+                    .shadow(
+                        elevation = 10.dp + 10.dp * p,
+                        shape = RoundedCornerShape(lensRadius),
+                        ambientColor = Color.Black.copy(alpha = 0.10f + 0.12f * p),
+                        spotColor = Color.Black.copy(alpha = 0.10f + 0.12f * p)
+                    )
+            )
+
+            Box(
+                modifier = Modifier
+                    // absoluteOffset لا offset: الثاني يُعكس في RTL، والموضع
+                    // هنا محسوب من اليسار في الحالتين
+                    .absoluteOffset(x = lensLeft, y = lensTop)
+                    .size(width = lensW, height = lensH)
+                    // دليل مرسوم لا محسوب: مقاس العقدة كما قاسها التخطيط
+                    .onSizeChanged { s ->
+                        if (s.width != lastLensPx[0] || s.height != lastLensPx[1]) {
+                            lastLensPx[0] = s.width
+                            lastLensPx[1] = s.height
+                            android.util.Log.d(
+                                "CinematixNav",
+                                "lens node measured ${s.width}x${s.height}px"
+                            )
+                        }
+                    }
+                    .onGloballyPositioned { co ->
+                        val o = co.positionInRoot()
+                        if (o.x.isNaN() || o.y.isNaN() ||
+                            kotlin.math.abs(o.x - lastLensAt[0]) > 0.5f ||
+                            kotlin.math.abs(o.y - lastLensAt[1]) > 0.5f
+                        ) {
+                            lastLensAt[0] = o.x
+                            lastLensAt[1] = o.y
+                            android.util.Log.d(
+                                "CinematixNav",
+                                "lens node at root ${o.x.toInt()},${o.y.toInt()}px"
+                            )
+                        }
+                    }
+                    .clip(RoundedCornerShape(lensRadius))
+                    // في الراحة: أبيض ٢٠٪ ← ٩٪ وإطار أبيض ٣٠٪ (nav.dart:103-106)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.White.copy(alpha = 0.20f - p * 0.08f),
+                                Color.White.copy(alpha = 0.09f - p * 0.03f)
+                            )
+                        )
+                    )
+                    .border(
+                        width = 1.dp + 0.4.dp * p,
+                        color = Color.White.copy(alpha = 0.30f + 0.35f * p),
+                        shape = RoundedCornerShape(lensRadius)
+                    )
+            )
         }
     }
 }
