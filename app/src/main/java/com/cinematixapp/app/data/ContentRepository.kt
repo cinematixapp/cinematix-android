@@ -389,6 +389,7 @@ class ContentRepository private constructor() {
      */
     private fun attachContentListener() {
         catalogMode = CatalogMode.CONTENT
+        Diagnostics.catalogMode = "CONTENT"
         synchronized(this) {
             if (catalogListener != null) return
             // الاستعلام يأتي من catalogQuery(): بلا حد ما دام العدد داخل السقف،
@@ -398,6 +399,10 @@ class ContentRepository private constructor() {
                 catalogQuery().addSnapshotListener { snapshot, error ->
                     if (error != null) {
                         android.util.Log.e("ContentRepository", "Catalog listener error: ${error.message}")
+                        Diagnostics.error(
+                            "listener",
+                            "${error.javaClass.name}: ${error.message}"
+                        )
                         // مستمع ساقط مع بيانات من القرص = كتالوج صامت لا يتحدث
                         _catalogStale.value = true
                         if (_catalog.value == null) {
@@ -427,6 +432,10 @@ class ContentRepository private constructor() {
                             content?.also { contentMemoryCache[doc.id] = it }
                         } catch (e: Exception) {
                             android.util.Log.e("ContentRepository", "Content mapping error for ${doc.id}: ${e.message}")
+                            Diagnostics.note(
+                                "map",
+                                "${doc.id}: ${e.javaClass.simpleName}: ${e.message}"
+                            )
                             null
                         }
                     }
@@ -436,6 +445,10 @@ class ContentRepository private constructor() {
                         catalogPrefs?.edit()?.putBoolean(KEY_WINDOWED, true)?.apply()
                     }
                     _catalogEmpty.value = list.isEmpty()
+                    Diagnostics.snapshots = catalogSnapshots
+                    Diagnostics.documents = snapshot.documents.size
+                    Diagnostics.note("snapshot", "docs=${snapshot.documents.size} mapped=${list.size}")
+                    Diagnostics.emitted(list.size, snapshot.metadata.isFromCache)
                     _catalog.value = DataWithMetadata(list, snapshot.metadata.isFromCache)
                     rememberCatalog(list)
                 }
@@ -483,6 +496,10 @@ class ContentRepository private constructor() {
                 _catalog.value = DataWithMetadata(fallback ?: emptyList(), fallback != null)
             }
             if (cachedCatalog == null) _catalogFailed.value = true
+            Diagnostics.error(
+                "watchdog",
+                "no catalog snapshot within the wait; device copy=${cachedCatalog?.size ?: 0}"
+            )
             android.util.Log.w(
                 "ContentRepository",
                 "No catalog snapshot within 6s; showing ${if (cachedCatalog != null) "the device copy" else "an empty catalog"}"
@@ -698,6 +715,8 @@ class ContentRepository private constructor() {
     private fun logServedPath(path: String, count: Int) {
         if (servedPath == path) return
         servedPath = path
+        Diagnostics.servedPath = path
+        Diagnostics.note("served", "$path ($count items)")
         android.util.Log.i("ContentRepository", "Catalog served by $path ($count items)")
     }
 
@@ -762,6 +781,7 @@ class ContentRepository private constructor() {
         val payload = readHomePayload()
         if (payload != null) {
             catalogMode = CatalogMode.PAYLOAD
+            Diagnostics.catalogMode = "PAYLOAD"
             appliedPayloadBuiltAt = payload.builtAtMs
             catalogSnapshots++
             markHadSnapshot()
@@ -795,6 +815,8 @@ class ContentRepository private constructor() {
         catalogPrefs = context.applicationContext
             .getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE)
         // نسخة الجهاز تُقرأ للطوارئ فقط: لا تُعرض قبل محاولة الشبكة
+        Diagnostics.attach(context.applicationContext)
+        Diagnostics.note("warmup", "start")
         catalogCache = HomeCatalogCache(context.applicationContext)
         cachedCatalog = catalogCache?.read()?.items
         catalogWindowed = catalogPrefs?.getBoolean(KEY_WINDOWED, false) ?: false
@@ -846,6 +868,7 @@ class ContentRepository private constructor() {
             flow {
                 while (true) {
                     val visible = rawList.filter { it.shouldDisplay(false) }
+                    Diagnostics.visible = visible.size
                     ErrorReporter.noteData(
                         "catalog raw=${rawList.size} visible=${visible.size} cache=${metadataWrapper.isFromCache}"
                     )
@@ -1462,6 +1485,10 @@ class ContentRepository private constructor() {
                 if (c != null && c.shouldDisplay(isAdmin)) trySend(c) else trySend(null)
             } catch (e: Exception) {
                 android.util.Log.e("ContentRepository", "Content mapping error for $id: ${e.message}")
+                            Diagnostics.note(
+                                "map",
+                                "${doc.id}: ${e.javaClass.simpleName}: ${e.message}"
+                            )
                 trySend(null)
             }
         }

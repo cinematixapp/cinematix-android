@@ -26,5 +26,8 @@ object DataSource {
     }
 
     private fun default(): ContentDataSource =
-        FirestoreContentDataSource(ContentRepository.getInstance())
+        FirestoreContentDataSource(ContentRepository.getInstance()).also {
+            Diagnostics.source = "FirestoreContentDataSource"
+            Diagnostics.note("source", "bound FirestoreContentDataSource")
+        }
 }

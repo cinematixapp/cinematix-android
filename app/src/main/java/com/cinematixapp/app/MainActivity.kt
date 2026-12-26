@@ -76,6 +76,7 @@ import com.cinematixapp.app.ui.auth.LoginScreen
 import com.cinematixapp.app.ui.auth.SignupScreen
 import com.cinematixapp.app.ui.coming_soon.ComingSoonScreen
 import com.cinematixapp.app.ui.components.CinematixBottomNavigation
+import com.cinematixapp.app.ui.components.DiagnosticsOverlay
 import com.cinematixapp.app.ui.components.ErrorSurfaceHost
 import com.cinematixapp.app.ui.navigation.Routes
 import com.cinematixapp.app.ui.navigation.navigateTab
@@ -1413,6 +1414,9 @@ fun CinematixApp(
                     }
                 )
             }
+
+            // لوحة التشخيص: حبّة صغيرة، وتفتح نصّ طبقة البيانات كاملاً
+            DiagnosticsOverlay(modifier = Modifier.align(Alignment.TopStart))
 
             // آخر عنصر في الجذر: يعلو كل شيء، ولا يحجب اللمس إلا على نفسه
             ErrorSurfaceHost(modifier = Modifier.fillMaxSize())
