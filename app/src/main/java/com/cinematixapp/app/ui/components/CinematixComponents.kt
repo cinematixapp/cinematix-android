@@ -68,10 +68,7 @@ import dev.chrisbanes.haze.blur.hazeBlur
 import com.cinematixapp.app.utils.ultraGlassMorphism
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.milliseconds
 
 /** سقف تصوير العدسة: بعده تُترك اللقطة وتعود الفقاعة الشفافة. */
@@ -644,6 +641,8 @@ fun CinematixBottomNavigation(
     var lensHidden by remember { mutableStateOf(false) }
     // حارس إعادة الدخول: لمسة أثناء تصوير قائم لا تفتح تصويراً ثانياً
     val capturing = remember { mutableStateOf(false) }
+    // رقم التصوير الحالي: الحارس المتأخر لا يصفّر تصويراً أحدث منه
+    val captureSeq = remember { intArrayOf(0) }
     val lensRootPx = remember { floatArrayOf(0f, 0f) }
     val lensShader = remember {
         if (android.os.Build.VERSION.SDK_INT >= 33) GlassLensShader() else null
@@ -796,24 +795,30 @@ fun CinematixBottomNavigation(
                             !GlassLensShader.rejected && !capturing.value
                         ) {
                             capturing.value = true
+                            val myId = ++captureSeq[0]
+                            // حارس المهلة منفصل: `withFrameNanos` تعليق مقيَّد
+                            // لا يُستدعى داخل لامدا `withTimeout`، فالسقف الزمني
+                            // كوروتين مستقل ينام ويصفّر الحالات إن بقيت معلّقة
+                            captureScope.launch {
+                                delay(LENS_CAPTURE_TIMEOUT_MS)
+                                if (capturing.value && captureSeq[0] == myId) {
+                                    shotActive.value = false
+                                    lensHidden = false
+                                    capturing.value = false
+                                    android.util.Log.w("CinematixNav", "lens capture timed out")
+                                }
+                            }
                             captureScope.launch {
                                 // التسجيل يعمل من هذه اللحظة فقط، ويُطفأ بعد
                                 // اللقطة: لا كلفة على الرسم في بقية الوقت
                                 lensHidden = true
                                 shotActive.value = true
                                 try {
-                                    // سقف زمني صريح: finally وحده لا يكفي لو
-                                    // توقّف وصول الإطارات (التطبيق للخلفية)،
-                                    // فالكوروتين يبقى منوطاً ولا يصل إلى finally
-                                    withTimeout(LENS_CAPTURE_TIMEOUT_MS) {
-                                        // إطاران: الأول يمحو الفقاعة من الرسم،
-                                        // والثاني يضمن أن الطبقة سُجّلت بلا فقاعة
-                                        withFrameNanos { }
-                                        withFrameNanos { }
-                                        shot = layer.toImageBitmap()
-                                    }
-                                } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
-                                    android.util.Log.w("CinematixNav", "lens capture timed out")
+                                    // إطاران: الأول يمحو الفقاعة من الرسم،
+                                    // والثاني يضمن أن الطبقة سُجّلت بلا فقاعة
+                                    withFrameNanos { }
+                                    withFrameNanos { }
+                                    shot = layer.toImageBitmap()
                                 } catch (e: kotlinx.coroutines.CancellationException) {
                                     throw e
                                 } catch (e: Exception) {
@@ -824,10 +829,13 @@ fun CinematixBottomNavigation(
                                         "lens capture failed: ${e.message}"
                                     )
                                 } finally {
-                                    // لا مسار يترك التسجيل أو الإخفاء مفعّلاً
-                                    shotActive.value = false
-                                    lensHidden = false
-                                    capturing.value = false
+                                    // لا مسار يترك التسجيل أو الإخفاء مفعّلاً،
+                                    // وحارس متأخر لا يصفّر تصويراً أحدث
+                                    if (captureSeq[0] == myId) {
+                                        shotActive.value = false
+                                        lensHidden = false
+                                        capturing.value = false
+                                    }
                                 }
                             }
                         }
@@ -889,11 +897,16 @@ fun CinematixBottomNavigation(
                                 // يصل الـroute إلى التاب المطلوب خلال ٤٠٠ms
                                 // ترجع بنابض إلى التاب المفتوح
                                 captureScope.launch {
-                                    val arrived = withTimeoutOrNull(400) {
-                                        snapshotFlow { matchedIndexLatest.value }
-                                            .first { it == landedTab }
+                                    // حلقة قصيرة بلا لامدا تعليق متداخلة:
+                                    // ٤٠٠ms سقفاً، ثم ترجع الفقاعة
+                                    var waited = 0
+                                    while (waited < 400 &&
+                                        matchedIndexLatest.value != landedTab
+                                    ) {
+                                        delay(16)
+                                        waited += 16
                                     }
-                                    if (arrived == null) {
+                                    if (matchedIndexLatest.value != landedTab) {
                                         posTarget = if (matchedSlot >= 0) {
                                             matchedSlot.toFloat()
                                         } else {
