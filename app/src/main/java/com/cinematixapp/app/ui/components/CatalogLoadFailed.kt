@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -21,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.cinematixapp.app.data.Diagnostics
 import com.cinematixapp.app.ui.theme.CinematixCyan
 
 /**
@@ -28,6 +31,10 @@ import com.cinematixapp.app.ui.theme.CinematixCyan
  *
  * كان الهيكل العظمي يُعرض بلا نهاية حين يفشل الطلب ولا يوجد كاش، فيبدو
  * التطبيق كأنه يحمّل شيئاً لا يأتي. الهيكل حالةُ طلبٍ جارٍ فقط.
+ *
+ * السطر الثاني هو سبب الفشل بجملة واحدة من طبقة البيانات
+ * (`Diagnostics.catalogProblem`)، مثل «لا يوجد اتصال بالإنترنت». يُعرض بدل
+ * النص العام حين يوجد، فيعرف المستخدم ما يجري قبل أن يضغط الزر.
  */
 @Composable
 fun CatalogLoadFailedState(
@@ -35,6 +42,7 @@ fun CatalogLoadFailedState(
     title: String = "تعذّر تحميل المحتوى",
     subtitle: String = "تحقّق من اتصالك بالإنترنت ثم أعد المحاولة"
 ) {
+    val problem by Diagnostics.catalogProblem.collectAsState()
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -52,7 +60,7 @@ fun CatalogLoadFailedState(
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = subtitle,
+            text = problem.ifEmpty { subtitle },
             color = Color.White.copy(alpha = 0.65f),
             fontSize = 13.sp,
             textAlign = TextAlign.Center

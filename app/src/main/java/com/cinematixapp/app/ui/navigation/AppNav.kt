@@ -2,6 +2,7 @@ package com.cinematixapp.app.ui.navigation
 
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
+import com.cinematixapp.app.data.Diagnostics
 
 /**
  * طبقة التنقّل: مكان واحد يعرف المسارات الخمسة وقواعد الانتقال بينها.
@@ -30,20 +31,30 @@ object Routes {
  * يمنع دفع نسخة ثانية من التاب المفتوح.
  */
 fun NavHostController.navigateTab(route: String) {
+    val startRoute = graph.findStartDestination().route
+    // تشخيص: كل تنقّل يُقرأ من اللوحة بلا جهاز ولا تخمين
+    Diagnostics.note(
+        "nav",
+        "navigateTab route=$route start=$startRoute current=${currentDestination?.route}"
+    )
     // الرئيسية هي startDestination، وهي الحالة الوحيدة التي لا يكفي فيها النمط
     // العام: `popUpTo(start)` ثم `navigate(start)` بـ`launchSingleTop` لا
     // يُنشئ entry جديداً، فلا يصل حدث تنقّل ولا بناء جديد، فتبقى الشاشة التي
-    // كانت معروضة. لذلك تُفكّ هي نفسها بلا حفظ ثم تُدفع من جديد — وهو النصّ
-    // الذي كان في `navigateHome` قبل إعادة البناء، وأُسقط معها
-    val startRoute = graph.findStartDestination().route
+    // كانت معروضة.
+    //
+    // الحلّ هنا ليس بناء entry جديداً، بل فكّ ما فوق الرئيسية: هي دائماً في
+    // المكدس لأنها البداية، فـ`popBackStack` إليها يزيل ما فوقها وينفّذ
+    // انتقالاً حقيقياً. والفرع الاحتياطي لِما لا يقع عملياً: إن لم تكن في
+    // المكدس تُدفع بـlaunchSingleTop. بلا saveState ولا restoreState
     if (route == startRoute) {
-        navigate(route) {
-            popUpTo(route) {
-                inclusive = true
-                saveState = false
-            }
-            launchSingleTop = false
-            restoreState = false
+        val popped = popBackStack(route, inclusive = false)
+        Diagnostics.note(
+            "nav",
+            "popBackStack($route)=$popped current=${currentDestination?.route}"
+        )
+        if (!popped) {
+            navigate(route) { launchSingleTop = true }
+            Diagnostics.note("nav", "fallback navigate($route) current=${currentDestination?.route}")
         }
         return
     }
@@ -54,6 +65,7 @@ fun NavHostController.navigateTab(route: String) {
         launchSingleTop = true
         restoreState = false
     }
+    Diagnostics.note("nav", "navigate($route) current=${currentDestination?.route}")
 }
 
 /** مسار التاب إن كان المسار تاباً، وإلا null */

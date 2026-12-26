@@ -65,6 +65,26 @@ object Diagnostics {
     @Volatile
     var downloads: String = "-"
 
+    /** عدد محاولات جلب الكتالوج في هذه الجلسة. */
+    @Volatile
+    var catalogAttempts: Int = 0
+
+    /** وقت المحاولة القادمة بالمللي ثانية، أو 0 إن لم تكن هناك محاولة مجدولة. */
+    @Volatile
+    var nextRetryAt: Long = 0L
+
+    private val _catalogProblem = MutableStateFlow("")
+
+    /**
+     * سبب فشل الكتالوج بجملة عربية واحدة، تُعرض على الشاشة الفارغة مع زر
+     * إعادة المحاولة. نصّ قصير مقصود: التفاصيل الكاملة في [lastError] والسجل.
+     */
+    val catalogProblem: StateFlow<String> = _catalogProblem
+
+    fun catalogProblem(text: String) {
+        _catalogProblem.value = text
+    }
+
     private var appContext: Context? = null
 
     fun attach(context: Context) {
@@ -149,6 +169,14 @@ object Diagnostics {
         text.append("المستخدم: ").append(authText).append('\n')
         text.append("خطأ المصادقة: ").append(authErr).append('\n')
         text.append("التحميلات: ").append(downloads).append('\n')
+        text.append("محاولات الكتالوج: ").append(catalogAttempts).append('\n')
+        val retryIn = if (nextRetryAt <= 0L) {
+            "-"
+        } else {
+            "بعد ${((nextRetryAt - System.currentTimeMillis()) / 1000L).coerceAtLeast(0L)}s"
+        }
+        text.append("المحاولة القادمة: ").append(retryIn).append('\n')
+        text.append("سبب التعطّل: ").append(_catalogProblem.value.ifEmpty { "-" }).append('\n')
         text.append("آخر خطأ: ").append(lastError).append('\n')
         text.append("--- السجل ---\n")
         val log = _lines.value

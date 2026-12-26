@@ -46,8 +46,18 @@ object SupabaseCatalogPayload {
 
     fun isConfigured(): Boolean = baseUrl.isNotEmpty() && apiKey.isNotEmpty()
 
-    /** فشل مقروء: النص يُعرض كما هو في لوحة التشخيص. */
-    class PayloadException(message: String) : Exception(message)
+    /**
+     * فشل مقروء: النص يُعرض كما هو في لوحة التشخيص.
+     *
+     * [transient] يفصل عطلاً عارضاً (شبكة، مهلة، 5xx، جسم غير مفهوم) عن جواب
+     * قاطع (404، رفض مخطط، عدد لا يطابق). العارض يُعاد بعد تراجع، والقاطع
+     * يُنزل إلى المصدر التالي — والعكس هو ما كان يُسقط التطبيق على ٦٢٩ قراءة
+     * بسبب فشل DNS واحد في الإقلاع البارد.
+     */
+    class PayloadException(
+        message: String,
+        val transient: Boolean = false
+    ) : Exception(message)
 
     /** الحمولة كما تصل بعد التحقق: البطاقات ووقت بنائها وحجمها وزمنها. */
     data class Payload(
@@ -121,13 +131,20 @@ object SupabaseCatalogPayload {
         try {
             http.newCall(request).execute().use { response ->
                 val body = response.body?.string().orEmpty()
-                if (!response.isSuccessful) throw PayloadException(httpFailure(response.code, body))
+                if (!response.isSuccessful) {
+                    // 5xx و429 عارضة: الخادم موجود ويطلب إعادة المحاولة.
+                    // 4xx الأخرى قاطعة: مفتاح مرفوض أو جدول غير موجود
+                    val transient = response.code >= 500 || response.code == 429
+                    throw PayloadException(httpFailure(response.code, body), transient)
+                }
                 return body
             }
         } catch (e: PayloadException) {
             throw e
         } catch (e: Exception) {
-            throw PayloadException("${e.javaClass.name}: ${e.message}")
+            // UnknownHostException وSocketTimeoutException وConnectException
+            // كلها هنا: عارضة بلا استثناء
+            throw PayloadException("${e.javaClass.name}: ${e.message}", transient = true)
         }
     }
 
@@ -155,14 +172,15 @@ object SupabaseCatalogPayload {
         clockSkewMs: Long
     ): Payload {
         val text = body.trim()
-        if (text.isEmpty()) throw PayloadException("empty response body")
+        // جسم فارغ أو غير مفهوم عارض: بوابة شبكة أو وكيل، لا جواب عن الصف
+        if (text.isEmpty()) throw PayloadException("empty response body", transient = true)
 
         val row: JSONObject = when (text[0]) {
             '[' -> {
                 val array = try {
                     JSONArray(text)
                 } catch (e: Exception) {
-                    throw PayloadException("response is not a JSON array: ${text.take(300)}")
+                    throw PayloadException("response is not a JSON array: ${text.take(300)}", transient = true)
                 }
                 if (array.length() != 1) {
                     throw PayloadException("expected exactly one row, got ${array.length()}")
@@ -172,9 +190,9 @@ object SupabaseCatalogPayload {
             '{' -> try {
                 JSONObject(text)
             } catch (e: Exception) {
-                throw PayloadException("response is not a JSON object: ${text.take(300)}")
+                throw PayloadException("response is not a JSON object: ${text.take(300)}", transient = true)
             }
-            else -> throw PayloadException("response is not JSON: ${text.take(300)}")
+            else -> throw PayloadException("response is not JSON: ${text.take(300)}", transient = true)
         }
 
         // مع select=data الحقل data هو الكائن؛ ومع select=* الصف نفسه يحمله

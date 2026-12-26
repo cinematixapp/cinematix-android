@@ -1,5 +1,8 @@
 package com.cinematixapp.app.data
 
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import com.cinematixapp.app.data.local.HomeCatalogCache
 import com.cinematixapp.app.ErrorReporter
 import com.cinematixapp.app.data.remote.SupabaseClient
@@ -85,6 +88,12 @@ class ContentRepository private constructor() {
 
         // تسامح انحراف الساعة: builtAt في المستقبل بأكثر من هذا يُرفض
         private const val CLOCK_SKEW_MS = 5L * 60L * 1000L
+
+        // تراجع المحاولات: فشل DNS واحد في الإقلاع البارد لم يعد يُفرغ
+        // الجلسة كلها. أول محاولة قد تسبق جاهزية الشبكة بعشرات الأجزاء من
+        // الثانية، فالثانية تكفي، ثم تتضاعف حتى دقيقة
+        private val RETRY_DELAYS_MS = longArrayOf(1_000L, 2_000L, 4_000L, 8_000L, 15_000L, 30_000L, 60_000L)
+        private const val RETRY_MAX_ATTEMPTS = 12
 
         // بعد هذا الانتظار تُعرض نسخة الجهاز إن وُجدت، بدل هيكل عظمي صامت.
         // طلب الحمولة على شبكة بطيئة يأخذ ثواني، والهيكل الفارغ أثناءها
@@ -277,6 +286,15 @@ class ContentRepository private constructor() {
      */
     private enum class CatalogMode { UNKNOWN, CONTENT, PAYLOAD, SUPABASE }
 
+    /**
+     * نتيجة محاولة مصدر واحد.
+     *
+     * [ABSENT] جواب قاطع بأن هذا المصدر لا يحمل حمولة الآن: يُنزل إلى الذي
+     * بعده. [TRANSIENT] عطل عارض (شبكة، مهلة، 429): يُعاد بعد تراجع، ولا
+     * يُنزل إلى مستمع المجموعة — عطل شبكة ليس سبباً لدفع ٦٢٩ قراءة.
+     */
+    private enum class SourceOutcome { SERVED, TRANSIENT, ABSENT }
+
     @Volatile
     private var catalogMode = CatalogMode.UNKNOWN
 
@@ -295,6 +313,20 @@ class ContentRepository private constructor() {
      */
     @Volatile
     private var payloadAttempt: CompletableDeferred<Unit>? = null
+
+    /** المحاولة الجارية للكتالوج: واحدة فقط، وتُلغى وتُستأنف عند الحاجة. */
+    private var catalogAttemptJob: Job? = null
+
+    /** آخر فشل في حمولة فايربيز: عارض (شبكة/429) أم قاطع (وثيقة غائبة/رفض مخطط) */
+    @Volatile
+    private var payloadFailureTransient = false
+
+    private var connectivityManager: ConnectivityManager? = null
+    private var connectivityCallback: ConnectivityManager.NetworkCallback? = null
+
+    /** المحاولة توقفت لأن الشبكة غير موجودة: عودتها تُطلق محاولة فوراً. */
+    @Volatile
+    private var awaitingNetwork = false
 
     private var payloadPollJob: Job? = null
 
@@ -546,6 +578,9 @@ class ContentRepository private constructor() {
         if (foreground) {
             if (catalogMode == CatalogMode.PAYLOAD || catalogMode == CatalogMode.SUPABASE) {
                 startPayloadPolling()
+            } else if (catalogSnapshots == 0) {
+                // لم يخدم شيء بعد: العودة إلى المقدمة محاولة جديدة فوراً
+                startCatalogAttempt("foreground")
             }
         } else {
             payloadPollJob?.cancel()
@@ -568,8 +603,8 @@ class ContentRepository private constructor() {
         }
         // محاولة جديدة: يُقفل المستمع حتى تنتهي، فلا تُدفع ٦٢٩ قراءة في طريق
         // المحاولة التي قد تنجح من طلب واحد
-        payloadAttempt = CompletableDeferred()
-        repositoryScope.launch { loadCatalogOnce() }
+        Diagnostics.catalogProblem("")
+        startCatalogAttempt("retry")
     }
 
     /** حمولة الكتالوج الواحدة كما تصل: البطاقات ووقت بنائها. */
@@ -583,7 +618,15 @@ class ContentRepository private constructor() {
      * كل رفض أو فشل يُكتب في لوحة التشخيص بنصّه الكامل، والانتقال إلى فايربيز
      * لا يحدث إلا بعده.
      */
-    private suspend fun readSupabasePayload(): HomePayload? {
+    private suspend fun trySupabaseOnce(): SourceOutcome {
+        if (!SupabaseCatalogPayload.isConfigured()) {
+            Diagnostics.error(
+                "supabase",
+                "CATALOG_SUPABASE_URL / CATALOG_SUPABASE_KEY فارغان في BuildConfig"
+            )
+            Diagnostics.catalogProblem("إعداد مصدر المحتوى ناقص في هذه النسخة")
+            return SourceOutcome.ABSENT
+        }
         val started = System.currentTimeMillis()
         val payload = try {
             withContext(Dispatchers.IO) {
@@ -591,13 +634,19 @@ class ContentRepository private constructor() {
             }
         } catch (e: CancellationException) {
             throw e
+        } catch (e: SupabaseCatalogPayload.PayloadException) {
+            val text = e.message ?: "unknown"
+            Diagnostics.error("supabase", text)
+            if (e.transient) {
+                Diagnostics.catalogProblem(catalogProblemFor(text))
+                return SourceOutcome.TRANSIENT
+            }
+            return SourceOutcome.ABSENT
         } catch (e: Exception) {
-            Diagnostics.error(
-                "supabase",
-                (e as? SupabaseCatalogPayload.PayloadException)?.message
-                    ?: "${e.javaClass.name}: ${e.message}"
-            )
-            return null
+            val text = "${e.javaClass.name}: ${e.message}"
+            Diagnostics.error("supabase", text)
+            Diagnostics.catalogProblem(catalogProblemFor(text))
+            return SourceOutcome.TRANSIENT
         }
         val totalMs = System.currentTimeMillis() - started
         Diagnostics.note(
@@ -606,7 +655,57 @@ class ContentRepository private constructor() {
                 "cards=${payload.cards.size} builtAtMs=${payload.builtAtMs} " +
                 "age=${(System.currentTimeMillis() - payload.builtAtMs) / 60_000L}m"
         )
-        return HomePayload(payload.cards.map { it.toContent() }, payload.builtAtMs)
+        serveCatalog(
+            HomePayload(payload.cards.map { it.toContent() }, payload.builtAtMs),
+            "supabase",
+            CatalogMode.SUPABASE
+        )
+        return SourceOutcome.SERVED
+    }
+
+    /** حمولة فايربيز: يُسجَّل فشلها، ويُقال هل كان عارضاً أم قاطعاً. */
+    private suspend fun tryFirestorePayloadOnce(): SourceOutcome {
+        payloadFailureTransient = false
+        val payload = readHomePayload() ?: return if (payloadFailureTransient) {
+            SourceOutcome.TRANSIENT
+        } else {
+            SourceOutcome.ABSENT
+        }
+        serveCatalog(payload, "payload", CatalogMode.PAYLOAD)
+        return SourceOutcome.SERVED
+    }
+
+    /**
+     * جملة عربية واحدة تشرح سبب تعطّل الكتالوج على الشاشة الفارغة. النص
+     * الكامل يبقى في اللوحة؛ هذه للعين لا للتشخيص.
+     */
+    private fun catalogProblemFor(text: String): String = when {
+        text.contains("Unable to resolve host") ||
+            text.contains("UnknownHost") ||
+            text.contains("Failed to connect") ||
+            text.contains("ConnectException") ||
+            text.contains("SocketTimeout") ||
+            text.contains("timeout", ignoreCase = true) ->
+            "تعذّر الوصول إلى خادم المحتوى — تحقّق من اتصالك بالإنترنت"
+        text.contains("HTTP 401") || text.contains("HTTP 403") ->
+            "مفتاح مصدر المحتوى مرفوض"
+        text.contains("HTTP 404") ->
+            "جدول الكتالوج غير موجود في المشروع"
+        text.contains("HTTP 429") || text.contains("HTTP 5") ->
+            "خادم المحتوى مشغول الآن"
+        text.contains("RESOURCE_EXHAUSTED") ->
+            "حد قراءة فايربيز اليومي مستنفد"
+        text.contains("PERMISSION_DENIED") ->
+            "قراءة الكتالوج مرفوضة من قواعد الوصول"
+        else -> "تعذّر تحميل الكتالوج"
+    }
+
+    /** 429 وUNAVAILABLE والمهل عارضة؛ رفض الصلاحية قاطع. */
+    private fun firestoreFailureIsTransient(e: Exception): Boolean {
+        val message = e.message.orEmpty()
+        if (message.contains("PERMISSION_DENIED") || message.contains("NOT_FOUND")) return false
+        if (message.contains("INVALID_ARGUMENT") || message.contains("FAILED_PRECONDITION")) return false
+        return true
     }
 
     /**
@@ -626,6 +725,7 @@ class ContentRepository private constructor() {
         Diagnostics.emitted(payload.cards.size, false)
         rememberCatalog(payload.cards)
         logServedPath(path, payload.cards.size)
+        Diagnostics.catalogProblem("")
         startPayloadPolling()
     }
 
@@ -654,10 +754,15 @@ class ContentRepository private constructor() {
     /**
      * رفض حمولة فايربيز: يُسجَّل بنصّه في اللوحة. الرفض الصامت هو ما كان
      * يُسقط التطبيق على مستمع المجموعة بلا أن يعرف أحد السبب.
+     *
+     * [transient] يفرّق عطلاً عارضاً عن جواب قاطع: الوثيقة الغائبة أو رفض
+     * المخطط يعني «لا حمولة هنا»، أما 429 أو انقطاع الشبكة فيعني «أعد لاحقاً».
      */
-    private fun rejectFirestorePayload(reason: String) {
+    private fun rejectFirestorePayload(reason: String, transient: Boolean = false) {
         android.util.Log.d("ContentRepository", "Home payload rejected: $reason")
         Diagnostics.error("payload", reason)
+        payloadFailureTransient = transient
+        if (transient) Diagnostics.catalogProblem(catalogProblemFor(reason))
     }
 
     /**
@@ -694,10 +799,16 @@ class ContentRepository private constructor() {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            rejectFirestorePayload("unreadable: ${e.javaClass.name}: ${e.message}")
+            rejectFirestorePayload(
+                "unreadable: ${e.javaClass.name}: ${e.message}",
+                transient = firestoreFailureIsTransient(e)
+            )
             return null
         } ?: run {
-            rejectFirestorePayload("no response within ${PAYLOAD_READ_TIMEOUT_MS}ms")
+            rejectFirestorePayload(
+                "no response within ${PAYLOAD_READ_TIMEOUT_MS}ms",
+                transient = true
+            )
             return null
         }
 
@@ -738,7 +849,9 @@ class ContentRepository private constructor() {
             }
         } else {
             readPayloadParts(snapshot) ?: run {
-                rejectFirestorePayload("index document with parts is incomplete")
+                // جزء لم يُقرأ: الأغلب أنه 429 أو مهلة، فيُعاد ولا يُنزل
+                // إلى المستمع. حمولة ناقصة أسوأ من انتظار
+                rejectFirestorePayload("index document with parts is incomplete", transient = true)
                 return null
             }
         }
@@ -922,13 +1035,28 @@ class ContentRepository private constructor() {
         }
         if (stamp <= 0L) return
         if (stamp == appliedPayloadBuiltAt) return
-        val fresh = readSupabasePayload() ?: return
+        // وقت البناء تغيّر: الحمولة تُقرأ كاملة وتُطبَّق في مكانها
+        val fresh = try {
+            withContext(Dispatchers.IO) {
+                SupabaseCatalogPayload.fetch(CARDS_FRESH_MS, CLOCK_SKEW_MS)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Diagnostics.error(
+                "supabase-poll",
+                (e as? SupabaseCatalogPayload.PayloadException)?.message
+                    ?: "${e.javaClass.name}: ${e.message}"
+            )
+            return
+        }
         if (fresh.builtAtMs <= 0L) return
         if (fresh.builtAtMs == appliedPayloadBuiltAt) return
         appliedPayloadBuiltAt = fresh.builtAtMs
-        _catalog.value = DataWithMetadata(fresh.cards, false)
-        rememberCatalog(fresh.cards)
-        Diagnostics.note("supabase", "payload refreshed in place (${fresh.cards.size} items)")
+        val cards = fresh.cards.map { it.toContent() }
+        _catalog.value = DataWithMetadata(cards, false)
+        rememberCatalog(cards)
+        Diagnostics.note("supabase", "payload refreshed in place (${cards.size} items)")
     }
 
     /** تحديث في مكانه من فايربيز: نفس السلوك السابق، منقولاً بلا تغيير. */
@@ -962,31 +1090,155 @@ class ContentRepository private constructor() {
      * الانتقال من مسار إلى الذي بعده لا يحدث إلا بفشل مسجَّل في اللوحة بنصّه.
      * يُستدعى من الإقلاع ومن «إعادة المحاولة».
      */
-    private suspend fun loadCatalogOnce() {
+    private suspend fun loadCatalogOnce(gate: CompletableDeferred<Unit>) {
         try {
             armPayloadWatchdog()
+            var attempt = 0
+            while (true) {
+                // ١. بلا شبكة لا يُرسل طلب أصلاً: يُنتظر بدل أن يفشل.
+                //    فشل DNS في الإقلاع البارد كان يقع قبل جاهزية الشبكة
+                if (!hasNetwork()) {
+                    attempt++
+                    awaitingNetwork = true
+                    Diagnostics.catalogAttempts = attempt
+                    Diagnostics.catalogProblem("لا يوجد اتصال بالإنترنت")
+                    Diagnostics.note("net", "no network; attempt $attempt skipped")
+                    if (attempt >= RETRY_MAX_ATTEMPTS) {
+                        Diagnostics.error("net", "no network after $attempt attempts")
+                        markCatalogFailedIfEmpty()
+                        return
+                    }
+                    awaitRetry(attempt)
+                    continue
+                }
 
-            val remote = readSupabasePayload()
-            if (remote != null) {
-                serveCatalog(remote, "supabase", CatalogMode.SUPABASE)
-                return
+                attempt++
+                awaitingNetwork = false
+                Diagnostics.catalogAttempts = attempt
+
+                // ٢. Supabase أولاً
+                when (trySupabaseOnce()) {
+                    SourceOutcome.SERVED -> return
+                    SourceOutcome.TRANSIENT -> Unit
+                    SourceOutcome.ABSENT -> {
+                        // ٣. جواب قاطع: يُجرَّب صف الحمولة في فايربيز
+                        when (tryFirestorePayloadOnce()) {
+                            SourceOutcome.SERVED -> return
+                            SourceOutcome.ABSENT -> break
+                            SourceOutcome.TRANSIENT -> Unit
+                        }
+                    }
+                }
+
+                if (attempt >= RETRY_MAX_ATTEMPTS) {
+                    Diagnostics.error(
+                        "catalog",
+                        "gave up after $attempt attempts; no collection listener on a transient failure"
+                    )
+                    markCatalogFailedIfEmpty()
+                    return
+                }
+                awaitRetry(attempt)
             }
 
-            val payload = readHomePayload()
-            if (payload != null) {
-                serveCatalog(payload, "payload", CatalogMode.PAYLOAD)
-                return
-            }
-
+            // ٤. لا حمولة في أي مصدر بجواب قاطع: مستندات المحتوى
             logServedPath("content", 0)
             seedCatalogFromDisk()
             // من هنا لا حمولة: يُفتح الباب للمستمع قبل ربطه، وإلا انتظر نفسه
-            payloadAttempt?.complete(Unit)
+            gate.complete(Unit)
             ensureCatalogListener()
         } finally {
-            // كل جامع للكتالوج كان ينتظر هذه المحاولة يصله الإذن الآن،
-            // والقرار (حمولة أو مستمع) صار معلوماً
-            payloadAttempt?.complete(Unit)
+            // كل جامع للكتالوج كان ينتظر هذه المحاولة يصله الإذن الآن
+            gate.complete(Unit)
+            Diagnostics.nextRetryAt = 0L
+        }
+    }
+
+    /** تراجع قبل المحاولة التالية، مع نشر وقتها في اللوحة. */
+    private suspend fun awaitRetry(attempt: Int) {
+        val delayMs = retryDelayMs(attempt)
+        Diagnostics.nextRetryAt = System.currentTimeMillis() + delayMs
+        // بلا نسخة على الجهاز لا شيء يُعرض: تُقال الحالة صراحةً بدل هيكل أبدي.
+        // من المحاولة الثانية، لا الأولى: الأولى قد تسبق جاهزية الشبكة بجزء
+        // من الثانية، ووميض خطأ ثم محتوى أسوأ من هيكل لحظة
+        if (attempt >= 2) markCatalogFailedIfEmpty()
+        delay(delayMs)
+        Diagnostics.nextRetryAt = 0L
+    }
+
+    private fun retryDelayMs(attempt: Int): Long {
+        val index = (attempt - 1).coerceIn(0, RETRY_DELAYS_MS.size - 1)
+        return RETRY_DELAYS_MS[index]
+    }
+
+    /** الشاشة الفارغة: لا شيء معروض ولا نسخة على الجهاز. */
+    private fun markCatalogFailedIfEmpty() {
+        if (_catalog.value != null) return
+        if (cachedCatalog != null) return
+        _catalogFailed.value = true
+    }
+
+    /**
+     * محاولة كتالوج واحدة جارية. تُلغى الجارية وتُستأنف عند عودة الشبكة أو
+     * عودة التطبيق إلى المقدمة، فلا يبقى فشل إقلاع بارد سجين الجلسة.
+     */
+    private fun startCatalogAttempt(reason: String) {
+        val running = catalogAttemptJob
+        if (running?.isActive == true) {
+            // المحاولة الجارية تُلغى عندما يكون المطلوب محاولة فورية: زر
+            // إعادة المحاولة، أو عودة الشبكة، أو عودة التطبيق للمقدمة.
+            // غير ذلك (الإقلاع) لا تُزاحم محاولة قائمة
+            if (reason == "foreground" || reason == "network" || reason == "retry") {
+                running.cancel()
+            } else {
+                return
+            }
+        }
+        Diagnostics.catalogAttempts = 0
+        Diagnostics.nextRetryAt = 0L
+        _catalogFailed.value = false
+        // قفل المستمع يُنشأ هنا قبل الإطلاق، فلا يرى جامعٌ قديماً قفلاً منتهياً
+        val gate = CompletableDeferred<Unit>()
+        payloadAttempt = gate
+        Diagnostics.note("catalog", "attempt started ($reason)")
+        catalogAttemptJob = repositoryScope.launch { loadCatalogOnce(gate) }
+    }
+
+    /**
+     * مراقبة الشبكة: عودتها محاولة جديدة فوراً. لا شيء يُطلب بلا شبكة،
+     * ولا يُترك الفشل حتى يُعاد فتح التطبيق.
+     */
+    private fun registerConnectivity(context: android.content.Context) {
+        if (connectivityCallback != null) return
+        val manager = context.getSystemService(android.content.Context.CONNECTIVITY_SERVICE)
+            as? ConnectivityManager ?: return
+        connectivityManager = manager
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                // فقط إن كانت المحاولة توقفت لغياب الشبكة: لا محاولة زائدة
+                // عند الإقلاع حيث الشبكة موجودة أصلاً
+                if (awaitingNetwork && catalogSnapshots == 0) {
+                    startCatalogAttempt("network")
+                }
+            }
+        }
+        try {
+            manager.registerDefaultNetworkCallback(callback)
+            connectivityCallback = callback
+        } catch (e: Exception) {
+            Diagnostics.note("net", "callback not registered: ${e.message}")
+        }
+    }
+
+    /** هل هناك شبكة الآن؟ عند الشك تُحاول: المنع الخاطئ أسوأ من محاولة تفشل. */
+    private fun hasNetwork(): Boolean {
+        val manager = connectivityManager ?: return true
+        return try {
+            val active = manager.activeNetwork ?: return false
+            val capabilities = manager.getNetworkCapabilities(active) ?: return false
+            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        } catch (e: Exception) {
+            true
         }
     }
 
@@ -1015,9 +1267,9 @@ class ContentRepository private constructor() {
         // مصدران لا ثالث: الحمولة، وإلا مستندات المحتوى. القرار يُتخذ في
         // loadCatalogOnce بعد محاولة قراءة الحمولة
         catalogMode = CatalogMode.UNKNOWN
-        // من هنا حتى نهاية loadCatalogOnce لا مستمع على المجموعة
-        payloadAttempt = CompletableDeferred()
-        repositoryScope.launch { loadCatalogOnce() }
+        registerConnectivity(context.applicationContext)
+        // من هنا حتى نهاية المحاولة لا مستمع على المجموعة
+        startCatalogAttempt("warmup")
     }
 
     /**
@@ -1680,7 +1932,7 @@ class ContentRepository private constructor() {
                 android.util.Log.e("ContentRepository", "Content mapping error for $id: ${e.message}")
                             Diagnostics.note(
                                 "map",
-                                "$id: ${e.javaClass.simpleName}: ${e.message}"
+                                "${doc.id}: ${e.javaClass.simpleName}: ${e.message}"
                             )
                 trySend(null)
             }

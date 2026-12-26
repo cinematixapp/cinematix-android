@@ -3,6 +3,7 @@
 package com.cinematixapp.app.ui.components
 
 import com.cinematixapp.app.ErrorReporter
+import com.cinematixapp.app.data.Diagnostics
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
@@ -914,6 +915,14 @@ fun CinematixBottomNavigation(
                             // فيعيد بناء الشاشة المفتوحة
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             val landedTab = tabOf(landedSlot)
+                            // تشخيص: التاب الذي هبطت عليه اللمسة، والتاب
+                            // المفتوح الذي قُورن به، وهل نُودي onNavigate
+                            Diagnostics.note(
+                                "nav",
+                                "tap slot=$landedSlot tab=$landedTab route=${items[landedTab].second} " +
+                                    "matchedIndex=$matchedIndex matchedSlot=$matchedSlot " +
+                                    "onNavigate=${landedTab != matchedIndex}"
+                            )
                             if (landedTab != matchedIndex) {
                                 val tappedAt = System.currentTimeMillis()
                                 onNavigate(items[landedTab].second)
@@ -938,6 +947,13 @@ fun CinematixBottomNavigation(
                                         } else {
                                             "?"
                                         }
+                                        // في اللوحة أيضاً، لا في ErrorReporter وحده:
+                                        // الرسالة تُقرأ بنقرة واحدة من الجهاز
+                                        Diagnostics.error(
+                                            "nav",
+                                            "nav-failed: $fromRoute -> ${items[landedTab].second} " +
+                                                "(no route change within 400ms)"
+                                        )
                                         ErrorReporter.report(
                                             IllegalStateException(
                                                 "nav-failed: $fromRoute -> ${items[landedTab].second}"
