@@ -17,6 +17,10 @@ import com.cinematixapp.app.data.ContentDataSource
 import com.cinematixapp.app.data.DataSource
 import com.cinematixapp.app.data.ImageUrls
 import com.cinematixapp.app.data.UiState
+import com.cinematixapp.app.data.LOAD_FIRST_RESULT_TIMEOUT_MS
+import com.cinematixapp.app.data.Load
+import com.cinematixapp.app.data.asLoad
+import com.cinematixapp.app.data.toUiState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -418,51 +422,77 @@ class HomeViewModel : ViewModel() {
             _isDynamicLoading.value = true
         }
         dynamicSectionsJob = viewModelScope.launch(Dispatchers.IO) {
-            repository.getHomeSectionsFlow(pageKey, isAdmin.value).collectLatest { wrapper ->
-                val sections = wrapper.data
-                val isFromCache = wrapper.isFromCache
-                val lastSavedMax = prefs?.getLastCacheMaxUpdatedAt() ?: 0L
-                val currentMax = sections.flatMap { it.items }.maxOfOrNull { it.maxUpdatedOrCreatedAt } ?: 0L
-
-                if (sections.isNotEmpty()) {
-                    if (currentMax > lastSavedMax) {
-                        prefs?.saveLastCacheMaxUpdatedAt(currentMax)
+            repository.getHomeSectionsFlow(pageKey, isAdmin.value)
+                // الحمّل لا يبقى بعد نهاية الطلب: فراغاً كان أو فشلاً
+                .asLoad(timeoutMs = LOAD_FIRST_RESULT_TIMEOUT_MS)
+                .collect { load ->
+                    when (load) {
+                        is Load.Content -> {
+                            val sections = load.data
+                            val lastSavedMax = prefs?.getLastCacheMaxUpdatedAt() ?: 0L
+                            val currentMax = sections.flatMap { it.items }
+                                .maxOfOrNull { it.maxUpdatedOrCreatedAt } ?: 0L
+                            if (currentMax > lastSavedMax) {
+                                prefs?.saveLastCacheMaxUpdatedAt(currentMax)
+                            }
+                            _dynamicSections.value = sections
+                            _isDynamicLoading.value = false
+                        }
+                        is Load.Empty, is Load.Failed -> _isDynamicLoading.value = false
+                        is Load.Loading -> Unit
                     }
-                    _dynamicSections.value = sections
-                    _isDynamicLoading.value = false
-                } else if (!isFromCache) {
-                    _isDynamicLoading.value = false
                 }
-            }
         }
+    }
+
+    /**
+     * الشاشة غادرت: لا مستمعات تعمل من أجل لا أحد. الرئيسية مربوطة بالنشاط،
+     * فمهامها كانت تبقى شغالة بعد مغادرة التاب وتستهلك قراءات بلا مستهلك.
+     */
+    fun stopPage() {
+        prioritizeJob?.cancel(); prioritizeJob = null
+        heroObserveJob?.cancel(); heroObserveJob = null
+        top10ObserveJob?.cancel(); top10ObserveJob = null
+        dynamicSectionsJob?.cancel(); dynamicSectionsJob = null
     }
 
     fun observeHero(pageKey: String = "home") {
         heroObserveJob?.cancel()
         heroObserveJob = viewModelScope.launch(Dispatchers.IO) {
-            if (_heroState.value !is UiState.Success) {
+            // لا نطمس Empty ولا Success بحالة تحميل عند العودة للشاشة
+            if (_heroState.value !is UiState.Success && _heroState.value !is UiState.Empty) {
                 _heroState.value = UiState.Loading
             }
 
             try {
-                repository.getHeroContentFlow(pageKey, isAdmin.value).collectLatest { wrapper ->
-                    val items = wrapper.data
-                    val lastSavedMax = prefs?.getLastCacheMaxUpdatedAt() ?: 0L
-                    val currentMax = items.maxOfOrNull { it.maxUpdatedOrCreatedAt } ?: 0L
-
-                    if (items.isNotEmpty()) {
-                        if (currentMax > lastSavedMax) {
-                            prefs?.saveLastCacheMaxUpdatedAt(currentMax)
+                repository.getHeroContentFlow(pageKey, isAdmin.value)
+                    // حالة نهائية مضمونة: محتوى أو فراغ أو فشل، ولا هيكل عائم
+                    .asLoad(timeoutMs = LOAD_FIRST_RESULT_TIMEOUT_MS)
+                    .collect { load ->
+                        when (load) {
+                            is Load.Content -> {
+                                val items = load.data
+                                val lastSavedMax = prefs?.getLastCacheMaxUpdatedAt() ?: 0L
+                                val currentMax = items.maxOfOrNull { it.maxUpdatedOrCreatedAt } ?: 0L
+                                if (currentMax > lastSavedMax) {
+                                    prefs?.saveLastCacheMaxUpdatedAt(currentMax)
+                                }
+                                preloadHeroImages(items)
+                                _catalogEmpty.value = false
+                                _heroState.value = UiState.Success(items)
+                                _isReady.value = true
+                            }
+                            is Load.Empty -> _heroState.value = UiState.Empty
+                            is Load.Failed -> _heroState.value = UiState.Error(load.message)
+                            is Load.Loading -> _heroState.value = UiState.Loading
                         }
-                        preloadHeroImages(items)
-                        _catalogEmpty.value = false
-                        _heroState.value = UiState.Success(items)
-                        _isReady.value = true
                     }
-                }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 android.util.Log.e("HomeViewModel", "Hero stream error: ${e.message}")
+                if (_heroState.value is UiState.Loading) {
+                    _heroState.value = UiState.Error(e.message ?: "تعذّر تحميل المحتوى")
+                }
             }
         }
     }

@@ -494,6 +494,19 @@ class ContentRepository private constructor() {
      * ربطه، ويعيد تسليح المراقب. المحتوى المعروض لا يُمسح، فإن فشلت المحاولة
      * بقي ما يراه المستخدم ولم تتحول الشاشة إلى فراغ.
      */
+    /**
+     * التطبيق في المقدمة أو لا. الاستطلاع الدوري لا يعمل في الخلفية: لا يحمل
+     * حالة تُبنى من جديد، فإيقافه توفير صافٍ بلا كلفة إعادة ربط.
+     */
+    fun setForeground(foreground: Boolean) {
+        if (foreground) {
+            if (catalogMode == CatalogMode.PAYLOAD) startPayloadPolling()
+        } else {
+            payloadPollJob?.cancel()
+            payloadPollJob = null
+        }
+    }
+
     fun retryCatalog() {
         catalogRetried = false
         _catalogFailed.value = false
@@ -814,6 +827,18 @@ class ContentRepository private constructor() {
     /**
      * تدفق بيانات حي يقوم بتحديث نفسه تلقائياً عند حلول موعد نشر أي عمل مجدول.
      */
+    /**
+     * مستمع واحد لوثيقة «pinned» يتقاسمه كل من يبني البطل. كان كل نداء
+     * لـgetHeroContentFlow يفتح مستمعاً خاصاً به، فصارت خمسة على نفس الوثيقة.
+     * WhileSubscribed: يبقى ما دام هناك من يقرأ، ويُغلق بعد خمس ثوانٍ بلا
+     * قارئ — والتكلفة عند إعادة الربط وثيقة واحدة.
+     */
+    private val pinnedSettingsFlow: Flow<DataWithMetadata<PinnedDocument?>> by lazy {
+        firestore.collection("settings").document("pinned")
+            .addDocumentSnapshotListenerFlow<PinnedDocument>()
+            .shareIn(repositoryScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
+    }
+
     private val liveActiveContentFlow: Flow<DataWithMetadata<List<Content>>> by lazy {
         catalogFlow.flatMapLatest { metadataWrapper ->
             val rawList = metadataWrapper.data
@@ -1422,7 +1447,7 @@ class ContentRepository private constructor() {
     }
 
     fun getHeroContentFlow(pageKey: String, isAdmin: Boolean = false): Flow<DataWithMetadata<List<Content>>> {
-        val pinnedFlow = firestore.collection("settings").document("pinned").addDocumentSnapshotListenerFlow<PinnedDocument>()
+        val pinnedFlow = pinnedSettingsFlow
         val allContentFlow = getAllActiveContentFlow(isAdmin)
 
         return combine(pinnedFlow, allContentFlow) { pinnedWrapper, allContentWrapper ->

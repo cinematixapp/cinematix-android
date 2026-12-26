@@ -64,6 +64,9 @@ fun SharedHeroCarousel(
         is UiState.Loading, is UiState.Error -> {
             if (showShimmer) ShimmerHeroSection()
         }
+        // لا شيء مميّز: الواجهة الحاضنة تعرض حالتها الفارغة، فلا نرسم
+        // هيكلاً عظمياً لطلب انتهى ولا صندوقاً فارغاً بلا كلام
+        is UiState.Empty -> Unit
         is UiState.Success -> {
             FeaturedHeroPager(
                 featuredContent = heroState.data,

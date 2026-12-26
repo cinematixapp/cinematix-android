@@ -489,6 +489,9 @@ fun KidsDashboardContent(
                                 onMoreInfoClick = { }
                             )
                         }
+                        is UiState.Empty -> Box(Modifier.height(200.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            Text("لا يوجد محتوى مميز متاح الآن", color = Color.White)
+                        }
                         is UiState.Error -> Box(Modifier.height(200.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
                             Text("خطأ في تحميل المميز", color = Color.White)
                         }

@@ -652,6 +652,11 @@ fun parseDate(date: Any?): Long = try {
 sealed class UiState {
     object Loading : UiState()
     data class Success(val data: List<Content>) : UiState()
+    /**
+     * الطلب انتهى بنجاح ولا يوجد شيء يُعرض. حالة نهائية مثل Success تماماً:
+     * بقاء [Loading] بعد انتهاء الطلب هو العطل الذي أُضيفت هذه الحالة لتمنعه.
+     */
+    object Empty : UiState()
     data class Error(val message: String) : UiState()
 }
 

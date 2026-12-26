@@ -65,7 +65,9 @@ fun HomeScreen(
     // Page prioritization should be tied to the screen being visible
     DisposableEffect(Unit) {
         viewModel.prioritizePage("home")
-        onDispose { }
+        // مغادرة التاب تُوقف مهامها: الـViewModel مربوط بالنشاط، فبلا هذا
+        // تبقى مستمعاتها تعمل وتستهلك قراءات من أجل لا أحد
+        onDispose { viewModel.stopPage() }
     }
 
     val heroState by viewModel.heroState.collectAsStateWithLifecycle()

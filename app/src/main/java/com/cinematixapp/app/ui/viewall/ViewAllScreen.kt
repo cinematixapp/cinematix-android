@@ -232,6 +232,13 @@ fun ViewAllScreen(
                                 }
                             }
                         }
+                        is UiState.Empty -> {
+                            Text(
+                                text = if (searchQuery.isEmpty()) "لا يوجد محتوى متوفر" else "لا توجد نتائج للبحث",
+                                color = Color.Gray,
+                                modifier = Modifier.align(Alignment.Center)
+                            )
+                        }
                         is UiState.Error -> {
                             Column(
                                 modifier = Modifier.align(Alignment.Center),

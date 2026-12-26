@@ -44,6 +44,9 @@ import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.C
@@ -438,6 +441,23 @@ fun CinematixApp(
         }
         // خطأ الجلسة السابقة (قبل قيام الواجهة) يظهر مرة واحدة
         LaunchedEffect(Unit) { ErrorReporter.consumePending(context) }
+
+        // الاستطلاع الدوري يعمل في المقدمة فقط: لا يحمل حالة تُبنى من جديد،
+        // فإيقافه في الخلفية توفير صافٍ بلا كلفة إعادة ربط
+        val lifecycleOwner = LocalLifecycleOwner.current
+        DisposableEffect(lifecycleOwner) {
+            val observer = LifecycleEventObserver { _, event ->
+                when (event) {
+                    Lifecycle.Event.ON_START ->
+                        com.cinematixapp.app.data.DataSource.get().setForeground(true)
+                    Lifecycle.Event.ON_STOP ->
+                        com.cinematixapp.app.data.DataSource.get().setForeground(false)
+                    else -> Unit
+                }
+            }
+            lifecycleOwner.lifecycle.addObserver(observer)
+            onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        }
 
         val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
 
