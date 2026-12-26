@@ -675,7 +675,12 @@ fun CinematixApp(
                             composable("home") { entry ->
                                 // أول سطر في جسم الوجهة: التركيب نفسه، لا أثر
                                 // مؤجَّل ولا تسمية يدوية — الـroute الحقيقي
-                                ErrorReporter.noteScreenShown(entry.destination.route ?: "home")
+                                val destRoute = entry.destination.route ?: "home"
+                                ErrorReporter.noteScreenShown(destRoute)
+                                ErrorReporter.enterDestination(destRoute)
+                                DisposableEffect(entry) {
+                                    onDispose { ErrorReporter.exitDestination(destRoute) }
+                                }
                                 HomeScreen(
                                     // نفس الـViewModel على مستوى النشاط: entry
                                     // جديد لكل ضغطة، لكن البيانات لا تُجلب
@@ -726,7 +731,12 @@ fun CinematixApp(
                             composable("movies") { entry ->
                                 // أول سطر في جسم الوجهة: التركيب نفسه، لا أثر
                                 // مؤجَّل ولا تسمية يدوية — الـroute الحقيقي
-                                ErrorReporter.noteScreenShown(entry.destination.route ?: "movies")
+                                val destRoute = entry.destination.route ?: "movies"
+                                ErrorReporter.noteScreenShown(destRoute)
+                                ErrorReporter.enterDestination(destRoute)
+                                DisposableEffect(entry) {
+                                    onDispose { ErrorReporter.exitDestination(destRoute) }
+                                }
                                 MoviesScreen(
                                     onItemClick = { id, type ->
                                         if (id.isNotEmpty()) {
@@ -773,7 +783,12 @@ fun CinematixApp(
                             composable("series") { entry ->
                                 // أول سطر في جسم الوجهة: التركيب نفسه، لا أثر
                                 // مؤجَّل ولا تسمية يدوية — الـroute الحقيقي
-                                ErrorReporter.noteScreenShown(entry.destination.route ?: "series")
+                                val destRoute = entry.destination.route ?: "series"
+                                ErrorReporter.noteScreenShown(destRoute)
+                                ErrorReporter.enterDestination(destRoute)
+                                DisposableEffect(entry) {
+                                    onDispose { ErrorReporter.exitDestination(destRoute) }
+                                }
                                 SeriesScreen(
                                     onItemClick = { id, type ->
                                         if (id.isNotEmpty()) {
@@ -820,7 +835,12 @@ fun CinematixApp(
                             composable("search") { entry ->
                                 // أول سطر في جسم الوجهة: التركيب نفسه، لا أثر
                                 // مؤجَّل ولا تسمية يدوية — الـroute الحقيقي
-                                ErrorReporter.noteScreenShown(entry.destination.route ?: "search")
+                                val destRoute = entry.destination.route ?: "search"
+                                ErrorReporter.noteScreenShown(destRoute)
+                                ErrorReporter.enterDestination(destRoute)
+                                DisposableEffect(entry) {
+                                    onDispose { ErrorReporter.exitDestination(destRoute) }
+                                }
                                 SearchScreen(
                                     onItemClick = { id, type ->
                                         if (id.isNotEmpty()) {
@@ -938,7 +958,12 @@ fun CinematixApp(
                             composable("account") { entry ->
                                 // أول سطر في جسم الوجهة: التركيب نفسه، لا أثر
                                 // مؤجَّل ولا تسمية يدوية — الـroute الحقيقي
-                                ErrorReporter.noteScreenShown(entry.destination.route ?: "account")
+                                val destRoute = entry.destination.route ?: "account"
+                                ErrorReporter.noteScreenShown(destRoute)
+                                ErrorReporter.enterDestination(destRoute)
+                                DisposableEffect(entry) {
+                                    onDispose { ErrorReporter.exitDestination(destRoute) }
+                                }
                                 AccountScreen(
                                     onNavigate = onNavigateToDestination,
                                     onPlayClick = { id, type ->

@@ -94,6 +94,25 @@ internal object ErrorReporter {
         if (dataHistory.isEmpty()) "-" else dataHistory.joinToString("\n")
     }
 
+    // الوجهات المركَّبة الآن: أكثر من واحدة = دفن، لا انتقال
+    private val liveDestinations = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
+    fun enterDestination(route: String) {
+        liveDestinations.merge(route, 1) { a, b -> a + b }
+        if (liveDestinations.size > 1) {
+            noteData("COMPOSING together: " + liveDestinations.keys.joinToString(", "))
+        }
+    }
+
+    fun exitDestination(route: String) {
+        val n = liveDestinations.merge(route, -1) { a, b -> a + b } ?: 0
+        if (n <= 0) liveDestinations.remove(route)
+        noteData("DISPOSED $route live=[" + liveDestinations.keys.joinToString(", ") + "]")
+    }
+
+    fun liveDestinationsText(): String =
+        liveDestinations.keys.joinToString(", ").ifEmpty { "-" }
+
     fun navHistoryText(): String = synchronized(navHistory) {
         if (navHistory.isEmpty()) "-" else navHistory.joinToString("\n")
     }
@@ -177,6 +196,7 @@ internal object ErrorReporter {
             append("الوقت: ").append(time).append('\n')
             append("سجل التنقّل:\n").append(navHistoryText()).append('\n')
             append("سجل البيانات:\n").append(dataHistoryText()).append('\n')
+            append("الوجهات المركَّبة الآن: ").append(liveDestinationsText()).append('\n')
             append("--- أول ").append(STACK_LINES).append(" سطراً ---\n")
             append(stack)
         }
