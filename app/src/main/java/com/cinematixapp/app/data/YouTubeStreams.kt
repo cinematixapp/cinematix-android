@@ -1,17 +1,13 @@
 package com.cinematixapp.app.data
 
 import android.util.Log
-import com.cinematixapp.app.network.PlayerNetworkManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.CookieJar
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.concurrent.Callable
 import java.util.concurrent.ExecutorCompletionService
 import java.util.concurrent.Executors
@@ -51,19 +47,8 @@ object YouTubeStreams {
     /** كوكيز البداية لصفحة المشاهدة، كما يفعل youtube_explode. */
     private const val WATCH_COOKIES = "PREF=hl=en&tz=UTC; SOCS=CAI; GPS=1"
 
-    private val JSON_TYPE = "application/json".toMediaType()
-
-    /**
-     * عميل يوتيوب وحده: بلا وعاء كوكيز إطلاقاً. الوعاء المشترك كان يضيف رأس
-     * Cookie ويستبدل ما نضعه، ثم صار يحمل كوكيز الموافقة على كل طلب يوتيوب
-     * فتحوّل الردّ السريع إلى تعليق. هنا لا شيء يُضاف ولا يُستبدل من تحت أيدينا
-     */
-    private val httpClient: OkHttpClient by lazy {
-        PlayerNetworkManager.okHttpClient.newBuilder()
-            .cookieJar(CookieJar.NO_COOKIES)
-            .callTimeout(ATTEMPT_TIMEOUT_MS, TimeUnit.MILLISECONDS)
-            .build()
-    }
+    /** وقفة قصيرة قبل إعادة المحاولة الواحدة عند قطع الاتصال */
+    private const val RETRY_PAUSE_MS = 400L
 
     /**
      * جودة واحدة متاحة لهذا الفيديو.
@@ -245,7 +230,19 @@ object YouTubeStreams {
             attempts.forEach { attempt ->
                 completion.submit(
                     Callable {
-                        if (attempt.watchPage) watchPageCall(id, attempt) else playerCall(id, attempt)
+                        val first = runAttempt(id, attempt)
+                        if (!first.isConnectionReset()) {
+                            first
+                        } else {
+                            // القطع قد يكون عابراً: محاولة واحدة أخرى بعد وقفة قصيرة
+                            Log.w(TAG, "${attempt.label} connection reset, retrying once")
+                            try {
+                                Thread.sleep(RETRY_PAUSE_MS)
+                            } catch (e: InterruptedException) {
+                                Thread.currentThread().interrupt()
+                            }
+                            runAttempt(id, attempt)
+                        }
                     }
                 )
             }
@@ -382,6 +379,81 @@ object YouTubeStreams {
         return options.values.sortedByDescending { it.height }
     }
 
+    /** ردّ خام من نداء HTTP واحد. */
+    private data class HttpReply(val code: Int, val body: String, val setCookies: List<String>)
+
+    /**
+     * ‎HttpURLConnection وحده، لا OkHttp: HTTP/1.1، بلا تفاوض HTTP/2، بلا
+     * تجميع اتصالات، وبلا ضغط تلقائي. نفس طبقة عميل الكاروان، والرؤوس هي
+     * الرؤوس فقط، والاتصال يُغلق بعد كل نداء
+     */
+    private fun httpGet(url: String, headers: Map<String, String>): HttpReply {
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = ATTEMPT_TIMEOUT_MS.toInt()
+            readTimeout = ATTEMPT_TIMEOUT_MS.toInt()
+            instanceFollowRedirects = true
+            useCaches = false
+            headers.forEach { (key, value) -> setRequestProperty(key, value) }
+        }
+        return try {
+            readReply(conn)
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    /** نفس الطبقة، مع جسم JSON وطول صريح. */
+    private fun httpPost(url: String, headers: Map<String, String>, body: String): HttpReply {
+        val bytes = body.toByteArray(Charsets.UTF_8)
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = ATTEMPT_TIMEOUT_MS.toInt()
+            readTimeout = ATTEMPT_TIMEOUT_MS.toInt()
+            instanceFollowRedirects = true
+            useCaches = false
+            doOutput = true
+            setFixedLengthStreamingMode(bytes.size)
+            headers.forEach { (key, value) -> setRequestProperty(key, value) }
+        }
+        return try {
+            conn.outputStream.use { it.write(bytes) }
+            readReply(conn)
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun readReply(conn: HttpURLConnection): HttpReply {
+        val code = conn.responseCode
+        // ‎errorStream لا inputStream عند 4xx: قراءة inputStream هناك ترمي
+        // FileNotFoundException فتُخفي رمز الردّ الحقيقي
+        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+        val text = try {
+            stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+        } catch (e: IOException) {
+            // جسم غير قابل للقراءة لا يُسقط الردّ نفسه: الرمز هو المهم
+            ""
+        }
+        val setCookies = conn.headerFields.entries
+            .filter { it.key?.equals("Set-Cookie", ignoreCase = true) == true }
+            .flatMap { it.value.orEmpty() }
+        return HttpReply(code, text, setCookies)
+    }
+
+    /** محاولة واحدة، بالمسار الذي تحدّده. */
+    private fun runAttempt(videoId: String, attempt: Attempt): PlayerResult =
+        if (attempt.watchPage) watchPageCall(videoId, attempt) else playerCall(videoId, attempt)
+
+    /** قطع اتصال، لا رفض: يُعاد مرة واحدة قبل أن يُعدّ فشلاً. */
+    private fun PlayerResult.isConnectionReset(): Boolean {
+        val text = error ?: return false
+        return text.contains("Connection reset", ignoreCase = true) ||
+            text.contains("ECONNRESET", ignoreCase = true) ||
+            text.contains("Broken pipe", ignoreCase = true) ||
+            text.contains("unexpected end of stream", ignoreCase = true)
+    }
+
     /**
      * طلب InnerTube واحد. يُعيد ما في الردّ أو سبب فشله.
      *
@@ -424,34 +496,27 @@ object YouTubeStreams {
                 )
             }
 
-            val request = Request.Builder()
-                .url(PLAYER_URL)
-                .post(body.toString().toRequestBody(JSON_TYPE))
-                .header("content-type", "application/json")
-                .header("user-agent", client.userAgent)
-                .header("x-youtube-client-name", client.number)
-                .header("x-youtube-client-version", client.version)
-                .apply {
-                    // رأسان متصفحان على عميل يدّعي أنه جهاز VR: تناقض هو ما يبحث
-                    // عنه فحص البوت. الكاروان لا يرسلهما في طلبه المباشر، فلا
-                    // نرسلهما إلا في مسار صفحة المشاهدة الذي هو مسار مكتبة
-                    if (attempt.watchPage) {
-                        header("origin", "https://www.youtube.com")
-                        header("sec-fetch-mode", "navigate")
-                    }
-                    if (!visitorData.isNullOrEmpty()) header("x-goog-visitor-id", visitorData)
-                    if (!cookie.isNullOrEmpty()) header("cookie", cookie)
-                }
-                .build()
+            val headers = LinkedHashMap<String, String>()
+            headers["content-type"] = "application/json"
+            headers["user-agent"] = client.userAgent
+            headers["x-youtube-client-name"] = client.number
+            headers["x-youtube-client-version"] = client.version
+            // رأسان متصفحان على عميل يدّعي أنه جهاز VR: تناقض هو ما يبحث عنه
+            // فحص البوت. الكاروان لا يرسلهما في طلبه المباشر، فلا نرسلهما إلا
+            // في مسار صفحة المشاهدة الذي هو مسار مكتبة
+            if (attempt.watchPage) {
+                headers["origin"] = "https://www.youtube.com"
+                headers["sec-fetch-mode"] = "navigate"
+            }
+            if (!visitorData.isNullOrEmpty()) headers["x-goog-visitor-id"] = visitorData
+            if (!cookie.isNullOrEmpty()) headers["cookie"] = cookie
 
-            httpClient.newCall(request).execute().use { response ->
-                val text = response.body?.string().orEmpty()
-                if (!response.isSuccessful) {
-                    PlayerResult(attempt.client, attempt.label, error = "${attempt.label}: HTTP ${response.code} ${text.take(120)}")
-                        .timed(started)
-                } else {
-                    readResponse(attempt, text).timed(started)
-                }
+            val reply = httpPost(PLAYER_URL, headers, body.toString())
+            if (reply.code !in 200..299) {
+                PlayerResult(attempt.client, attempt.label, error = "${attempt.label}: HTTP ${reply.code} ${reply.body.take(120)}")
+                    .timed(started)
+            } else {
+                readResponse(attempt, reply.body).timed(started)
             }
         } catch (e: Exception) {
             Log.w(TAG, "${attempt.label} player call failed: ${e.javaClass.name}: ${e.message}")
@@ -469,27 +534,27 @@ object YouTubeStreams {
         val label = attempt.label
         val started = System.currentTimeMillis()
         return try {
-            val request = Request.Builder()
-                .url("https://www.youtube.com/watch?v=$videoId&bpctr=9999999999&has_verified=1&hl=en")
-                .header("user-agent", DESKTOP_USER_AGENT)
-                .header("accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
-                .header("accept-language", "en-us,en;q=0.5")
-                .header("sec-fetch-mode", "navigate")
-                // الكوكيز صريحة هنا وحدها: عميل يوتيوب بلا وعاء، فلا يضيف أحد
-                // رأساً ولا يستبدل ما نضعه، ولا تتسرّب إلى المحاولتين المباشرتين
-                .header("cookie", WATCH_COOKIES)
-                .build()
-
-            httpClient.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    return PlayerResult(attempt.client, label, error = "$label: watch-page HTTP ${response.code}").timed(started)
+            // الكوكيز صريحة هنا وحدها، ولا وعاء يحملها من طلب إلى آخر
+            val reply = httpGet(
+                "https://www.youtube.com/watch?v=$videoId&bpctr=9999999999&has_verified=1&hl=en",
+                mapOf(
+                    "user-agent" to DESKTOP_USER_AGENT,
+                    "accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                    "accept-language" to "en-us,en;q=0.5",
+                    "sec-fetch-mode" to "navigate",
+                    "cookie" to WATCH_COOKIES
+                )
+            )
+            run {
+                if (reply.code !in 200..299) {
+                    return PlayerResult(attempt.client, label, error = "$label: watch-page HTTP ${reply.code}").timed(started)
                 }
-                val html = response.body?.string().orEmpty()
+                val html = reply.body
                 if (html.isEmpty()) {
                     return PlayerResult(attempt.client, label, error = "$label: watch-page empty").timed(started)
                 }
                 // كوكيز الصفحة تُضمّ إلى البذور وتُرسل مع طلب المشغّل صريحة
-                val cookies = mergeCookies(WATCH_COOKIES, response.headers.values("set-cookie"))
+                val cookies = mergeCookies(WATCH_COOKIES, reply.setCookies)
                 val visitor = ytcfgValue(html, "VISITOR_DATA")
                 val sts = ytcfgNumber(html, "STS")
                 val pageVersion = ytcfgValue(html, "INNERTUBE_CLIENT_VERSION")
