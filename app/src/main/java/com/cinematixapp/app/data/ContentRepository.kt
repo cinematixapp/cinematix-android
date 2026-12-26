@@ -90,6 +90,8 @@ class ContentRepository private constructor() {
         private const val KEY_WINDOWED = "windowed"
         private const val KEY_HAD_SNAPSHOT = "had_snapshot"
         private const val KEY_CARDS_MODE = "cards_mode"
+        /** آخر إقلاع وجد الكروت ناقصة: لا تُقرأ مرة أخرى، تُبنى من المحتوى. */
+        private const val KEY_CARDS_INCOMPLETE = "cards_incomplete"
 
         private val firestoreInstance: FirebaseFirestore by lazy {
             FirebaseFirestore.getInstance().apply {
@@ -269,6 +271,10 @@ class ContentRepository private constructor() {
     @Volatile
     private var appliedPayloadBuiltAt = 0L
 
+    /** اشتقاق الكروت جارٍ: لا يُعاد مع كل لقطة. */
+    @Volatile
+    private var derivingCards = false
+
     private var payloadPollJob: Job? = null
 
     /** قرارا الإقلاع: هل الكروت مفعّلة، وماذا قرّر التشغيل السابق. */
@@ -436,6 +442,13 @@ class ContentRepository private constructor() {
                 armListenerWatchdog()
                 return
             }
+            // الإقلاع السابق وجد الكروت ناقصة: قراءتها مرة أخرى تعني قراءتين
+            // في كل إقلاع. تُبنى من مستندات المحتوى مباشرة، قراءة واحدة
+            if (catalogPrefs?.getBoolean(KEY_CARDS_INCOMPLETE, false) == true) {
+                repositoryScope.launch { deriveAndServeCards(emptyList()) }
+                armListenerWatchdog()
+                return
+            }
             attachCardsListener()
         }
         armListenerWatchdog()
@@ -468,11 +481,14 @@ class ContentRepository private constructor() {
                 val cards = evaluateCards(snapshot, requireFresh = !fromCache)
                 if (cards == null) {
                     if (!fromCache) {
+                        // كارت ناقص أو غائب: يُبنى الناقص على الجهاز من مستند
+                        // المحتوى نفسه، فلا يعني نقص الكروت نقص الأعمال
                         android.util.Log.w(
                             "ContentRepository",
-                            "content_cards unusable on the server; using the content listener"
+                            "content_cards unusable on the server; deriving the missing cards"
                         )
-                        switchToLegacy()
+                        val existing = parseCardsLenient(snapshot)
+                        repositoryScope.launch { deriveAndServeCards(existing) }
                     }
                     return@addSnapshotListener
                 }
@@ -483,6 +499,11 @@ class ContentRepository private constructor() {
                 if (_catalogStale.value) _catalogStale.value = false
                 _catalogFailed.value = false
                 _catalogEmpty.value = cards.isEmpty()
+                // الكروت صارت كاملة: يُرفع العلم حتى لا يبقى الإقلاع على
+                // مسار الاشتقاء بلا داعٍ
+                if (catalogPrefs?.getBoolean(KEY_CARDS_INCOMPLETE, false) == true) {
+                    catalogPrefs?.edit()?.putBoolean(KEY_CARDS_INCOMPLETE, false)?.apply()
+                }
                 markHadSnapshot()
                 _catalog.value = DataWithMetadata(cards, fromCache)
                 rememberCatalog(cards)
@@ -518,6 +539,84 @@ class ContentRepository private constructor() {
     } catch (e: Exception) {
         android.util.Log.e("ContentRepository", "Card mapping error for ${doc.id}: ${e.message}")
         null
+    }
+
+    /** كروت اللقطة كما هي، بلا بوابة: للدمج حين تكون المجموعة ناقصة. */
+    private fun parseCardsLenient(snapshot: QuerySnapshot): List<ContentCard> =
+        snapshot.documents
+            .filter { it.id != CARDS_META_DOC }
+            .mapNotNull { parseCard(it) }
+            // كارت بنسخة إسقاط مجهولة لا يُخلط مع المستمد: قد يكون نصف حقول
+            .filter { it.v == ContentCard.PROJECTION_VERSION }
+
+    /**
+     * كارت ناقص لا يعني عملاً ناقصاً.
+     *
+     * الكروت إسقاط مشتق من مستند المحتوى، ولا منتج تلقائياً له في هذا النشر
+     * (لا حساب خدمة للمهمة الليلية، ولوحة الإدارة تبني كارت ما تحرره فقط)،
+     * فبقيت ٦٢٩ عملاً بلا كروت والتطبيق يقرأ مجموعة فارغة. الآن: تُقرأ الكروت،
+     * ويُبنى الناقص منها على الجهاز بنفس إسقاط الحقول ([ContentCard.fromData]
+     * هو نفس ما يبنيه الخادم) فيُخدم الكتالوج كاملاً.
+     *
+     * القراءة هنا واحدة للمجموعة، ولا تُكرَّر: الناتج يُحفظ على الجهاز كنسخة
+     * الكتالوج، فالفتح التالي يقرأ الكروت وحدها.
+     */
+    private suspend fun deriveAndServeCards(existing: List<ContentCard>) {
+        if (derivingCards) return
+        derivingCards = true
+        try {
+            val snapshot = try {
+                catalogQuery().get(Source.DEFAULT).await()
+            } catch (e: Exception) {
+                android.util.Log.w("ContentRepository", "Card derivation read failed: ${e.message}")
+                null
+            }
+
+            val derived = snapshot?.documents?.mapNotNull { doc ->
+                val data = doc.data ?: return@mapNotNull null
+                try {
+                    // المستند الخام لا يحمل v: الكارت يخرج بنسخة الإسقاط نفسها
+                    ContentCard.fromData(doc.id, data)
+                        .copy(v = ContentCard.PROJECTION_VERSION)
+                } catch (e: Exception) {
+                    android.util.Log.w(
+                        "ContentRepository",
+                        "Card derivation failed for ${doc.id}: ${e.message}"
+                    )
+                    null
+                }
+            }.orEmpty()
+
+            val byId = LinkedHashMap<String, ContentCard>()
+            existing.forEach { byId[it.id] = it }
+            derived.forEach { card -> if (!byId.containsKey(card.id)) byId[card.id] = card }
+
+            if (byId.isEmpty()) {
+                // لا كروت ولا مستندات: المسار القديم كما هو، ولا ندّعي كتالوجاً
+                android.util.Log.w("ContentRepository", "No cards and no content to derive from")
+                switchToLegacy()
+                return
+            }
+
+            catalogMode = CatalogMode.CARDS
+            catalogSnapshots++
+            _catalogFailed.value = false
+            _catalogEmpty.value = false
+            markHadSnapshot()
+            // يُسجَّل أن الكروت على الخادم ناقصة، فالإقلاع القادم يبنيها من
+            // المحتوى مباشرة بدل قراءة الكروت ثم المحتوى
+            catalogPrefs?.edit()?.putBoolean(KEY_CARDS_INCOMPLETE, true)?.apply()
+            val list = byId.values.map { it.toContent() }
+            _catalog.value = DataWithMetadata(list, false)
+            rememberCatalog(list)
+            android.util.Log.i(
+                "ContentRepository",
+                "Catalog served from ${existing.size} cards + " +
+                    "${byId.size - existing.size} derived on device (${list.size} items)"
+            )
+        } finally {
+            derivingCards = false
+        }
     }
 
     private fun attachContentListener() {
