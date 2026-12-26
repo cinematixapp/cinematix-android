@@ -1,5 +1,6 @@
 package com.cinematixapp.app.data
 
+import com.cinematixapp.app.data.remote.SupabaseSettingsSource
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -182,6 +183,14 @@ class ContentRepository private constructor() {
      */
     /** الوثيقة المثبتة للصفحة (Hero) بدون تسريب أنواع Firestore للواجهة. */
     suspend fun fetchPinnedDocumentFromServer(): PinnedDocument? {
+        // Supabase أولاً. الفشل هنا يعني الرجوع إلى فايرستور، وهو سلوك اليوم نفسه،
+        // لا صفحة فارغة: القارئ يرى ما كان يراه قبل الترحيل.
+        try {
+            val json = SupabaseSettingsSource.fetchDocument("settings", "pinned")
+            if (json != null) return SupabaseSettingsSource.toModel(json, PinnedDocument::class.java)
+        } catch (e: Exception) {
+            android.util.Log.w("ContentRepository", "pinned: Supabase failed, falling back: ${e.message}")
+        }
         return try {
             firestore.collection("settings").document("pinned")
                 .get(Source.DEFAULT).await()
@@ -194,6 +203,17 @@ class ContentRepository private constructor() {
 
     /** قائمة Top 10 للصفحة بدون تسريب أنواع Firestore للواجهة. */
     suspend fun fetchTop10DocumentFromServer(): Top10Document? {
+        try {
+            // ملاحظة: الطريقة دي بتقرا settings/site النهاردة، والوثيقة دي فيها إعدادات
+            // الموقع ومفيش فيها مفاتيح Top10Document، فالنتيجة كائن فارغ. ده سلوك التطبيق
+            // الحالي، والترحيل بينسخه كما هو ولا بيصلّحه: تغيير الوثيقة هنا تغيير سلوك
+            // يراه المستخدم، وله ملاحظة منفصلة (BUG-APP-TOP10). الوثيقة الصحيحة
+            // settings/top10 هي اللي بتقراها getTop10Flow وباقي المسارات.
+            val json = SupabaseSettingsSource.fetchDocument("settings", "site")
+            if (json != null) return SupabaseSettingsSource.toModel(json, Top10Document::class.java)
+        } catch (e: Exception) {
+            android.util.Log.w("ContentRepository", "top10: Supabase failed, falling back: ${e.message}")
+        }
         return try {
             firestore.collection("settings").document("site")
                 .get(Source.DEFAULT).await()
@@ -208,6 +228,14 @@ class ContentRepository private constructor() {
      * Explicitly fetch home sections from the server.
      */
     suspend fun fetchHomeSectionsFromServer(pageLocation: String): List<HomeSection> {
+        try {
+            val sections = SupabaseSettingsSource.fetchAll("home_sections")
+                .filter { it.optString("pageLocation", "home") == pageLocation }
+                .map { SupabaseSettingsSource.toModel(it, HomeSection::class.java) }
+            if (sections.isNotEmpty()) return sections
+        } catch (e: Exception) {
+            android.util.Log.w("ContentRepository", "home_sections: Supabase failed, falling back: ${e.message}")
+        }
         return try {
             val snapshot = firestore.collection("home_sections")
                 .whereEqualTo("pageLocation", pageLocation)
