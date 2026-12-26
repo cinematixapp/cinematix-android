@@ -193,7 +193,7 @@ fun CinematixSideMenu(
 
                 val menuItems = listOf(
                     CinematixDrawerItemData("الرئيسية", "home", CinematixIcons.NavHouse, selectedIcon = CinematixIcons.NavHouseFill),
-                    CinematixDrawerItemData("تصفح", "search", CinematixIcons.NavSearch, selectedIcon = CinematixIcons.NavSearchFill),
+                    CinematixDrawerItemData("تصفح", "search", CinematixIcons.NavMagnifier, selectedIcon = CinematixIcons.NavMagnifier),
                     CinematixDrawerItemData("أفلام", "movies", CinematixIcons.NavFilm, selectedIcon = CinematixIcons.NavFilmFill),
                     CinematixDrawerItemData("مسلسلات", "series", CinematixIcons.NavTv, selectedIcon = CinematixIcons.NavTvFill),
                     // رمضان: هلال بنجوم من الخط نفسه (moon_stars_fill) بدل الشكل المرسوم يدوياً
@@ -606,7 +606,7 @@ fun CinematixBottomNavigation(
         Triple("الرئيسية", "home", CinematixIcons.NavHouseFill to CinematixIcons.NavHouse),
         Triple("أفلام", "movies", CinematixIcons.NavFilmFill to CinematixIcons.NavFilm),
         Triple("مسلسلات", "series", CinematixIcons.NavTvFill to CinematixIcons.NavTv),
-        Triple("تصفح", "search", CinematixIcons.NavSearchFill to CinematixIcons.NavSearch),
+        Triple("تصفح", "search", CinematixIcons.NavMagnifier to CinematixIcons.NavMagnifier),
         Triple("حسابي", "account", CinematixIcons.NavPersonFill to CinematixIcons.NavPerson)
     )
 
@@ -614,6 +614,15 @@ fun CinematixBottomNavigation(
     val layoutDirection = LocalLayoutDirection.current
     val isRtl = layoutDirection == LayoutDirection.Rtl
     val haptics = LocalHapticFeedback.current
+
+    // تشخيص الزجاج على الجهاز نفسه بلا بناء جديد:
+    //   adb shell setprop log.tag.CinematixNav DEBUG
+    // فيطبع haze قراراته (المصادر والمساحات والتحديد) في logcat
+    androidx.compose.runtime.SideEffect {
+        if (android.util.Log.isLoggable("CinematixNav", android.util.Log.DEBUG)) {
+            dev.chrisbanes.haze.HazeLogger.enabled = true
+        }
+    }
 
     // أرقام nav.dart حرفياً:
     //   h = 74، _pad = 6، ضغط = h × 1.40 = 103.6، راحة = h - 2×_pad = 62
@@ -631,6 +640,9 @@ fun CinematixBottomNavigation(
     // من محتوى الصفحات بنفس نصف القطر
     val blurStyle = remember {
         HazeBlurStyle {
+            // صريحاً لا اعتماداً على الافتراضي: هو يُشتق من إصدار النظام،
+            // فجهازٌ يُرجع false يُطفئ البلور بلا أي أثر في الكود
+            blurEnabled(true)
             blurRadius(28.dp)
             noiseFactor(0f)
             backgroundColor(Color.Transparent)
@@ -658,11 +670,24 @@ fun CinematixBottomNavigation(
     var dragging by remember { mutableStateOf(false) }
     // آخر تبويب هبط عليه سحبٌ في هذا الشريط: تغيّر المسار بسببه لا يُعاد لقطه
     var dragLanded by remember { mutableStateOf<Int?>(null) }
-    var running by remember { mutableStateOf(false) }
 
+    // النابضان يعملان حين توجد حركة فعلاً: الشرط مشتق من الحالة نفسها
+    // (busy) لا من راية ترفعها الإيماءة وتُنزلها. في النسخة السابقة كانت
+    // الراية تبقى true بينما الحلقة ماتت (إلغاء الإيماءة عند التنقّل)، فلا
+    // يعود شيء يوقظها: يتجمد الموضع والضغط عند آخر قيمة، وهو ما رُئي على
+    // الهاتف، فقاعة بحجم الضغط في غير فتحتها.
     LaunchedEffect(Unit) {
-        snapshotFlow { running }.collectLatest { on ->
-            if (!on) return@collectLatest
+        snapshotFlow {
+            dragging || targetPos != pos || pressTarget != press ||
+                kotlin.math.abs(posVel) > 0.01f || kotlin.math.abs(pressVel) > 0.01f
+        }.collectLatest { busy ->
+            if (!busy) {
+                pos = targetPos
+                press = pressTarget
+                posVel = 0f
+                pressVel = 0f
+                return@collectLatest
+            }
             var last = 0L
             while (true) {
                 val now = withFrameNanos { it }
@@ -694,7 +719,6 @@ fun CinematixBottomNavigation(
                     posVel = 0f
                     press = pressTarget
                     pressVel = 0f
-                    running = false
                     return@collectLatest
                 }
             }
@@ -710,15 +734,7 @@ fun CinematixBottomNavigation(
             return@LaunchedEffect
         }
         targetPos = matchedIndex.toFloat()
-        running = true
     }
-
-    // سطر واحد لكل رسم يُثبت أن الموضع يطابق التبويب المفتوح: يُقرأ في
-    // logcat بوسم CinematixNav
-    android.util.Log.d(
-        "CinematixNav",
-        "route=$currentRoute matched=$matchedIndex pos=$pos target=$targetPos press=$press"
-    )
 
     BoxWithConstraints(
         modifier = Modifier
@@ -752,13 +768,33 @@ fun CinematixBottomNavigation(
         } else {
             slotLeft + (slotW - lensW) / 2
         }
-        val lensTop = (pressedDiameter - lensH) / 2
+        // الكبسولة ملتصقة بأسفل الصندوق كما في nav.dart (SizedBox ارتفاعه
+        // ٧٤ ثم Stack بلا قصّ)، والفقاعة تتمركز على الكبسولة لا على صندوق
+        // الضغط، فتخرج فوقها وتحتها عند الضغط بدل أن تنزاح الكبسولة
+        val lensTop = (pressedDiameter - capsuleHeight) + (capsuleHeight - lensH) / 2
+
+        // سطر واحد لكل رسم يُثبت ما هو مرسوم فعلاً لا ما نظنّه: يُقرأ في
+        // logcat بوسم CinematixNav، وفيه أرقام الراحة والضغط
+        android.util.Log.d(
+            "CinematixNav",
+            "route=" + currentRoute +
+                " matched=" + matchedIndex +
+                " pos=" + "%.3f".format(java.util.Locale.US, pos) +
+                " target=" + "%.3f".format(java.util.Locale.US, targetPos) +
+                " press=" + "%.3f".format(java.util.Locale.US, press) +
+                " p=" + "%.3f".format(java.util.Locale.US, p) +
+                " lensW=" + "%.1f".format(java.util.Locale.US, lensW.value) + "dp" +
+                " lensH=" + "%.1f".format(java.util.Locale.US, lensH.value) + "dp" +
+                " left=" + "%.1f".format(java.util.Locale.US, lensLeft.value) + "dp" +
+                " top=" + "%.1f".format(java.util.Locale.US, lensTop.value) + "dp" +
+                " capsule=" + capsuleHeight.value + "dp"
+        )
 
         // الظل خارج القصّ: أسود ٣٥٪، ضباب ٢٨، إزاحة (0,10). Compose لا يعبّر
         // عن spread، فيُرسم على صندوق مُزاح بدل صبغ الكبسولة
         Box(
             modifier = Modifier
-                .align(Alignment.Center)
+                .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .height(capsuleHeight)
                 .absoluteOffset(y = 10.dp)
@@ -774,7 +810,7 @@ fun CinematixBottomNavigation(
         // #B9BCC6 ٢٦٪ ← #7C7F8A ٣٠٪، ثم الحدّ
         Box(
             modifier = Modifier
-                .align(Alignment.Center)
+                .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .height(capsuleHeight)
                 .clip(RoundedCornerShape(capsuleHeight / 2))
@@ -863,7 +899,6 @@ fun CinematixBottomNavigation(
                         targetPos = Math.round(slotAt(down.position.x)).toFloat()
                         pressTarget = 1f
                         dragging = false
-                        running = true
                         down.consume()
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                         var lastSlot = Math.round(targetPos)
@@ -917,7 +952,6 @@ fun CinematixBottomNavigation(
                                 onNavigate(items[landed].second)
                             }
                         }
-                        running = true
                     }
                 },
             verticalAlignment = Alignment.CenterVertically
