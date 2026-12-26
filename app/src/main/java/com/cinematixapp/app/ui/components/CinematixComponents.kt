@@ -46,7 +46,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -669,8 +668,8 @@ fun CinematixBottomNavigation(
     var dragging by remember { mutableStateOf(false) }
     // سرعة المُكامل اليدوي أثناء السحب، تُسلَّم لنابض الاستقرار عند الرفع
     var dragVel by remember { mutableFloatStateOf(0f) }
-    // آخر تبويب هبط عليه سحبٌ في هذا الشريط: تغيّر المسار بسببه لا يُعاد لقطه
-    var dragLanded by remember { mutableStateOf<Int?>(null) }
+    // آخر فتحة مرّ عليها السحب، لهزّة واحدة لكل تغيير كما في glass_nav.dart:169
+    var lastNear by remember { mutableIntStateOf(-1) }
 
     // pos أثناء السحب: مُكامل واحد كل إطار، كما في nav.dart:110-137، لا
     // إعادة تشغيل لنابض كل إطار (وهو ما كان يُجمّد الموضع إطاراً ويحرّكه
@@ -683,11 +682,12 @@ fun CinematixBottomNavigation(
         var v = dragVel
         while (dragging) {
             val now = withFrameNanos { it }
-            if (last == 0L) {
-                last = now
-                continue
+            // glass_nav.dart:155 — أول إطار dt = 1/60، لا يُتخطّى
+            val dt = if (last == 0L) {
+                1f / 60f
+            } else {
+                ((now - last) / 1_000_000_000f).coerceIn(0.001f, 1f / 30f)
             }
-            val dt = ((now - last) / 1_000_000_000f).coerceIn(0.001f, 1f / 30f)
             last = now
             // k=620 c=40 كما في nav.dart
             v += (-620f * (p - posTarget) - 40f * v) * dt
@@ -716,14 +716,20 @@ fun CinematixBottomNavigation(
         }
         pressAnim.animateTo(pressTarget, spec)
     }
-    // المسار هو المصدر الوحيد: تغيّرٌ لم يأتِ من سحب في الشريط يحرّك الهدف
-    LaunchedEffect(matchedIndex, matchedSlot) {
-        if (matchedIndex < 0) return@LaunchedEffect
-        if (dragLanded == matchedIndex) {
-            dragLanded = null
-            return@LaunchedEffect
-        }
+    // glass_nav.dart:130-134 — didUpdateWidget: يُعاد الهدف عند تغيّر التبويب
+    // فقط حين لا يكون الإصبع على الشريط، بلا أي راية إضافية
+    LaunchedEffect(matchedIndex, matchedSlot, dragging) {
+        if (matchedIndex < 0 || dragging) return@LaunchedEffect
         posTarget = matchedSlot.toFloat()
+    }
+    // glass_nav.dart:117-124 — didChangeDependencies: عند تغيّر الاتجاه يُعاد
+    // الجلوس بلا حركة، لا بنابض
+    LaunchedEffect(isRtl) {
+        if (matchedSlot >= 0) {
+            posTarget = matchedSlot.toFloat()
+            posAnim.snapTo(matchedSlot.toFloat())
+            dragVel = 0f
+        }
     }
 
     // nav.dart:207-209 — LayoutBuilder: عرض فقط، ثم الصندوق ارتفاعه 74 وحده
@@ -751,7 +757,7 @@ fun CinematixBottomNavigation(
                         dragging = false
                         down.consume()
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        var lastSlot = Math.round(posTarget)
+                        lastNear = -1
                         var travelled = 0f
                         var lastX = down.position.x
                         var cancelled = false
@@ -771,13 +777,19 @@ fun CinematixBottomNavigation(
                                 travelled += kotlin.math.abs(change.position.x - lastX)
                                 lastX = change.position.x
                                 // السحب يبدأ بعد ٦ نقاط سفر، لا من أول حركة
-                                if (!dragging && travelled > 6.dp.toPx()) dragging = true
+                                if (!dragging && travelled > 6.dp.toPx()) {
+                                    dragging = true
+                                    // glass_nav.dart:229 — تُزرع الفتحة الحالية عند بدء السحب
+                                    lastNear = Math.round(posAnim.value).coerceIn(0, count - 1)
+                                }
                                 if (dragging) {
                                     posTarget = slotAt(change.position.x)
-                                    val nearest = Math.round(posTarget)
-                                    if (nearest != lastSlot) {
-                                        lastSlot = nearest
-                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    val near = Math.round(posTarget).coerceIn(0, count - 1)
+                                    if (near != lastNear) {
+                                        if (lastNear != -1) {
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        }
+                                        lastNear = near
                                     }
                                 }
                                 change.consume()
@@ -792,10 +804,13 @@ fun CinematixBottomNavigation(
                         } else {
                             val landedSlot = Math.round(slotAt(lastX)).coerceIn(0, count - 1)
                             posTarget = landedSlot.toFloat()
-                            val landedTab = tabOf(landedSlot)
+                            // glass_nav.dart:243-244 — الهزّة دائماً عند الرفع،
+                            // والتنقّل فقط عند تغيّر التبويب: onSelect عندهم يضع
+                            // رقماً في IndexedStack، وعندنا popUpTo+restoreState
+                            // فيعيد بناء الشاشة المفتوحة
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            val landedTab = tabOf(landedSlot)
                             if (landedTab != matchedIndex) {
-                                dragLanded = landedTab
                                 onNavigate(items[landedTab].second)
                             }
                         }
@@ -809,7 +824,8 @@ fun CinematixBottomNavigation(
             val p = press.coerceIn(0f, 1.2f)
             // تمطيط سائل: st = (|vel| × 0.05).clamp(0, 0.28) × press
             val stretchVel = if (dragging) dragVel else posAnim.velocity
-            val st = (kotlin.math.abs(stretchVel) * 0.05f).coerceIn(0f, 0.28f) * press
+            val st = (kotlin.math.abs(stretchVel) * 0.05f).coerceIn(0f, 0.28f) *
+                press.coerceIn(0f, 1f)
             // راحة: العرض slotW + 8 والارتفاع 62. ضغط: كلاهما 103.6
             val lensW = ((slotW + 8.dp) + (pressedSize - (slotW + 8.dp)) * p) * (1f + st)
             val lensH = (restLensH + (pressedSize - restLensH) * p) / (1f + st * 0.7f)
@@ -918,7 +934,7 @@ fun CinematixBottomNavigation(
                     // prox = (1 − |slot − pos|).clamp(0,1)
                     val prox = (1f - kotlin.math.abs(slot - pos)).coerceIn(0f, 1f)
                     // التبديل حاد عند النصف، واللون متصل (nav.dart:141)
-                    val on = matchedSlot >= 0 && prox > 0.5f
+                    val on = prox > 0.5f
                     val tint = lerp(Color.White.copy(alpha = 0.70f), Color.White, prox)
                     Box(
                         modifier = Modifier
@@ -927,28 +943,32 @@ fun CinematixBottomNavigation(
                         contentAlignment = Alignment.Center
                     ) {
                         Column(
+                            // glass_nav.dart:323-325 — التحجيم يلفّ العمود كله،
+                            // الأيقونة والملصق معاً
+                            modifier = Modifier.scale(1f + 0.10f * prox * press.coerceIn(0f, 1f)),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
                             Icon(
                                 imageVector = if (on) item.third.first else item.third.second,
                                 contentDescription = item.first,
-                                modifier = Modifier
-                                    .size(25.dp)
-                                    .scale(1f + 0.10f * prox * press.coerceIn(0f, 1f)),
+                                modifier = Modifier.size(25.dp),
                                 tint = tint
                             )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = item.first,
-                                fontSize = 11.sp,
-                                fontWeight = if (on) FontWeight.W800 else FontWeight.W500,
-                                color = tint,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Clip,
-                                textAlign = TextAlign.Center
-                            )
+                            // glass_nav.dart:327-334 — فراغ ٣، وحشو أفقي ٣ حول الملصق
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Box(modifier = Modifier.padding(horizontal = 3.dp)) {
+                                Text(
+                                    text = item.first,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (on) FontWeight.W800 else FontWeight.W500,
+                                    color = tint,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Clip,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
                         }
                     }
                 }
@@ -1019,31 +1039,6 @@ fun CinematixBottomNavigation(
                     )
             )
 
-            // سطر تشخيص مرئي، مؤقت، فوق كل شيء: أرقام الشريط كما هي في هذه
-            // اللحظة. يُقرأ في لقطة شاشة بلا حاسوب ولا logcat.
-            // 9sp على سطر واحد يحتاج نحو 464dp والشريط 372dp، فجُعل سطرين
-            // بالحقول نفسها وبالترتيب نفسه حتى لا يُقصّ أي رقم.
-            Text(
-                text = "route=" + currentRoute +
-                    " matched=" + matchedIndex +
-                    " slot=" + matchedSlot +
-                    " pos=" + "%.2f".format(java.util.Locale.US, pos) +
-                    " target=" + "%.2f".format(java.util.Locale.US, posTarget) + "\n" +
-                    "press=" + "%.2f".format(java.util.Locale.US, press) +
-                    " lensH=" + "%.1f".format(java.util.Locale.US, lensH.value) +
-                    " left=" + "%.1f".format(java.util.Locale.US, lensLeft.value),
-                fontFamily = FontFamily.Monospace,
-                fontSize = 9.sp,
-                lineHeight = 11.sp,
-                color = Color.White,
-                maxLines = 2,
-                softWrap = false,
-                overflow = TextOverflow.Clip,
-                modifier = Modifier
-                    .absoluteOffset(x = 14.dp, y = 4.dp)
-                    .background(Color.Black.copy(alpha = 0.85f))
-                    .padding(horizontal = 4.dp, vertical = 1.dp)
-            )
         }
     }
 }
