@@ -2348,8 +2348,11 @@ class ContentRepository private constructor() {
         val doc = withTimeoutOrNull(WRITE_TIMEOUT_MS) { watchlistRef.get().await() }
             ?: throw Exception("watchlist read timed out")
         if (doc.exists()) {
-            withTimeoutOrNull(WRITE_TIMEOUT_MS) { watchlistRef.delete().await() }
-                ?: throw Exception("watchlist delete timed out")
+            val deleted = withTimeoutOrNull(WRITE_TIMEOUT_MS) {
+                watchlistRef.delete().await()
+                true
+            } ?: false
+            if (!deleted) throw Exception("watchlist delete timed out")
         } else {
             // Save a minimal version of content to Firestore
             val data = hashMapOf(
@@ -2360,8 +2363,11 @@ class ContentRepository private constructor() {
                 "categories" to content.categories,
                 "addedAt" to com.google.firebase.Timestamp.now()
             )
-            withTimeoutOrNull(WRITE_TIMEOUT_MS) { watchlistRef.set(data).await() }
-                ?: throw Exception("watchlist write timed out")
+            val written = withTimeoutOrNull(WRITE_TIMEOUT_MS) {
+                watchlistRef.set(data).await()
+                true
+            } ?: false
+            if (!written) throw Exception("watchlist write timed out")
         }
         Result.success(Unit)
     } catch (e: Exception) {
@@ -2435,12 +2441,14 @@ class ContentRepository private constructor() {
     /** إزالة صريحة بالمعرّف — لا تحتاج وثيقة كاملة. */
     suspend fun removeFromWatchlist(userId: String, profileId: String, contentId: String): Result<Unit> = try {
         if (userId.isEmpty() || profileId.isEmpty()) throw Exception("User or profile not selected")
-        withTimeoutOrNull(WRITE_TIMEOUT_MS) {
+        val deleted = withTimeoutOrNull(WRITE_TIMEOUT_MS) {
             profileWatchlist(userId, profileId)
                 .document(contentId)
                 .delete()
                 .await()
-        } ?: throw Exception("watchlist delete timed out")
+            true
+        } ?: false
+        if (!deleted) throw Exception("watchlist delete timed out")
         Result.success(Unit)
     } catch (e: Exception) {
         android.util.Log.e("ContentRepository", "Error removing from watchlist: ${e.message}")
@@ -2522,11 +2530,13 @@ class ContentRepository private constructor() {
                 "setupCompleted" to false,
                 "createdAt" to com.google.firebase.Timestamp.now()
             )
-            withTimeoutOrNull(WRITE_TIMEOUT_MS) {
+            val written = withTimeoutOrNull(WRITE_TIMEOUT_MS) {
                 firestore.collection("users").document(uid)
                     .set(data, com.google.firebase.firestore.SetOptions.merge())
                     .await()
-            } ?: throw Exception("profile write timed out")
+                true
+            } ?: false
+            if (!written) throw Exception("profile write timed out")
             true
         } catch (e: Exception) {
             android.util.Log.e("ContentRepository", "createUserProfile failed: ${e.message}")
@@ -2539,14 +2549,16 @@ class ContentRepository private constructor() {
         if (uid.isEmpty()) {
             false
         } else {
-            withTimeoutOrNull(WRITE_TIMEOUT_MS) {
+            val written = withTimeoutOrNull(WRITE_TIMEOUT_MS) {
                 firestore.collection("users").document(uid)
                     .set(
                         hashMapOf<String, Any>("setupCompleted" to completed),
                         com.google.firebase.firestore.SetOptions.merge()
                     )
                     .await()
-            } ?: throw Exception("setupCompleted write timed out")
+                true
+            } ?: false
+            if (!written) throw Exception("setupCompleted write timed out")
             true
         }
     } catch (e: Exception) {
@@ -2573,11 +2585,13 @@ class ContentRepository private constructor() {
                 "email" to email,
                 "lastUpdated" to com.google.firebase.Timestamp.now()
             )
-            withTimeoutOrNull(WRITE_TIMEOUT_MS) {
+            val written = withTimeoutOrNull(WRITE_TIMEOUT_MS) {
                 firestore.collection("users").document(uid)
                     .set(data, com.google.firebase.firestore.SetOptions.merge())
                     .await()
-            } ?: throw Exception("profile update timed out")
+                true
+            } ?: false
+            if (!written) throw Exception("profile update timed out")
             true
         } catch (e: Exception) {
             android.util.Log.e("ContentRepository", "updateUserProfile failed: ${e.message}")

@@ -98,8 +98,11 @@ class FirestoreProfilesDataSource(
         val reference = profilesCollection(uid).document()
         val created = profile.copy(id = reference.id)
         // await() لا ينتهي بلا شبكة، فيبقى دوّار الحفظ يدور بلا نهاية
-        withTimeoutOrNull(WRITE_TIMEOUT_MS) { reference.set(toDocument(created)).await() }
-            ?: throw IllegalStateException("profile write timed out")
+        val written = withTimeoutOrNull(WRITE_TIMEOUT_MS) {
+            reference.set(toDocument(created)).await()
+            true
+        } ?: false
+        if (!written) throw IllegalStateException("profile write timed out")
         Result.success(created)
     } catch (e: Exception) {
         Result.failure(e)
@@ -108,9 +111,11 @@ class FirestoreProfilesDataSource(
     override suspend fun updateProfile(uid: String, profile: ViewingProfile): Result<Unit> = try {
         if (profile.id.isEmpty()) throw IllegalArgumentException("profile-id-missing")
         // كتابة كاملة بلا merge: القاعدة ترفض أي تعديل ينقصه أحد الحقول الثلاثة
-        withTimeoutOrNull(WRITE_TIMEOUT_MS) {
+        val written = withTimeoutOrNull(WRITE_TIMEOUT_MS) {
             profilesCollection(uid).document(profile.id).set(toDocument(profile)).await()
-        } ?: throw IllegalStateException("profile update timed out")
+            true
+        } ?: false
+        if (!written) throw IllegalStateException("profile update timed out")
         Result.success(Unit)
     } catch (e: Exception) {
         Result.failure(e)
@@ -118,9 +123,11 @@ class FirestoreProfilesDataSource(
 
     override suspend fun deleteProfile(uid: String, profileId: String): Result<Unit> = try {
         if (profileId.isEmpty()) throw IllegalArgumentException("profile-id-missing")
-        withTimeoutOrNull(WRITE_TIMEOUT_MS) {
+        val deleted = withTimeoutOrNull(WRITE_TIMEOUT_MS) {
             profilesCollection(uid).document(profileId).delete().await()
-        } ?: throw IllegalStateException("profile delete timed out")
+            true
+        } ?: false
+        if (!deleted) throw IllegalStateException("profile delete timed out")
         Result.success(Unit)
     } catch (e: Exception) {
         Result.failure(e)
