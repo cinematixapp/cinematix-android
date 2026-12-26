@@ -1,0 +1,144 @@
+name: CI compile
+
+# Compile-only path for review branches (ci/*). The release APK build in
+# build-apk.yml is untouched and still only runs for main.
+#
+# Two separate jobs on purpose: the Kotlin compile is one check and the JVM unit
+# tests are another, so a red test cannot hide a compile failure (and a compile
+# failure cannot be read as a test failure). The test job only runs when the
+# compile job is green; if it is skipped, the compile job is the one to read.
+on:
+  push:
+    branches:
+      - 'ci/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    name: Kotlin compile (debug + release)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up JDK 17 (with Gradle caching)
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Install SDK platform 37.1 (minor-versioned package)
+        run: |
+          set -euo pipefail
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          SDKMGR="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMGR" ]; then
+            SDKMGR="$(ls -1 "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1)"
+          fi
+          echo "using sdkmanager: $SDKMGR"
+          yes | "$SDKMGR" --licenses > /dev/null 2>&1 || true
+          "$SDKMGR" --install "platforms;android-37.1" "platform-tools"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+
+      - name: Compile both variants
+        run: |
+          set -o pipefail
+          ./gradlew :app:compileDebugKotlin :app:compileReleaseKotlin \
+            --no-daemon --stacktrace 2>&1 | tee "$RUNNER_TEMP/ci-compile.log"
+
+      - name: Put the compiler errors where they can be read
+        if: always()
+        run: |
+          log="$RUNNER_TEMP/ci-compile.log"
+          {
+            echo "### Kotlin compile (debug + release)"
+            echo ""
+            echo "This job compiles only. Unit tests are the separate **JVM unit tests** job."
+            echo ""
+            echo '```'
+            if [ -f "$log" ]; then
+              grep -nE '^e: |^w: .*error|FAILURE:|What went wrong|error:|Execution failed|BUILD FAILED|Unresolved reference|Type mismatch' "$log" | head -200 || true
+              echo '--- last 60 lines ---'
+              tail -60 "$log"
+            else
+              echo "no gradle log was written"
+            fi
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the compile log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-compile-log
+          path: ${{ runner.temp }}/ci-compile.log
+          if-no-files-found: warn
+
+  test:
+    name: JVM unit tests (debug)
+    needs: compile
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up JDK 17 (with Gradle caching)
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Install SDK platform 37.1 (minor-versioned package)
+        run: |
+          set -euo pipefail
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          SDKMGR="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMGR" ]; then
+            SDKMGR="$(ls -1 "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1)"
+          fi
+          yes | "$SDKMGR" --licenses > /dev/null 2>&1 || true
+          "$SDKMGR" --install "platforms;android-37.1" "platform-tools"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+
+      - name: Run the JVM unit tests
+        run: |
+          set -o pipefail
+          ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace 2>&1 | tee "$RUNNER_TEMP/ci-test.log"
+
+      - name: Put the test results where they can be read
+        if: always()
+        run: |
+          log="$RUNNER_TEMP/ci-test.log"
+          {
+            echo "### JVM unit tests (debug)"
+            echo ""
+            echo "This job runs unit tests only, and only after the **Kotlin compile** job is green."
+            echo "A red result here is a failing test, not a compile failure."
+            echo ""
+            echo '```'
+            if [ -f "$log" ]; then
+              grep -nE '^.* FAILED$|tests? completed|^e: |AssertionError|expected:|BUILD FAILED|BUILD SUCCESSFUL|FAILURE:' "$log" | head -120 || true
+              echo '--- last 40 lines ---'
+              tail -40 "$log"
+            else
+              echo "no gradle log was written"
+            fi
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the test log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-test-log
+          path: ${{ runner.temp }}/ci-test.log
+          if-no-files-found: warn
