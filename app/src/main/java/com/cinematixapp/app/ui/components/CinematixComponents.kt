@@ -932,7 +932,7 @@ fun CinematixBottomNavigation(
             Box(
                 modifier = Modifier
                     .absoluteOffset(x = lensLeft, y = lensTop + (2.dp + 4.dp * p))
-                    .size(width = lensW, height = lensH)
+                    .requiredSize(width = lensW, height = lensH)
                     .shadow(
                         elevation = 10.dp + 10.dp * p,
                         shape = RoundedCornerShape(lensRadius),
@@ -946,7 +946,7 @@ fun CinematixBottomNavigation(
                     // absoluteOffset لا offset: الثاني يُعكس في RTL، والموضع
                     // هنا محسوب من اليسار في الحالتين
                     .absoluteOffset(x = lensLeft, y = lensTop)
-                    .size(width = lensW, height = lensH)
+                    .requiredSize(width = lensW, height = lensH)
                     // دليل مرسوم لا محسوب: مقاس العقدة كما قاسها التخطيط
                     .onSizeChanged { s ->
                         if (s.width != lastLensPx[0] || s.height != lastLensPx[1]) {
