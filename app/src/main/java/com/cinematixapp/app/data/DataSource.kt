@@ -27,7 +27,7 @@ object DataSource {
 
     private fun default(): ContentDataSource =
         FirestoreContentDataSource(ContentRepository.getInstance()).also {
-            Diagnostics.source = "FirestoreContentDataSource"
-            Diagnostics.note("source", "bound FirestoreContentDataSource")
+            Diagnostics.source = "FirestoreContentDataSource + Supabase catalogue"
+            Diagnostics.note("source", "bound FirestoreContentDataSource; catalogue: Supabase -> Firestore payload -> content listener")
         }
 }

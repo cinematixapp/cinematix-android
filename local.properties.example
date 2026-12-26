@@ -8,6 +8,11 @@ sdk.dir=/path/to/Android/Sdk
 SUPABASE_URL=https://YOUR-PROJECT.supabase.co
 SUPABASE_KEY=YOUR-PUBLISHABLE-KEY
 
+# مشروع الكتالوج (app_status/home_payload). إن تركته فارغاً يرجع إلى
+# SUPABASE_URL/SUPABASE_KEY أعلاه
+CATALOG_SUPABASE_URL=https://YOUR-CATALOG-PROJECT.supabase.co
+CATALOG_SUPABASE_KEY=YOUR-CATALOG-PUBLISHABLE-KEY
+
 # خدمة التحليلات
 ANALYTICS_URL=https://www.cinematix.watch/api/app-analytics
 ANALYTICS_KEY=YOUR-ANALYTICS-KEY

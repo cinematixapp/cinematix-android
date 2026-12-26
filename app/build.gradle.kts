@@ -58,6 +58,18 @@ android {
         // <<< GIT_SHA <<<
         buildConfigField("String", "SUPABASE_URL", "\"${localValue("SUPABASE_URL")}\"")
         buildConfigField("String", "SUPABASE_KEY", "\"${localValue("SUPABASE_KEY")}\"")
+        // مشروع الكتالوج: يمكن أن يكون غير مشروع التعليقات. إن غاب المفتاحان
+        // يرجعان إلى SUPABASE_URL/SUPABASE_KEY نفسهما، فلا يتغير شيء بلا قيم
+        buildConfigField(
+            "String",
+            "CATALOG_SUPABASE_URL",
+            "\"${localValue("CATALOG_SUPABASE_URL", localValue("SUPABASE_URL"))}\""
+        )
+        buildConfigField(
+            "String",
+            "CATALOG_SUPABASE_KEY",
+            "\"${localValue("CATALOG_SUPABASE_KEY", localValue("SUPABASE_KEY"))}\""
+        )
         buildConfigField(
             "String",
             "ANALYTICS_URL",

@@ -19,6 +19,7 @@ import io.github.jan.supabase.postgrest.query.filter.FilterOperator
 import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.realtime.selectAsFlow
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -30,6 +31,7 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -83,6 +85,11 @@ class ContentRepository private constructor() {
 
         // تسامح انحراف الساعة: builtAt في المستقبل بأكثر من هذا يُرفض
         private const val CLOCK_SKEW_MS = 5L * 60L * 1000L
+
+        // بعد هذا الانتظار تُعرض نسخة الجهاز إن وُجدت، بدل هيكل عظمي صامت.
+        // طلب الحمولة على شبكة بطيئة يأخذ ثواني، والهيكل الفارغ أثناءها
+        // أسوأ من كتالوج قديم مع تنبيه أنه لم يُحدَّث
+        private const val PAYLOAD_SLOW_MS = 6_000L
 
         // سقف كاش Firestore المستمر (الافتراضي 100MB ولا يصغر أبداً)
         private const val FIRESTORE_CACHE_BYTES = 32L * 1024 * 1024
@@ -268,7 +275,7 @@ class ContentRepository private constructor() {
      * فبقيت ٦٢٩ عملاً وصفر كروت والتطبيق يقرأ مجموعة فارغة. النسخة المشتقة
      * التي لا مولّد لها تنحرف عن أصلها دائماً، فحُذفت من التطبيق.
      */
-    private enum class CatalogMode { UNKNOWN, CONTENT, PAYLOAD }
+    private enum class CatalogMode { UNKNOWN, CONTENT, PAYLOAD, SUPABASE }
 
     @Volatile
     private var catalogMode = CatalogMode.UNKNOWN
@@ -280,6 +287,14 @@ class ContentRepository private constructor() {
     /** builtAt للحمولة المطبَّقة، ليعرف الاستطلاع هل تغيّرت. */
     @Volatile
     private var appliedPayloadBuiltAt = 0L
+
+    /**
+     * محاولة الحمولة الجارية. لا يُربط مستمع المجموعة (٦٢٩ قراءة) قبل أن
+     * تنتهي: بلا هذا القفل يسبق أولُ جامع للكتالوج طلبَ الحمولة، فتُدفع
+     * القراءات التي جاء هذا المسار ليُلغيها.
+     */
+    @Volatile
+    private var payloadAttempt: CompletableDeferred<Unit>? = null
 
     private var payloadPollJob: Job? = null
 
@@ -372,8 +387,19 @@ class ContentRepository private constructor() {
     private fun ensureCatalogListener() {
         // الحمولة خدَمت الكتالوج: لا مستمع على المجموعة إطلاقاً، وإلا لدفعنا
         // آلاف القراءات بعد قراءة واحدة
-        if (catalogMode == CatalogMode.PAYLOAD) return
+        if (catalogMode == CatalogMode.PAYLOAD || catalogMode == CatalogMode.SUPABASE) return
         if (catalogListener != null) return
+        // الحمولة لم تُحاول بعد: الربط الآن يدفع ٦٢٩ قراءة قبل أن يصل الطلب
+        // الواحد الذي جاء هذا المسار ليُلغيها. يُنتظر انتهاء المحاولة ثم
+        // يُعاد السؤال، وقرارها هو الذي يقرر: حمولة أو مستمع
+        val pending = payloadAttempt
+        if (pending != null && !pending.isCompleted) {
+            repositoryScope.launch {
+                pending.await()
+                ensureCatalogListener()
+            }
+            return
+        }
         synchronized(this) {
             if (catalogListener != null) return
             attachContentListener()
@@ -518,7 +544,9 @@ class ContentRepository private constructor() {
      */
     fun setForeground(foreground: Boolean) {
         if (foreground) {
-            if (catalogMode == CatalogMode.PAYLOAD) startPayloadPolling()
+            if (catalogMode == CatalogMode.PAYLOAD || catalogMode == CatalogMode.SUPABASE) {
+                startPayloadPolling()
+            }
         } else {
             payloadPollJob?.cancel()
             payloadPollJob = null
@@ -535,7 +563,12 @@ class ContentRepository private constructor() {
             catalogListener?.remove()
             catalogListener = null
         }
-        if (catalogMode == CatalogMode.PAYLOAD) catalogMode = CatalogMode.UNKNOWN
+        if (catalogMode == CatalogMode.PAYLOAD || catalogMode == CatalogMode.SUPABASE) {
+            catalogMode = CatalogMode.UNKNOWN
+        }
+        // محاولة جديدة: يُقفل المستمع حتى تنتهي، فلا تُدفع ٦٢٩ قراءة في طريق
+        // المحاولة التي قد تنجح من طلب واحد
+        payloadAttempt = CompletableDeferred()
         repositoryScope.launch { loadCatalogOnce() }
     }
 
@@ -543,9 +576,108 @@ class ContentRepository private constructor() {
     private data class HomePayload(val cards: List<Content>, val builtAtMs: Long)
 
     /**
-     * الكتالوج كوثيقة واحدة: `app_status/home_payload`.
+     * الحمولة من Supabase: المصدر الأول للكتالوج.
      *
-     * تُقرأ **أولاً**، وإن وُجدت صحيحة فالكتالوج هو هي ولا تُقرأ المجموعة
+     * طلب HTTPS واحد يقرأ صفاً واحداً مهما كبر الكتالوج، في مقابل ٦٢٩ قراءة
+     * محسوبة على فايربيز — وهي التي استنفدت الحد المجاني وأفرغت الشاشات.
+     * كل رفض أو فشل يُكتب في لوحة التشخيص بنصّه الكامل، والانتقال إلى فايربيز
+     * لا يحدث إلا بعده.
+     */
+    private suspend fun readSupabasePayload(): HomePayload? {
+        val started = System.currentTimeMillis()
+        val payload = try {
+            withContext(Dispatchers.IO) {
+                SupabaseCatalogPayload.fetch(CARDS_FRESH_MS, CLOCK_SKEW_MS)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Diagnostics.error(
+                "supabase",
+                (e as? SupabaseCatalogPayload.PayloadException)?.message
+                    ?: "${e.javaClass.name}: ${e.message}"
+            )
+            return null
+        }
+        val totalMs = System.currentTimeMillis() - started
+        Diagnostics.note(
+            "supabase",
+            "ok http=${payload.elapsedMs}ms total=${totalMs}ms ${payload.bytes}B " +
+                "cards=${payload.cards.size} builtAtMs=${payload.builtAtMs} " +
+                "age=${(System.currentTimeMillis() - payload.builtAtMs) / 60_000L}m"
+        )
+        return HomePayload(payload.cards.map { it.toContent() }, payload.builtAtMs)
+    }
+
+    /**
+     * تسليم الكتالوج من مصدره: الحالة والمسار والعدّاد في مكان واحد، فلا
+     * يخدم مصدرٌ الكتالوج ولوحة التشخيص تقول غيره.
+     */
+    private fun serveCatalog(payload: HomePayload, path: String, mode: CatalogMode) {
+        catalogMode = mode
+        Diagnostics.catalogMode = if (mode == CatalogMode.SUPABASE) "SUPABASE" else "PAYLOAD"
+        appliedPayloadBuiltAt = payload.builtAtMs
+        catalogSnapshots++
+        markHadSnapshot()
+        if (_catalogStale.value) _catalogStale.value = false
+        _catalogFailed.value = false
+        _catalogEmpty.value = payload.cards.isEmpty()
+        _catalog.value = DataWithMetadata(payload.cards, false)
+        Diagnostics.emitted(payload.cards.size, false)
+        rememberCatalog(payload.cards)
+        logServedPath(path, payload.cards.size)
+        startPayloadPolling()
+    }
+
+    /**
+     * نسخة الجهاز بعد ست ثوانٍ من الانتظار، معلَّمة بأنها لم تُحدَّث.
+     *
+     * نفس سلوك مراقب المستمع، لكن لمحاولة الحمولة: بلا نسخة على الجهاز لا
+     * شيء يُعرض، فالانتظار يكمل حتى يصل رد أو يفشل الطلب.
+     */
+    private fun armPayloadWatchdog() {
+        val cached = cachedCatalog ?: return
+        if (catalogSnapshots > 0) return
+        repositoryScope.launch {
+            delay(PAYLOAD_SLOW_MS)
+            if (catalogSnapshots > 0) return@launch
+            if (_catalog.value != null) return@launch
+            _catalogStale.value = true
+            _catalog.value = DataWithMetadata(cached, true)
+            Diagnostics.note(
+                "watchdog",
+                "device copy shown after ${PAYLOAD_SLOW_MS}ms while the payload request was in flight"
+            )
+        }
+    }
+
+    /**
+     * رفض حمولة فايربيز: يُسجَّل بنصّه في اللوحة. الرفض الصامت هو ما كان
+     * يُسقط التطبيق على مستمع المجموعة بلا أن يعرف أحد السبب.
+     */
+    private fun rejectFirestorePayload(reason: String) {
+        android.util.Log.d("ContentRepository", "Home payload rejected: $reason")
+        Diagnostics.error("payload", reason)
+    }
+
+    /**
+     * وقت بناء حمولة فايربيز: `builtAtMs` الرقمي، ثم `builtAt` كـTimestamp،
+     * ثم `builtAt` كنص ISO. الثلاثة مقبولة، فالحمولة التي يكتبها خط الأنابيب
+     * الجديد لا تُرفض لاختلاف ترميز الوقت.
+     */
+    private fun payloadBuiltAtMs(snapshot: DocumentSnapshot): Long {
+        val fromMs = (snapshot.get("builtAtMs") as? Number)?.toLong() ?: 0L
+        if (fromMs > 0L) return fromMs
+        val stamp = snapshot.getTimestamp("builtAt")?.toDate()?.time ?: 0L
+        if (stamp > 0L) return stamp
+        val text = snapshot.get("builtAt") as? String ?: return 0L
+        return SupabaseCatalogPayload.parseIsoMillis(text)
+    }
+
+    /**
+     * الكتالوج كوثيقة واحدة: `app_status/home_payload` في فايربيز.
+     *
+     * تُقرأ بعد Supabase، وإن وُجدت صحيحة فالكتالوج هو هي ولا تُقرأ المجموعة
      * إطلاقاً — قراءة واحدة لكل إقلاع مهما كبر الكتالوج. وأي حالة غير مكتملة
      * (وثيقة غائبة، نسخة مخطط أخرى، مصفوفة فارغة، عدد لا يطابق `cardCount`،
      * بطاقة بنسخة لا نعرفها) تُعيد null ليعمل المسار القديم كما هو: لا تُستخدم
@@ -562,32 +694,36 @@ class ContentRepository private constructor() {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            android.util.Log.d("ContentRepository", "Home payload unreadable: ${e.message}")
-            null
-        } ?: return null
+            rejectFirestorePayload("unreadable: ${e.javaClass.name}: ${e.message}")
+            return null
+        } ?: run {
+            rejectFirestorePayload("no response within ${PAYLOAD_READ_TIMEOUT_MS}ms")
+            return null
+        }
 
-        if (!snapshot.exists()) return null
+        if (!snapshot.exists()) {
+            rejectFirestorePayload("document app_status/home_payload does not exist")
+            return null
+        }
 
         val schemaVersion = (snapshot.get("schemaVersion") as? Number)?.toInt() ?: -1
         if (schemaVersion != ContentCard.PROJECTION_VERSION) {
-            android.util.Log.d(
-                "ContentRepository",
-                "Home payload rejected: schemaVersion $schemaVersion"
+            rejectFirestorePayload(
+                "schemaVersion $schemaVersion != ${ContentCard.PROJECTION_VERSION}"
             )
             return null
         }
 
         // العمر قبل الأجزاء: حمولة قديمة لا تستحق قراءة أجزائها
-        val builtAt = snapshot.getTimestamp("builtAt")?.toDate()?.time ?: 0L
+        val builtAt = payloadBuiltAtMs(snapshot)
         if (builtAt <= 0L) {
-            android.util.Log.d("ContentRepository", "Home payload rejected: no builtAt")
+            rejectFirestorePayload("no builtAt and no builtAtMs")
             return null
         }
         val age = System.currentTimeMillis() - builtAt
         if (age > CARDS_FRESH_MS) {
-            android.util.Log.d(
-                "ContentRepository",
-                "Home payload rejected: built ${age / 3_600_000L}h ago"
+            rejectFirestorePayload(
+                "built ${age / 3_600_000L}h ago (limit ${CARDS_FRESH_MS / 3_600_000L}h)"
             )
             return null
         }
@@ -596,23 +732,29 @@ class ContentRepository private constructor() {
         // app_status/home_payload_p0..pN
         val single = snapshot.get("cards") as? List<*>
         val cards: List<ContentCard> = if (single != null) {
-            parsePayloadCards(single) ?: return null
+            parsePayloadCards(single) ?: run {
+                rejectFirestorePayload("a card in the single-document cards array is unreadable")
+                return null
+            }
         } else {
-            readPayloadParts(snapshot) ?: return null
+            readPayloadParts(snapshot) ?: run {
+                rejectFirestorePayload("index document with parts is incomplete")
+                return null
+            }
         }
-        if (cards.isEmpty()) return null
+        if (cards.isEmpty()) {
+            rejectFirestorePayload("payload carries no cards")
+            return null
+        }
         if (cards.any { it.v != ContentCard.PROJECTION_VERSION }) {
-            android.util.Log.d("ContentRepository", "Home payload carries a card of an unknown version")
+            rejectFirestorePayload("a card carries an unknown projection version")
             return null
         }
         // العدد المعلن شرط لا معلومة: عنصر تالف في المنتصف يُسقط البطاقة، فتبقى
         // حمولة تُقرأ بلا خطأ وتعرض كتالوجاً ناقصاً بصمت
         val declared = (snapshot.get("cardCount") as? Number)?.toInt() ?: -1
         if (declared != cards.size) {
-            android.util.Log.d(
-                "ContentRepository",
-                "Home payload rejected: cardCount $declared vs ${cards.size} present"
-            )
+            rejectFirestorePayload("cardCount $declared vs ${cards.size} present")
             return null
         }
         return HomePayload(cards.map { it.toContent() }, builtAt)
@@ -738,7 +880,7 @@ class ContentRepository private constructor() {
             null
         } ?: return 0L
         if (!snapshot.exists()) return 0L
-        return snapshot.getTimestamp("builtAt")?.toDate()?.time ?: 0L
+        return payloadBuiltAtMs(snapshot)
     }
 
     /**
@@ -751,52 +893,101 @@ class ContentRepository private constructor() {
         payloadPollJob = repositoryScope.launch {
             while (isActive) {
                 delay(PAYLOAD_POLL_MS)
-                if (catalogMode != CatalogMode.PAYLOAD) return@launch
-                // الفهرس وحده أولاً: قراءة واحدة كل خمس دقائق، لا قراءة لكل جزء.
-                // الأجزاء لا تُقرأ إلا إذا تغيّر builtAt فعلاً
-                val stamp = readPayloadBuiltAt()
-                if (stamp <= 0L) continue
-                if (stamp == appliedPayloadBuiltAt) continue
-                val fresh = readHomePayload() ?: continue
-                // بلا builtAt لا شيء يُطبَّق: وإلا لأُعيد تطبيق الحمولة وكتابتها
-                // على القرص كل خمس دقائق بلا نهاية
-                if (fresh.builtAtMs <= 0L) continue
-                if (fresh.builtAtMs == appliedPayloadBuiltAt) continue
-                appliedPayloadBuiltAt = fresh.builtAtMs
-                _catalog.value = DataWithMetadata(fresh.cards, false)
-                rememberCatalog(fresh.cards)
-                android.util.Log.i(
-                    "ContentRepository",
-                    "Home payload refreshed in place (${fresh.cards.size} items)"
-                )
+                when (catalogMode) {
+                    // Supabase يخدم: فحص حقل واحد، والحمولة تُقرأ فقط إذا
+                    // تغيّر builtAtMs فعلاً
+                    CatalogMode.SUPABASE -> refreshFromSupabaseInPlace()
+                    // فايربيز يخدم: الفهرس وحده أولاً، والأجزاء لا تُقرأ إلا
+                    // إذا تغيّر builtAt
+                    CatalogMode.PAYLOAD -> refreshFromFirestoreInPlace()
+                    else -> return@launch
+                }
             }
         }
     }
 
+    /** تحديث في مكانه من Supabase: فحص رخيص، ثم الحمولة إن تغيّر وقت بنائها. */
+    private suspend fun refreshFromSupabaseInPlace() {
+        val stamp = try {
+            withContext(Dispatchers.IO) { SupabaseCatalogPayload.probeBuiltAtMs() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Diagnostics.error(
+                "supabase-poll",
+                (e as? SupabaseCatalogPayload.PayloadException)?.message
+                    ?: "${e.javaClass.name}: ${e.message}"
+            )
+            return
+        }
+        if (stamp <= 0L) return
+        if (stamp == appliedPayloadBuiltAt) return
+        val fresh = readSupabasePayload() ?: return
+        if (fresh.builtAtMs <= 0L) return
+        if (fresh.builtAtMs == appliedPayloadBuiltAt) return
+        appliedPayloadBuiltAt = fresh.builtAtMs
+        _catalog.value = DataWithMetadata(fresh.cards, false)
+        rememberCatalog(fresh.cards)
+        Diagnostics.note("supabase", "payload refreshed in place (${fresh.cards.size} items)")
+    }
+
+    /** تحديث في مكانه من فايربيز: نفس السلوك السابق، منقولاً بلا تغيير. */
+    private suspend fun refreshFromFirestoreInPlace() {
+        // الفهرس وحده أولاً: قراءة واحدة كل خمس دقائق، لا قراءة لكل جزء.
+        // الأجزاء لا تُقرأ إلا إذا تغيّر builtAt فعلاً
+        val stamp = readPayloadBuiltAt()
+        if (stamp <= 0L) return
+        if (stamp == appliedPayloadBuiltAt) return
+        val fresh = readHomePayload() ?: return
+        // بلا builtAt لا شيء يُطبَّق: وإلا لأُعيد تطبيق الحمولة وكتابتها
+        // على القرص كل خمس دقائق بلا نهاية
+        if (fresh.builtAtMs <= 0L) return
+        if (fresh.builtAtMs == appliedPayloadBuiltAt) return
+        appliedPayloadBuiltAt = fresh.builtAtMs
+        _catalog.value = DataWithMetadata(fresh.cards, false)
+        rememberCatalog(fresh.cards)
+        android.util.Log.i(
+            "ContentRepository",
+            "Home payload refreshed in place (${fresh.cards.size} items)"
+        )
+    }
+
     /**
-     * محاولة واحدة كاملة: الحمولة أولاً، ثم المسار القديم كما هو.
+     * محاولة واحدة كاملة، بالترتيب الصريح:
+     *
+     * ١. صف Supabase — طلب HTTPS واحد، لا قراءة محسوبة.
+     * ٢. وثيقة الحمولة في فايربيز — قراءة واحدة (وأجزاؤها إن كانت مجزأة).
+     * ٣. مستندات المحتوى — المستمع الكامل، آخر مسار وأغلاه.
+     *
+     * الانتقال من مسار إلى الذي بعده لا يحدث إلا بفشل مسجَّل في اللوحة بنصّه.
      * يُستدعى من الإقلاع ومن «إعادة المحاولة».
      */
     private suspend fun loadCatalogOnce() {
-        val payload = readHomePayload()
-        if (payload != null) {
-            catalogMode = CatalogMode.PAYLOAD
-            Diagnostics.catalogMode = "PAYLOAD"
-            appliedPayloadBuiltAt = payload.builtAtMs
-            catalogSnapshots++
-            markHadSnapshot()
-            if (_catalogStale.value) _catalogStale.value = false
-            _catalogFailed.value = false
-            _catalog.value = DataWithMetadata(payload.cards, false)
-            rememberCatalog(payload.cards)
-            logServedPath("payload", payload.cards.size)
-            startPayloadPolling()
-            return
-        }
+        try {
+            armPayloadWatchdog()
 
-        logServedPath("content", 0)
-        seedCatalogFromDisk()
-        ensureCatalogListener()
+            val remote = readSupabasePayload()
+            if (remote != null) {
+                serveCatalog(remote, "supabase", CatalogMode.SUPABASE)
+                return
+            }
+
+            val payload = readHomePayload()
+            if (payload != null) {
+                serveCatalog(payload, "payload", CatalogMode.PAYLOAD)
+                return
+            }
+
+            logServedPath("content", 0)
+            seedCatalogFromDisk()
+            // من هنا لا حمولة: يُفتح الباب للمستمع قبل ربطه، وإلا انتظر نفسه
+            payloadAttempt?.complete(Unit)
+            ensureCatalogListener()
+        } finally {
+            // كل جامع للكتالوج كان ينتظر هذه المحاولة يصله الإذن الآن،
+            // والقرار (حمولة أو مستمع) صار معلوماً
+            payloadAttempt?.complete(Unit)
+        }
     }
 
     /** الحالة المشتركة للكتالوج. أول قراءة تبدأ المستمع مرة واحدة فقط. */
@@ -824,6 +1015,8 @@ class ContentRepository private constructor() {
         // مصدران لا ثالث: الحمولة، وإلا مستندات المحتوى. القرار يُتخذ في
         // loadCatalogOnce بعد محاولة قراءة الحمولة
         catalogMode = CatalogMode.UNKNOWN
+        // من هنا حتى نهاية loadCatalogOnce لا مستمع على المجموعة
+        payloadAttempt = CompletableDeferred()
         repositoryScope.launch { loadCatalogOnce() }
     }
 
@@ -1487,7 +1680,7 @@ class ContentRepository private constructor() {
                 android.util.Log.e("ContentRepository", "Content mapping error for $id: ${e.message}")
                             Diagnostics.note(
                                 "map",
-                                "${doc.id}: ${e.javaClass.simpleName}: ${e.message}"
+                                "$id: ${e.javaClass.simpleName}: ${e.message}"
                             )
                 trySend(null)
             }
