@@ -24,9 +24,6 @@ internal data class ErrorSurfaceModel(val line: String, val details: String)
  */
 internal object ErrorReporter {
 
-    /** يُحدَّث يدوياً مع كل تسليم: لا حقل git في BuildConfig ولا نغيّر ملف البناء */
-    const val BUILD_COMMIT = "cp88"
-
     private const val TAG = "CinematixError"
     private const val LOG_NAME = "last_error.txt"
     private const val MAX_LOG_CHARS = 60_000
@@ -46,6 +43,39 @@ internal object ErrorReporter {
 
     private var installed = false
     private var appContext: Context? = null
+
+    // سجل التنقّل: آخر ما طلبه الـNavController فعلاً، ليُقرأ من الجهاز
+    private val navHistory = ArrayDeque<String>()
+    private const val NAV_HISTORY_MAX = 8
+
+    @Volatile
+    private var lastShownRoute: String? = null
+
+    @Volatile
+    private var lastShownAt: Long = 0L
+
+    /** كل تغيير وجهة: الشاشة والمكدس كاملاً */
+    fun noteNavigation(route: String, stack: String) {
+        val stamp = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
+        synchronized(navHistory) {
+            navHistory.addLast("$stamp  →  $route   [$stack]")
+            while (navHistory.size > NAV_HISTORY_MAX) navHistory.removeFirst()
+        }
+    }
+
+    /** شاشة رُكِّبت فعلاً. تُنادى من `composable(...)` بعد التركيب */
+    fun noteScreenShown(route: String) {
+        lastShownRoute = route
+        lastShownAt = System.currentTimeMillis()
+    }
+
+    /** هل رُكِّبت هذه الشاشة بعد هذه اللحظة؟ الفرق بين «التنقّل تمّ» و«الشاشة ظهرت» */
+    fun screenShownSince(route: String, sinceMs: Long): Boolean =
+        lastShownRoute == route && lastShownAt >= sinceMs
+
+    fun navHistoryText(): String = synchronized(navHistory) {
+        if (navHistory.isEmpty()) "-" else navHistory.joinToString("\n")
+    }
 
     /**
      * يُركَّب في Application.onCreate قبل أي شيء آخر. يحفظ المعالج السابق
@@ -111,7 +141,9 @@ internal object ErrorReporter {
         val type = error.javaClass.name
         val message = error.message?.take(400) ?: "(بلا رسالة)"
         val time = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
-        val version = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
+        // رقم الإصدار وحده لا يفرّق بين بناءين (1.0.3 (2) على كل بناء)،
+        // وGIT_SHA مولَّد من git وقت البناء: هو ما يعرّف الكوميت بالضبط
+        val version = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) / ${BuildConfig.GIT_SHA}"
         val stack = error.stackTraceToString()
             .lineSequence()
             .take(STACK_LINES)
@@ -122,8 +154,9 @@ internal object ErrorReporter {
             append("الموضع: ").append(where).append('\n')
             append("الشاشة: ").append(route).append('\n')
             append("المكدس: ").append(backStack).append('\n')
-            append("الإصدار: ").append(version).append(" / ").append(BUILD_COMMIT).append('\n')
+            append("الإصدار: ").append(version).append('\n')
             append("الوقت: ").append(time).append('\n')
+            append("سجل التنقّل:\n").append(navHistoryText()).append('\n')
             append("--- أول ").append(STACK_LINES).append(" سطراً ---\n")
             append(stack)
         }

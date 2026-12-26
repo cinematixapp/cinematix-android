@@ -46,6 +46,16 @@ android {
             abiFilters.addAll(setOf("arm64-v8a"))
         }
 
+        // >>> GIT_SHA >>> استثناء واحد مسموح به في هذا الملف (بقرار صاحب الحساب):
+        // بصمة البناء. رقم الإصدار وحده لا يفرّق بين بناءين، والـsha يفرّق.
+        // إن غاب git أو فشل الأمر تبقى القيمة "unknown" ولا يفشل البناء.
+        val gitSha: String = runCatching {
+            project.providers.exec {
+                commandLine("git", "rev-parse", "--short=7", "HEAD")
+            }.standardOutput.asText.get().trim()
+        }.getOrElse { "unknown" }
+        buildConfigField("String", "GIT_SHA", "\"$gitSha\"")
+        // <<< GIT_SHA <<<
         buildConfigField("String", "SUPABASE_URL", "\"${localValue("SUPABASE_URL")}\"")
         buildConfigField("String", "SUPABASE_KEY", "\"${localValue("SUPABASE_KEY")}\"")
         buildConfigField(

@@ -434,9 +434,9 @@ fun CinematixApp(
         SideEffect { ErrorReporter.route = currentRoute }
         LaunchedEffect(navController) {
             navController.currentBackStack.collect { entries ->
-                ErrorReporter.backStack = entries.joinToString(" > ") {
-                    it.destination.route ?: "?"
-                }
+                val stack = entries.joinToString(" > ") { it.destination.route ?: "?" }
+                ErrorReporter.backStack = stack
+                ErrorReporter.noteNavigation(currentRoute, stack)
             }
         }
         // خطأ الجلسة السابقة (قبل قيام الواجهة) يظهر مرة واحدة
@@ -632,9 +632,9 @@ fun CinematixApp(
                         NavHost(
                             navController = navController,
                             startDestination = "home",
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .hazeSource(hazeState),
+                            // تشخيص: بلا hazeSource على الـNavHost وحده. الشريط
+                            // لا يزال يستخدم hazeState كما هو. عكسيّ بسطر واحد
+                            modifier = Modifier.fillMaxSize(),
                             enterTransition = {
                                 val target = targetState.destination.route
                                 val initial = initialState.destination.route
@@ -673,6 +673,8 @@ fun CinematixApp(
                             }
                         ) {
                             composable("home") {
+                                // «الشاشة رُكِّبت» ≠ «التنقّل تمّ»
+                                LaunchedEffect(Unit) { ErrorReporter.noteScreenShown("home") }
                                 HomeScreen(
                                     // نفس الـViewModel على مستوى النشاط: entry
                                     // جديد لكل ضغطة، لكن البيانات لا تُجلب
@@ -721,6 +723,8 @@ fun CinematixApp(
                                 )
                             }
                             composable("movies") {
+                                // «الشاشة رُكِّبت» ≠ «التنقّل تمّ»
+                                LaunchedEffect(Unit) { ErrorReporter.noteScreenShown("movies") }
                                 MoviesScreen(
                                     onItemClick = { id, type ->
                                         if (id.isNotEmpty()) {
@@ -765,6 +769,8 @@ fun CinematixApp(
                                 )
                             }
                             composable("series") {
+                                // «الشاشة رُكِّبت» ≠ «التنقّل تمّ»
+                                LaunchedEffect(Unit) { ErrorReporter.noteScreenShown("series") }
                                 SeriesScreen(
                                     onItemClick = { id, type ->
                                         if (id.isNotEmpty()) {
@@ -809,6 +815,8 @@ fun CinematixApp(
                                 )
                             }
                             composable("search") {
+                                // «الشاشة رُكِّبت» ≠ «التنقّل تمّ»
+                                LaunchedEffect(Unit) { ErrorReporter.noteScreenShown("search") }
                                 SearchScreen(
                                     onItemClick = { id, type ->
                                         if (id.isNotEmpty()) {
@@ -924,6 +932,8 @@ fun CinematixApp(
                                 )
                             }
                             composable("account") {
+                                // «الشاشة رُكِّبت» ≠ «التنقّل تمّ»
+                                LaunchedEffect(Unit) { ErrorReporter.noteScreenShown("account") }
                                 AccountScreen(
                                     onNavigate = onNavigateToDestination,
                                     onPlayClick = { id, type ->

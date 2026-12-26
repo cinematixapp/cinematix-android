@@ -907,6 +907,7 @@ fun CinematixBottomNavigation(
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             val landedTab = tabOf(landedSlot)
                             if (landedTab != matchedIndex) {
+                                val tappedAt = System.currentTimeMillis()
                                 onNavigate(items[landedTab].second)
                                 // الفقاعة لا تُوهم: تتبع الضغطة فوراً، فإن لم
                                 // يصل الـroute إلى التاب المطلوب خلال ٤٠٠ms
@@ -940,6 +941,25 @@ fun CinematixBottomNavigation(
                                         } else {
                                             posTarget
                                         }
+                                    }
+                                    // التنقّل وصل. السؤال الباقي: هل رُكِّبت
+                                    // الشاشة فعلاً؟ هذه المسافة بين «الحالة
+                                    // تغيّرت» و«الصفحة تبدّلت»، وهي عطلنا
+                                    val target = items[landedTab].second
+                                    var waitedShown = 0
+                                    while (waitedShown < 900 &&
+                                        !ErrorReporter.screenShownSince(target, tappedAt)
+                                    ) {
+                                        delay(16)
+                                        waitedShown += 16
+                                    }
+                                    if (!ErrorReporter.screenShownSince(target, tappedAt)) {
+                                        ErrorReporter.report(
+                                            IllegalStateException(
+                                                "screen-not-composed: $target (route arrived)"
+                                            ),
+                                            "التنقّل تمّ والشاشة لم تُركَّب خلال ٩٠٠ms"
+                                        )
                                     }
                                 }
                             }
