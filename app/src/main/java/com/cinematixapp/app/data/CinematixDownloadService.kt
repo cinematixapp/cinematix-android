@@ -40,6 +40,13 @@ class CinematixDownloadService : DownloadService(
         try {
             DownloadsRepository.onSystemTimeout()
         } finally {
+            // super وحدها لا تغلق الخدمة في كل إصدارات Media3: الإغلاق صريح
+            // وإلا بقي إشعار الخدمة معلّقاً بعد انتهاء السقف
+            try {
+                stopSelf(startId)
+            } catch (e: Exception) {
+                android.util.Log.w("CinematixDownloadService", "stopSelf failed: ${e.message}")
+            }
             super.onTimeout(startId, fgsType)
         }
     }

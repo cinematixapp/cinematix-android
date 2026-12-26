@@ -24,6 +24,15 @@ object Diagnostics {
     private val _lines = MutableStateFlow<List<String>>(emptyList())
     val lines: StateFlow<List<String>> = _lines
 
+    private val _openRequest = MutableStateFlow(0)
+
+    /** طلب فتح اللوحة: عدّاد لا عَلَم، فطلبٌ ثانٍ لا يُبتلع لأنه يشبه الأول. */
+    val openRequest: StateFlow<Int> = _openRequest
+
+    fun requestOpen() {
+        _openRequest.value = _openRequest.value + 1
+    }
+
     /** اسم التنفيذ المربوط فعلاً في DataSource */
     @Volatile
     var source: String = "-"

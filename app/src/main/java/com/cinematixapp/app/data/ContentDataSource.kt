@@ -156,7 +156,11 @@ interface ContentDataSource {
 
     suspend fun removeFromWatchlist(userId: String, profileId: String, contentId: String): Result<Unit>
 
-    fun getWatchlistFlow(userId: String, profileId: String): Flow<List<Content>>
+    fun getWatchlistFlow(
+        userId: String,
+        profileId: String,
+        failOnError: Boolean = false
+    ): Flow<List<Content>>
 
     /** مرة واحدة عند الترقية: قائمة الحساب القديمة تُنسخ إلى قائمة الملف النشط. */
     suspend fun migrateAccountWatchlistToProfile(userId: String, profileId: String): Int

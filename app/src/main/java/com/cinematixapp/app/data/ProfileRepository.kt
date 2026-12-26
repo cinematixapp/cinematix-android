@@ -191,8 +191,12 @@ class ProfileRepository private constructor(private val remote: ProfilesDataSour
             // تبقى على القرص بلا صاحب
             val droppedLocals = prefs.getProfiles()
                 .filter { it.id.startsWith("local_") && merged.none { f -> f.id == it.id } }
-            prefs.saveProfiles(merged)
-            if (merged.isNotEmpty()) droppedLocals.forEach { prefs.purgeProfileStores(it.id) }
+            // حساب بلا ملفات (أو قراءة فاشلة) لا يمحو ملفات الجهاز: الكتابة
+            // بالفارغ كانت تُفقد المستخدم ملفه المحلي بلا سبب
+            if (merged.isNotEmpty()) {
+                prefs.saveProfiles(merged)
+                droppedLocals.forEach { prefs.purgeProfileStores(it.id) }
+            }
 
             if (merged.isEmpty()) {
                 // حساب بلا ملفات لا يورّث ملفاً نشطاً من حساب سابق: بلا هذا

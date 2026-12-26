@@ -729,7 +729,19 @@ data class ResolvedCarousel(
         if (showRanking != other.showRanking) return false
         if (positionIndex != other.positionIndex) return false
         if (items.size != other.items.size) return false
-        return items.zip(other.items).all { (a, b) -> a.safeId == b.safeId }
+        // المعرّف وحده كان يجعل ملصقاً جديداً أو شارة «جديد» تُسقطها
+        // distinctUntilChanged: نفس العناصر، شكل مختلف، فلا يتحدث شيء
+        return items.zip(other.items).all { (a, b) ->
+            a.safeId == b.safeId &&
+                a.poster == b.poster &&
+                a.backdrop == b.backdrop &&
+                a.horizontalPoster == b.horizontalPoster &&
+                a.top10Poster == b.top10Poster &&
+                a.logoUrl == b.logoUrl &&
+                a.bannerNote == b.bannerNote &&
+                a.isUpcoming == b.isUpcoming &&
+                a.updatedAt == b.updatedAt
+        }
     }
 
     override fun hashCode(): Int {

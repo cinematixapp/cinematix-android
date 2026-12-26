@@ -96,15 +96,34 @@ object WatchlistSync {
         val sameAccount = previousMarker != null && previousMarker.substringBefore('/') == uid
 
         val local = prefs.getMyList()
-        val remote = withTimeoutOrNull(8000) { repository.getWatchlistFlow(uid, profileId).first() }
+        val remote = try {
+            // failOnError: فشل المستمع ليس قائمة فارغة، وإلا رُفعت القائمة
+            // المحلية فوق حساب سليم لأن القراءة فشلت
+            withTimeoutOrNull(8000) {
+                repository.getWatchlistFlow(uid, profileId, failOnError = true).first()
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("WatchlistSync", "remote read failed: ${e.message}")
+            null
+        }
         if (remote == null) {
             // بلا شبكة ولا كاش: نؤجل، ولا نكتب شيئاً كي لا نفقد القائمة
             return
         }
         if (remote.isEmpty() && local.isNotEmpty() && (previousMarker == null || sameAccount)) {
-            local.forEach { repository.addToWatchlist(uid, profileId, it) }
+            // نتيجة كل كتابة تُفحص: كان يُعلَّم «تمّت المزامنة» ولو فشلت كلها
+            var allWritten = true
+            local.forEach { item ->
+                if (repository.addToWatchlist(uid, profileId, item).isFailure) allWritten = false
+            }
+            if (!allWritten) return
         } else if (remote.isNotEmpty()) {
-            prefs.replaceMyList(remote)
+            // دمج لا استبدال: الإضافات المحلية التي لم تُرفع بعد كانت تُمحى
+            val merged = (remote + local).distinctBy { it.safeId }
+            prefs.replaceMyList(merged)
+            local.filter { l -> remote.none { it.safeId == l.safeId } }.forEach { item ->
+                repository.addToWatchlist(uid, profileId, item)
+            }
         }
         prefs.lastWatchlistUid = marker
     }

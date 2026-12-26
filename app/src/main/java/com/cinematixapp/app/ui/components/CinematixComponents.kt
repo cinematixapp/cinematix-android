@@ -18,6 +18,7 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -422,7 +423,8 @@ fun CinematixHeader(
     scrollState: LazyListState? = null,
     backgroundColor: Color = CinematixBackground,
     showBackButton: Boolean = false,
-    onBackClick: () -> Unit = {}
+    onBackClick: () -> Unit = {},
+    onTitleLongPress: (() -> Unit)? = null
 ) {
     val alpha by remember(scrollState) {
         derivedStateOf {
@@ -482,7 +484,22 @@ fun CinematixHeader(
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.align(Alignment.Center)
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    // ضغطة مطوّلة نحو ثانيتين على العنوان تفتح لوحة التشخيص،
+                    // فلا زر دائم على الشاشة
+                    .pointerInput(onTitleLongPress) {
+                        val openPanel = onTitleLongPress ?: return@pointerInput
+                        detectTapGestures(
+                            onPress = {
+                                val startedAt = System.currentTimeMillis()
+                                val released = tryAwaitRelease()
+                                if (released && System.currentTimeMillis() - startedAt >= 2000L) {
+                                    openPanel()
+                                }
+                            }
+                        )
+                    }
             )
 
             IconButton(

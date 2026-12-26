@@ -102,7 +102,11 @@ object DownloadsRepository {
         val exportedUri: String? = null
     )
 
+    // خيطان لا خيط واحد: DownloadManager يستخدم الأول للتنزيل، والثاني
+    // لتحديث قائمة الواجهة. بخيط واحد كان تحديث القائمة ينتظر انتهاء
+    // التنزيل، فيبدو التقدّم متجمداً وتتعطل بقية التنزيلات
     private val executor = Executors.newSingleThreadExecutor()
+    private val refreshExecutor = Executors.newSingleThreadExecutor()
     private val scope = CoroutineScope(
         Dispatchers.IO + SupervisorJob() +
             kotlinx.coroutines.CoroutineExceptionHandler { _, t ->
@@ -255,7 +259,16 @@ object DownloadsRepository {
     /** رؤوس الرابط: ما حُفظ مع التنزيل من رؤوس الخادم فوق رؤوس المشغل العامة. */
     private fun headersFor(uri: Uri): Map<String, String> {
         val url = uri.toString()
-        return playbackHeaders(metadata.values.firstOrNull { it.url == url }?.headers)
+        // مقاطع HLS روابط أخرى تحت المسار نفسه: المطابقة على الرابط الكامل
+        // وحده كانت تُفقدها رؤوسها فتُرفض
+        val owner = metadata.values
+            .filter { it.url.isNotEmpty() }
+            .firstOrNull { it.url == url }
+            ?: metadata.values
+                .filter { it.url.isNotEmpty() }
+                .filter { url.startsWith(it.url.substringBeforeLast('/') + "/") }
+                .maxByOrNull { it.url.length }
+        return playbackHeaders(owner?.headers)
     }
 
     // ------------------------------------------------------------------ actions
@@ -493,7 +506,7 @@ object DownloadsRepository {
 
     private fun refresh() {
         val m = manager ?: return
-        executor.execute {
+        refreshExecutor.execute {
             val items = mutableListOf<DownloadItemUi>()
             try {
                 val cursor = m.downloadIndex.getDownloads()
@@ -706,6 +719,8 @@ object DownloadsRepository {
             .forEach { exportIfNeeded(it.id) }
     }
 
+    private val exportsInFlight = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+
     private fun exportIfNeeded(id: String) {
         val meta = metadata[id] ?: return
         if (meta.exportedUri != null) return
@@ -733,6 +748,9 @@ object DownloadsRepository {
             }
         }
 
+        // نسختان متزامنتان للملف نفسه كانتا تكتبان ملفين وتتركان يتيماً.
+        // العلم يُرفع هنا ويُنزل في finally، فلا يبقى محجوزاً بعد فشل
+        if (!exportsInFlight.add(id)) return
         scope.launch {
             try {
                 val fileName = sanitize(meta.title) + ".mp4"
@@ -806,6 +824,8 @@ object DownloadsRepository {
                 Log.e(TAG, "export failed for $id: ${e.message}")
                 failureNotes[id] = "تم التنزيل لكن تعذّر نسخه إلى مجلد الأفلام"
                 refresh()
+            } finally {
+                exportsInFlight.remove(id)
             }
         }
     }

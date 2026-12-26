@@ -95,6 +95,13 @@ class ContentRepository private constructor() {
         private val RETRY_DELAYS_MS = longArrayOf(1_000L, 2_000L, 4_000L, 8_000L, 15_000L, 30_000L, 60_000L)
         private const val RETRY_MAX_ATTEMPTS = 12
 
+        // سقف جلب المستندات الناقصة داخل combine: بلا سقف، شبكة ميتة تُبقي
+        // الصف كله معلّقاً قبل أول انبعاث. الصف يُعرض بما هو معروف، والناقص يُترك
+        private const val FETCH_EXTRAS_TIMEOUT_MS = 700L
+
+        // سقف كتابة فايربيز: await() لا ينتهي بلا شبكة، فيبقى دوّار الحفظ يدور
+        private const val WRITE_TIMEOUT_MS = 10_000L
+
         // بعد هذا الانتظار تُعرض نسخة الجهاز إن وُجدت، بدل هيكل عظمي صامت.
         // طلب الحمولة على شبكة بطيئة يأخذ ثواني، والهيكل الفارغ أثناءها
         // أسوأ من كتالوج قديم مع تنبيه أنه لم يُحدَّث
@@ -255,6 +262,7 @@ class ContentRepository private constructor() {
             }
             list
         } catch (e: Exception) {
+            android.util.Log.e("ContentRepository", "fetchContentItemsFromServer failed: ${e.message}")
             emptyList()
         }
     }
@@ -472,6 +480,12 @@ class ContentRepository private constructor() {
                             "listener",
                             "${error.javaClass.name}: ${error.message}"
                         )
+                        // مستمع ساقط يبقى غير null فيمنع أي إعادة ربط تلقائية
+                        // ويحجب المسار الصحيح: يُزال ويُصفَّر
+                        synchronized(this) {
+                            catalogListener?.remove()
+                            catalogListener = null
+                        }
                         // مستمع ساقط مع بيانات من القرص = كتالوج صامت لا يتحدث
                         _catalogStale.value = true
                         if (_catalog.value == null) {
@@ -481,8 +495,11 @@ class ContentRepository private constructor() {
                         return@addSnapshotListener
                     }
                     if (snapshot == null) return@addSnapshotListener
-                    // لا رسم من الكاش قبل رد الخادم
-                    if (snapshot.metadata.isFromCache) return@addSnapshotListener
+                    // لا رسم من الكاش قبل رد الخادم — إلا حين لا شيء معروض
+                    // إطلاقاً: نسخة قديمة معلَّمة أفضل من هيكل لا ينتهي
+                    if (snapshot.metadata.isFromCache && _catalog.value != null) {
+                        return@addSnapshotListener
+                    }
                     catalogSnapshots++
                     if (_catalogStale.value) _catalogStale.value = false
                     _catalogFailed.value = false
@@ -519,6 +536,9 @@ class ContentRepository private constructor() {
                     Diagnostics.note("snapshot", "docs=${snapshot.documents.size} mapped=${list.size}")
                     Diagnostics.emitted(list.size, snapshot.metadata.isFromCache)
                     _catalog.value = DataWithMetadata(list, snapshot.metadata.isFromCache)
+                    // مخزنان كانا يُقرآن ولا يُكتبان قط: يُملآن من اللقطة نفسها
+                    snapshot.documents.forEach { doc -> snapshotCache[doc.id] = doc }
+                    allContentWithSnapshots = list to snapshot.documents
                     rememberCatalog(list)
                 }
             } catch (e: Exception) {
@@ -550,7 +570,8 @@ class ContentRepository private constructor() {
      */
     private fun armListenerWatchdog() {
         if (catalogRetried) return
-        if (catalogPrefs?.getBoolean(KEY_HAD_SNAPSHOT, false) == true) return
+        // كان يُتخطى لمن نجحت له لقطة قبل اليوم، فيبقى من ضاع مستمعه بلا
+        // انبعاث وبلا هيكل عظمي إلى الأبد. المراقب يُسلَّح دائماً
         catalogRetried = true
         repositoryScope.launch {
             // مؤشر قصير لا دوّار بلا نهاية: بعد ست ثوانٍ تُعرض نسخة الجهاز
@@ -743,6 +764,9 @@ class ContentRepository private constructor() {
         }
         _catalogFailed.value = false
         _catalogEmpty.value = payload.cards.isEmpty()
+        // الكروت تدخل ذاكرة المحتوى: شاشة التفاصيل تقرأ منها، وبلا هذا كانت
+        // تعتمد على فايربيز وحده فتفشل حين يفشل
+        payload.cards.forEach { contentMemoryCache[it.id] = it }
         _catalog.value = DataWithMetadata(payload.cards, false)
         Diagnostics.emitted(payload.cards.size, false)
         rememberCatalog(payload.cards)
@@ -1072,6 +1096,7 @@ class ContentRepository private constructor() {
         if (fresh.builtAtMs == appliedPayloadBuiltAt) return
         appliedPayloadBuiltAt = fresh.builtAtMs
         val cards = fresh.cards.map { it.toContent() }
+        cards.forEach { contentMemoryCache[it.id] = it }
         _catalog.value = DataWithMetadata(cards, false)
         rememberCatalog(cards)
         Diagnostics.note("supabase", "payload refreshed in place (${cards.size} items)")
@@ -1322,7 +1347,7 @@ class ContentRepository private constructor() {
         return catalogFlow.map { wrapper ->
             if (isAdmin) wrapper
             else DataWithMetadata(wrapper.data.filter { it.shouldDisplay(false) }, wrapper.isFromCache)
-        }
+        }.flowOn(Dispatchers.Default)
     }
 
     /**
@@ -1337,6 +1362,7 @@ class ContentRepository private constructor() {
     private val pinnedSettingsFlow: Flow<DataWithMetadata<PinnedDocument?>> by lazy {
         firestore.collection("settings").document("pinned")
             .addDocumentSnapshotListenerFlow<PinnedDocument>()
+            .onStart { emit(DataWithMetadata<PinnedDocument?>(null, true)) }
             // نفس علة الأقسام: وثيقة «pinned» فاشلة كانت تُسقط combine البطل
             // كله، فلا يُصل إليه فرع الاحتياطي (أحدث خمسة من الكتالوج) أصلاً
             .catch { e ->
@@ -1374,10 +1400,12 @@ class ContentRepository private constructor() {
     }
 
     fun getAllActiveContentFlow(isAdmin: Boolean = false): Flow<DataWithMetadata<List<Content>>> {
+        // الترشيح والترتيب على ٦٢٩ عملاً لا يجوز أن يجري على الخيط الرئيسي:
+        // flowOn ينقل upstream إلى Default ويترك الواجهة على حالها
         return if (isAdmin) {
-            catalogFlow.map { DataWithMetadata(it.data, it.isFromCache) }
+            catalogFlow.map { DataWithMetadata(it.data, it.isFromCache) }.flowOn(Dispatchers.Default)
         } else {
-            liveActiveContentFlow
+            liveActiveContentFlow.flowOn(Dispatchers.Default)
         }
     }
 
@@ -1436,6 +1464,9 @@ class ContentRepository private constructor() {
         val firestoreSectionsFlow = firestore.collection("home_sections")
             .whereEqualTo("pageLocation", pageLocation)
             .addSnapshotListenerFlow<HomeSection>()
+            // انبعاث أولي فوري: الصفوف تُبنى من الكتالوج قبل أن يجيب فايربيز،
+            // فلا تنتظر الشاشة مستمعاً قد يتأخر أو يفشل
+            .onStart { emit(DataWithMetadata(emptyList<HomeSection>(), true)) }
             .onEach { w ->
                 ErrorReporter.noteData(
                     "sections[$pageLocation] n=${w.data.size} cache=${w.isFromCache}"
@@ -1470,7 +1501,9 @@ class ContentRepository private constructor() {
             val ordered = merged.sortedBy { it.positionIndex }
             val manualKeys = ordered.filter { it.contentType == "manual" }
                 .flatMap { it.selectedContentIds }
-            val extras = fetchMissingContent(manualKeys, allContent, isAdmin)
+            val extras = withTimeoutOrNull(FETCH_EXTRAS_TIMEOUT_MS) {
+                fetchMissingContent(manualKeys, allContent, isAdmin)
+            } ?: emptyMap()
             val resolved = resolveCarouselsLocally(pageKey, ordered, allContent, extras)
             DataWithMetadata(resolved, isFromCache)
         }.distinctUntilChanged()
@@ -2045,7 +2078,9 @@ class ContentRepository private constructor() {
             }
 
             val keys = pinnedItems.map { it.safeContentId }
-            val extras = fetchMissingContent(keys, allContent, isAdmin)
+            val extras = withTimeoutOrNull(FETCH_EXTRAS_TIMEOUT_MS) {
+                fetchMissingContent(keys, allContent, isAdmin)
+            } ?: emptyMap()
             val resolved = pinnedItems.mapNotNull { pinned ->
                 val content = findContent(allContent, pinned.safeContentId)
                     ?: extras[pinned.safeContentId]
@@ -2063,12 +2098,14 @@ class ContentRepository private constructor() {
         // وثيقتا الإعدادات هنا كانتا تُسقطان combine الـtop10 كله بالفشل نفسه
         val siteFlow = firestore.collection("settings").document("site")
             .addDocumentSnapshotListenerFlow<SiteSettings>()
+            .onStart { emit(DataWithMetadata<SiteSettings?>(null, true)) }
             .catch { e ->
                 Diagnostics.error("top10", "settings/site: ${e.javaClass.name}: ${e.message}")
                 emit(DataWithMetadata<SiteSettings?>(null, false))
             }
         val top10Flow = firestore.collection("settings").document("top10")
             .addDocumentSnapshotListenerFlow<Top10Document>()
+            .onStart { emit(DataWithMetadata<Top10Document?>(null, true)) }
             .catch { e ->
                 Diagnostics.error("top10", "settings/top10: ${e.javaClass.name}: ${e.message}")
                 emit(DataWithMetadata<Top10Document?>(null, false))
@@ -2086,7 +2123,9 @@ class ContentRepository private constructor() {
             }
 
             val ids = top10Doc?.getItemsForPage(epk)?.map { it.safeContentId } ?: emptyList()
-            val extras = fetchMissingContent(ids, allContent, isAdmin)
+            val extras = withTimeoutOrNull(FETCH_EXTRAS_TIMEOUT_MS) {
+                fetchMissingContent(ids, allContent, isAdmin)
+            } ?: emptyMap()
             val resolved = ids.mapNotNull { id ->
                 (findContent(allContent, id) ?: extras[id])?.applyLatestSeasonData()
             }.take(10)
@@ -2166,7 +2205,9 @@ class ContentRepository private constructor() {
 
     suspend fun fetchEpisodes(seriesId: String, isAdmin: Boolean = false): List<Episode> {
         val snap = firestore.collection("episodes").whereEqualTo("seriesId", seriesId).orderBy("episodeNumber", Query.Direction.ASCENDING).get().await()
-        return snap.documents.mapNotNull { it.toObject(Episode::class.java)?.apply { id = it.id } }.filter { it.shouldDisplay(isAdmin) }
+        return snap.documents.mapNotNull { doc ->
+            runCatching { doc.toObject(Episode::class.java)?.apply { id = doc.id } }.getOrNull()
+        }.filter { it.shouldDisplay(isAdmin) }
     }
 
     suspend fun fetchEpisodeById(id: String, isAdmin: Boolean = false): Episode? {
@@ -2177,7 +2218,10 @@ class ContentRepository private constructor() {
     fun getEpisodesFlow(seriesId: String, isAdmin: Boolean = false): Flow<List<Episode>> = callbackFlow {
         val listener = firestore.collection("episodes").whereEqualTo("seriesId", seriesId).orderBy("episodeNumber", Query.Direction.ASCENDING)
             .addSnapshotListener { snapshot, _ ->
-                val list = snapshot?.documents?.mapNotNull { it.toObject(Episode::class.java)?.apply { id = it.id } }?.filter { it.shouldDisplay(isAdmin) } ?: emptyList()
+                // وثيقة بحقل سيئ النوع كانت تُسقط التطبيق من داخل المستمع
+                val list = snapshot?.documents?.mapNotNull { doc ->
+                    runCatching { doc.toObject(Episode::class.java)?.apply { id = doc.id } }.getOrNull()
+                }?.filter { it.shouldDisplay(isAdmin) } ?: emptyList()
                 if (list.isNotEmpty()) {
                     episodesMemoryCache[seriesId] = list
                 }
@@ -2200,14 +2244,19 @@ class ContentRepository private constructor() {
     suspend fun fetchPeopleByNames(names: List<String>): List<Person> {
         if (names.isEmpty()) return emptyList()
         val snap = firestore.collection("people").whereIn("name", names.take(30)).get().await()
-        return snap.documents.mapNotNull { it.toObject(Person::class.java)?.apply { id = it.id } }
+        return snap.documents.mapNotNull { doc ->
+            runCatching { doc.toObject(Person::class.java)?.apply { id = doc.id } }.getOrNull()
+        }
     }
 
     fun getSimilarContentFlow(categories: List<String>, currentId: String, limit: Int = 12, isAdmin: Boolean = false): Flow<List<Content>> = callbackFlow {
-        if (categories.isEmpty()) { trySend(emptyList()); return@callbackFlow }
+        if (categories.isEmpty()) { trySend(emptyList()); close(); return@callbackFlow }
         val listener = firestore.collection("content").whereArrayContainsAny("categories", categories.take(10)).limit(limit.toLong() + 5)
             .addSnapshotListener { snapshot, _ ->
-                trySend(snapshot?.documents?.mapNotNull { it.toObject(Content::class.java)?.apply { id = it.id } }?.filter { it.safeId != currentId && it.shouldDisplay(isAdmin) }?.take(limit) ?: emptyList())
+                val list = snapshot?.documents?.mapNotNull { doc ->
+                    runCatching { doc.toObject(Content::class.java)?.apply { id = doc.id } }.getOrNull()
+                }?.filter { it.safeId != currentId && it.shouldDisplay(isAdmin) }?.take(limit) ?: emptyList()
+                trySend(list)
             }
         awaitClose { listener.remove() }
     }
@@ -2269,9 +2318,11 @@ class ContentRepository private constructor() {
         val watchlistRef = profileWatchlist(userId, profileId)
             .document(content.safeId)
 
-        val doc = watchlistRef.get().await()
+        val doc = withTimeoutOrNull(WRITE_TIMEOUT_MS) { watchlistRef.get().await() }
+            ?: throw Exception("watchlist read timed out")
         if (doc.exists()) {
-            watchlistRef.delete().await()
+            withTimeoutOrNull(WRITE_TIMEOUT_MS) { watchlistRef.delete().await() }
+                ?: throw Exception("watchlist delete timed out")
         } else {
             // Save a minimal version of content to Firestore
             val data = hashMapOf(
@@ -2282,7 +2333,8 @@ class ContentRepository private constructor() {
                 "categories" to content.categories,
                 "addedAt" to com.google.firebase.Timestamp.now()
             )
-            watchlistRef.set(data).await()
+            withTimeoutOrNull(WRITE_TIMEOUT_MS) { watchlistRef.set(data).await() }
+                ?: throw Exception("watchlist write timed out")
         }
         Result.success(Unit)
     } catch (e: Exception) {
@@ -2356,10 +2408,12 @@ class ContentRepository private constructor() {
     /** إزالة صريحة بالمعرّف — لا تحتاج وثيقة كاملة. */
     suspend fun removeFromWatchlist(userId: String, profileId: String, contentId: String): Result<Unit> = try {
         if (userId.isEmpty() || profileId.isEmpty()) throw Exception("User or profile not selected")
-        profileWatchlist(userId, profileId)
-            .document(contentId)
-            .delete()
-            .await()
+        withTimeoutOrNull(WRITE_TIMEOUT_MS) {
+            profileWatchlist(userId, profileId)
+                .document(contentId)
+                .delete()
+                .await()
+        } ?: throw Exception("watchlist delete timed out")
         Result.success(Unit)
     } catch (e: Exception) {
         android.util.Log.e("ContentRepository", "Error removing from watchlist: ${e.message}")
@@ -2369,7 +2423,11 @@ class ContentRepository private constructor() {
     /**
      * Listens to the user's watchlist from Firestore in real-time.
      */
-    fun getWatchlistFlow(userId: String, profileId: String): Flow<List<Content>> = callbackFlow {
+    fun getWatchlistFlow(
+        userId: String,
+        profileId: String,
+        failOnError: Boolean = false
+    ): Flow<List<Content>> = callbackFlow {
         if (userId.isEmpty() || profileId.isEmpty()) {
             trySend(emptyList())
             close()
@@ -2381,12 +2439,14 @@ class ContentRepository private constructor() {
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
                     android.util.Log.e("ContentRepository", "Watchlist listener error: ${error.message}")
-                    trySend(emptyList())
+                    // فشل المستمع ليس «قائمة فارغة»: من يحتاج التمييز (المزامنة)
+                    // يطلب الخطأ صريحاً بدل أن يقرأ الفراغ ويظنه الحقيقة
+                    if (failOnError) close(error) else trySend(emptyList())
                     return@addSnapshotListener
                 }
-                
+
                 val list = snapshot?.documents?.mapNotNull { doc ->
-                    doc.toObject(Content::class.java)?.apply { id = doc.id }
+                    runCatching { doc.toObject(Content::class.java)?.apply { id = doc.id } }.getOrNull()
                 } ?: emptyList()
                 
                 trySend(list)
@@ -2435,9 +2495,11 @@ class ContentRepository private constructor() {
                 "setupCompleted" to false,
                 "createdAt" to com.google.firebase.Timestamp.now()
             )
-            firestore.collection("users").document(uid)
-                .set(data, com.google.firebase.firestore.SetOptions.merge())
-                .await()
+            withTimeoutOrNull(WRITE_TIMEOUT_MS) {
+                firestore.collection("users").document(uid)
+                    .set(data, com.google.firebase.firestore.SetOptions.merge())
+                    .await()
+            } ?: throw Exception("profile write timed out")
             true
         } catch (e: Exception) {
             android.util.Log.e("ContentRepository", "createUserProfile failed: ${e.message}")
@@ -2450,12 +2512,14 @@ class ContentRepository private constructor() {
         if (uid.isEmpty()) {
             false
         } else {
-            firestore.collection("users").document(uid)
-                .set(
-                    hashMapOf<String, Any>("setupCompleted" to completed),
-                    com.google.firebase.firestore.SetOptions.merge()
-                )
-                .await()
+            withTimeoutOrNull(WRITE_TIMEOUT_MS) {
+                firestore.collection("users").document(uid)
+                    .set(
+                        hashMapOf<String, Any>("setupCompleted" to completed),
+                        com.google.firebase.firestore.SetOptions.merge()
+                    )
+                    .await()
+            } ?: throw Exception("setupCompleted write timed out")
             true
         }
     } catch (e: Exception) {
@@ -2482,9 +2546,11 @@ class ContentRepository private constructor() {
                 "email" to email,
                 "lastUpdated" to com.google.firebase.Timestamp.now()
             )
-            firestore.collection("users").document(uid)
-                .set(data, com.google.firebase.firestore.SetOptions.merge())
-                .await()
+            withTimeoutOrNull(WRITE_TIMEOUT_MS) {
+                firestore.collection("users").document(uid)
+                    .set(data, com.google.firebase.firestore.SetOptions.merge())
+                    .await()
+            } ?: throw Exception("profile update timed out")
             true
         } catch (e: Exception) {
             android.util.Log.e("ContentRepository", "updateUserProfile failed: ${e.message}")
@@ -2508,7 +2574,8 @@ class ContentRepository private constructor() {
         )
         request.userId?.let { data["userId"] = it }
         request.userEmail?.let { data["userEmail"] = it }
-        firestore.collection("requests").add(data).await()
+        withTimeoutOrNull(WRITE_TIMEOUT_MS) { firestore.collection("requests").add(data).await() }
+            ?: throw Exception("request write timed out")
         Result.success(Unit)
     } catch (e: Exception) {
         android.util.Log.e("ContentRepository", "submitContentRequest failed: ${e.message}")
@@ -2544,7 +2611,8 @@ class ContentRepository private constructor() {
             data["readableEpisode"] = readableFormat
             data["fullReportTitle"] = "${report.contentTitle} - $readableFormat"
         }
-        firestore.collection("reports").add(data).await()
+        withTimeoutOrNull(WRITE_TIMEOUT_MS) { firestore.collection("reports").add(data).await() }
+            ?: throw Exception("report write timed out")
         Result.success(Unit)
     } catch (e: Exception) {
         android.util.Log.e("ContentRepository", "submitContentReport failed: ${e.message}")

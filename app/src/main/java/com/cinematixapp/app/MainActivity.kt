@@ -131,6 +131,16 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
+/**
+ * مقطع مسار لا يكون فارغاً أبداً.
+ *
+ * `view_all/عنوان//?…` مقطعان فارغان يصنعان `//` فلا يطابق المسار أي وجهة،
+ * والصفوف المدمجة مثل «أحدث الإضافات» بلا نوع ولا تصنيف أصلاً. البديل حرف
+ * واحد يُقرأ في الوجهة كـ«بلا نوع» بدل أن يفشل التنقّل بصمت.
+ */
+private fun routeSegment(value: String?): String =
+    Uri.encode(value?.takeIf { it.isNotBlank() } ?: "_")
+
 class MainActivity : ComponentActivity() {
 
     // متغير لتتبع ما إذا كان المشغل قيد العرض حالياً
@@ -158,11 +168,25 @@ class MainActivity : ComponentActivity() {
         // مسار الفتح لا ينتظر الشبكة: الكتالوج مقروء من القرص في ContentRepository،
         // والتحديث يبدأ بعد أول رسم للشاشة.
         lifecycleScope.launch(Dispatchers.IO) {
-            homeViewModel.setPreferencesManager(PreferencesManager.getInstance(applicationContext))
-            homeViewModel.checkConnectivity(applicationContext)
+            // بلا معالج استثناءات في هذا النطاق، أي خطأ هنا يقتل العملية.
+            // كل نداء معزول، وفشله لا يمنع البقية
+            try {
+                homeViewModel.setPreferencesManager(PreferencesManager.getInstance(applicationContext))
+            } catch (e: Exception) {
+                Log.e("MainActivity", "setPreferencesManager failed: ${e.message}")
+            }
+            try {
+                homeViewModel.checkConnectivity(applicationContext)
+            } catch (e: Exception) {
+                Log.e("MainActivity", "checkConnectivity failed: ${e.message}")
+            }
             isInitialDataLoaded = true
             Log.d("MainActivity", "Start path ready (local data only)")
-            homeViewModel.prefetchAll(applicationContext)
+            try {
+                homeViewModel.prefetchAll(applicationContext)
+            } catch (e: Exception) {
+                Log.e("MainActivity", "prefetchAll failed: ${e.message}")
+            }
         }
 
         if (savedInstanceState == null) {
@@ -283,7 +307,10 @@ fun CinematixApp(
     var hasVideoStarted by remember { mutableStateOf(false) }
 
     val connectivityObserver = remember { NetworkConnectivityObserver(context) }
-    val networkStatus by connectivityObserver.observe().collectAsState(
+    // observe() تبني تدفقاً جديداً في كل تركيب، وكل تدفق يسجّل مراقب شبكة
+    // جديداً عند جمعه: يُثبَّت مرة واحدة
+    val networkStatusFlow = remember(connectivityObserver) { connectivityObserver.observe() }
+    val networkStatus by networkStatusFlow.collectAsState(
         initial = ConnectivityObserver.Status.Available
     )
 
@@ -313,6 +340,9 @@ fun CinematixApp(
             delay(10.seconds) // زيادة المهلة لتجنب الإغلاق المبكر في الأجهزة الضعيفة
             if (showSplash && !hasVideoStarted) {
                 Log.w("CinematixApp", "Splash safety timeout reached, finishing splash قسرياً")
+                // شرط إبقاء شاشة النظام هو !isVideoReady، ولم يكن يُضبط هنا
+                // إطلاقاً: المهلة كانت تُخفي شاشة التطبيق ويبقى النظام ممسكاً
+                onVideoReady()
                 showSplash = false
                 if (isFirstLaunch) {
                     showOnboarding = true
@@ -383,10 +413,22 @@ fun CinematixApp(
                     }
                 }
 
+                // إشعار يفتح التطبيق بارداً كان ينادي navigate قبل أن يمتلك
+                // الـNavController رسمه، فيرمي استثناءً ويُفقد الفتح
+                withTimeoutOrNull(3_000) {
+                    while (navController.currentDestination == null) delay(50)
+                }
+                if (navController.currentDestination == null) {
+                    Log.w("MainActivity", "Deep link dropped: navigation graph not ready")
+                    onDeepLinkConsumed()
+                    return@LaunchedEffect
+                }
                 navController.navigate(route) {
                     popUpTo("home") { saveState = true }
                     launchSingleTop = true
-                    restoreState = true
+                    // استعادة حالة قديمة لوجهة تفاصيل كانت تُظهر شاشة سابقة
+                    // بدل المحتوى المطلوب
+                    restoreState = false
                 }
                 onDeepLinkConsumed()
             }
@@ -484,7 +526,9 @@ fun CinematixApp(
                 if (config.isMaintenance) {
                     if (currentRoute != "maintenance") {
                         navController.navigate("maintenance") {
-                            popUpTo(0) { inclusive = true }
+                            // popUpTo(0) كان يزيل الرئيسية أيضاً، فيبقى المكدس
+                            // بلا نقطة بداية ولا يعمل بعدها أي تنقّل
+                            popUpTo("maintenance") { inclusive = true }
                             launchSingleTop = true
                         }
                     }
@@ -660,7 +704,7 @@ fun CinematixApp(
                                     onItemClick = { id, type ->
                                         if (id.isNotEmpty()) {
                                             val encodedId = Uri.encode(id)
-                                            val encodedType = Uri.encode(type)
+                                            val encodedType = routeSegment(type)
                                             navController.navigate("details_screen/$encodedId?contentType=$encodedType") {
                                                 launchSingleTop = true
                                             }
@@ -669,7 +713,7 @@ fun CinematixApp(
                                     onDetailsClick = { id, type ->
                                         if (id.isNotEmpty()) {
                                             val encodedId = Uri.encode(id)
-                                            val encodedType = Uri.encode(type)
+                                            val encodedType = routeSegment(type)
                                             navController.navigate("details_screen/$encodedId?contentType=$encodedType") {
                                                 launchSingleTop = true
                                             }
@@ -686,8 +730,8 @@ fun CinematixApp(
                                     onViewAllClick = { title, type, category, kids, ramadan, showBadge, items, sourceType, contentType, selectedContentIds ->
                                         homeViewModel.setSelectedSectionItems(items)
                                         val encodedTitle = Uri.encode(title)
-                                        val encodedType = Uri.encode(type)
-                                        val encodedCategory = Uri.encode(category)
+                                        val encodedType = routeSegment(type)
+                                        val encodedCategory = routeSegment(category)
                                         val encodedSourceType = Uri.encode(sourceType ?: "latest")
                                         val encodedContentType = Uri.encode(contentType ?: "automatic")
                                         val encodedIds = Uri.encode(if (!selectedContentIds.isNullOrEmpty()) selectedContentIds.joinToString(",") else "none")
@@ -711,7 +755,7 @@ fun CinematixApp(
                                     onItemClick = { id, type ->
                                         if (id.isNotEmpty()) {
                                             val encodedId = Uri.encode(id)
-                                            val encodedType = Uri.encode(type)
+                                            val encodedType = routeSegment(type)
                                             navController.navigate("details_screen/$encodedId?contentType=$encodedType") {
                                                 launchSingleTop = true
                                             }
@@ -728,7 +772,7 @@ fun CinematixApp(
                                     onDetailsClick = { id, type ->
                                         if (id.isNotEmpty()) {
                                             val encodedId = Uri.encode(id)
-                                            val encodedType = Uri.encode(type)
+                                            val encodedType = routeSegment(type)
                                             navController.navigate("details_screen/$encodedId?contentType=$encodedType") {
                                                 launchSingleTop = true
                                             }
@@ -737,8 +781,8 @@ fun CinematixApp(
                                     onViewAllClick = { title, type, category, kids, ramadan, showBadge, items, sourceType, contentType, selectedContentIds ->
                                         homeViewModel.setSelectedSectionItems(items)
                                         val encodedTitle = Uri.encode(title)
-                                        val encodedType = Uri.encode(type)
-                                        val encodedCategory = Uri.encode(category)
+                                        val encodedType = routeSegment(type)
+                                        val encodedCategory = routeSegment(category)
                                         val encodedSourceType = Uri.encode(sourceType ?: "latest")
                                         val encodedContentType = Uri.encode(contentType ?: "automatic")
                                         val encodedIds = Uri.encode(if (!selectedContentIds.isNullOrEmpty()) selectedContentIds.joinToString(",") else "none")
@@ -763,7 +807,7 @@ fun CinematixApp(
                                     onItemClick = { id, type ->
                                         if (id.isNotEmpty()) {
                                             val encodedId = Uri.encode(id)
-                                            val encodedType = Uri.encode(type)
+                                            val encodedType = routeSegment(type)
                                             navController.navigate("details_screen/$encodedId?contentType=$encodedType") {
                                                 launchSingleTop = true
                                             }
@@ -780,7 +824,7 @@ fun CinematixApp(
                                     onDetailsClick = { id, type ->
                                         if (id.isNotEmpty()) {
                                             val encodedId = Uri.encode(id)
-                                            val encodedType = Uri.encode(type)
+                                            val encodedType = routeSegment(type)
                                             navController.navigate("details_screen/$encodedId?contentType=$encodedType") {
                                                 launchSingleTop = true
                                             }
@@ -789,8 +833,8 @@ fun CinematixApp(
                                     onViewAllClick = { title, type, category, kids, ramadan, showBadge, items, sourceType, contentType, selectedContentIds ->
                                         homeViewModel.setSelectedSectionItems(items)
                                         val encodedTitle = Uri.encode(title)
-                                        val encodedType = Uri.encode(type)
-                                        val encodedCategory = Uri.encode(category)
+                                        val encodedType = routeSegment(type)
+                                        val encodedCategory = routeSegment(category)
                                         val encodedSourceType = Uri.encode(sourceType ?: "latest")
                                         val encodedContentType = Uri.encode(contentType ?: "automatic")
                                         val encodedIds = Uri.encode(if (!selectedContentIds.isNullOrEmpty()) selectedContentIds.joinToString(",") else "none")
@@ -816,7 +860,7 @@ fun CinematixApp(
                                     onItemClick = { id, type ->
                                         if (id.isNotEmpty()) {
                                             val encodedId = Uri.encode(id)
-                                            val encodedType = Uri.encode(type)
+                                            val encodedType = routeSegment(type)
                                             navController.navigate("details_screen/$encodedId?contentType=$encodedType") {
                                                 launchSingleTop = true
                                             }
@@ -839,7 +883,7 @@ fun CinematixApp(
                                     onItemClick = { id, type ->
                                         if (id.isNotEmpty()) {
                                             val encodedId = Uri.encode(id)
-                                            val encodedType = Uri.encode(type)
+                                            val encodedType = routeSegment(type)
                                             navController.navigate("details_screen/$encodedId?contentType=$encodedType") {
                                                 launchSingleTop = true
                                             }
@@ -894,7 +938,7 @@ fun CinematixApp(
                                     },
                                     onItemClick = { id, type ->
                                         val encodedId = Uri.encode(id)
-                                        val encodedType = Uri.encode(type)
+                                        val encodedType = routeSegment(type)
                                         navController.navigate("details_screen/$encodedId?contentType=$encodedType") {
                                             launchSingleTop = true
                                         }
@@ -907,7 +951,7 @@ fun CinematixApp(
                                     },
                                     onDetailsClick = { id, type ->
                                         val encodedId = Uri.encode(id)
-                                        val encodedType = Uri.encode(type)
+                                        val encodedType = routeSegment(type)
                                         navController.navigate("details_screen/$encodedId?contentType=$encodedType") {
                                             launchSingleTop = true
                                         }
@@ -915,8 +959,8 @@ fun CinematixApp(
                                     onViewAllClick = { title, type, category, kids, ramadan, showBadge, items, sourceType, contentType, selectedContentIds ->
                                         homeViewModel.setSelectedSectionItems(items)
                                         val encodedTitle = Uri.encode(title)
-                                        val encodedType = Uri.encode(type)
-                                        val encodedCategory = Uri.encode(category)
+                                        val encodedType = routeSegment(type)
+                                        val encodedCategory = routeSegment(category)
                                         val encodedSourceType = Uri.encode(sourceType ?: "latest")
                                         val encodedContentType = Uri.encode(contentType ?: "automatic")
                                         val encodedIds = Uri.encode(if (!selectedContentIds.isNullOrEmpty()) selectedContentIds.joinToString(",") else "none")
@@ -972,7 +1016,7 @@ fun CinematixApp(
                                     },
                                     onItemClick = { id, type ->
                                         val encodedId = Uri.encode(id)
-                                        val encodedType = Uri.encode(type)
+                                        val encodedType = routeSegment(type)
                                         navController.navigate("details_screen/$encodedId?contentType=$encodedType") {
                                             launchSingleTop = true
                                         }
@@ -985,7 +1029,7 @@ fun CinematixApp(
                                     },
                                     onDetailsClick = { id, type ->
                                         val encodedId = Uri.encode(id)
-                                        val encodedType = Uri.encode(type)
+                                        val encodedType = routeSegment(type)
                                         navController.navigate("details_screen/$encodedId?contentType=$encodedType") {
                                             launchSingleTop = true
                                         }
@@ -993,8 +1037,8 @@ fun CinematixApp(
                                     onViewAllClick = { title, type, category, kids, ramadan, showBadge, items, sourceType, contentType, selectedContentIds ->
                                         homeViewModel.setSelectedSectionItems(items)
                                         val encodedTitle = Uri.encode(title)
-                                        val encodedType = Uri.encode(type)
-                                        val encodedCategory = Uri.encode(category)
+                                        val encodedType = routeSegment(type)
+                                        val encodedCategory = routeSegment(category)
                                         val encodedSourceType = Uri.encode(sourceType ?: "latest")
                                         val encodedContentType = Uri.encode(contentType ?: "automatic")
                                         val encodedIds = Uri.encode(if (!selectedContentIds.isNullOrEmpty()) selectedContentIds.joinToString(",") else "none")
@@ -1018,7 +1062,7 @@ fun CinematixApp(
                                     },
                                     onItemClick = { id, type ->
                                         val encodedId = Uri.encode(id)
-                                        val encodedType = Uri.encode(type)
+                                        val encodedType = routeSegment(type)
                                         navController.navigate("details_screen/$encodedId?contentType=$encodedType") {
                                             launchSingleTop = true
                                         }
@@ -1031,7 +1075,7 @@ fun CinematixApp(
                                     },
                                     onDetailsClick = { id, type ->
                                         val encodedId = Uri.encode(id)
-                                        val encodedType = Uri.encode(type)
+                                        val encodedType = routeSegment(type)
                                         navController.navigate("details_screen/$encodedId?contentType=$encodedType") {
                                             launchSingleTop = true
                                         }
@@ -1039,8 +1083,8 @@ fun CinematixApp(
                                     onViewAllClick = { title, type, category, kids, ramadan, showBadge, items, sourceType, contentType, selectedContentIds ->
                                         homeViewModel.setSelectedSectionItems(items)
                                         val encodedTitle = Uri.encode(title)
-                                        val encodedType = Uri.encode(type)
-                                        val encodedCategory = Uri.encode(category)
+                                        val encodedType = routeSegment(type)
+                                        val encodedCategory = routeSegment(category)
                                         val encodedSourceType = Uri.encode(sourceType ?: "latest")
                                         val encodedContentType = Uri.encode(contentType ?: "automatic")
                                         val encodedIds = Uri.encode(if (!selectedContentIds.isNullOrEmpty()) selectedContentIds.joinToString(",") else "none")
@@ -1056,7 +1100,7 @@ fun CinematixApp(
                                     onBack = { navController.popBackStack() },
                                     onItemClick = { id, type ->
                                         val encodedId = Uri.encode(id)
-                                        val encodedType = Uri.encode(type)
+                                        val encodedType = routeSegment(type)
                                         navController.navigate("details_screen/$encodedId?contentType=$encodedType") {
                                             launchSingleTop = true
                                         }
@@ -1253,7 +1297,7 @@ fun CinematixApp(
                                     onBackClick = { navController.popBackStack() },
                                     onContentClick = { id, type ->
                                         val encodedId = Uri.encode(id)
-                                        val encodedType = Uri.encode(type)
+                                        val encodedType = routeSegment(type)
                                         navController.navigate("details_screen/$encodedId?contentType=$encodedType")
                                     },
                                     onPlayClick = { id, type, url, isResume, _ ->
@@ -1357,12 +1401,13 @@ fun CinematixApp(
                     onRetry = {
                         if (connectivityObserver.isCurrentlyConnected()) {
                             val disconnectionDurationSeconds = (System.currentTimeMillis() - lastDisconnectTime) / 1000
+                            // بعد خمس دقائق كان الزر يجلب البيانات ولا يغلق
+                            // الشاشة، فيبدو كأنه لا يفعل شيئاً
                             if (disconnectionDurationSeconds > 300) {
                                 homeViewModel.prefetchAll(context)
-                            } else {
-                                showNoInternetScreen = false
-                                lastDisconnectTime = 0L
                             }
+                            showNoInternetScreen = false
+                            lastDisconnectTime = 0L
                         }
                     }
                 )
@@ -1419,7 +1464,8 @@ fun CinematixApp(
                 )
             }
 
-            // لوحة التشخيص: حبّة صغيرة، وتفتح نصّ طبقة البيانات كاملاً
+            // لوحة التشخيص: بلا زر ظاهر. تُفتح عند فشل الكتالوج بلا شيء
+            // يُعرض، أو بضغطة مطوّلة على عنوان الرئيسية
             DiagnosticsOverlay(modifier = Modifier.align(Alignment.TopStart))
 
             // آخر عنصر في الجذر: يعلو كل شيء، ولا يحجب اللمس إلا على نفسه
@@ -1532,6 +1578,14 @@ fun SplashVideoPlayer(
                 if (playbackState == Player.STATE_ENDED) {
                     onVideoEnd()
                 }
+            }
+
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                Log.e("CinematixApp", "Splash player error: ${error.message}")
+                // خطأ بعد أول إطار لا يبلغ STATE_ENDED أبداً، فتبقى شاشة
+                // البداية معلّقة: الخطأ يُعامل كنه��ية الفيديو
+                onVideoReady()
+                onVideoEnd()
             }
         }
 

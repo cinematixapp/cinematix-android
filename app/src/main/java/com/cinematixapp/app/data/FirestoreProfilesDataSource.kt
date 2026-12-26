@@ -4,6 +4,7 @@ import com.google.firebase.Timestamp
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Date
 
 /**
@@ -20,6 +21,11 @@ import java.util.Date
 class FirestoreProfilesDataSource(
     private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance()
 ) : ProfilesDataSource {
+
+    private companion object {
+        /** سقف كتابة واحدة: بعدها تُعدّ فاشلة بدل أن تعلّق الواجهة */
+        const val WRITE_TIMEOUT_MS = 10_000L
+    }
 
     private fun profilesCollection(uid: String) =
         firestore.collection("users_data").document(uid).collection("profiles")
@@ -91,7 +97,9 @@ class FirestoreProfilesDataSource(
     override suspend fun createProfile(uid: String, profile: ViewingProfile): Result<ViewingProfile> = try {
         val reference = profilesCollection(uid).document()
         val created = profile.copy(id = reference.id)
-        reference.set(toDocument(created)).await()
+        // await() لا ينتهي بلا شبكة، فيبقى دوّار الحفظ يدور بلا نهاية
+        withTimeoutOrNull(WRITE_TIMEOUT_MS) { reference.set(toDocument(created)).await() }
+            ?: throw IllegalStateException("profile write timed out")
         Result.success(created)
     } catch (e: Exception) {
         Result.failure(e)
@@ -100,7 +108,9 @@ class FirestoreProfilesDataSource(
     override suspend fun updateProfile(uid: String, profile: ViewingProfile): Result<Unit> = try {
         if (profile.id.isEmpty()) throw IllegalArgumentException("profile-id-missing")
         // كتابة كاملة بلا merge: القاعدة ترفض أي تعديل ينقصه أحد الحقول الثلاثة
-        profilesCollection(uid).document(profile.id).set(toDocument(profile)).await()
+        withTimeoutOrNull(WRITE_TIMEOUT_MS) {
+            profilesCollection(uid).document(profile.id).set(toDocument(profile)).await()
+        } ?: throw IllegalStateException("profile update timed out")
         Result.success(Unit)
     } catch (e: Exception) {
         Result.failure(e)
@@ -108,7 +118,9 @@ class FirestoreProfilesDataSource(
 
     override suspend fun deleteProfile(uid: String, profileId: String): Result<Unit> = try {
         if (profileId.isEmpty()) throw IllegalArgumentException("profile-id-missing")
-        profilesCollection(uid).document(profileId).delete().await()
+        withTimeoutOrNull(WRITE_TIMEOUT_MS) {
+            profilesCollection(uid).document(profileId).delete().await()
+        } ?: throw IllegalStateException("profile delete timed out")
         Result.success(Unit)
     } catch (e: Exception) {
         Result.failure(e)

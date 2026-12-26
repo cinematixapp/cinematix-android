@@ -46,6 +46,8 @@ fun DiagnosticsOverlay(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     LaunchedEffect(Unit) { Diagnostics.attach(context) }
     var open by remember { mutableStateOf(false) }
+    val openRequest by Diagnostics.openRequest.collectAsState()
+    LaunchedEffect(openRequest) { if (openRequest > 0) open = true }
     var copied by remember { mutableStateOf(false) }
     var saved by remember { mutableStateOf(false) }
     // السجل يتغيّر مع كل انبعاث؛ ونبضة كل ثانية تُحرّك «قبل كم»
@@ -60,20 +62,9 @@ fun DiagnosticsOverlay(modifier: Modifier = Modifier) {
     val clipboard = LocalClipboardManager.current
     val text = remember(lines, tick, open) { Diagnostics.report(context) }
 
-    if (!open) {
-        Surface(
-            color = Color(0x99101014),
-            contentColor = Color(0xFFB9C4D0),
-            shape = RoundedCornerShape(10.dp),
-            modifier = modifier
-                .padding(start = 6.dp, top = 6.dp)
-        ) {
-            TextButton(onClick = { open = true }) {
-                Text(text = "تشخيص", fontSize = 11.sp, color = Color(0xFFB9C4D0))
-            }
-        }
-        return
-    }
+    // لا حبّة ظاهرة على الشاشة: اللوحة تُفتح بطلب — فشلٌ نهائي بلا شيء
+    // يُعرض — أو بضغطة مطوّلة على عنوان الرئيسية
+    if (!open) return
 
     Box(
         modifier = modifier

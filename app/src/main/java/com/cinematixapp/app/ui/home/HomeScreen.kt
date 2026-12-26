@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.cinematixapp.app.data.Diagnostics
 import com.cinematixapp.app.data.UiState
 import com.cinematixapp.app.data.YouTubeStreams
 import com.cinematixapp.app.ui.theme.*
@@ -79,6 +80,13 @@ fun HomeScreen(
     val catalogEmpty by viewModel.catalogEmpty.collectAsStateWithLifecycle()
     val pageKey by viewModel.pageKey.collectAsStateWithLifecycle()
     val watchHistory by viewModel.watchHistory.collectAsStateWithLifecycle()
+
+    // فشلٌ نهائي بلا شيء يُعرض: تفتح اللوحة نفسها مع بطاقة الفشل، مرة واحدة
+    // لكل انتقال. الكتالوج الفارغ ليس فشلاً، فلا يفتحها.
+    val failedWithNothingToShow = catalogFailed && dynamicSections.isEmpty()
+    LaunchedEffect(failedWithNothingToShow) {
+        if (failedWithNothingToShow) Diagnostics.requestOpen()
+    }
 
     // Refresh watch history when screen is resumed
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
@@ -227,7 +235,8 @@ fun HomeScreen(
             CinematixHeader(
                 onMenuClick = onMenuClick,
                 onSearchClick = { onNavigate("search") },
-                scrollState = listState
+                scrollState = listState,
+                onTitleLongPress = { Diagnostics.requestOpen() }
             )
 
             // إعلانات الانطلاق (تم نقل المنطق لملف مستقل لسهولة التعديل)

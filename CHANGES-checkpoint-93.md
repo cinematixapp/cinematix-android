@@ -210,3 +210,38 @@ if (route == startRoute) {
 ### هـ. الفشل العارض لم يكن يجرّب وثيقة فايربيز
 من المحاولة الثالثة، الفشل العارض في سوبابيز يجرّب وثيقة الحمولة في فايربيز
 أيضاً — قراءة واحدة لا ٦٢٩ — وإن أعطت غياباً قاطعاً نزل المسار إلى المستمع.
+
+## ١٤. قائمة المراجعة الثانية كاملة
+
+| # | ما تغيّر | الملف والسطر |
+|---|---|---|
+| ١ | لم أجد عطلاً في `doc.id` بهذه الشجرة. وحّدت الموضعين الهشّين اللذين كانا يقرآن `it.id` داخل `apply` | `ContentRepository.kt:2208` و`2245` |
+| ٢ | `smartDuration` getter لا `by lazy` (منع تسلسل `Lazy` في الكاش) | `ContentModels.kt:392` |
+| ٣ | العمر وانحراف الساعة لا يرفضان الحمولة، بل `stale` | `SupabaseCatalogPayload.kt` (`parse`) |
+| ٤ | بعد ثلاث محاولات عارضة تُجرَّب وثيقة فايربيز | `ContentRepository.kt` (`loadCatalogOnce`) |
+| ٥ | `ON_START` لا يُلغي محاولة قائمة | `ContentRepository.kt` (`startCatalogAttempt`) |
+| ٦ | انبعاث أولي فوري لتدفقات الأقسام والبطل والعشرة، وسقف ٧٠٠ms لـ`fetchMissingContent` داخل combine | `ContentRepository.kt:1365، 1469، 1504، 2081، 2101، 2108، 2126` |
+| ٧ | المراقب يُسلَّح دائماً، ولقطة الكاش تُعرض إن لم يُعرض شيء | `ContentRepository.kt` (`armListenerWatchdog`، `attachContentListener`) |
+| ٨ | كروت سوبابيز تدخل `contentMemoryCache` عند الخدمة والتحديث | `ContentRepository.kt:769` و`1099` |
+| ٩ | مهلة البداية تنادي `onVideoReady()`، وخطأ المشغل يُعامل كنهاية | `MainActivity.kt:345` و`SplashVideoPlayer` |
+| ١٠ | لا كتابة لملفات فارغة | `ProfileRepository.kt:193` |
+| ١١ | خيط ثانٍ لتحديث القائمة، والتنزيل على خيطه | `DownloadsRepository.kt` (`refreshExecutor`) |
+| ١٢ | مستمع المجموعة لا يُربط إلا بعد غياب قاطع، ويُزال عند النجاح | `ContentRepository.kt` (`payloadAbsent`، `serveCatalog`) |
+| ١٣ | `close()` قبل الخروج من callbackFlow فارغ | `ContentRepository.kt:2225` |
+| ١٤ | `runCatching` حول `toObject` في ثلاثة مستمعات | `ContentRepository.kt` (حلقات، محتوى مشابه، قائمة المشاهدة) |
+| ١٥ | `routeSegment()` يمنع المقاطع الفارغة | `MainActivity.kt:141` و٢٢ موضعاً للنوع و٦ للتصنيف |
+| ١٦ | `popUpTo("maintenance")` بدل `popUpTo(0)` | `MainActivity.kt:531` |
+| ١٧ | المستمع الفاشل يُزال ويُصفَّر | `ContentRepository.kt:486` |
+| ١٨ | سقف ١٠ ثوانٍ لكل كتابة فايربيز | `ContentRepository.kt` (`WRITE_TIMEOUT_MS`) و`FirestoreProfilesDataSource.kt` |
+| ١٩ | فشل المستمع ليس قائمة فارغة، ونتائج الكتابة تُفحص، والدمج بدل الاستبدال | `WatchlistSync.kt` |
+| ٢٠ | رؤوس HLS تُطابق بالمسار، ومنع نسختين متزامنتين | `DownloadsRepository.kt` (`headersFor`، `exportsInFlight`) |
+| ٢١ | `flowOn(Dispatchers.Default)` على تدفقات الكتالوج | `ContentRepository.kt:1350، 1406، 1408` |
+| ٢٢ | تدفق الشبكة مثبَّت بـ`remember` | `MainActivity.kt:312` |
+| ٢٣ | الفتح من إشعار ينتظر الرسم، وبلا استعادة حالة قديمة | `MainActivity.kt:422` |
+| ٢٤ | زر إعادة المحاولة يغلق شاشة الانقطاع دائماً | `MainActivity.kt:373` |
+| ٢٥ | مساواة الكاروسيل تقارن ما يُعرض لا المعرّف وحده | `ContentModels.kt` (`ResolvedCarousel.equals`) |
+| ٢٦ | فحص مزدوج داخل قفل Room | `local/AppDatabase.kt` |
+| ٢٧ | `snapshotCache` و`allContentWithSnapshots` يُملآن من اللقطة | `ContentRepository.kt:540` |
+| ٢٨ | خطأ `fetchContentItemsFromServer` يُسجَّل | `ContentRepository.kt` |
+| ٢٩ | `stopSelf` صريح في `onTimeout` | `CinematixDownloadService.kt` |
+| ٣٠ | كل نداء إقلاع معزول بـtry/catch | `MainActivity.kt:176` |

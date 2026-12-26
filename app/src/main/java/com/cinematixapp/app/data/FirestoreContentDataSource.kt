@@ -108,8 +108,11 @@ class FirestoreContentDataSource(
     override suspend fun removeFromWatchlist(userId: String, profileId: String, contentId: String): Result<Unit> =
         repo.removeFromWatchlist(userId, profileId, contentId)
 
-    override fun getWatchlistFlow(userId: String, profileId: String): Flow<List<Content>> =
-        repo.getWatchlistFlow(userId, profileId)
+    override fun getWatchlistFlow(
+        userId: String,
+        profileId: String,
+        failOnError: Boolean
+    ): Flow<List<Content>> = repo.getWatchlistFlow(userId, profileId, failOnError)
 
     override suspend fun migrateAccountWatchlistToProfile(userId: String, profileId: String): Int =
         repo.migrateAccountWatchlistToProfile(userId, profileId)
