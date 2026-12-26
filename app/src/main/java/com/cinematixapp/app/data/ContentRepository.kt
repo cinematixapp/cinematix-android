@@ -766,7 +766,7 @@ class ContentRepository private constructor() {
         _catalogEmpty.value = payload.cards.isEmpty()
         // الكروت تدخل ذاكرة المحتوى: شاشة التفاصيل تقرأ منها، وبلا هذا كانت
         // تعتمد على فايربيز وحده فتفشل حين يفشل
-        payload.cards.forEach { contentMemoryCache[it.id] = it }
+        payload.cards.forEach { contentMemoryCache[it.safeId] = it }
         _catalog.value = DataWithMetadata(payload.cards, false)
         Diagnostics.emitted(payload.cards.size, false)
         rememberCatalog(payload.cards)
@@ -1096,7 +1096,7 @@ class ContentRepository private constructor() {
         if (fresh.builtAtMs == appliedPayloadBuiltAt) return
         appliedPayloadBuiltAt = fresh.builtAtMs
         val cards = fresh.cards.map { it.toContent() }
-        cards.forEach { contentMemoryCache[it.id] = it }
+        cards.forEach { contentMemoryCache[it.safeId] = it }
         _catalog.value = DataWithMetadata(cards, false)
         rememberCatalog(cards)
         Diagnostics.note("supabase", "payload refreshed in place (${cards.size} items)")
