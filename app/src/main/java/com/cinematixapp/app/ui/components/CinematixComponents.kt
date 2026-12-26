@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -54,6 +55,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.cinematixapp.app.ui.theme.*
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.blur.hazeBlur
 import com.cinematixapp.app.utils.ultraGlassMorphism
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.milliseconds
@@ -595,7 +600,8 @@ fun ErrorState(message: String, onRetry: () -> Unit) {
 @Composable
 fun CinematixBottomNavigation(
     currentRoute: String,
-    onNavigate: (String) -> Unit
+    onNavigate: (String) -> Unit,
+    hazeState: HazeState
 ) {
     val items = listOf(
         Triple("الرئيسية", "home", CinematixIcons.HouseFill to CinematixIcons.House),
@@ -621,32 +627,36 @@ fun CinematixBottomNavigation(
     }
     val bottomInset = 10.dp + (if (gestureInset > 0.dp) gestureInset else 16.dp) * 0.6f
 
-    val selectedIndex = items.indexOfFirst { it.second == currentRoute }.coerceAtLeast(0)
-
-    // المحدد: موضع بنابض، وضغط بنابض آخر. ثوابت الكروان: الموضع 620/40 أثناء
-    // السحب و330/24 عند الاستقرار، والضغط 420/17 نمواً و300/21 انكماشاً.
-    // نسبة التخميد = c / (2 * sqrt(k))، وهي ما تأخذه Compose مكان c
-    var targetPos by remember { mutableFloatStateOf(selectedIndex.toFloat()) }
-    var dragging by remember { mutableStateOf(false) }
-    var pressed by remember { mutableStateOf(false) }
-    val pos = remember { Animatable(selectedIndex.toFloat()) }
-    val press = remember { Animatable(0f) }
-
-    // تبديل من خارج الشريط (رجوع، «شاهد الكل») يحرّك الفقاعة بنابض الاستقرار
-    LaunchedEffect(selectedIndex) {
-        if (!pressed) {
-            targetPos = selectedIndex.toFloat()
-            dragging = false
+    // الكروان: BackdropFilter سيغما 28 على المحورين. RenderEffect يأخذ نصف
+    // قطر بالبكسل وتستخدمه Skia سيغما، فالتحويل 1:1: 28dp. والبلور متاح من
+    // أندرويد ١٢؛ تحته ترسم المكتبة تعبئة شفافة بديلة
+    val blurStyle = remember {
+        HazeBlurStyle {
+            blurRadius(28.dp)
+            noiseFactor(0f)
+            backgroundColor(Color.Transparent)
         }
     }
-    LaunchedEffect(targetPos, dragging) {
-        pos.animateTo(
-            targetPos,
-            spring(
-                stiffness = if (dragging) 620f else 330f,
-                dampingRatio = if (dragging) 0.803f else 0.660f
-            )
-        )
+
+    val selectedIndex = items.indexOfFirst { it.second == currentRoute }.coerceAtLeast(0)
+
+    // المحدد: أثناء وجود الإصبع يُقاد الموضع من المؤشر مباشرة بلا نابض،
+    // والنابض للاستقرار بعد الرفع ولنمو الضغط وحده. الكروان كان يضع نابضاً
+    // 620/40 بين الإصبع والفقاعة، وتأخره 0.77 فتحة في السحب العادي — وهو ما
+    // قُرئ «الفقاعة مش بتتبع صباعي». الضغط: 420/17 نمواً و300/21 انكماشاً،
+    // ونسبة التخميد ζ = c / (2√k)
+    var pressed by remember { mutableStateOf(false) }
+    // تمطيط سائل: سرعة المؤشر نفسها، لا مُكامل نابض
+    var stretch by remember { mutableFloatStateOf(0f) }
+    val pos = remember { Animatable(selectedIndex.toFloat()) }
+    val press = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+
+    // تبديل من خارج الشريط (رجوع، «شاهد الكل») يستقر بنابض الاستقرار
+    LaunchedEffect(selectedIndex) {
+        if (!pressed) {
+            pos.animateTo(selectedIndex.toFloat(), spring(stiffness = 330f, dampingRatio = 0.660f))
+        }
     }
     LaunchedEffect(pressed) {
         press.animateTo(
@@ -661,6 +671,9 @@ fun CinematixBottomNavigation(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
+            // لمسة تبدأ على الكبسولة لا تُسرق بسحب الحافة أو زر الرئيسية:
+            // الكبسولة تبعد 10dp عن الحافة، فهي داخل شريطي إيماءة النظام
+            .systemGestureExclusion()
             .padding(start = 10.dp, end = 10.dp, bottom = bottomInset)
             .height(pressedDiameter),
         // المحاذاة من أعلى اليسار عمداً: الفقاعة تُوضع بإحداثي مطلق، ولو
@@ -669,8 +682,9 @@ fun CinematixBottomNavigation(
     ) {
         val slotW = (maxWidth - innerPad * 2) / items.size
         val p = press.value.coerceIn(0f, 1.2f)
-        val bubbleW = (slotW + 8.dp) + (pressedDiameter - (slotW + 8.dp)) * p
-        val bubbleH = restHeight + (pressedDiameter - restHeight) * p
+        val st = stretch
+        val bubbleW = ((slotW + 8.dp) + (pressedDiameter - (slotW + 8.dp)) * p) * (1f + st)
+        val bubbleH = (restHeight + (pressedDiameter - restHeight) * p) / (1f + st * 0.7f)
         val bubbleRadius = bubbleH / 2
         // في العربية الفتحة صفر على اليمين، وoffset يقيس من اليسار: يُعكس
         val slotLeft = if (isRtl) {
@@ -694,9 +708,10 @@ fun CinematixBottomNavigation(
                     spotColor = Color.Black.copy(alpha = 0.35f)
                 )
                 .clip(RoundedCornerShape(capsuleHeight / 2))
-                // بدل البلور: طبقة داكنة تحمل الصبغة، لأن Compose بلا
-                // BackdropFilter (يُشرح في تقرير هذا الـcheckpoint)
-                .background(Color(0xFF0B1220).copy(alpha = 0.58f))
+                // زجاج حقيقي: الطبقة المسجَّلة من محتوى الصفحات تُبلور هنا
+                .hazeBlur(input = HazeInput.Sources(hazeState), style = blurStyle)
+                // طبقة خفيفة للقراءة، وبديل المكتبة قبل أندرويد ١٢
+                .background(Color(0xFF0B1220).copy(alpha = 0.20f))
                 .background(
                     Brush.verticalGradient(
                         listOf(
@@ -770,34 +785,68 @@ fun CinematixBottomNavigation(
 
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
-                        targetPos = slotAt(down.position.x).let { Math.round(it).toFloat() }
+                        // الموضع من المؤشر مباشرة، بلا نابض بينهما
+                        pos.snapTo(slotAt(down.position.x))
                         pressed = true
-                        dragging = false
+                        stretch = 0f
+                        down.consume()
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        var lastSlot = Math.round(targetPos)
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                            if (!change.pressed) {
-                                change.consume()
-                                break
-                            }
-                            val next = slotAt(change.position.x)
-                            if (next != targetPos) {
-                                targetPos = next
-                                dragging = true
+                        var lastSlot = Math.round(pos.value)
+                        var lastTime = System.nanoTime()
+                        // إلغاء اللمسة (سحب من حافة الشاشة، أو استيلاء حاوية
+                        // أخرى) حالة مستقلة: لا تُثبّت تبويباً ولا تبتلع ما بعدها
+                        var cancelled = false
+                        try {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (change.isConsumed) {
+                                    // غيرنا أخذ الإيماءة: إلغاء لا اختيار
+                                    cancelled = true
+                                    break
+                                }
+                                if (!change.pressed) {
+                                    change.consume()
+                                    break
+                                }
+                                val next = slotAt(change.position.x)
+                                val now = System.nanoTime()
+                                val dt = ((now - lastTime) / 1_000_000_000f).coerceIn(0.001f, 0.1f)
+                                // السرعة من أحداث المؤشر وحدها: وحدات فتحة/ثانية
+                                stretch = (Math.abs(next - pos.value) / dt * 0.05f)
+                                    .coerceIn(0f, 0.28f)
+                                pos.snapTo(next)
+                                lastTime = now
                                 val rounded = Math.round(next)
                                 if (rounded != lastSlot) {
                                     lastSlot = rounded
                                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 }
+                                change.consume()
                             }
-                            change.consume()
+                        } finally {
+                            pressed = false
+                            stretch = 0f
                         }
-                        pressed = false
-                        dragging = false
-                        val landed = Math.round(targetPos).coerceIn(0, items.size - 1)
-                        if (landed != selectedIndex) onNavigate(items[landed].second)
+                        if (cancelled) {
+                            // يعود إلى مكانه الحالي، ولا تبويب
+                            scope.launch {
+                                pos.animateTo(
+                                    selectedIndex.toFloat(),
+                                    spring(stiffness = 330f, dampingRatio = 0.660f)
+                                )
+                            }
+                        } else {
+                            // الاستقرار على أقرب فتحة بنابض الاستقرار
+                            val landed = Math.round(pos.value).coerceIn(0, items.size - 1)
+                            scope.launch {
+                                pos.animateTo(
+                                    landed.toFloat(),
+                                    spring(stiffness = 330f, dampingRatio = 0.660f)
+                                )
+                            }
+                            if (landed != selectedIndex) onNavigate(items[landed].second)
+                        }
                     }
                 },
             verticalAlignment = Alignment.CenterVertically

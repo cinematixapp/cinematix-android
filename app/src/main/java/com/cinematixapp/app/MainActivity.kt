@@ -71,6 +71,8 @@ import com.cinematixapp.app.ui.auth.LoginScreen
 import com.cinematixapp.app.ui.auth.SignupScreen
 import com.cinematixapp.app.ui.coming_soon.ComingSoonScreen
 import com.cinematixapp.app.ui.components.CinematixBottomNavigation
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 import com.cinematixapp.app.ui.components.CinematixSideMenu
 import com.cinematixapp.app.ui.components.NoInternetScreen
 import com.cinematixapp.app.ui.details.DetailsScreen
@@ -519,6 +521,10 @@ fun CinematixApp(
                 currentRoute.contains("manage", ignoreCase = true) ||
                 currentRoute.contains("step", ignoreCase = true)
 
+        // مصدر الزجاج: محتوى الصفحات يُسجَّل في طبقة خاصة، والشريط يقرأ منها.
+        // الشريط نفسه خارج المصدر، فلا يمكن أن يرسم نفسه مرتين
+        val hazeState = remember { HazeState() }
+
         val showBottomBar = !isOverlayVisible &&
                 currentRoute in topLevelRoutes &&
                 !isProfileOrSubPage &&
@@ -562,7 +568,9 @@ fun CinematixApp(
                         NavHost(
                             navController = navController,
                             startDestination = "home",
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .hazeSource(hazeState),
                             enterTransition = {
                                 val target = targetState.destination.route
                                 val initial = initialState.destination.route
@@ -1247,7 +1255,8 @@ fun CinematixApp(
                         ) {
                             CinematixBottomNavigation(
                                 currentRoute = currentRoute,
-                                onNavigate = onNavigateToDestination
+                                onNavigate = onNavigateToDestination,
+                                hazeState = hazeState
                             )
                         }
                     }
