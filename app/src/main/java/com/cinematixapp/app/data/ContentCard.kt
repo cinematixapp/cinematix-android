@@ -107,23 +107,33 @@ data class ContentCard(
         /** النسخة التي بُني لها هذا التطبيق. كارت بنسخة أخرى يعني مساراً قديماً. */
         const val PROJECTION_VERSION = 1
 
-        fun fromSnapshot(doc: DocumentSnapshot): ContentCard {
-            fun s(key: String): String = (doc.get(key) as? String)?.trim() ?: ""
-            fun b(key: String): Boolean = doc.getBoolean(key) ?: false
-            fun i(key: String): Int = (doc.get(key) as? Number)?.toInt() ?: 0
+        fun fromSnapshot(doc: DocumentSnapshot): ContentCard =
+            fromData(doc.id, doc.data.orEmpty())
+
+        /**
+         * نفس التحليل، من خريطة جاهزة بدل وثيقة.
+         *
+         * يحتاجه مسار الحمولة الواحدة: الكتالوج كله يصل في وثيقة واحدة، كل
+         * بطاقة فيه خريطة، فتُمرَّر هنا بدل أن تُقرأ وثيقةً وثيقة. الحقول
+         * والقواعد هي نفسها في المسارين، فلا يختلف المعنى بينهما.
+         */
+        fun fromData(documentId: String, data: Map<String, Any?>): ContentCard {
+            fun s(key: String): String = (data[key] as? String)?.trim() ?: ""
+            fun b(key: String): Boolean = data[key] as? Boolean ?: false
+            fun i(key: String): Int = (data[key] as? Number)?.toInt() ?: 0
             fun names(key: String): List<String> =
-                (doc.get(key) as? List<*>)?.mapNotNull { it as? String }?.filter { it.isNotBlank() }
+                (data[key] as? List<*>)?.mapNotNull { it as? String }?.filter { it.isNotBlank() }
                     ?: emptyList()
 
             return ContentCard(
                 v = i("v"),
-                id = s("id").ifEmpty { doc.id },
+                id = s("id").ifEmpty { documentId },
                 slug = s("slug"),
                 tmdbId = s("tmdbId"),
                 title = s("title"),
                 originalTitle = s("originalTitle"),
                 logoUrl = s("logoUrl"),
-                isLogoEnabled = doc.getBoolean("isLogoEnabled") ?: true,
+                isLogoEnabled = data["isLogoEnabled"] as? Boolean ?: true,
                 poster = s("poster"),
                 backdrop = s("backdrop"),
                 horizontalPoster = s("horizontalPoster"),
@@ -142,8 +152,8 @@ data class ContentCard(
                 cast = names("cast"),
                 country = s("country"),
                 releaseYear = i("releaseYear"),
-                rating = (doc.get("rating") as? Number)?.toDouble() ?: 0.0,
-                views = (doc.get("views") as? Number)?.toLong() ?: 0L,
+                rating = (data["rating"] as? Number)?.toDouble() ?: 0.0,
+                views = (data["views"] as? Number)?.toLong() ?: 0L,
                 visibility = s("visibility").ifEmpty { "general" },
                 status = s("status"),
                 isUpcoming = b("isUpcoming"),

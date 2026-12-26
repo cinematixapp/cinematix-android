@@ -23,7 +23,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -65,6 +67,12 @@ class ContentRepository private constructor() {
         // مجموعة الكروت الخفيفة، ومستند الحالة داخلها، ومفتاح التشغيل في Remote Config
         private const val CARDS_COLLECTION = "content_cards"
         private const val CARDS_META_DOC = "_meta"
+
+        // الحمولة الواحدة: الكتالوج كله في وثيقة واحدة، قراءة واحدة لكل إقلاع
+        private const val HOME_PAYLOAD_COLLECTION = "app_status"
+        private const val HOME_PAYLOAD_DOC = "home_payload"
+        private const val PAYLOAD_READ_TIMEOUT_MS = 4000L
+        private const val PAYLOAD_POLL_MS = 5L * 60L * 1000L
         private const val KEY_USE_CARDS = "use_content_cards"
 
         // عمر يُعتبر بعده builtAt نبضةً متوقفة. الكاتب صار كروناً يومياً على
@@ -246,10 +254,26 @@ class ContentRepository private constructor() {
     private var catalogPrefs: android.content.SharedPreferences? = null
 
     /** أي مصدر يغذّي الكتالوج في هذه الجلسة. القرار يُتخذ مرة ولا يُخلط. */
-    private enum class CatalogMode { UNKNOWN, CARDS, LEGACY }
+    private enum class CatalogMode { UNKNOWN, CARDS, LEGACY, PAYLOAD }
 
     @Volatile
     private var catalogMode = CatalogMode.UNKNOWN
+
+    /** أي مسار خدَم الكتالوج فعلاً: يُكتب في اللوج مرة عند كل تغيير. */
+    @Volatile
+    private var servedPath: String? = null
+
+    /** builtAt للحمولة المطبَّقة، ليعرف الاستطلاع هل تغيّرت. */
+    @Volatile
+    private var appliedPayloadBuiltAt = 0L
+
+    private var payloadPollJob: Job? = null
+
+    /** قرارا الإقلاع: هل الكروت مفعّلة، وماذا قرّر التشغيل السابق. */
+    @Volatile
+    private var cardsFlagOn = false
+    @Volatile
+    private var cardsModeStored: Boolean? = null
 
     private data class CardsMeta(
         val schemaVersion: Int,
@@ -382,6 +406,9 @@ class ContentRepository private constructor() {
     }
 
     private fun ensureCatalogListener() {
+        // الحمولة خدَمت الكتالوج: لا مستمع على المجموعة إطلاقاً، وإلا لدفعنا
+        // آلاف القراءات بعد قراءة واحدة
+        if (catalogMode == CatalogMode.PAYLOAD) return
         if (catalogListener != null) return
         synchronized(this) {
             if (catalogListener != null) return
@@ -718,11 +745,149 @@ class ContentRepository private constructor() {
      */
     fun retryCatalog() {
         catalogRetried = false
+        payloadPollJob?.cancel()
+        payloadPollJob = null
+        servedPath = null
         synchronized(this) {
             catalogListener?.remove()
             catalogListener = null
         }
+        if (catalogMode == CatalogMode.PAYLOAD) catalogMode = CatalogMode.UNKNOWN
+        repositoryScope.launch { loadCatalogOnce() }
+    }
+
+    /** حمولة الكتالوج الواحدة كما تصل: البطاقات ووقت بنائها. */
+    private data class HomePayload(val cards: List<Content>, val builtAtMs: Long)
+
+    /**
+     * الكتالوج كوثيقة واحدة: `app_status/home_payload`.
+     *
+     * تُقرأ **أولاً**، وإن وُجدت صحيحة فالكتالوج هو هي ولا تُقرأ المجموعة
+     * إطلاقاً — قراءة واحدة لكل إقلاع مهما كبر الكتالوج. وأي حالة غير مكتملة
+     * (وثيقة غائبة، نسخة مخطط أخرى، مصفوفة فارغة، عدد لا يطابق `cardCount`،
+     * بطاقة بنسخة لا نعرفها) تُعيد null ليعمل المسار القديم كما هو: لا تُستخدم
+     * حمولة نصف صالحة، لأن نصف كتالوج يخفي محتوى بصمت.
+     */
+    private suspend fun readHomePayload(): HomePayload? {
+        val snapshot = try {
+            withTimeoutOrNull(PAYLOAD_READ_TIMEOUT_MS) {
+                firestore.collection(HOME_PAYLOAD_COLLECTION)
+                    .document(HOME_PAYLOAD_DOC)
+                    .get(Source.SERVER)
+                    .await()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.d("ContentRepository", "Home payload unreadable: ${e.message}")
+            null
+        } ?: return null
+
+        if (!snapshot.exists()) return null
+
+        val schemaVersion = (snapshot.get("schemaVersion") as? Number)?.toInt() ?: -1
+        if (schemaVersion != ContentCard.PROJECTION_VERSION) {
+            android.util.Log.d(
+                "ContentRepository",
+                "Home payload rejected: schemaVersion $schemaVersion"
+            )
+            return null
+        }
+
+        val raw = snapshot.get("cards") as? List<*> ?: return null
+        val cards = raw.mapNotNull { entry ->
+            val map = entry as? Map<*, *> ?: return@mapNotNull null
+            @Suppress("UNCHECKED_CAST")
+            val data = map as Map<String, Any?>
+            try {
+                ContentCard.fromData((data["id"] as? String).orEmpty(), data)
+            } catch (e: Exception) {
+                null
+            }
+        }
+        if (cards.isEmpty()) return null
+        if (cards.any { it.v != ContentCard.PROJECTION_VERSION }) {
+            android.util.Log.d("ContentRepository", "Home payload carries a card of an unknown version")
+            return null
+        }
+        val declared = (snapshot.get("cardCount") as? Number)?.toInt() ?: -1
+        if (declared > 0 && declared != cards.size) {
+            android.util.Log.d(
+                "ContentRepository",
+                "Home payload incomplete: $declared declared, ${cards.size} present"
+            )
+            return null
+        }
+        val builtAt = snapshot.getTimestamp("builtAt")?.toDate()?.time ?: 0L
+        return HomePayload(cards.map { it.toContent() }, builtAt)
+    }
+
+    /** يُكتب مرة عند أول خدمة، ومرة أخرى إن تغيّر المسار. */
+    private fun logServedPath(path: String, count: Int) {
+        if (servedPath == path) return
+        servedPath = path
+        android.util.Log.i("ContentRepository", "Catalog served by $path ($count items)")
+    }
+
+    /**
+     * استطلاع خفيف بعد خدمة الحمولة: قراءة واحدة كل خمس دقائق للوثيقة نفسها،
+     * فإن تغيّر `builtAt` تُستبدل القائمة في مكانها. بلا هذا لا يظهر محتوى
+     * جديد أُضيف أثناء الجلسة حتى يُعاد فتح التطبيق.
+     */
+    private fun startPayloadPolling() {
+        if (payloadPollJob?.isActive == true) return
+        payloadPollJob = repositoryScope.launch {
+            while (isActive) {
+                delay(PAYLOAD_POLL_MS)
+                if (catalogMode != CatalogMode.PAYLOAD) return@launch
+                val fresh = readHomePayload() ?: continue
+                if (fresh.builtAtMs != 0L && fresh.builtAtMs == appliedPayloadBuiltAt) continue
+                appliedPayloadBuiltAt = fresh.builtAtMs
+                _catalog.value = DataWithMetadata(fresh.cards, false)
+                rememberCatalog(fresh.cards)
+                android.util.Log.i(
+                    "ContentRepository",
+                    "Home payload refreshed in place (${fresh.cards.size} items)"
+                )
+            }
+        }
+    }
+
+    /**
+     * محاولة واحدة كاملة: الحمولة أولاً، ثم المسار القديم كما هو.
+     * يُستدعى من الإقلاع ومن «إعادة المحاولة».
+     */
+    private suspend fun loadCatalogOnce() {
+        val payload = readHomePayload()
+        if (payload != null) {
+            catalogMode = CatalogMode.PAYLOAD
+            appliedPayloadBuiltAt = payload.builtAtMs
+            catalogSnapshots++
+            markHadSnapshot()
+            if (_catalogStale.value) _catalogStale.value = false
+            _catalog.value = DataWithMetadata(payload.cards, false)
+            rememberCatalog(payload.cards)
+            logServedPath("payload", payload.cards.size)
+            startPayloadPolling()
+            return
+        }
+
+        logServedPath("collection", 0)
+        seedCatalogFromDisk()
         ensureCatalogListener()
+        when {
+            cardsModeStored == false -> {
+                // مسار قديم: العدّ أولاً حتى يجد الفحص عدداً متوقعاً حقيقياً،
+                // ثم فحص الاستعادة. الفحص يحتاج المستمع القديم مربوطاً
+                if (catalogMode != CatalogMode.CARDS) refreshCatalogWindow()
+                if (cardsFlagOn) probeCardsMeta()
+            }
+            catalogMode == CatalogMode.UNKNOWN -> {
+                // لم يُقرر بعد وقد يكون مسار كروت: العدّ هنا كان يعيد ربط
+                // المستمع ويحمّل المجموعة مرة ثانية. لا نعدّ حتى يُقرر
+            }
+            else -> refreshCatalogWindow()
+        }
     }
 
     /** الحالة المشتركة للكتالوج. أول قراءة تبدأ المستمع مرة واحدة فقط. */
@@ -757,23 +922,9 @@ class ContentRepository private constructor() {
             else -> CatalogMode.UNKNOWN
         }
         if (!flagOn) android.util.Log.d("ContentRepository", "Cards disabled by config")
-        repositoryScope.launch {
-            seedCatalogFromDisk()
-            ensureCatalogListener()
-            when {
-                stored == false -> {
-                    // مسار قديم: العدّ أولاً حتى يجد الفحص عدداً متوقعاً حقيقياً،
-                    // ثم فحص الاستعادة. الفحص يحتاج المستمع القديم مربوطاً
-                    if (catalogMode != CatalogMode.CARDS) refreshCatalogWindow()
-                    if (flagOn) probeCardsMeta()
-                }
-                catalogMode == CatalogMode.UNKNOWN -> {
-                    // لم يُقرر بعد وقد يكون مسار كروت: العدّ هنا كان يعيد ربط
-                    // المستمع ويحمّل المجموعة مرة ثانية. لا نعدّ حتى يُقرر
-                }
-                else -> refreshCatalogWindow()
-            }
-        }
+        cardsFlagOn = flagOn
+        cardsModeStored = stored
+        repositoryScope.launch { loadCatalogOnce() }
     }
 
     /**
