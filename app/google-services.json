@@ -1,65 +1,26 @@
 {
   "project_info": {
-    "project_number": "247576999692",
-    "project_id": "cinematic-d3697",
-    "storage_bucket": "cinematic-d3697.firebasestorage.app"
+    "project_number": "1017854273884",
+    "project_id": "cinematix-now",
+    "storage_bucket": "cinematix-now.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:247576999692:android:266af946b7a9f99550fb29",
-        "android_client_info": {
-          "package_name": "com.cinematix.app"
-        }
-      },
-      "oauth_client": [
-        {
-          "client_id": "247576999692-k78aea9juh18gtah67trf18fvfvkrhhr.apps.googleusercontent.com",
-          "client_type": 3
-        }
-      ],
-      "api_key": [
-        {
-          "current_key": "AIzaSyAGhaqkKqI8MOkgoZRLX3vcxCCHUNM_3Mc"
-        }
-      ],
-      "services": {
-        "appinvite_service": {
-          "other_platform_oauth_client": [
-            {
-              "client_id": "247576999692-k78aea9juh18gtah67trf18fvfvkrhhr.apps.googleusercontent.com",
-              "client_type": 3
-            }
-          ]
-        }
-      }
-    },
-    {
-      "client_info": {
-        "mobilesdk_app_id": "1:247576999692:android:01ee8e87091b477650fb29",
+        "mobilesdk_app_id": "1:1017854273884:android:cab2f54f0b53ff8c6d3999",
         "android_client_info": {
           "package_name": "com.cinematixapp.app"
         }
       },
-      "oauth_client": [
-        {
-          "client_id": "247576999692-k78aea9juh18gtah67trf18fvfvkrhhr.apps.googleusercontent.com",
-          "client_type": 3
-        }
-      ],
+      "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyAGhaqkKqI8MOkgoZRLX3vcxCCHUNM_3Mc"
+          "current_key": "AIzaSyAUr0AIyNQNnWsiZ1u3fp8urpWF-4V57ow"
         }
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": [
-            {
-              "client_id": "247576999692-k78aea9juh18gtah67trf18fvfvkrhhr.apps.googleusercontent.com",
-              "client_type": 3
-            }
-          ]
+          "other_platform_oauth_client": []
         }
       }
     }
