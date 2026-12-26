@@ -30,6 +30,23 @@ object Routes {
  * يمنع دفع نسخة ثانية من التاب المفتوح.
  */
 fun NavHostController.navigateTab(route: String) {
+    // الرئيسية هي startDestination، وهي الحالة الوحيدة التي لا يكفي فيها النمط
+    // العام: `popUpTo(start)` ثم `navigate(start)` بـ`launchSingleTop` لا
+    // يُنشئ entry جديداً، فلا يصل حدث تنقّل ولا بناء جديد، فتبقى الشاشة التي
+    // كانت معروضة. لذلك تُفكّ هي نفسها بلا حفظ ثم تُدفع من جديد — وهو النصّ
+    // الذي كان في `navigateHome` قبل إعادة البناء، وأُسقط معها
+    val startRoute = graph.findStartDestination().route
+    if (route == startRoute) {
+        navigate(route) {
+            popUpTo(route) {
+                inclusive = true
+                saveState = false
+            }
+            launchSingleTop = false
+            restoreState = false
+        }
+        return
+    }
     navigate(route) {
         popUpTo(graph.findStartDestination().id) {
             saveState = false
