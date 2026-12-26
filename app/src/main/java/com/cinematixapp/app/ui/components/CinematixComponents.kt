@@ -655,6 +655,14 @@ fun CinematixBottomNavigation(
     }
     val lensBrush = remember(lensShader) { lensShader?.shader?.let { ShaderBrush(it) } }
 
+    // لقطة لا تعيش تنقّلاً: إطار مجمَّد لشاشة سابقة يبقى في الذاكرة بلا
+    // مستخدم، ويخالف القاعدة بأن كل شاشة تُصوَّر لنفسها. حارس shotRoute
+    // يمنع استخدامها، وهذا يمنع بقاءها
+    LaunchedEffect(currentRoute) {
+        lensShader?.dropShot()
+        hasShot = false
+    }
+
     fun slotOf(index: Int): Int = if (isRtl) count - 1 - index else index
     fun tabOf(slot: Int): Int = if (isRtl) count - 1 - slot else slot
 
