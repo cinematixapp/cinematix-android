@@ -470,19 +470,36 @@ fun CinematixApp(
             }
         }
 
+        // آخر route مقروء داخل اللمدا بلا إعادة إنشائها: الرئيسية تحتاج
+        // معرفة الصفحة المفتوحة الآن، واللمدا تُحفظ مرة واحدة
+        val currentRouteLatest = rememberUpdatedState(currentRoute)
         val onNavigateToDestination: (String) -> Unit = remember(navController) {
             { route ->
                 val topTabs = listOf("home", "movies", "series", "search", "account")
-                if (route in topTabs) {
-                    navController.navigate(route) {
+                when {
+                    // واقف على الرئيسية: لا شيء
+                    route == "home" && currentRouteLatest.value == "home" -> Unit
+                    // الرئيسية هي startDestination وهي هدف popUpTo، فدفعها
+                    // بالشكل القديم كان يساوي «فكّ ما فوقها» بلا حدث تنقّل:
+                    // الضغط عليها من تاب آخر لا يفتحها. تُفكّ هي أيضاً مع
+                    // حفظ حالتها ثم تُدفع، فيصل حدث تنقّل حقيقي وتُستعاد
+                    // حالتها. أسوأ حالة: تُبنى من جديد، لا تعلق أبداً
+                    route == "home" -> navController.navigate("home") {
+                        popUpTo("home") {
+                            saveState = true
+                            inclusive = true
+                        }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                    route in topTabs -> navController.navigate(route) {
                         popUpTo("home") {
                             saveState = true
                         }
                         launchSingleTop = true
                         restoreState = true
                     }
-                } else {
-                    navController.navigate(route)
+                    else -> navController.navigate(route)
                 }
             }
         }

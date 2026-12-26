@@ -68,8 +68,10 @@ import dev.chrisbanes.haze.blur.hazeBlur
 import com.cinematixapp.app.utils.ultraGlassMorphism
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.milliseconds
 
 /** سقف تصوير العدسة: بعده تُترك اللقطة وتعود الفقاعة الشفافة. */
@@ -664,6 +666,8 @@ fun CinematixBottomNavigation(
 
     val matchedIndex = items.indexOfFirst { it.second == currentRoute }
     val matchedSlot = if (matchedIndex >= 0) slotOf(matchedIndex) else -1
+    // أحدث قيمة للتاب المفتوح، تُقرأ من كوروتين التحقق بعد اللمسة
+    val matchedIndexLatest = rememberUpdatedState(matchedIndex)
 
     // nav.dart:235 — BackdropFilter(ImageFilter.blur(sigmaX: 28, sigmaY: 28))
     val blurStyle = remember {
@@ -881,6 +885,22 @@ fun CinematixBottomNavigation(
                             val landedTab = tabOf(landedSlot)
                             if (landedTab != matchedIndex) {
                                 onNavigate(items[landedTab].second)
+                                // الفقاعة لا تُوهم: تتبع الضغطة فوراً، فإن لم
+                                // يصل الـroute إلى التاب المطلوب خلال ٤٠٠ms
+                                // ترجع بنابض إلى التاب المفتوح
+                                captureScope.launch {
+                                    val arrived = withTimeoutOrNull(400) {
+                                        snapshotFlow { matchedIndexLatest.value }
+                                            .first { it == landedTab }
+                                    }
+                                    if (arrived == null) {
+                                        posTarget = if (matchedSlot >= 0) {
+                                            matchedSlot.toFloat()
+                                        } else {
+                                            posTarget
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

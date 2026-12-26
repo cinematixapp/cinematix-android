@@ -1625,7 +1625,10 @@ class ContentRepository private constructor() {
             try {
                 val mediaType = "application/json; charset=utf-8".toMediaType()
                 val jsonObject = JSONObject().apply { put("contentId", id) }
-                val request = Request.Builder().url("https://www.cinematix.watch/api/increment-views").post(jsonObject.toString().toRequestBody(mediaType)).build()
+                // cinematix.watch صار صفحة parking؛ العنوان الشغّال هو
+                // cinematixnow.vercel.app، والمسار نفسه يقبل POST ويتحقق
+                // من contentId (تحقق منه بـPOST فارغ: ٤٠٠ برسالة contentId)
+                val request = Request.Builder().url("https://cinematixnow.vercel.app/api/increment-views").post(jsonObject.toString().toRequestBody(mediaType)).build()
                 okHttpClient.newCall(request).execute().use { _ -> }
             } catch (_: Exception) {}
         }
