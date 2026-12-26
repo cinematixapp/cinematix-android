@@ -1250,8 +1250,11 @@ fun CinematixApp(
                         AnimatedVisibility(
                             visible = showBottomBar,
                             modifier = Modifier.align(Alignment.BottomCenter),
-                            enter = fadeIn() + slideInVertically(initialOffsetY = { it }),
-                            exit = fadeOut() + slideOutVertically(targetOffsetY = { it })
+                            // بلا انزلاق: الشريط كان يهبط من خارج الشاشة عند كل
+                            // ظهور، وهو ما قُرئ «البقعة بتيجي من بره الشاشة».
+                            // ظهور بتلاشٍ فقط، والفقاعة تُرسم في مكانها
+                            enter = fadeIn(),
+                            exit = fadeOut()
                         ) {
                             CinematixBottomNavigation(
                                 currentRoute = currentRoute,

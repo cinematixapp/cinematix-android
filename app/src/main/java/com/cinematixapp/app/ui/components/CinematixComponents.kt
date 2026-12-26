@@ -622,7 +622,9 @@ fun CinematixBottomNavigation(
     // شريط النظام (١٦ إن لم يوجد)، والمحدد ٦٢ في الراحة و١٠٣.٦ عند الضغط
     val capsuleHeight = 74.dp
     val innerPad = 6.dp
-    val restHeight = capsuleHeight - 12.dp
+    // الفقاعة في الراحة بارتفاع الكبسولة نفسها وتبارز قليلاً، كما في اللقطة:
+    // كانت 62 داخل 74 فلا تُرى حوافها
+    val restHeight = capsuleHeight + 2.dp
     val pressedDiameter = capsuleHeight * 1.4f
     val gestureInset = with(density) {
         WindowInsets.navigationBars.getBottom(this).toDp()
@@ -640,7 +642,9 @@ fun CinematixBottomNavigation(
         }
     }
 
-    val selectedIndex = items.indexOfFirst { it.second == currentRoute }.coerceAtLeast(0)
+    // مسار غير موجود في الشريط يبقى -1: لا يُسقط على الفتحة الأولى بصمت،
+    // فلا تظهر الرئيسية مختارة على شاشة ليست الرئيسية
+    val matchedIndex = items.indexOfFirst { it.second == currentRoute }
 
     // المحدد: أثناء وجود الإصبع يُقاد الموضع من المؤشر مباشرة بلا نابض،
     // والنابض للاستقرار بعد الرفع ولنمو الضغط وحده. الكروان كان يضع نابضاً
@@ -654,8 +658,16 @@ fun CinematixBottomNavigation(
     // دالة معلّقة على مستقبل آخر (النطاق مقيَّد)، وكتابة قيمة عادية تعطي
     // «الموضع من المؤشر مباشرة» بلا نابض ولا إطار تأخير. النابض للاستقرار
     // بعد الرفع وحده، ويُشغَّل من LaunchedEffect خارج الإيماءة
-    var pos by remember { mutableFloatStateOf(selectedIndex.toFloat()) }
+    var pos by remember {
+        mutableFloatStateOf(if (matchedIndex >= 0) matchedIndex.toFloat() else 0f)
+    }
     var settleTo by remember { mutableStateOf<Float?>(null) }
+    // آخر تبويب هبط عليه سحبٌ في هذا الشريط: تغيّر المسار بسببه لا يُعاد لقطه،
+    // لأن نابض الاستقرار يعمل أصلاً
+    var dragLanded by remember { mutableStateOf<Int?>(null) }
+    // نسخة محدَّثة من الفتحة المطابقة يقرأها جسم الإيماءة: pointerInput لا
+    // يُعاد تشغيله عند تغيّر المسار، فالقراءة المباشرة تعني قيمة قديمة
+    val currentMatched by rememberUpdatedState(matchedIndex)
     val press = remember { Animatable(0f) }
 
     LaunchedEffect(settleTo) {
@@ -668,10 +680,25 @@ fun CinematixBottomNavigation(
         settleTo = null
     }
 
-    // تبديل من خارج الشريط (رجوع، «شاهد الكل») يستقر بنابض الاستقرار
-    LaunchedEffect(selectedIndex) {
-        if (!pressed) settleTo = selectedIndex.toFloat()
+    // المسار هو المصدر الوحيد: تغيّرٌ لم يأتِ من سحب في الشريط يلقط الموضع
+    // فوراً بلا نابض. بلا هذا يبقى الموضع على تبويب سابق فتُملأ أيقونته
+    // بينما التبويب المفتوح غيره
+    LaunchedEffect(matchedIndex) {
+        if (matchedIndex < 0) return@LaunchedEffect
+        if (dragLanded == matchedIndex) {
+            dragLanded = null
+            return@LaunchedEffect
+        }
+        settleTo = null
+        pos = matchedIndex.toFloat()
     }
+
+    // سطر واحد لكل رسم يُثبت أن الموضع يطابق التبويب المفتوح: يُقرأ في
+    // logcat بوسم CinematixNav
+    android.util.Log.d(
+        "CinematixNav",
+        "route=$currentRoute matched=$matchedIndex pos=$pos pressed=$pressed"
+    )
     LaunchedEffect(pressed) {
         press.animateTo(
             if (pressed) 1f else 0f,
@@ -762,17 +789,20 @@ fun CinematixBottomNavigation(
                     spotColor = Color.Black.copy(alpha = 0.10f + 0.12f * p)
                 )
                 .clip(RoundedCornerShape(bubbleRadius))
+                // في الراحة كانت 0.20→0.09 بإطار 0.30 فوق كبسولة مصبوغة،
+                // فكانت تختفي حتى يظهر الضغط. الآن لها حضور دائم: تعبئة
+                // 0.22→0.16 وإطار 0.50، والضغط يزيدها ولا هو الذي يُظهرها
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            Color.White.copy(alpha = 0.20f - 0.08f * p),
-                            Color.White.copy(alpha = 0.09f - 0.03f * p)
+                            Color.White.copy(alpha = 0.22f + 0.08f * p),
+                            Color.White.copy(alpha = 0.16f + 0.06f * p)
                         )
                     )
                 )
                 .border(
-                    width = 1.dp + 0.4.dp * p,
-                    color = Color.White.copy(alpha = 0.30f + 0.35f * p),
+                    width = 1.2.dp + 0.4.dp * p,
+                    color = Color.White.copy(alpha = 0.50f + 0.20f * p),
                     shape = RoundedCornerShape(bubbleRadius)
                 )
         )
@@ -844,12 +874,16 @@ fun CinematixBottomNavigation(
                         }
                         if (cancelled) {
                             // يعود إلى مكانه الحالي، ولا تبويب
-                            settleTo = selectedIndex.toFloat()
+                            settleTo = if (currentMatched >= 0) currentMatched.toFloat() else pos
                         } else {
                             // الاستقرار على أقرب فتحة بنابض الاستقرار
                             val landed = Math.round(pos).coerceIn(0, items.size - 1)
                             settleTo = landed.toFloat()
-                            if (landed != selectedIndex) onNavigate(items[landed].second)
+                            if (landed != currentMatched) {
+                                // هذا التغيّر جاء من الشريط: لا يُعاد لقطه
+                                dragLanded = landed
+                                onNavigate(items[landed].second)
+                            }
                         }
                     }
                 },
@@ -858,7 +892,9 @@ fun CinematixBottomNavigation(
             items.forEachIndexed { index, item ->
                 // prox = 1 على الفتحة التي وصلتها الفقاعة، ويهبط تدريجياً
                 val prox = (1f - kotlin.math.abs(index - pos)).coerceIn(0f, 1f)
-                val on = prox > 0.5f
+                // أثناء السحب يتبع الإصبع (prox)، وفي الراحة الموضع ملتصق
+                // بالتبويب المفتوح، فلا تبقى أيقونة ممتلئة على غيره
+                val on = matchedIndex >= 0 && prox > 0.5f
                 val tint = androidx.compose.ui.graphics.lerp(
                     Color.White.copy(alpha = 0.70f),
                     Color.White,
