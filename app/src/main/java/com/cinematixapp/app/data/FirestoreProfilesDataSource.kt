@@ -2,6 +2,7 @@ package com.cinematixapp.app.data
 
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.tasks.await
 import java.util.Date
 
@@ -68,6 +69,14 @@ class FirestoreProfilesDataSource(
             )
         }
         Result.success(list)
+    } catch (e: FirebaseFirestoreException) {
+        // الرفض يُترجم إلى نوع محايد تعرفه الطبقة الأعلى؛ أما انقطاع الشبكة
+        // فيبقى فشلاً عادياً لا يُزعج المستخدم برسالة
+        if (e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
+            Result.failure(SiteProfilesUnavailableException())
+        } else {
+            Result.failure(e)
+        }
     } catch (e: Exception) {
         Result.failure(e)
     }

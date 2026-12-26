@@ -159,7 +159,13 @@ class ProfileRepository private constructor(private val remote: ProfilesDataSour
             // كي يظهر ملفه الموجود على الموقع في التطبيق بدل أن يظهر الحساب
             // فارغاً. الاستيعاب يحدث مرة واحدة فقط وحين لا يملك التطبيق أي
             // ملف: كتابة نسخة عند كل تحديث كانت ستضاعف الملفات بعد أي تسمية.
-            val site = remote.listSiteProfiles(uid).getOrDefault(emptyList())
+            val siteResult = remote.listSiteProfiles(uid)
+            // الرفض يُسجَّل ليُعرض في المنتقي؛ انقطاع الشبكة لا يُسجَّل لأنه
+            // يحدث كل يوم ولا يعني أن الحساب بلا ملفات
+            prefs.setSiteProfilesUnreadable(
+                siteResult.exceptionOrNull() is SiteProfilesUnavailableException
+            )
+            val site = siteResult.getOrDefault(emptyList())
             val adopted = if (fetched.isEmpty()) {
                 site.mapNotNull { candidate ->
                     remote.createProfile(
@@ -196,9 +202,19 @@ class ProfileRepository private constructor(private val remote: ProfilesDataSour
             Result.success(merged)
         }
 
-    /** ملفات الموقع كما هي، بلا كتابة: تُستخدم عند التسجيل قبل إنشاء ملف. */
-    suspend fun siteProfiles(uid: String): List<ViewingProfile> =
-        withContext(Dispatchers.IO) { remote.listSiteProfiles(uid).getOrDefault(emptyList()) }
+    /**
+     * ملفات الموقع كما هي، بلا كتابة: تُستخدم عند التسجيل قبل إنشاء ملف.
+     * ونتيجة القراءة تُسجَّل، فالرفض يظهر في المنتقي ولا يمرّ بصمت.
+     */
+    suspend fun siteProfiles(context: Context, uid: String): List<ViewingProfile> =
+        withContext(Dispatchers.IO) {
+            val prefs = PreferencesManager.getInstance(context)
+            val result = remote.listSiteProfiles(uid)
+            prefs.setSiteProfilesUnreadable(
+                result.exceptionOrNull() is SiteProfilesUnavailableException
+            )
+            result.getOrDefault(emptyList())
+        }
 
     suspend fun create(
         context: Context,

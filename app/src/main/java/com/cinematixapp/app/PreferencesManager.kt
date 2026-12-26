@@ -6,6 +6,7 @@ import java.security.MessageDigest
 import java.util.UUID
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -104,6 +105,8 @@ class PreferencesManager private constructor(private val context: Context) {
         private val KEY_USER_AGE_RANGE = stringPreferencesKey("user_age_range")
         private val KEY_SERIES_GENRES = stringPreferencesKey("user_series_genres")
         private val KEY_FILM_GENRES = stringPreferencesKey("user_film_genres")
+        private val KEY_SITE_PROFILES_UNREADABLE = booleanPreferencesKey("site_profiles_unreadable")
+        private val KEY_HAS_CHILDREN = stringPreferencesKey("user_has_children")
         private val KEY_USER_BIRTH_YEAR = stringPreferencesKey("user_birth_year")
         private val KEY_USER_BIRTH_MONTH = stringPreferencesKey("user_birth_month")
         private val KEY_USER_EMAIL = stringPreferencesKey("user_email")
@@ -484,6 +487,7 @@ class PreferencesManager private constructor(private val context: Context) {
             preferences.remove(KEY_USER_AGE_RANGE)
             preferences.remove(KEY_SERIES_GENRES)
             preferences.remove(KEY_FILM_GENRES)
+            preferences.remove(KEY_HAS_CHILDREN)
             preferences.remove(KEY_USER_BIRTH_YEAR)
             preferences.remove(KEY_USER_BIRTH_MONTH)
             preferences.remove(KEY_USER_EMAIL)
@@ -739,6 +743,15 @@ class PreferencesManager private constructor(private val context: Context) {
         }
 
     /**
+     * آخر محاولة لقراءة ملفات الموقع: هل رُفضت؟ يُقرأ في منتقي الملفات كي
+     * يظهر سطر صريح بدل أن يبدو الحساب بلا ملفات.
+     */
+    val siteProfilesUnreadableFlow: Flow<Boolean> = context.dataStore.data
+        .map { preferences ->
+            preferences[KEY_SITE_PROFILES_UNREADABLE] ?: false
+        }
+
+    /**
      * التفضيلات تُحفظ نصاً مفصولاً بفاصلة واحدة في DataStore: لا JSON ولا Gson
      * في مسار الإعداد الأول، فلا تفشل قراءتها إن تغيّر شكلها.
      */
@@ -808,6 +821,18 @@ class PreferencesManager private constructor(private val context: Context) {
     suspend fun saveSeriesGenres(genres: List<String>) {
         context.dataStore.edit { preferences ->
             preferences[KEY_SERIES_GENRES] = genres.joinToString(",")
+        }
+    }
+
+    suspend fun saveHasChildren(hasChildren: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[KEY_HAS_CHILDREN] = hasChildren.toString()
+        }
+    }
+
+    suspend fun setSiteProfilesUnreadable(unreadable: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[KEY_SITE_PROFILES_UNREADABLE] = unreadable
         }
     }
 

@@ -62,14 +62,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import coil.compose.AsyncImage
 import com.cinematixapp.app.PreferencesManager
 import com.cinematixapp.app.data.ProfileRepository
 import com.cinematixapp.app.data.ViewingProfile
+import com.cinematixapp.app.ui.components.BundledImage
 import com.cinematixapp.app.ui.theme.CinematixCyan
 import com.cinematixapp.app.ui.theme.CinematixGradientGreen
 import com.cinematixapp.app.utils.PremiumBackgroundGradient
 import com.google.firebase.auth.FirebaseAuth
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -94,6 +95,8 @@ fun ProfilePickerScreen(
     var activeId by remember { mutableStateOf(repository.activeProfileId(prefs)) }
     var showCreate by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf("") }
+    // رُفضت قراءة ملفات الموقع؟ يُقال في سطر، لا يُتظاهر بأن الحساب بلا ملفات
+    var siteUnreadable by remember { mutableStateOf(false) }
 
     // تبديل مؤجَّل: لا يُنفَّذ قبل التحقق من رمز الأبوين عند الخروج من ملف أطفال
     var pendingSwitch by remember { mutableStateOf<ViewingProfile?>(null) }
@@ -108,6 +111,7 @@ fun ProfilePickerScreen(
         repository.refresh(context, uid)
         profiles = repository.cachedProfiles(prefs)
         activeId = repository.activeProfileId(prefs)
+        siteUnreadable = prefs.siteProfilesUnreadableFlow.first()
     }
 
     fun performSwitch(profile: ViewingProfile) {
@@ -152,6 +156,15 @@ fun ProfilePickerScreen(
                     color = Color.White,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold
+                )
+            }
+
+            if (siteUnreadable) {
+                Text(
+                    text = "تعذّر قراءة ملفات حسابك على الموقع. أبلغني إن تكرر ذلك",
+                    color = Color(0xFFFFC857),
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp)
                 )
             }
 
@@ -297,8 +310,8 @@ private fun ProfileTile(
             contentAlignment = Alignment.Center
         ) {
             if (profile.avatarUrl.isNotEmpty()) {
-                AsyncImage(
-                    model = ProfileAvatars.displayable(profile.avatarUrl),
+                BundledImage(
+                    value = profile.avatarUrl,
                     contentDescription = null,
                     modifier = Modifier
                         .fillMaxSize()

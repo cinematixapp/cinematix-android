@@ -152,7 +152,7 @@ class AuthViewModel : ViewModel() {
                 val profiles = ProfileRepository.getInstance()
                 val localProfileId = prefs.activeProfileId().takeIf { it.startsWith("local_") }
 
-                if (profiles.siteProfiles(newUser.uid).isNotEmpty()) {
+                if (profiles.siteProfiles(context, newUser.uid).isNotEmpty()) {
                     // للحساب ملف على الموقع: يُقرأ ويُستوعب في مخزن التطبيق
                     // بدل إنشاء ملف جديد بجانبه
                     profiles.refresh(context, newUser.uid)

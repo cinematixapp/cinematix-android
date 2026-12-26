@@ -38,7 +38,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -49,7 +48,7 @@ import android.app.Activity
 import android.content.Intent
 import android.speech.RecognizerIntent
 import android.widget.Toast
-import coil.compose.AsyncImage
+import com.cinematixapp.app.ui.components.BundledImage
 import com.cinematixapp.app.ui.components.StandardMediaCard
 import com.cinematixapp.app.ui.theme.CairoFontFamily
 import com.cinematixapp.app.ui.theme.CinematixBackground
@@ -698,12 +697,11 @@ fun DiscoverGrid(onCategoryClick: (String, String?) -> Unit) {
                         }
                     }
             ) {
-                AsyncImage(
-                    model = category.imageUrl,
+                BundledImage(
+                    value = category.imageUrl,
                     contentDescription = category.name,
                     modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
-                    placeholder = ColorPainter(Color.White.copy(alpha = 0.05f))
+                    contentScale = ContentScale.Crop
                 )
             }
         }

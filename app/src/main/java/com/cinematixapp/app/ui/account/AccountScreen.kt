@@ -257,8 +257,8 @@ fun AccountScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         if (userAvatar != null) {
-                            AsyncImage(
-                                model = ProfileAvatars.displayable(userAvatar),
+                            BundledImage(
+                                value = userAvatar,
                                 contentDescription = null,
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -624,8 +624,8 @@ fun Step1Profile(viewModel: ProfileSetupViewModel) {
                     .glassMorphism(CircleShape, baseAlpha = 0.15f),
                 contentAlignment = Alignment.Center
             ) {
-                AsyncImage(
-                    model = avatarUrl,
+                BundledImage(
+                    value = avatarUrl,
                     contentDescription = null,
                     modifier = Modifier
                         .fillMaxSize()
@@ -778,12 +778,12 @@ fun Step3Categories(viewModel: ProfileSetupViewModel) {
     val selected by viewModel.selectedCategories.collectAsState()
 
     val categories = listOf(
-        "مسلسلات تركية" to "https://shahid.mbc.net/mediaObject/982a0f09-8e13-4334-b2c7-10c470667964?height=120&width=120&version=1&type=png&q=80",
-        "مسلسلات مصرية" to "https://shahid.mbc.net/mediaObject/7e4265bf-dc72-4d5c-a68c-368bafc388a7?height=120&width=120&version=1&type=png&q=80",
-        "مسلسلات أجنبية" to "https://shahid.mbc.net/mediaObject/5c412598-1555-4dec-ab9a-aa6737d3c575?height=120&width=120&version=1&type=png&q=80",
-        "مسلسلات خليجية" to "https://shahid.mbc.net/mediaObject/d37f35d3-ac91-473e-a621-55f8ff8b6b67?height=120&width=120&version=1&type=png&q=80",
-        "أفلام عربية" to "https://shahid.mbc.net/mediaObject/1b602d47-8d03-4891-903d-af20aa5c0fc0?height=120&width=120&version=1&type=png&q=80",
-        "أفلام أجنبية" to "https://shahid.mbc.net/mediaObject/07058ba8-5a90-4421-9cca-181ba9a83edf?height=120&width=120&version=1&type=png&q=80"
+        "مسلسلات تركية" to BundledImages.token("genre_series_turkish"),
+        "مسلسلات مصرية" to BundledImages.token("genre_series_egyptian"),
+        "مسلسلات أجنبية" to BundledImages.token("genre_series_foreign"),
+        "مسلسلات خليجية" to BundledImages.token("genre_series_gulf"),
+        "أفلام عربية" to BundledImages.token("genre_films_arabic"),
+        "أفلام أجنبية" to BundledImages.token("genre_films_foreign")
     )
 
     Column {
@@ -916,8 +916,8 @@ fun AvatarItem(url: String, isSelected: Boolean, onClick: () -> Unit) {
             .background(Color(0xFF1F2937)),
         contentAlignment = Alignment.Center
     ) {
-        AsyncImage(
-            model = ProfileAvatars.displayable(url),
+        BundledImage(
+            value = url,
             contentDescription = null,
             modifier = Modifier.fillMaxSize(),
             contentScale = ContentScale.Crop
@@ -999,8 +999,8 @@ fun CategoryGridItem(name: String, imageUrl: String, isSelected: Boolean, onClic
                 ),
             contentAlignment = Alignment.Center
         ) {
-            AsyncImage(
-                model = imageUrl,
+            BundledImage(
+                value = imageUrl,
                 contentDescription = name,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop
