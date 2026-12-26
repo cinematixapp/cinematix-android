@@ -2310,9 +2310,38 @@ class ContentRepository private constructor() {
         }
     }
 
-    suspend fun sendNotification(notification: NewNotification): Result<Unit> = try { SupabaseClient.client.from("notifications").insert(notification); Result.success(Unit) } catch (e: Exception) { Result.failure(e) }
+    /**
+     * إشعار "رد جديد" بيتكتب على السيرفر: العميل بيبعت التعليق اللي اترد عليه بس،
+     * والسيرفر بيجيب صاحبه ونص الإشعار من الصفوف ومن هوية التوكن. يعني مفيش مستلم
+     * ولا نص بييجوا من العميل، ومفيش حد يقدر يبعت إشعار لحد ما يعرفه.
+     */
+    suspend fun sendNotification(notification: NewNotification): Result<Unit> = try {
+        val parentId = notification.parentCommentId
+            ?: throw IllegalArgumentException("a notification needs the comment it replies to")
+        postMemberOp(JSONObject().apply {
+            put("op", "add_notification")
+            put("parentCommentId", parentId)
+        })
+        Result.success(Unit)
+    } catch (e: Exception) {
+        android.util.Log.e("ContentRepository", "sendNotification failed: ${e.message}")
+        Result.failure(e)
+    }
 
-    suspend fun syncFcmToken(userId: String, token: String): Result<Unit> = try { SupabaseClient.client.from("profiles").upsert(Profile(id = userId, fcmToken = token)); Result.success(Unit) } catch (e: Exception) { Result.failure(e) }
+    /**
+     * توكن الإشعارات بيتكتب لصاحب التوكن: المعرّف بيجي من السيرفر بعد التحقق من توكن
+     * Firebase، مش من الباراميتر، فحدش يقدر يكتب توكنه على حساب حد تاني.
+     */
+    suspend fun syncFcmToken(userId: String, token: String): Result<Unit> = try {
+        postMemberOp(JSONObject().apply {
+            put("op", "save_fcm_token")
+            put("token", token)
+        })
+        Result.success(Unit)
+    } catch (e: Exception) {
+        android.util.Log.e("ContentRepository", "syncFcmToken failed: ${e.message}")
+        Result.failure(e)
+    }
 
 
     suspend fun fetchPeopleByNames(names: List<String>): List<Person> {
