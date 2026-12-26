@@ -46,6 +46,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -1016,6 +1017,32 @@ fun CinematixBottomNavigation(
                         color = Color.White.copy(alpha = 0.30f + 0.35f * p),
                         shape = RoundedCornerShape(lensRadius)
                     )
+            )
+
+            // سطر تشخيص مرئي، مؤقت، فوق كل شيء: أرقام الشريط كما هي في هذه
+            // اللحظة. يُقرأ في لقطة شاشة بلا حاسوب ولا logcat.
+            // 9sp على سطر واحد يحتاج نحو 464dp والشريط 372dp، فجُعل سطرين
+            // بالحقول نفسها وبالترتيب نفسه حتى لا يُقصّ أي رقم.
+            Text(
+                text = "route=" + currentRoute +
+                    " matched=" + matchedIndex +
+                    " slot=" + matchedSlot +
+                    " pos=" + "%.2f".format(java.util.Locale.US, pos) +
+                    " target=" + "%.2f".format(java.util.Locale.US, posTarget) + "\n" +
+                    "press=" + "%.2f".format(java.util.Locale.US, press) +
+                    " lensH=" + "%.1f".format(java.util.Locale.US, lensH.value) +
+                    " left=" + "%.1f".format(java.util.Locale.US, lensLeft.value),
+                fontFamily = FontFamily.Monospace,
+                fontSize = 9.sp,
+                lineHeight = 11.sp,
+                color = Color.White,
+                maxLines = 2,
+                softWrap = false,
+                overflow = TextOverflow.Clip,
+                modifier = Modifier
+                    .absoluteOffset(x = 14.dp, y = 4.dp)
+                    .background(Color.Black.copy(alpha = 0.85f))
+                    .padding(horizontal = 4.dp, vertical = 1.dp)
             )
         }
     }
