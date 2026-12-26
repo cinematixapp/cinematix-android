@@ -467,27 +467,23 @@ fun CinematixApp(
             }
         }
 
-        // آخر route مقروء داخل اللمدا بلا إعادة إنشائها: الرئيسية تحتاج
-        // معرفة الصفحة المفتوحة الآن، واللمدا تُحفظ مرة واحدة
-        val currentRouteLatest = rememberUpdatedState(currentRoute)
         val onNavigateToDestination: (String) -> Unit = remember(navController) {
             { route ->
                 val topTabs = listOf("home", "movies", "series", "search", "account")
                 when {
-                    // واقف على الرئيسية: لا شيء
-                    route == "home" && currentRouteLatest.value == "home" -> Unit
-                    // الرئيسية هي startDestination وهي هدف popUpTo، فدفعها
-                    // بالشكل القديم كان يساوي «فكّ ما فوقها» بلا حدث تنقّل:
-                    // الضغط عليها من تاب آخر لا يفتحها. تُفكّ هي أيضاً مع
-                    // حفظ حالتها ثم تُدفع، فيصل حدث تنقّل حقيقي وتُستعاد
-                    // حالتها. أسوأ حالة: تُبنى من جديد، لا تعلق أبداً
+                    // الرئيسية هي startDestination وهي هدف popUpTo: دفعها
+                    // بالنمط العادي (فكّ + launchSingleTop) كان يساوي «فكّ
+                    // ما فوقها» بلا حدث تنقّل، وبـrestoreState صار يعيد
+                    // مكدساً محفوظاً. هنا: تُفكّ هي أيضاً بلا حفظ، ثم
+                    // تُدفع إجبارياً (launchSingleTop = false) بلا استعادة.
+                    // النتيجة دائماً entry جديد للرئيسية — والشاشة تفتح
                     route == "home" -> navController.navigate("home") {
                         popUpTo("home") {
-                            saveState = true
                             inclusive = true
+                            saveState = false
                         }
-                        launchSingleTop = true
-                        restoreState = true
+                        launchSingleTop = false
+                        restoreState = false
                     }
                     route in topTabs -> navController.navigate(route) {
                         popUpTo("home") {
