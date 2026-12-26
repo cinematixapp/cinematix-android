@@ -55,6 +55,7 @@ import com.cinematixapp.app.ui.components.BundledImage
 import com.cinematixapp.app.ui.components.BundledImages
 import com.cinematixapp.app.ui.components.CinematixPrimaryButton
 import com.cinematixapp.app.data.Content
+import com.cinematixapp.app.data.WatchlistSync
 import com.cinematixapp.app.data.PlaybackProgress
 import com.cinematixapp.app.data.YouTubeStreams
 import com.cinematixapp.app.PreferencesManager
@@ -1102,6 +1103,31 @@ fun ProfileTabContent(
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.clickable { onNavigate("my_list") }
             )
+        }
+
+        // المزامنة متوقفة: تُقال هنا فقط، حيث يظن أن قائمتك محفوظة في حسابه
+        val syncAvailable by WatchlistSync.syncAvailable.collectAsState()
+        if (!syncAvailable) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "قائمتك محفوظة على هذا الجهاز فقط — تعذّر الوصول إلى حسابك.",
+                    color = CinematixYellow,
+                    fontSize = 12.sp,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = "إعادة المحاولة",
+                    color = CinematixCyan,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clickable { WatchlistSync.authUid() }
+                )
+            }
         }
 
         if (myList.isEmpty()) {

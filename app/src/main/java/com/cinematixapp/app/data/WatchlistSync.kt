@@ -20,9 +20,21 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 object WatchlistSync {
 
+    /**
+     * هل قراءة المصادقة تعمل؟ false تعني أن القائمة تُكتب محلياً وحدها.
+     * كانت القراءة تُرجع null عند أي استثناء، فيُقرأ الفشل «غير مسجّل» ويصمت
+     * المزامنة إلى الأبد بلا أن يعرف أحد.
+     */
+    private val _syncAvailable = kotlinx.coroutines.flow.MutableStateFlow(true)
+    val syncAvailable: kotlinx.coroutines.flow.StateFlow<Boolean> = _syncAvailable
+
     fun authUid(): String? = try {
-        FirebaseAuth.getInstance().currentUser?.uid
+        val uid = FirebaseAuth.getInstance().currentUser?.uid
+        _syncAvailable.value = true
+        uid
     } catch (e: Exception) {
+        _syncAvailable.value = false
+        android.util.Log.e("WatchlistSync", "auth read failed: ${e.message}", e)
         null
     }
 

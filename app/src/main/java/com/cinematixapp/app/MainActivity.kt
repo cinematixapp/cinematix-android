@@ -485,9 +485,9 @@ fun CinematixApp(
         }
 
         // نبضة واحدة فقط، تعمل أثناء ظهور التطبيق وتتوقف في الخلفية.
-        val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-        LaunchedEffect(userId, userName, lifecycleOwner) {
-            lifecycleOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+        val heartbeatOwner = LocalLifecycleOwner.current
+        LaunchedEffect(userId, userName, heartbeatOwner) {
+            heartbeatOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
                 while (true) {
                     CinematixAnalytics.sendHeartbeat(
                         context = context,
