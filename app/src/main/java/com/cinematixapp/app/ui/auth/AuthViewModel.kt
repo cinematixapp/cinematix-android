@@ -7,6 +7,8 @@ import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.UserProfileChangeRequest
 import com.cinematixapp.app.PreferencesManager
 import com.cinematixapp.app.data.ProfileRepository
+import com.cinematixapp.app.data.ViewingProfile
+import com.cinematixapp.app.ui.account.ProfileAvatars
 import com.google.firebase.messaging.FirebaseMessaging
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -95,20 +97,37 @@ class AuthViewModel : ViewModel() {
         }
     }
 
-    fun signupUser(context: android.content.Context, name: String, email: String, pass: String) {
-        if (name.isBlank() || email.isBlank() || pass.isEmpty()) {
+    /**
+     * التسجيل: اسم أول واسم عائلة منفصلان (كما في شاهد)، والاسم الكامل يُحفظ
+     * اسم عرض للحساب، وأول ملف يأخذ الاسم الأول وحده.
+     *
+     * الملف الأول يُنشأ هنا لا في الشاشة التالية: من يسجّل ولا يمرّ على خطوات
+     * الإعداد يجب أن يجد ملفاً باسمه حين يفتح «من يشاهد؟». وإن كان للحساب
+     * ملف على الموقع فذاك ملفه، ولا يُنشأ ثانٍ بجانبه.
+     */
+    fun signupUser(
+        context: android.content.Context,
+        firstName: String,
+        lastName: String,
+        email: String,
+        pass: String
+    ) {
+        val first = firstName.trim()
+        val last = lastName.trim()
+        if (first.isBlank() || email.isBlank() || pass.isEmpty()) {
             _authState.value = AuthState.Error("يرجى ملء جميع الحقول")
             return
         }
+        val fullName = listOf(first, last).filter { it.isNotEmpty() }.joinToString(" ")
 
         viewModelScope.launch {
             _authState.value = AuthState.Loading
             try {
                 val result = auth.createUserWithEmailAndPassword(email, pass).await()
-                
+
                 // Update display name
                 val profileUpdates = UserProfileChangeRequest.Builder()
-                    .setDisplayName(name)
+                    .setDisplayName(fullName)
                     .build()
                 result.user?.updateProfile(profileUpdates)?.await()
 
@@ -117,12 +136,12 @@ class AuthViewModel : ViewModel() {
                 // لا نعلن نجاح التسجيل ووثيقة المستخدم لم تُكتب: الحساب سيبقى بلا
                 // users/{uid} وبلا حالة أدمن، وهذا أسوأ من رسالة خطأ. محاولة ثانية
                 // سريعة، وإن فشلت يُصلَح النقص عند أول تسجيل دخول
-                val created = repository.createUserProfile(newUser.uid, name, email) ||
-                    repository.createUserProfile(newUser.uid, name, email)
+                val created = repository.createUserProfile(newUser.uid, fullName, email) ||
+                    repository.createUserProfile(newUser.uid, fullName, email)
                 if (!created) {
                     throw IllegalStateException("profile-create-failed")
                 }
-                
+
                 val prefs = PreferencesManager.getInstance(context)
                 prefs.saveAdminStatus(false)
                 prefs.markAccountSeen(newUser.uid)
@@ -131,21 +150,45 @@ class AuthViewModel : ViewModel() {
                 // للأطفال مع الحساب. وإن كان على الجهاز ملف جهازي فهو يُرقّى
                 // إلى الملف الأول بدل إنشاء ملف ثانٍ يحمل اسمه
                 val profiles = ProfileRepository.getInstance()
-                // ملف الضيف يُرقّى فقط إن كان هو الملف النشط في هذه الجلسة،
-                // ويُمرَّر معرّفه صراحةً بدل البحث عن أي ملف محلي
                 val localProfileId = prefs.activeProfileId().takeIf { it.startsWith("local_") }
-                val promoted = profiles.promoteLocalProfile(context, newUser.uid, localProfileId)
-                if (promoted == null) {
-                    profiles.create(
-                        context = context,
-                        uid = newUser.uid,
-                        name = name.trim().ifEmpty { email.substringBefore('@') }.take(30),
-                        avatarUrl = "",
-                        gender = "",
-                        birthYear = "",
-                        birthMonth = "",
-                        isKids = false
-                    )
+
+                if (profiles.siteProfiles(newUser.uid).isNotEmpty()) {
+                    // للحساب ملف على الموقع: يُقرأ ويُستوعب في مخزن التطبيق
+                    // بدل إنشاء ملف جديد بجانبه
+                    profiles.refresh(context, newUser.uid)
+                } else {
+                    val promoted = profiles.promoteLocalProfile(context, newUser.uid, localProfileId)
+                    if (promoted == null) {
+                        val profileName = first.take(ViewingProfile.MAX_NAME)
+                        val primary = profiles.create(
+                            context = context,
+                            uid = newUser.uid,
+                            name = profileName,
+                            avatarUrl = ProfileAvatars.default,
+                            gender = "",
+                            birthYear = "",
+                            birthMonth = "",
+                            isKids = false
+                        )
+                        if (primary.isFailure) {
+                            // بلا شبكة أو برفض من القاعدة: ملف محلي بالاسم نفسه
+                            // حتى لا يدخل الحساب على شاشة «لا يوجد ملف بعد»
+                            android.util.Log.w(
+                                "AuthViewModel",
+                                "Primary profile not created: ${primary.exceptionOrNull()?.message}"
+                            )
+                            profiles.create(
+                                context = context,
+                                uid = null,
+                                name = profileName,
+                                avatarUrl = ProfileAvatars.default,
+                                gender = "",
+                                birthYear = "",
+                                birthMonth = "",
+                                isKids = false
+                            )
+                        }
+                    }
                 }
 
                 // تحقق البريد يُرسل ولا يحجب: حساب ببريد غير مؤكد يعمل كاملاً

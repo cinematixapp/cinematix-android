@@ -233,28 +233,14 @@ fun AccountScreen(
                     }
                 }
 
-                AccountSessionCard(
-                    email = accountEmail,
-                    onSignIn = { onNavigate("login") },
-                    onSignOut = { authViewModel.logoutUser(context) }
-                )
-
-                // المدخل إلى منتقي الملفات: بلا هذا يبقى النموذج كله غير مرئي
-                activeProfile?.let { profile ->
-                    ProfileSwitchRow(
-                        name = profile.name,
-                        isKids = profile.isKids,
-                        onClick = { onNavigate("profiles") }
-                    )
-                }
-
-                // التوجيه قابل للاستئناف من هنا لمن خرج قبل أن يتمّه،
-                // والبريد غير المؤكد لا يحجب شيئاً لكن يُذكّر مرة
+                // بطاقة «مسجَّل الدخول» و«تبديل الملف» و«البريد غير المؤكد»
+                // انتقلت إلى تبويب «إعدادات الحساب»: هذه الشاشة للملف وما فيه،
+                // لا لحالة الحساب. ويبقى هنا ما يخصّ الملف وحده
                 AccountNoticeRow(
                     showCompleteSetup = !setupCompleted,
-                    showVerify = accountEmail != null && !emailVerified,
+                    showVerify = false,
                     onCompleteSetup = { onNavigate("onboarding") },
-                    onVerify = { authViewModel.sendVerificationEmail() }
+                    onVerify = {}
                 )
 
                 // Profile Image (Glass Profile)
@@ -272,7 +258,7 @@ fun AccountScreen(
                     ) {
                         if (userAvatar != null) {
                             AsyncImage(
-                                model = userAvatar,
+                                model = ProfileAvatars.displayable(userAvatar),
                                 contentDescription = null,
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -398,7 +384,15 @@ fun AccountScreen(
 
                 // Content
                 if (selectedTab == 1) {
-                    AccountSettingsContent(onNavigate = onNavigate)
+                    AccountSettingsContent(
+                        email = accountEmail,
+                        emailVerified = emailVerified,
+                        activeProfile = activeProfile,
+                        onNavigate = onNavigate,
+                        onSignIn = { onNavigate("login") },
+                        onSignOut = { authViewModel.logoutUser(context) },
+                        onVerify = { authViewModel.sendVerificationEmail() }
+                    )
                 } else {
                     ProfileTabContent(
                         onNavigate = onNavigate,
@@ -784,12 +778,12 @@ fun Step3Categories(viewModel: ProfileSetupViewModel) {
     val selected by viewModel.selectedCategories.collectAsState()
 
     val categories = listOf(
-        "مسلسلات تركية" to "https://shahid.mbc.net/mediaObject/982a0f09-8e13-4334-b2c7-10c470667964?height=120&width=120&version=1&type=avif&q=80",
-        "مسلسلات مصرية" to "https://shahid.mbc.net/mediaObject/7e4265bf-dc72-4d5c-a68c-368bafc388a7?height=120&width=120&version=1&type=avif&q=80",
-        "مسلسلات أجنبية" to "https://shahid.mbc.net/mediaObject/5c412598-1555-4dec-ab9a-aa6737d3c575?height=120&width=120&version=1&type=avif&q=80",
-        "مسلسلات خليجية" to "https://shahid.mbc.net/mediaObject/d37f35d3-ac91-473e-a621-55f8ff8b6b67?height=120&width=120&version=1&type=avif&q=80",
-        "أفلام عربية" to "https://shahid.mbc.net/mediaObject/1b602d47-8d03-4891-903d-af20aa5c0fc0?height=120&width=120&version=1&type=avif&q=80",
-        "أفلام أجنبية" to "https://shahid.mbc.net/mediaObject/07058ba8-5a90-4421-9cca-181ba9a83edf?height=120&width=120&version=1&type=avif&q=80"
+        "مسلسلات تركية" to "https://shahid.mbc.net/mediaObject/982a0f09-8e13-4334-b2c7-10c470667964?height=120&width=120&version=1&type=png&q=80",
+        "مسلسلات مصرية" to "https://shahid.mbc.net/mediaObject/7e4265bf-dc72-4d5c-a68c-368bafc388a7?height=120&width=120&version=1&type=png&q=80",
+        "مسلسلات أجنبية" to "https://shahid.mbc.net/mediaObject/5c412598-1555-4dec-ab9a-aa6737d3c575?height=120&width=120&version=1&type=png&q=80",
+        "مسلسلات خليجية" to "https://shahid.mbc.net/mediaObject/d37f35d3-ac91-473e-a621-55f8ff8b6b67?height=120&width=120&version=1&type=png&q=80",
+        "أفلام عربية" to "https://shahid.mbc.net/mediaObject/1b602d47-8d03-4891-903d-af20aa5c0fc0?height=120&width=120&version=1&type=png&q=80",
+        "أفلام أجنبية" to "https://shahid.mbc.net/mediaObject/07058ba8-5a90-4421-9cca-181ba9a83edf?height=120&width=120&version=1&type=png&q=80"
     )
 
     Column {
@@ -839,27 +833,9 @@ fun AvatarSelectionSheet(
     onAvatarSelect: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val maleAvatars = listOf(
-        "https://shahid.mbc.net/mediaObject/avatar-v3/Male/Male-4/original/Male-4.png?height=550&width=550&croppingPoint=&version=1&type=avif",
-        "https://shahid.mbc.net/mediaObject/avatar-v3/Male/Male-3/original/Male-3.png?height=550&width=550&croppingPoint=&version=1&type=avif",
-        "https://shahid.mbc.net/mediaObject/avatar-v3/Male/Male-2/original/Male-2.png?height=550&width=550&croppingPoint=&version=1&type=avif",
-        "https://shahid.mbc.net/mediaObject/avatar-v3/Male/Male-6/original/Male-6.png?height=550&width=550&croppingPoint=&version=1&type=avif",
-        "https://shahid.mbc.net/mediaObject/avatar-v3/Male/Male-5/original/Male-5.png?height=550&width=550&croppingPoint=&version=1&type=avif",
-        "https://shahid.mbc.net/mediaObject/avatar-v3/Male/Male-11/original/Male-11.png?height=550&width=550&croppingPoint=&version=1&type=avif",
-        "https://shahid.mbc.net/mediaObject/avatar-v3/Male/Male-16/original/Male-16.png?height=550&width=550&croppingPoint=&version=1&type=avif",
-        "https://shahid.mbc.net/mediaObject/avatar-v3/Male/Male-17/original/Male-17.png?height=550&width=550&croppingPoint=&version=1&type=avif"
-    )
-
-    val femaleAvatars = listOf(
-        "https://shahid.mbc.net/mediaObject/avatar-v3/Female/Female-7a/original/Female-7a.png?height=550&width=550&croppingPoint=&version=1&type=avif",
-        "https://shahid.mbc.net/mediaObject/avatar-v3/Female/Female-5/original/Female-5.png?height=550&width=550&croppingPoint=&version=1&type=avif",
-        "https://shahid.mbc.net/mediaObject/avatar-v3/Female/Female-9/original/Female-9.png?height=550&width=550&croppingPoint=&version=1&type=avif",
-        "https://shahid.mbc.net/mediaObject/avatar-v3/Female/Female-8/original/Female-8.png?height=550&width=550&croppingPoint=&version=1&type=avif",
-        "https://shahid.mbc.net/mediaObject/avatar-v3/Female/Female-19/original/Female-19.png?height=550&width=550&croppingPoint=&version=1&type=avif",
-        "https://shahid.mbc.net/mediaObject/avatar-v3/Female/Female-21/original/Female-21.png?height=550&width=550&croppingPoint=&version=1&type=avif",
-        "https://shahid.mbc.net/mediaObject/avatar-v3/Female/Female-15/original/Female-15.png?height=550&width=550&croppingPoint=&version=1&type=avif",
-        "https://shahid.mbc.net/mediaObject/avatar-v3/Female/Female-2/original/Female-2.png?height=550&width=550&croppingPoint=&version=1&type=avif"
-    )
+    // الصور من مصدر واحد، بصيغة png: avif لا يُفكّ في مكتبة العرض
+    val maleAvatars = ProfileAvatars.male
+    val femaleAvatars = ProfileAvatars.female
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -941,7 +917,7 @@ fun AvatarItem(url: String, isSelected: Boolean, onClick: () -> Unit) {
         contentAlignment = Alignment.Center
     ) {
         AsyncImage(
-            model = url,
+            model = ProfileAvatars.displayable(url),
             contentDescription = null,
             modifier = Modifier.fillMaxSize(),
             contentScale = ContentScale.Crop
@@ -1199,8 +1175,40 @@ fun MyListCard(item: Content, onClick: () -> Unit) {
 }
 
 @Composable
-fun AccountSettingsContent(onNavigate: (String) -> Unit) {
+fun AccountSettingsContent(
+    email: String?,
+    emailVerified: Boolean,
+    activeProfile: ViewingProfile?,
+    onNavigate: (String) -> Unit,
+    onSignIn: () -> Unit,
+    onSignOut: () -> Unit,
+    onVerify: () -> Unit
+) {
     Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+        // حالة الحساب هنا لا في تبويب الملف: من المسجَّل الآن، وأي ملف نشط،
+        // وحالة تأكيد البريد
+        AccountSessionCard(
+            email = email,
+            onSignIn = onSignIn,
+            onSignOut = onSignOut
+        )
+
+        activeProfile?.let { profile ->
+            ProfileSwitchRow(
+                name = profile.name,
+                isKids = profile.isKids,
+                onClick = { onNavigate("profiles") }
+            )
+        }
+
+        AccountNoticeRow(
+            showCompleteSetup = false,
+            showVerify = email != null && !emailVerified,
+            onCompleteSetup = {},
+            onVerify = onVerify
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
         SettingsGroup(title = "إدارة الحساب") {
             SettingItemRow(icon = Icons.Default.Person, title = "معلومات الحساب") { onNavigate("account_management") }
             HorizontalDivider(color = ShahidDividerColor, thickness = 0.5.dp, modifier = Modifier.padding(start = 56.dp))

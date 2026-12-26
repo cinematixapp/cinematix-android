@@ -18,6 +18,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.ui.text.style.TextDirection
+import com.cinematixapp.app.ui.components.followsRtl
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -203,9 +206,15 @@ fun AuthField(
     keyboardType: KeyboardType = KeyboardType.Text,
     imeAction: ImeAction = ImeAction.Next,
     isPassword: Boolean = false,
-    isError: Boolean = false
+    isError: Boolean = false,
+    followScript: Boolean = false,
+    modifier: Modifier = Modifier
 ) {
     var revealed by remember { mutableStateOf(false) }
+    // اتجاه الحقل يتبع ما يُكتب فيه لا اتجاه التطبيق: اسم إنجليزي يُكتب من
+    // اليسار داخل واجهة عربية، واسم عربي يُكتب من اليمين. followsScript=false
+    // يبقي السلوك القديم (اتجاه التطبيق) لبقية الحقول
+    val rtl = followScript && followsRtl(value)
 
     OutlinedTextField(
         value = value,
@@ -219,6 +228,14 @@ fun AuthField(
             VisualTransformation.None
         },
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction),
+        textStyle = if (followScript) {
+            LocalTextStyle.current.copy(
+                textDirection = if (rtl) TextDirection.Rtl else TextDirection.Ltr,
+                textAlign = if (rtl) TextAlign.Right else TextAlign.Left
+            )
+        } else {
+            LocalTextStyle.current
+        },
         trailingIcon = if (isPassword) {
             {
                 IconButton(onClick = { revealed = !revealed }) {
@@ -242,7 +259,7 @@ fun AuthField(
             unfocusedBorderColor = Color.White.copy(alpha = 0.14f),
             errorBorderColor = Color(0xFFFF6B6B)
         ),
-        modifier = Modifier.fillMaxWidth()
+        modifier = modifier.fillMaxWidth()
     )
 }
 

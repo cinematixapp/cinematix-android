@@ -64,7 +64,8 @@ import com.cinematixapp.app.ui.onboarding.OnboardingScreen
 import com.cinematixapp.app.ui.account.AccountManagementScreen
 import com.cinematixapp.app.ui.account.AccountScreen
 import com.cinematixapp.app.ui.account.ProfilePickerScreen
-import com.cinematixapp.app.ui.account.ProfileOnboardingScreen
+import com.cinematixapp.app.ui.account.ProfileCreationFlow
+import com.cinematixapp.app.ui.account.ProfileFlowMode
 import com.cinematixapp.app.ui.account.ParentalControlScreen
 import com.cinematixapp.app.ui.auth.LoginScreen
 import com.cinematixapp.app.ui.auth.SignupScreen
@@ -1062,8 +1063,16 @@ fun CinematixApp(
                                 )
                             }
                             composable("onboarding") {
-                                ProfileOnboardingScreen(
+                                // بعد التسجيل: الملف موجود بالاسم الأول، وهذه
+                                // خطوات التفضيل التي تظهر مرة واحدة فقط
+                                ProfileCreationFlow(
+                                    mode = ProfileFlowMode.FirstRun,
                                     onDone = {
+                                        navController.navigate("home") {
+                                            popUpTo("onboarding") { inclusive = true }
+                                        }
+                                    },
+                                    onCancel = {
                                         navController.navigate("home") {
                                             popUpTo("onboarding") { inclusive = true }
                                         }

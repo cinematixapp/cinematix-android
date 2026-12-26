@@ -101,6 +101,9 @@ class PreferencesManager private constructor(private val context: Context) {
         private val KEY_USER_LAST_NAME = stringPreferencesKey("user_last_name")
         private val KEY_USER_AVATAR = stringPreferencesKey("user_avatar")
         private val KEY_USER_GENDER = stringPreferencesKey("user_gender")
+        private val KEY_USER_AGE_RANGE = stringPreferencesKey("user_age_range")
+        private val KEY_SERIES_GENRES = stringPreferencesKey("user_series_genres")
+        private val KEY_FILM_GENRES = stringPreferencesKey("user_film_genres")
         private val KEY_USER_BIRTH_YEAR = stringPreferencesKey("user_birth_year")
         private val KEY_USER_BIRTH_MONTH = stringPreferencesKey("user_birth_month")
         private val KEY_USER_EMAIL = stringPreferencesKey("user_email")
@@ -478,6 +481,9 @@ class PreferencesManager private constructor(private val context: Context) {
             preferences.remove(KEY_USER_LAST_NAME)
             preferences.remove(KEY_USER_AVATAR)
             preferences.remove(KEY_USER_GENDER)
+            preferences.remove(KEY_USER_AGE_RANGE)
+            preferences.remove(KEY_SERIES_GENRES)
+            preferences.remove(KEY_FILM_GENRES)
             preferences.remove(KEY_USER_BIRTH_YEAR)
             preferences.remove(KEY_USER_BIRTH_MONTH)
             preferences.remove(KEY_USER_EMAIL)
@@ -717,6 +723,28 @@ class PreferencesManager private constructor(private val context: Context) {
             preferences[KEY_USER_GENDER]
         }
 
+    val userAgeRangeFlow: Flow<String?> = context.dataStore.data
+        .map { preferences ->
+            preferences[KEY_USER_AGE_RANGE]
+        }
+
+    val seriesGenresFlow: Flow<List<String>> = context.dataStore.data
+        .map { preferences ->
+            splitGenres(preferences[KEY_SERIES_GENRES])
+        }
+
+    val filmGenresFlow: Flow<List<String>> = context.dataStore.data
+        .map { preferences ->
+            splitGenres(preferences[KEY_FILM_GENRES])
+        }
+
+    /**
+     * التفضيلات تُحفظ نصاً مفصولاً بفاصلة واحدة في DataStore: لا JSON ولا Gson
+     * في مسار الإعداد الأول، فلا تفشل قراءتها إن تغيّر شكلها.
+     */
+    private fun splitGenres(raw: String?): List<String> =
+        raw.orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }
+
     val userBirthYearFlow: Flow<String?> = context.dataStore.data
         .map { preferences ->
             preferences[KEY_USER_BIRTH_YEAR]
@@ -768,6 +796,24 @@ class PreferencesManager private constructor(private val context: Context) {
     suspend fun saveUserGender(gender: String) {
         context.dataStore.edit { preferences ->
             preferences[KEY_USER_GENDER] = gender
+        }
+    }
+
+    suspend fun saveUserAgeRange(range: String) {
+        context.dataStore.edit { preferences ->
+            preferences[KEY_USER_AGE_RANGE] = range
+        }
+    }
+
+    suspend fun saveSeriesGenres(genres: List<String>) {
+        context.dataStore.edit { preferences ->
+            preferences[KEY_SERIES_GENRES] = genres.joinToString(",")
+        }
+    }
+
+    suspend fun saveFilmGenres(genres: List<String>) {
+        context.dataStore.edit { preferences ->
+            preferences[KEY_FILM_GENRES] = genres.joinToString(",")
         }
     }
 

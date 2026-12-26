@@ -16,7 +16,7 @@ class ProfileSetupViewModel : ViewModel() {
 
     // Step 1 State
     val nameInput = MutableStateFlow("")
-    val selectedAvatarUrl = MutableStateFlow("https://shahid.mbc.net/mediaObject/avatar-v3/Male/Male-11/original/Male-11.png?height=550&width=550&croppingPoint=&version=1&type=avif")
+    val selectedAvatarUrl = MutableStateFlow(ProfileAvatars.default)
 
     // Step 2 State
     val selectedGender = MutableStateFlow<String?>(null)

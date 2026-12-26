@@ -153,23 +153,52 @@ class ProfileRepository private constructor(private val remote: ProfilesDataSour
             val fetched = remote.listProfiles(uid).getOrElse {
                 return@withContext Result.success(prefs.getProfiles())
             }
+
+            // الموقع يكتب ملفاته في مخزن آخر: مصفوفة `profiles` داخل وثيقة
+            // `users/{uid}`، لا في `users_data/{uid}/profiles`. تُقرأ هنا
+            // كي يظهر ملفه الموجود على الموقع في التطبيق بدل أن يظهر الحساب
+            // فارغاً. الاستيعاب يحدث مرة واحدة فقط وحين لا يملك التطبيق أي
+            // ملف: كتابة نسخة عند كل تحديث كانت ستضاعف الملفات بعد أي تسمية.
+            val site = remote.listSiteProfiles(uid).getOrDefault(emptyList())
+            val adopted = if (fetched.isEmpty()) {
+                site.mapNotNull { candidate ->
+                    remote.createProfile(
+                        uid,
+                        candidate.copy(id = "", createdAt = System.currentTimeMillis())
+                    ).getOrNull()
+                }
+            } else {
+                emptyList()
+            }
+            // ما لم يُستوعب (أو لم يُحتَج لاستيعابه) يُعرض بمعرّف web_ بلا
+            // كتابة، فلا يختفي ملف المستخدم بسبب فشل كتابة أو تعارض أسماء
+            val knownNames = (fetched + adopted)
+                .map { it.name.trim().lowercase() }
+                .toSet()
+            val readOnly = site.filter { it.name.trim().lowercase() !in knownNames }
+            val merged = (fetched + adopted + readOnly).take(MAX_PROFILES)
+
             // ملف جهاز محلي يُستبدل بملفات الحساب: مخازنه تُمحى معه بدل أن
             // تبقى على القرص بلا صاحب
             val droppedLocals = prefs.getProfiles()
-                .filter { it.id.startsWith("local_") && fetched.none { f -> f.id == it.id } }
-            prefs.saveProfiles(fetched)
-            if (fetched.isNotEmpty()) droppedLocals.forEach { prefs.purgeProfileStores(it.id) }
+                .filter { it.id.startsWith("local_") && merged.none { f -> f.id == it.id } }
+            prefs.saveProfiles(merged)
+            if (merged.isNotEmpty()) droppedLocals.forEach { prefs.purgeProfileStores(it.id) }
 
-            if (fetched.isEmpty()) {
+            if (merged.isEmpty()) {
                 // حساب بلا ملفات لا يورّث ملفاً نشطاً من حساب سابق: بلا هذا
                 // يرى الحساب الجديد متابعة غيره ويُسأل عن رمز ليس رمزه.
                 // وإن كان على الجهاز ملف محلي فهو ملف صاحبه، يبقى حتى يُرقّى
                 if (prefs.getProfiles().isEmpty()) prefs.clearActiveProfile()
-            } else if (fetched.none { it.id == prefs.activeProfileId() }) {
-                prefs.setActiveProfile(fetched.first().id)
+            } else if (merged.none { it.id == prefs.activeProfileId() }) {
+                prefs.setActiveProfile(merged.first().id)
             }
-            Result.success(fetched)
+            Result.success(merged)
         }
+
+    /** ملفات الموقع كما هي، بلا كتابة: تُستخدم عند التسجيل قبل إنشاء ملف. */
+    suspend fun siteProfiles(uid: String): List<ViewingProfile> =
+        withContext(Dispatchers.IO) { remote.listSiteProfiles(uid).getOrDefault(emptyList()) }
 
     suspend fun create(
         context: Context,
@@ -244,6 +273,11 @@ class ProfileRepository private constructor(private val remote: ProfilesDataSour
                     ProfileException("الاسم أطول من ${ViewingProfile.MAX_NAME} حرفاً")
                 )
             }
+            if (profile.isSiteProfile) {
+                return@withContext Result.failure(
+                    ProfileException("هذا الملف موجود على الموقع. عدّله من هناك ليصل التغيير إلى الجهازين")
+                )
+            }
             val edited = profile.copy(name = trimmed)
 
             if (!uid.isNullOrEmpty()) {
@@ -263,6 +297,11 @@ class ProfileRepository private constructor(private val remote: ProfilesDataSour
         withContext(Dispatchers.IO) {
             val prefs = PreferencesManager.getInstance(context)
             if (profileId.isEmpty()) return@withContext Result.failure(ProfileException("ملف غير معروف"))
+            if (profileId.startsWith(ViewingProfile.SITE_PREFIX)) {
+                return@withContext Result.failure(
+                    ProfileException("هذا الملف موجود على الموقع. احذفه من هناك ليختفي من الجهازين")
+                )
+            }
 
             if (!uid.isNullOrEmpty()) {
                 remote.deleteProfile(uid, profileId).getOrElse {

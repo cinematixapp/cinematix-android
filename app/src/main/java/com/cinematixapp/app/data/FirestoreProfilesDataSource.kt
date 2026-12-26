@@ -42,6 +42,36 @@ class FirestoreProfilesDataSource(
         Result.failure(e)
     }
 
+    /**
+     * الموقع يخزّن ملفاته في `users/{uid}` داخل حقل `profiles` كمصفوفة
+     * عناصرها `{ name, avatar, isKid, watchHistory, myList }` — أي مخزن آخر
+     * تماماً عن `users_data/{uid}/profiles` الذي يكتب فيه التطبيق.
+     *
+     * تُقرأ هنا للعرض والاستيعاب فقط، ولا يُكتب فيها شيء: كتابة التطبيق في
+     * مصفوفة الموقع كانت ستغيّر شكل بيانات الموقع نفسه.
+     */
+    override suspend fun listSiteProfiles(uid: String): Result<List<ViewingProfile>> = try {
+        val snapshot = firestore.collection("users").document(uid).get().await()
+        val raw = snapshot.get("profiles") as? List<*>
+        val list = raw.orEmpty().mapIndexedNotNull { index, entry ->
+            val map = entry as? Map<*, *> ?: return@mapIndexedNotNull null
+            val name = (map["name"] as? String)?.trim().orEmpty()
+            if (name.isEmpty()) return@mapIndexedNotNull null
+            ViewingProfile(
+                id = ViewingProfile.SITE_PREFIX + index,
+                name = name.take(ViewingProfile.MAX_NAME),
+                avatarUrl = (map["avatar"] as? String)
+                    ?: (map["avatarUrl"] as? String)
+                    ?: "",
+                isKids = (map["isKid"] as? Boolean) ?: (map["isKids"] as? Boolean) ?: false,
+                createdAt = 0L
+            )
+        }
+        Result.success(list)
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
     override suspend fun createProfile(uid: String, profile: ViewingProfile): Result<ViewingProfile> = try {
         val reference = profilesCollection(uid).document()
         val created = profile.copy(id = reference.id)

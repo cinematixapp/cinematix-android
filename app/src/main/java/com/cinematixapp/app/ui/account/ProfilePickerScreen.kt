@@ -93,8 +93,6 @@ fun ProfilePickerScreen(
     var profiles by remember { mutableStateOf(repository.cachedProfiles(prefs)) }
     var activeId by remember { mutableStateOf(repository.activeProfileId(prefs)) }
     var showCreate by remember { mutableStateOf(false) }
-    var showAvatarSheet by remember { mutableStateOf(false) }
-    var avatarDraft by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf("") }
 
     // تبديل مؤجَّل: لا يُنفَّذ قبل التحقق من رمز الأبوين عند الخروج من ملف أطفال
@@ -230,46 +228,18 @@ fun ProfilePickerScreen(
         }
     }
 
+    // إنشاء ملف إضافي: صفحة كاملة كشاهد، الاسم والصورة في مكان واحد.
+    // خطوات التفضيل لا تعود هنا: هي للملف الأول عند التسجيل وحده
     if (showCreate) {
-        NewProfileDialog(
-            avatarUrl = avatarDraft,
-            onDismiss = { showCreate = false },
-            onPickAvatar = { showAvatarSheet = true },
-            onCreate = { name, isKids ->
-                scope.launch {
-                    val uid = FirebaseAuth.getInstance().currentUser?.uid
-                    repository.create(
-                        context = context,
-                        uid = uid,
-                        name = name,
-                        avatarUrl = avatarDraft,
-                        gender = "",
-                        birthYear = "",
-                        birthMonth = "",
-                        isKids = isKids
-                    ).fold(
-                        onSuccess = {
-                            profiles = repository.cachedProfiles(prefs)
-                            activeId = repository.activeProfileId(prefs)
-                            showCreate = false
-                            avatarDraft = ""
-                            errorMessage = ""
-                        },
-                        onFailure = { errorMessage = it.message ?: "تعذّر إنشاء الملف" }
-                    )
-                }
+        ProfileCreationFlow(
+            mode = ProfileFlowMode.AddProfile,
+            onCancel = { showCreate = false },
+            onDone = {
+                showCreate = false
+                profiles = repository.cachedProfiles(prefs)
+                activeId = repository.activeProfileId(prefs)
+                errorMessage = ""
             }
-        )
-    }
-
-    if (showAvatarSheet) {
-        AvatarSelectionSheet(
-            selectedUrl = avatarDraft,
-            onAvatarSelect = { url ->
-                avatarDraft = url
-                showAvatarSheet = false
-            },
-            onDismiss = { showAvatarSheet = false }
         )
     }
 
@@ -328,7 +298,7 @@ private fun ProfileTile(
         ) {
             if (profile.avatarUrl.isNotEmpty()) {
                 AsyncImage(
-                    model = profile.avatarUrl,
+                    model = ProfileAvatars.displayable(profile.avatarUrl),
                     contentDescription = null,
                     modifier = Modifier
                         .fillMaxSize()
@@ -460,175 +430,6 @@ private fun EmptyProfilesState(modifier: Modifier = Modifier, onCreate: () -> Un
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold
                 )
-            }
-        }
-    }
-}
-
-/** سطح النوافذ المنبثقة: معتم تماماً، فلا يظهر ما خلفها من خلالها */
-private val DialogSurface = Color(0xFF1F2937)
-
-@Composable
-private fun NewProfileDialog(
-    avatarUrl: String,
-    onDismiss: () -> Unit,
-    onPickAvatar: () -> Unit,
-    onCreate: (name: String, isKids: Boolean) -> Unit
-) {
-    var name by remember { mutableStateOf("") }
-    var isKids by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf("") }
-
-    // نافذة حقيقية: سطح معتم تماماً، وعرض محدود، والمحتوى يقيس ارتفاعه بنفسه
-    // ثم يتمرّر إن تجاوز الشاشة. الشفافية كانت تُظهر نص الشاشة خلفها، والارتفاع
-    // غير المحسوب كان يجعل النصوص تتراكب حين يلتف النص العربي على سطرين
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
-        ) {
-            // حجاب خلف البطاقة: النقر عليه يُغلق النافذة كما يتوقع. الهامش حول
-            // البطاقة يتركه مكشوفاً للضغط، والبطاقة نفسها تلتقط لمسها فلا تُغلق
-            // عند الضغط داخلها
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.55f))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onDismiss
-                    )
-            )
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 48.dp)
-                    .widthIn(max = 420.dp)
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(DialogSurface)
-                    .border(0.5.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(24.dp))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {}
-                    )
-                    .verticalScroll(rememberScrollState())
-                    .padding(20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    text = "ملف جديد",
-                    color = Color.White,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-
-                Box(
-                    modifier = Modifier
-                        .size(84.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.06f))
-                        .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
-                        .clickable { onPickAvatar() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (avatarUrl.isNotEmpty()) {
-                        AsyncImage(
-                            model = avatarUrl,
-                            contentDescription = null,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clip(CircleShape),
-                            contentScale = ContentScale.Crop
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Default.Person,
-                            contentDescription = "اختيار صورة",
-                            tint = Color.White.copy(alpha = 0.5f),
-                            modifier = Modifier.size(36.dp)
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(6.dp))
-                TextButton(onClick = onPickAvatar) {
-                    Text("اختيار صورة", color = CinematixCyan, fontSize = 13.sp)
-                }
-
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = {
-                        name = it.take(ViewingProfile.MAX_NAME)
-                        error = ""
-                    },
-                    placeholder = { Text("اسم الملف", color = Color.Gray) },
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
-                        focusedBorderColor = CinematixCyan,
-                        unfocusedBorderColor = Color.White.copy(alpha = 0.2f)
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("ملف أطفال", color = Color.White, fontSize = 14.sp)
-                        Text(
-                            "خروجه يحتاج رمز ولي الأمر",
-                            color = Color.White.copy(alpha = 0.5f),
-                            fontSize = 12.sp
-                        )
-                    }
-                    Switch(
-                        checked = isKids,
-                        onCheckedChange = { isKids = it },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.Black,
-                            checkedTrackColor = CinematixGradientGreen
-                        )
-                    )
-                }
-
-                if (error.isNotEmpty()) {
-                    Text(
-                        text = error,
-                        color = Color(0xFFFF6B6B),
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(top = 8.dp)
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                Button(
-                    onClick = {
-                        if (name.isBlank()) {
-                            error = "اكتب اسماً للملف"
-                        } else {
-                            onCreate(name.trim(), isKids)
-                        }
-                    },
-                    shape = RoundedCornerShape(24.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = CinematixCyan),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("إنشاء", color = Color.Black, fontWeight = FontWeight.Bold)
-                }
-                TextButton(onClick = onDismiss) {
-                    Text("إلغاء", color = Color.White.copy(alpha = 0.6f))
-                }
             }
         }
     }

@@ -178,7 +178,8 @@ fun SignupScreen(
     onSignupSuccess: () -> Unit,
     onBack: () -> Unit
 ) {
-    var name by remember { mutableStateOf("") }
+    var firstName by remember { mutableStateOf("") }
+    var lastName by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf("") }
@@ -197,7 +198,7 @@ fun SignupScreen(
     // لا نضيف شرطاً لا يفرضه الخادم، ولا نُعلن شرطاً لا نفحصه
     val lengthOk = password.length >= MIN_PASSWORD
     val confirmOk = confirm.isNotEmpty() && confirm == password
-    val canSubmit = name.isNotBlank() && email.isNotBlank() && lengthOk && confirmOk
+    val canSubmit = firstName.isNotBlank() && email.isNotBlank() && lengthOk && confirmOk
 
     AuthBackdrop {
         AuthColumn {
@@ -227,12 +228,29 @@ fun SignupScreen(
                 Spacer(modifier = Modifier.height(20.dp))
 
                 AuthCard {
-                    AuthField(
-                        value = name,
-                        onValueChange = { name = it; localError = null },
-                        placeholder = "الاسم الكامل",
-                        imeAction = ImeAction.Next
-                    )
+                    // الاسم حقلان لا حقل واحد: الأول يُكتب به اسم الملف،
+                    // والكامل يُحفظ اسم عرض للحساب
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        AuthField(
+                            value = firstName,
+                            onValueChange = { firstName = it; localError = null },
+                            placeholder = "الاسم الأول",
+                            imeAction = ImeAction.Next,
+                            followScript = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        AuthField(
+                            value = lastName,
+                            onValueChange = { lastName = it; localError = null },
+                            placeholder = "اسم العائلة",
+                            imeAction = ImeAction.Next,
+                            followScript = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
 
                     Spacer(modifier = Modifier.height(12.dp))
 
@@ -296,11 +314,17 @@ fun SignupScreen(
                         onClick = {
                             localError = null
                             when {
-                                name.isBlank() -> localError = "اكتب اسمك الكامل"
+                                firstName.isBlank() -> localError = "اكتب اسمك الأول"
                                 !email.contains("@") -> localError = "بريد إلكتروني غير صالح"
                                 !lengthOk -> localError = "كلمة المرور قصيرة جداً"
                                 !confirmOk -> localError = "تأكيد كلمة المرور غير مطابق"
-                                else -> viewModel.signupUser(context, name, email, password)
+                                else -> viewModel.signupUser(
+                                    context = context,
+                                    firstName = firstName,
+                                    lastName = lastName,
+                                    email = email,
+                                    pass = password
+                                )
                             }
                         }
                     )
