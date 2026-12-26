@@ -77,6 +77,8 @@ import com.cinematixapp.app.ui.auth.SignupScreen
 import com.cinematixapp.app.ui.coming_soon.ComingSoonScreen
 import com.cinematixapp.app.ui.components.CinematixBottomNavigation
 import com.cinematixapp.app.ui.components.ErrorSurfaceHost
+import com.cinematixapp.app.ui.navigation.Routes
+import com.cinematixapp.app.ui.navigation.navigateTab
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import com.cinematixapp.app.ui.components.CinematixSideMenu
@@ -98,6 +100,7 @@ import com.cinematixapp.app.ui.notifications.NotificationsViewModel
 import com.cinematixapp.app.ui.player.PlayerScreen
 import com.cinematixapp.app.ui.ramadan.RamadanScreen
 import com.cinematixapp.app.ui.search.SearchScreen
+import com.cinematixapp.app.ui.search.SearchViewModel
 import com.cinematixapp.app.ui.series.SeriesScreen
 import com.cinematixapp.app.ui.settings_and_info.AboutScreen
 import com.cinematixapp.app.ui.settings_and_info.ContactUsScreen
@@ -150,6 +153,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         val homeViewModel: HomeViewModel by viewModels()
+        // البحث أيضاً على مستوى النشاط: تبديل التاب لا يفقد ما كتبه
+        val searchViewModel: SearchViewModel by viewModels()
 
         // مسار الفتح لا ينتظر الشبكة: الكتالوج مقروء من القرص في ContentRepository،
         // والتحديث يبدأ بعد أول رسم للشاشة.
@@ -478,7 +483,7 @@ fun CinematixApp(
                     }
                 } else {
                     if (currentRoute == "maintenance") {
-                        navController.navigateHome(clearTo = "maintenance")
+                        navController.navigateTab(Routes.HOME)
                     }
                 }
             }
@@ -508,22 +513,10 @@ fun CinematixApp(
 
         val onNavigateToDestination: (String) -> Unit = remember(navController) {
             { route ->
-                val topTabs = listOf("home", "movies", "series", "search", "account")
                 when {
-                    // الرئيسية هي startDestination وهي هدف popUpTo: دفعها
-                    // بالنمط العادي (فكّ + launchSingleTop) كان يساوي «فكّ
-                    // ما فوقها» بلا حدث تنقّل، وبـrestoreState صار يعيد
-                    // مكدساً محفوظاً. هنا: تُفكّ هي أيضاً بلا حفظ، ثم
-                    // تُدفع إجبارياً (launchSingleTop = false) بلا استعادة.
-                    // النتيجة دائماً entry جديد للرئيسية — والشاشة تفتح
-                    route == "home" -> navController.navigateHome()
-                    route in topTabs -> navController.navigate(route) {
-                        popUpTo("home") {
-                            saveState = true
-                        }
-                        launchSingleTop = true
-                        restoreState = true
-                    }
+                    // كل تاب بنفس السطر، والرئيسية ليست استثناءً. الحالة
+                    // التي يجب أن تبقى تعيش في الـViewModel لا في الـentry
+                    route in Routes.tabs -> navController.navigateTab(route)
                     else -> navController.navigate(route)
                 }
             }
@@ -635,42 +628,12 @@ fun CinematixApp(
                             // تشخيص: بلا hazeSource على الـNavHost وحده. الشريط
                             // لا يزال يستخدم hazeState كما هو. عكسيّ بسطر واحد
                             modifier = Modifier.fillMaxSize(),
-                            enterTransition = {
-                                val target = targetState.destination.route
-                                val initial = initialState.destination.route
-                                if (target in topTabs && initial in topTabs) {
-                                    fadeIn(animationSpec = tween(150))
-                                } else {
-                                    slideInHorizontally(initialOffsetX = { it }, animationSpec = tween(300)) + fadeIn(animationSpec = tween(300))
-                                }
-                            },
-                            exitTransition = {
-                                val target = targetState.destination.route
-                                val initial = initialState.destination.route
-                                if (target in topTabs && initial in topTabs) {
-                                    fadeOut(animationSpec = tween(150))
-                                } else {
-                                    slideOutHorizontally(targetOffsetX = { -it }, animationSpec = tween(300)) + fadeOut(animationSpec = tween(300))
-                                }
-                            },
-                            popEnterTransition = {
-                                val target = targetState.destination.route
-                                val initial = initialState.destination.route
-                                if (target in topTabs && initial in topTabs) {
-                                    fadeIn(animationSpec = tween(150))
-                                } else {
-                                    slideInHorizontally(initialOffsetX = { -it }, animationSpec = tween(300)) + fadeIn(animationSpec = tween(300))
-                                }
-                            },
-                            popExitTransition = {
-                                val target = targetState.destination.route
-                                val initial = initialState.destination.route
-                                if (target in topTabs && initial in topTabs) {
-                                    fadeOut(animationSpec = tween(150))
-                                } else {
-                                    slideOutHorizontally(targetOffsetX = { it }, animationSpec = tween(300)) + fadeOut(animationSpec = tween(300))
-                                }
-                            }
+                            // بلا انتقالات مخصّصة: وجهة واحدة مركَّبة في أي
+                            // لحظة. الشفافية هنا مقصودة
+                            enterTransition = { EnterTransition.None },
+                            exitTransition = { ExitTransition.None },
+                            popEnterTransition = { EnterTransition.None },
+                            popExitTransition = { ExitTransition.None }
                         ) {
                             composable("home") { entry ->
                                 // أول سطر في جسم الوجهة: التركيب نفسه، لا أثر
@@ -842,6 +805,7 @@ fun CinematixApp(
                                     onDispose { ErrorReporter.exitDestination(destRoute) }
                                 }
                                 SearchScreen(
+                                    viewModel = searchViewModel,
                                     onItemClick = { id, type ->
                                         if (id.isNotEmpty()) {
                                             val encodedId = Uri.encode(id)
@@ -863,6 +827,7 @@ fun CinematixApp(
                             ) { backStackEntry ->
                                 val fromSpecialPage = backStackEntry.arguments?.getBoolean("fromSpecialPage") ?: false
                                 SearchScreen(
+                                    viewModel = searchViewModel,
                                     hideBottomBar = fromSpecialPage,
                                     onItemClick = { id, type ->
                                         if (id.isNotEmpty()) {
@@ -1090,7 +1055,7 @@ fun CinematixApp(
                                         }
                                     },
                                     onExploreClick = {
-                                        navController.navigateHome()
+                                        navController.navigateTab(Routes.HOME)
                                     }
                                 )
                             }
@@ -1188,10 +1153,10 @@ fun CinematixApp(
                                 ProfileCreationFlow(
                                     mode = ProfileFlowMode.FirstRun,
                                     onDone = {
-                                        navController.navigateHome(clearTo = "onboarding")
+                                        navController.navigateTab(Routes.HOME)
                                     },
                                     onCancel = {
-                                        navController.navigateHome(clearTo = "onboarding")
+                                        navController.navigateTab(Routes.HOME)
                                     }
                                 )
                             }
@@ -1201,7 +1166,7 @@ fun CinematixApp(
                                 ProfilePickerScreen(
                                     onBack = { navController.popBackStack() },
                                     onSelected = {
-                                        navController.navigateHome()
+                                        navController.navigateTab(Routes.HOME)
                                     }
                                 )
                             }
@@ -1638,21 +1603,3 @@ private fun StaleCatalogBanner(onRetry: () -> Unit, onDismiss: () -> Unit) {
     }
 }
 
-/**
- * الانتقال إلى الرئيسية في مكان واحد. الرئيسية هي startDestination، فلا
- * تُدفع بالنمط العادي: `popUpTo("home")` مع `launchSingleTop` يعني «اكشفها»
- * بلا حدث تنقّل ولا بناء جديد. هنا تُفكّ هي نفسها بلا حفظ ثم تُدفع إجبارياً
- * بلا استعادة: entry جديد في كل ضغطة، والبيانات والموضع من الـViewModel.
- *
- * @param clearTo ما يُفكّ معها عند العودة من مسار آخر (onboarding، maintenance)
- */
-private fun NavController.navigateHome(clearTo: String? = null) {
-    navigate("home") {
-        popUpTo(clearTo ?: "home") {
-            inclusive = true
-            saveState = false
-        }
-        launchSingleTop = false
-        restoreState = false
-    }
-}
