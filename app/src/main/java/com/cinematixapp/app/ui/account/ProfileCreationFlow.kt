@@ -2,14 +2,17 @@ package com.cinematixapp.app.ui.account
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,14 +20,18 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -36,14 +43,20 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -69,10 +82,13 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.cinematixapp.app.PreferencesManager
 import com.cinematixapp.app.data.ProfileRepository
 import com.cinematixapp.app.data.ViewingProfile
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import com.cinematixapp.app.ui.components.BundledImage
 import com.cinematixapp.app.ui.components.BundledImages
 import com.cinematixapp.app.ui.components.followsRtl
@@ -123,6 +139,15 @@ private val ButtonEnabledText = Color(0xFF2D3035)
 private val DotActive = Color(0xFFFFFFFF)
 private val DotInactive = Color(0xFF3E4A58)
 private val TitleText = Color(0xFFF7FFFF)
+// اللقطات المرجعية لشاشة الملف: بطاقات #272B33 بإطار #7C838F رقيق، زر رمادي
+// داكن #333947، ونافذة حذف #2B2F3A، وشريط نجاح أخضر #00C48C
+private val RefCardFill = Color(0xFF272B33)
+private val RefCardBorder = Color(0x667C838F)
+private val RefLabelText = Color(0xFFB9C1CC)
+private val SlateButtonFill = Color(0xFF333947)
+private val SlateButtonFillDisabled = Color(0xFF2B303B)
+private val DialogFill = Color(0xFF2B2F3A)
+private val SuccessGreen = Color(0xFF00C48C)
 private val SubtitleText = Color(0xFFD8E0E8)
 private val SkipText = Color(0xFFC8D2DC)
 
@@ -157,7 +182,10 @@ fun ProfileCreationFlow(
     onDone: () -> Unit,
     onCancel: () -> Unit,
     initialName: String = "",
-    target: ViewingProfile? = null
+    target: ViewingProfile? = null,
+    // حذف الملف من شاشة التعديل نفسها كما في اللقطات: الشاشة تطلب، والمنتقي
+    // ينفّذ الحذف لأنه صاحب القائمة والحماية من حذف الملف الوحيد
+    onDeleteRequested: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val prefs = remember { PreferencesManager.getInstance(context) }
@@ -208,9 +236,12 @@ fun ProfileCreationFlow(
     }
     var saving by remember { mutableStateOf(false) }
     var errorMessage by rememberSaveable { mutableStateOf("") }
+    // شريط النجاح الأخضر في أسفل الشاشة: يظهر بعد نجاح الكتابة لا قبلها
+    var successMessage by remember { mutableStateOf("") }
+    var confirmDelete by remember { mutableStateOf(false) }
 
     fun finish() {
-        if (saving) return
+        if (saving || successMessage.isNotEmpty()) return
         val trimmed = name.trim()
         // حرف واحد اسمٌ يقبله الموقع ويرفضه التطبيق: ملف «b» كان يُنشأ بلا اعتراض
         if (trimmed.length < ProfileRepository.MIN_NAME) {
@@ -311,7 +342,21 @@ fun ProfileCreationFlow(
                 // بقاؤه معلّقاً بعد نجاح العملية هو ما رآه في اللقطات
                 saving = false
             }
-            if (saved) onDone()
+            if (saved) {
+                successMessage = if (mode == ProfileFlowMode.EditProfile) {
+                    "تم حفظ الملف الشخصي بنجاح"
+                } else {
+                    "تم إنشاء الملف الشخصي بنجاح"
+                }
+            }
+        }
+    }
+
+    // الشريط يبقى لحظة ثم تُغلق الشاشة: نجاح الكتابة لا يختفي في ومضة
+    LaunchedEffect(successMessage) {
+        if (successMessage.isNotEmpty()) {
+            delay(1100)
+            onDone()
         }
     }
 
@@ -333,25 +378,53 @@ fun ProfileCreationFlow(
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
 
-            // الشعار في الوسط، والرجوع في طرف البداية (يمين في العربية)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .padding(horizontal = 4.dp)
-            ) {
-                BrandMark(modifier = Modifier.align(Alignment.Center))
-                if (pickingAvatar || stepIndex > 0 || !personalisation) {
-                    IconButton(
-                        onClick = { goBack() },
-                        modifier = Modifier.align(Alignment.CenterStart)
-                    ) {
+            if (personalisation) {
+                // الشعار في الوسط، والرجوع في طرف البداية (يمين في العربية)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .padding(horizontal = 4.dp)
+                ) {
+                    BrandMark(modifier = Modifier.align(Alignment.Center))
+                    if (pickingAvatar || stepIndex > 0) {
+                        IconButton(
+                            onClick = { goBack() },
+                            modifier = Modifier.align(Alignment.CenterStart)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "رجوع",
+                                tint = Color.White
+                            )
+                        }
+                    }
+                }
+            } else {
+                // إضافة أو تعديل: عنوان الشاشة في الشريط مع سهم الرجوع إلى يمينه،
+                // كما في اللقطات المرجعية — لا شعار ولا عنوان في وسط الجسم
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(56.dp)
+                        .padding(horizontal = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = { goBack() }) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "رجوع",
                             tint = Color.White
                         )
                     }
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = if (mode == ProfileFlowMode.EditProfile) "إدارة الملفات" else "أضف ملف",
+                        color = TitleText,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.weight(1f))
                 }
             }
 
@@ -382,17 +455,30 @@ fun ProfileCreationFlow(
                         .weight(1f)
                 ) { current ->
                     when (current) {
-                        CreationStep.Identity -> IdentityStep(
-                            title = if (mode == ProfileFlowMode.EditProfile) "عدّل الملف" else "أنشئ ملف شخصي",
-                            name = name,
-                            onNameChange = { name = it; errorMessage = "" },
-                            nameTooShort = name.isNotBlank() &&
-                                name.trim().length < ProfileRepository.MIN_NAME,
-                            avatarUrl = avatarUrl,
-                            onPickAvatar = { pickingAvatar = true },
-                            isKids = isKids,
-                            onKidsChange = { isKids = it }
-                        )
+                        CreationStep.Identity -> if (personalisation) {
+                            IdentityStep(
+                                title = "أنشئ ملف شخصي",
+                                name = name,
+                                onNameChange = { name = it; errorMessage = "" },
+                                nameTooShort = name.isNotBlank() &&
+                                    name.trim().length < ProfileRepository.MIN_NAME,
+                                avatarUrl = avatarUrl,
+                                onPickAvatar = { pickingAvatar = true },
+                                isKids = isKids,
+                                onKidsChange = { isKids = it }
+                            )
+                        } else {
+                            ReferenceIdentityStep(
+                                name = name,
+                                onNameChange = { name = it; errorMessage = "" },
+                                nameTooShort = name.isNotBlank() &&
+                                    name.trim().length < ProfileRepository.MIN_NAME,
+                                avatarUrl = avatarUrl,
+                                onPickAvatar = { pickingAvatar = true },
+                                isKids = isKids,
+                                onKidsChange = { isKids = it }
+                            )
+                        }
                         CreationStep.Demographics -> DemographicsStep(
                             gender = gender,
                             onGender = { gender = it },
@@ -442,6 +528,42 @@ fun ProfileCreationFlow(
                     if (personalisation) {
                         StepDots(current = stepIndex, total = steps.size)
                         Spacer(modifier = Modifier.height(18.dp))
+                    } else {
+                        // زر عريض واحد وزر حذف نصّي تحته، كما في اللقطات
+                        SlateWideButton(
+                            text = if (mode == ProfileFlowMode.EditProfile) "حفظ" else "إنشاء الملف",
+                            enabled = name.trim().length >= ProfileRepository.MIN_NAME &&
+                                !saving && successMessage.isEmpty(),
+                            loading = saving,
+                            onClick = { finish() }
+                        )
+                        if (mode == ProfileFlowMode.EditProfile && onDeleteRequested != null) {
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable(enabled = !saving && successMessage.isEmpty()) {
+                                        confirmDelete = true
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Delete,
+                                    contentDescription = null,
+                                    tint = Color.White.copy(alpha = 0.9f),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "حذف ملف",
+                                    color = Color.White.copy(alpha = 0.9f),
+                                    fontSize = 14.sp
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        return@Column
                     }
 
                     val enabled = !saving && when (step) {
@@ -483,6 +605,303 @@ fun ProfileCreationFlow(
                     }
                 }
             }
+        }
+
+        // شريط النجاح: أخضر بعرض الشاشة في أسفلها، كما في اللقطات
+        AnimatedVisibility(
+            visible = successMessage.isNotEmpty(),
+            enter = slideInVertically { it } + fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.BottomCenter)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(SuccessGreen)
+                    .navigationBarsPadding()
+                    .padding(vertical = 18.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = successMessage,
+                    color = Color.White,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+
+    // تأكيد الحذف: نافذة في الوسط، والاسم في السؤال نفسه
+    if (confirmDelete) {
+        Dialog(
+            onDismissRequest = { confirmDelete = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.6f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { confirmDelete = false },
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 30.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(DialogFill)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { }
+                        .padding(horizontal = 22.dp, vertical = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = "حذف الملف؟",
+                        color = Color.White,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Text(
+                        text = "سيتم حذف جميع أنشطة هذا الحساب ولن تتمكن من استرجاعها.",
+                        color = Color.White.copy(alpha = 0.8f),
+                        fontSize = 14.sp,
+                        textAlign = TextAlign.Center,
+                        lineHeight = 22.sp
+                    )
+                    Spacer(modifier = Modifier.height(18.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(onClick = { confirmDelete = false }) {
+                            Text(
+                                text = "إلغاء",
+                                color = Color.White,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(20.dp))
+                        TextButton(onClick = {
+                            confirmDelete = false
+                            onDeleteRequested?.invoke()
+                        }) {
+                            Text(
+                                text = "حذف",
+                                color = Color.White,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * شاشة الاسم والصورة لملف يُضاف أو يُعدَّل، بشكل اللقطات المرجعية:
+ * صورة كبيرة وشارة تعديل في وسطها السفلي، حقل اسم بعنوان عائم، سطر اللغة،
+ * مفتاح «حساب أطفال». الزر والحذف والشريط خارج هذا الجسم.
+ */
+@Composable
+private fun ReferenceIdentityStep(
+    name: String,
+    onNameChange: (String) -> Unit,
+    nameTooShort: Boolean,
+    avatarUrl: String,
+    onPickAvatar: () -> Unit,
+    isKids: Boolean,
+    onKidsChange: (Boolean) -> Unit
+) {
+    val rtl = followsRtl(name)
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp)
+    ) {
+        Spacer(modifier = Modifier.height(24.dp))
+
+        Box(modifier = Modifier.size(128.dp)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(CircleShape)
+                    .background(Color(0xFF2A2E36))
+            ) {
+                BundledImage(
+                    value = avatarUrl,
+                    contentDescription = "صورة الملف",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(CircleShape)
+                )
+            }
+            // الشارة في وسط أسفل الدائرة، لا في طرفها
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .offset(y = 2.dp)
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.45f))
+                    .clickable { onPickAvatar() },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Edit,
+                    contentDescription = "تغيير صورة الملف الشخصي",
+                    tint = Color.White,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(30.dp))
+
+        OutlinedTextField(
+            value = name,
+            onValueChange = { if (it.length <= 30) onNameChange(it) },
+            label = {
+                Text(text = "الاسم", color = RefLabelText, fontSize = 12.sp)
+            },
+            singleLine = true,
+            // اسم الملف قد يكون عربياً أو إنجليزياً: الاتجاه يتبع ما يُكتب
+            textStyle = TextStyle(
+                textDirection = if (rtl) TextDirection.Rtl else TextDirection.Ltr,
+                textAlign = if (rtl) TextAlign.Right else TextAlign.Left,
+                color = Color.White,
+                fontSize = 16.sp
+            ),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            shape = RoundedCornerShape(12.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = Color.White,
+                unfocusedTextColor = Color.White,
+                cursorColor = Color.White,
+                focusedContainerColor = RefCardFill,
+                unfocusedContainerColor = RefCardFill,
+                focusedBorderColor = RefCardBorder,
+                unfocusedBorderColor = RefCardBorder,
+                focusedLabelColor = RefLabelText,
+                unfocusedLabelColor = RefLabelText
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(78.dp)
+        )
+
+        // السبب يُقال تحت الحقل: زر رمادي بلا كلمة يبدو عطلاً لا شرطاً
+        if (nameTooShort) {
+            Text(
+                text = "الاسم يجب أن يكون حرفين على الأقل",
+                color = Color(0xFFFF6B6B),
+                fontSize = 12.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // سطر اللغة: عرض فقط. لا لغة لكل ملف في التطبيق، والتطبيق عربي
+        // بالكامل — فالسطر يُعرض بقيمة اللغة الفعلية ولا يفتح شيئاً
+        ReferenceCardRow {
+            Text(text = "اللغة", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            Spacer(modifier = Modifier.weight(1f))
+            Text(text = "العربية (Ar)", color = Color.White.copy(alpha = 0.75f), fontSize = 14.sp)
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        ReferenceCardRow(onClick = { onKidsChange(!isKids) }) {
+            Text(text = "حساب أطفال", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            Spacer(modifier = Modifier.weight(1f))
+            Switch(
+                checked = isKids,
+                onCheckedChange = onKidsChange,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = Color.White,
+                    checkedTrackColor = CinematixCyan,
+                    uncheckedThumbColor = Color.White,
+                    uncheckedTrackColor = Color(0xFF3A404B),
+                    uncheckedBorderColor = Color.Transparent
+                )
+            )
+        }
+
+        Spacer(modifier = Modifier.height(24.dp))
+    }
+}
+
+/** سطر داخل بطاقة مستديرة كما في اللقطات: خلفية داكنة وإطار رقيق. */
+@Composable
+private fun ReferenceCardRow(
+    onClick: (() -> Unit)? = null,
+    content: @Composable RowScope.() -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(64.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(RefCardFill)
+            .border(1.dp, RefCardBorder, RoundedCornerShape(12.dp))
+            .then(
+                if (onClick != null) Modifier.clickable { onClick() } else Modifier
+            )
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content
+    )
+}
+
+/** الزر العريض في اللقطات: حبّة رمادية داكنة بعرض الشاشة ودوّار أبيض. */
+@Composable
+private fun SlateWideButton(
+    text: String,
+    enabled: Boolean,
+    loading: Boolean,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(56.dp)
+            .clip(RoundedCornerShape(28.dp))
+            .background(if (enabled || loading) SlateButtonFill else SlateButtonFillDisabled)
+            .clickable(enabled = enabled && !loading, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        if (loading) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(24.dp),
+                color = Color.White,
+                strokeWidth = 2.dp
+            )
+        } else {
+            Text(
+                text = text,
+                color = if (enabled) Color.White else Color(0xFF8A90A0),
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Medium
+            )
         }
     }
 }

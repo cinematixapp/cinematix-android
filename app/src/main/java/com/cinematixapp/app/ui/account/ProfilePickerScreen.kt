@@ -1,5 +1,9 @@
 package com.cinematixapp.app.ui.account
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.rememberScrollState
@@ -16,6 +20,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -28,6 +34,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Button
@@ -70,6 +77,7 @@ import com.cinematixapp.app.ui.theme.CinematixCyan
 import com.cinematixapp.app.ui.theme.CinematixGradientGreen
 import com.cinematixapp.app.utils.PremiumBackgroundGradient
 import com.google.firebase.auth.FirebaseAuth
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -102,6 +110,14 @@ fun ProfilePickerScreen(
     var managing by remember { mutableStateOf(false) }
     var editingProfile by remember { mutableStateOf<ViewingProfile?>(null) }
     var deletingProfile by remember { mutableStateOf<ViewingProfile?>(null) }
+    // شريط النجاح الأخضر: يظهر بعد أن ينجح الحذف فعلاً، لا قبله
+    var successMessage by remember { mutableStateOf("") }
+    LaunchedEffect(successMessage) {
+        if (successMessage.isNotEmpty()) {
+            delay(2000)
+            successMessage = ""
+        }
+    }
 
     // تبديل مؤجَّل: لا يُنفَّذ قبل التحقق من رمز الأبوين عند الخروج من ملف أطفال
     var pendingSwitch by remember { mutableStateOf<ViewingProfile?>(null) }
@@ -133,6 +149,7 @@ fun ProfilePickerScreen(
                 onSuccess = {
                     profiles = repository.cachedProfiles(prefs)
                     activeId = repository.activeProfileId(prefs)
+                    successMessage = "تم حذف الملف الشخصي بنجاح"
                 },
                 onFailure = { errorMessage = it.message ?: "تعذّر حذف الملف" }
             )
@@ -162,10 +179,12 @@ fun ProfilePickerScreen(
         AuthGlow()
         Column(modifier = Modifier.fillMaxSize()) {
 
+            // العنوان في الشريط مع سهم الرجوع إلى يمينه، كما في اللقطات
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                    .height(56.dp)
+                    .padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onBack) {
@@ -177,7 +196,7 @@ fun ProfilePickerScreen(
                 }
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
-                    text = "من يشاهد؟",
+                    text = "إدارة الملفات",
                     color = Color.White,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold
@@ -210,18 +229,13 @@ fun ProfilePickerScreen(
                     onCreate = { showCreate = true }
                 )
             } else {
-                Text(
-                    text = "لكل ملف قائمته ومتابعته ورمز الأبوين الخاص به",
-                    color = Color.White.copy(alpha = 0.6f),
-                    fontSize = 13.sp,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp)
-                )
-
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(2),
                     contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(20.dp),
+                    // الملفات القليلة تتوسّط الشاشة كما في اللقطات، والكثيرة تبدأ
+                    // من الأعلى وتُمرَّر عادياً
+                    verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
@@ -231,8 +245,6 @@ fun ProfilePickerScreen(
                             profile = profile,
                             isActive = profile.id == activeId,
                             managing = managing,
-                            onEdit = { editingProfile = profile },
-                            onDelete = { deletingProfile = profile },
                             onClick = {
                                 if (managing) {
                                     editingProfile = profile
@@ -280,6 +292,30 @@ fun ProfilePickerScreen(
                 )
             }
         }
+
+        // شريط النجاح الأخضر في أسفل الشاشة، كما في اللقطات
+        AnimatedVisibility(
+            visible = successMessage.isNotEmpty(),
+            enter = slideInVertically { it } + fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.BottomCenter)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFF00C48C))
+                    .navigationBarsPadding()
+                    .padding(vertical = 18.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = successMessage,
+                    color = Color.White,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
     }
 
     // إنشاء ملف إضافي: صفحة كاملة كشاهد، الاسم والصورة في مكان واحد.
@@ -302,6 +338,12 @@ fun ProfilePickerScreen(
         ProfileCreationFlow(
             mode = ProfileFlowMode.EditProfile,
             target = target,
+            onDeleteRequested = {
+                // الحذف من داخل شاشة الملف، والتأكيد في المنتقي لأنه صاحب
+                // القائمة والحماية من حذف الملف الوحيد
+                editingProfile = null
+                deletingProfile = target
+            },
             onCancel = { editingProfile = null },
             onDone = {
                 editingProfile = null
@@ -321,46 +363,53 @@ fun ProfilePickerScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(PremiumBackgroundGradient),
+                    .background(Color.Black.copy(alpha = 0.6f)),
                 contentAlignment = Alignment.Center
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(28.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(Color(0xFF16243D))
-                        .padding(22.dp),
+                        .padding(horizontal = 30.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(Color(0xFF2B2F3A))
+                        .padding(horizontal = 22.dp, vertical = 24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
                         text = "حذف «${target.name}»؟",
                         color = Color.White,
-                        fontSize = 17.sp,
+                        fontSize = 19.sp,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
                     Text(
-                        text = "يُحذف ملفه وسجلّ مشاهدته وقائمته، ولا يمكن التراجع",
-                        color = Color.White.copy(alpha = 0.65f),
-                        fontSize = 13.sp,
-                        textAlign = TextAlign.Center
+                        text = "سيتم حذف جميع أنشطة هذا الحساب ولن تتمكن من استرجاعها.",
+                        color = Color.White.copy(alpha = 0.8f),
+                        fontSize = 14.sp,
+                        textAlign = TextAlign.Center,
+                        lineHeight = 22.sp
                     )
                     Spacer(modifier = Modifier.height(18.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         TextButton(onClick = { deletingProfile = null }) {
                             Text(
                                 text = "إلغاء",
-                                color = Color.White.copy(alpha = 0.8f),
-                                fontSize = 14.sp
+                                color = Color.White,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold
                             )
                         }
+                        Spacer(modifier = Modifier.width(20.dp))
                         TextButton(onClick = { removeProfile(target) }) {
                             Text(
                                 text = "حذف",
-                                color = Color(0xFFFF6B6B),
-                                fontSize = 14.sp,
+                                color = Color.White,
+                                fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -405,8 +454,6 @@ private fun ProfileTile(
     profile: ViewingProfile,
     isActive: Boolean,
     managing: Boolean,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit,
     onClick: () -> Unit
 ) {
     Column(
@@ -461,6 +508,27 @@ private fun ProfileTile(
                     )
                 }
             }
+
+            // في الإدارة تحمل الصورة شارة تعديل، كما في اللقطات: الضغط عليها
+            // يفتح شاشة الملف، والحذف صار من داخلها
+            if (managing) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .offset(y = 2.dp)
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.45f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Edit,
+                        contentDescription = "تعديل الملف",
+                        tint = Color.White,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
         }
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -473,28 +541,6 @@ private fun ProfileTile(
             overflow = TextOverflow.Ellipsis
         )
 
-        if (managing) {
-            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = "تعديل",
-                    color = CinematixCyan,
-                    fontSize = 12.sp,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { onEdit() }
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                )
-                Text(
-                    text = "حذف",
-                    color = Color(0xFFFF6B6B),
-                    fontSize = 12.sp,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { onDelete() }
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                )
-            }
-        }
     }
 }
 
@@ -510,22 +556,21 @@ private fun AddProfileTile(onClick: () -> Unit) {
             modifier = Modifier
                 .size(96.dp)
                 .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.04f))
-                .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape),
+                .background(Color(0xFF3D4046)),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = Icons.Default.Add,
-                contentDescription = "إضافة ملف",
-                tint = Color.White.copy(alpha = 0.7f),
-                modifier = Modifier.size(32.dp)
+                contentDescription = "أضف ملف",
+                tint = Color.White,
+                modifier = Modifier.size(24.dp)
             )
         }
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = "إضافة ملف",
-            color = Color.White.copy(alpha = 0.7f),
-            fontSize = 14.sp
+            text = "أضف ملف",
+            color = Color.White.copy(alpha = 0.75f),
+            fontSize = 15.sp
         )
     }
 }

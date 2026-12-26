@@ -21,6 +21,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -131,6 +132,8 @@ fun AccountScreen(
         profilesLoaded = true
     }
 
+    // ثلاث تبويبات كما في اللقطة المرجعية: الملف، ثم الحساب، ثم التطبيق
+    var accountTab by rememberSaveable { mutableIntStateOf(0) }
     var showAvatarSheet by remember { mutableStateOf(false) }
     var showVisitorSetup by remember { mutableStateOf(false) }
 
@@ -332,38 +335,47 @@ fun AccountScreen(
 
                 Spacer(modifier = Modifier.height(32.dp))
 
-                // شاشة واحدة بلا تبويبات: الاسم والشيفرون أعلى الشاشة هو
-                // المدخل الوحيد إلى إدارة الملف وتبديله، وأسفله أقسام الحساب
-                // وفيها الصفوف الثلاثة: المسجَّل، والملف، وحالة البريد
-                ProfileTabContent(
-                    onNavigate = onNavigate,
-                    myList = myList,
-                    watchHistory = watchHistory,
-                    onPlayClick = onPlayClick,
-                    onMoreInfoClick = { progress ->
-                        val targetId = if (progress.type == "episode" || progress.seriesId != null) progress.seriesId ?: progress.contentId else progress.contentId
-                        viewModel.fetchContentById(context, targetId) { content ->
-                            if (content != null) {
-                                selectedContentForSheet = content
-                                val seasonNumber = FormatUtils.extractSeasonNumber(progress.episodeInfo)
-                                selectedSeasonForSheet = content.seasons.find { it.safeSeasonNumber == seasonNumber }
-                                showMoreInfoSheet = true
+                // شريط التبويبات الثلاثة تحت الاسم، كما في اللقطة المرجعية
+                AccountTabRow(
+                    selected = accountTab,
+                    onSelect = { accountTab = it }
+                )
+
+                Spacer(modifier = Modifier.height(20.dp))
+
+                if (accountTab == 0) {
+                    // الملف الشخصي: متابعة المشاهدة وقائمتي
+                    ProfileTabContent(
+                        onNavigate = onNavigate,
+                        myList = myList,
+                        watchHistory = watchHistory,
+                        onPlayClick = onPlayClick,
+                        onMoreInfoClick = { progress ->
+                            val targetId = if (progress.type == "episode" || progress.seriesId != null) progress.seriesId ?: progress.contentId else progress.contentId
+                            viewModel.fetchContentById(context, targetId) { content ->
+                                if (content != null) {
+                                    selectedContentForSheet = content
+                                    val seasonNumber = FormatUtils.extractSeasonNumber(progress.episodeInfo)
+                                    selectedSeasonForSheet = content.seasons.find { it.safeSeasonNumber == seasonNumber }
+                                    showMoreInfoSheet = true
+                                }
                             }
                         }
-                    }
-                )
-
-                Spacer(modifier = Modifier.height(24.dp))
-
-                AccountSettingsContent(
-                    email = accountEmail,
-                    emailVerified = emailVerified,
-                    activeProfile = activeProfile,
-                    onNavigate = onNavigate,
-                    onSignIn = { onNavigate("login") },
-                    onSignOut = { authViewModel.logoutUser(context) },
-                    onVerify = { authViewModel.sendVerificationEmail() }
-                )
+                    )
+                } else if (accountTab == 1) {
+                    // إعدادات الحساب: الصفوف الثلاثة ثم إدارة الحساب
+                    AccountSettingsContent(
+                        email = accountEmail,
+                        emailVerified = emailVerified,
+                        activeProfile = activeProfile,
+                        onNavigate = onNavigate,
+                        onSignIn = { onNavigate("login") },
+                        onSignOut = { authViewModel.logoutUser(context) },
+                        onVerify = { authViewModel.sendVerificationEmail() }
+                    )
+                } else {
+                    AppSettingsContent(onNavigate = onNavigate)
+                }
 
                 Spacer(modifier = Modifier.height(140.dp))
             }
@@ -1165,7 +1177,20 @@ fun AccountSettingsContent(
         Spacer(modifier = Modifier.height(16.dp))
         SettingsGroup(title = "إدارة الحساب") {
             SettingItemRow(icon = Icons.Default.Person, title = "معلومات الحساب") { onNavigate("account_management") }
-            HorizontalDivider(color = ShahidDividerColor, thickness = 0.5.dp, modifier = Modifier.padding(start = 56.dp))
+        }
+
+        Spacer(modifier = Modifier.height(32.dp))
+    }
+}
+
+/**
+ * تبويب «إعدادات التطبيق»: صفوف التطبيق والمساعدة. نُقلت من تبويب الحساب
+ * بلا تغيير في وجهة أي صف.
+ */
+@Composable
+fun AppSettingsContent(onNavigate: (String) -> Unit) {
+    Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+        SettingsGroup(title = "إعدادات التطبيق") {
             SettingItemRow(icon = Icons.Default.Settings, title = "الإعدادات") { onNavigate("settings") }
             HorizontalDivider(color = ShahidDividerColor, thickness = 0.5.dp, modifier = Modifier.padding(start = 56.dp))
             SettingItemRow(icon = Icons.Default.Password, title = "الوضع الآمن للأطفال") { onNavigate("parental_control") }
@@ -1188,6 +1213,48 @@ fun AccountSettingsContent(
         }
 
         Spacer(modifier = Modifier.height(32.dp))
+    }
+}
+
+/**
+ * شريط التبويبات الثلاثة كما في اللقطة المرجعية: المختار أبيض بنص داكن،
+ * وغيره شفاف بإطار رقيق.
+ */
+@Composable
+fun AccountTabRow(selected: Int, onSelect: (Int) -> Unit) {
+    val labels = listOf("الملف الشخصي", "إعدادات الحساب", "إعدادات التطبيق")
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        labels.forEachIndexed { index, label ->
+            val isSelected = index == selected
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (isSelected) Color.White else Color.Transparent)
+                    .border(
+                        1.dp,
+                        if (isSelected) Color.White else Color.White.copy(alpha = 0.28f),
+                        RoundedCornerShape(8.dp)
+                    )
+                    .clickable { onSelect(index) },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = label,
+                    color = if (isSelected) Color(0xFF2D3035) else Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
     }
 }
 
