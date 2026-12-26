@@ -2260,13 +2260,60 @@ class ContentRepository private constructor() {
     @OptIn(io.github.jan.supabase.annotations.SupabaseExperimental::class)
     fun getCommentsFlow(contentId: String): Flow<List<Comment>> = SupabaseClient.client.from("comments").selectAsFlow<Comment, String>(primaryKey = Comment::id, filter = FilterOperation("content_id", FilterOperator.EQ, contentId)).map { it.sortedByDescending { c -> c.safeTimestamp } }
 
-    suspend fun addComment(comment: NewComment): Result<Unit> = try { SupabaseClient.client.from("comments").insert(comment); Result.success(Unit) } catch (e: Exception) { Result.failure(e) }
+    /**
+     * تعليق جديد عبر بوابة /api/admin بتوكن Firebase، مش كتابة مباشرة على Supabase:
+     * anon عنده قراءة على comments ومفيش كتابة، ولو فتحنا الكتابة للمفتاح العام يقدر
+     * أي حد يزوّر تعليق باسم غيره. الاسم والصورة بياخدهم السيرفر من وثيقة المستخدم.
+     */
+    suspend fun addComment(comment: NewComment): Result<Unit> = try {
+        val body = JSONObject().apply {
+            put("op", "add_comment")
+            put("contentId", comment.contentId)
+            put("text", comment.text)
+            comment.parentId?.let { put("parentId", it) }
+        }
+        postMemberOp(body)
+        Result.success(Unit)
+    } catch (e: Exception) {
+        android.util.Log.e("ContentRepository", "addComment failed: ${e.message}")
+        Result.failure(e)
+    }
+
+    /** الحذف بيتفلتر بالمعرّف وصاحب التعليق مع بعض على السيرفر، مش في الشاشة. */
+    suspend fun deleteComment(commentId: String): Result<Unit> = try {
+        postMemberOp(JSONObject().apply {
+            put("op", "delete_comment")
+            put("id", commentId)
+        })
+        Result.success(Unit)
+    } catch (e: Exception) {
+        android.util.Log.e("ContentRepository", "deleteComment failed: ${e.message}")
+        Result.failure(e)
+    }
+
+    /** نداء واحد لبوابة المستخدم: توكن Firebase في الهيدر، والسيرفر بيتحقق منه. */
+    private suspend fun postMemberOp(body: JSONObject) {
+        val token = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
+            ?.getIdToken(false)?.await()?.token
+            ?: throw IllegalStateException("not signed in")
+        val mediaType = "application/json; charset=utf-8".toMediaType()
+        val request = Request.Builder()
+            .url("https://cinematixnow.vercel.app/api/admin")
+            .header("Authorization", "Bearer $token")
+            .post(body.toString().toRequestBody(mediaType))
+            .build()
+        okHttpClient.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) {
+                val text = response.body?.string().orEmpty()
+                throw IllegalStateException("gateway HTTP ${response.code}: ${text.take(200)}")
+            }
+        }
+    }
 
     suspend fun sendNotification(notification: NewNotification): Result<Unit> = try { SupabaseClient.client.from("notifications").insert(notification); Result.success(Unit) } catch (e: Exception) { Result.failure(e) }
 
     suspend fun syncFcmToken(userId: String, token: String): Result<Unit> = try { SupabaseClient.client.from("profiles").upsert(Profile(id = userId, fcmToken = token)); Result.success(Unit) } catch (e: Exception) { Result.failure(e) }
 
-    suspend fun deleteComment(commentId: String): Result<Unit> = try { SupabaseClient.client.from("comments").delete { filter { Comment::id eq commentId } }; Result.success(Unit) } catch (e: Exception) { Result.failure(e) }
 
     suspend fun fetchPeopleByNames(names: List<String>): List<Person> {
         if (names.isEmpty()) return emptyList()
@@ -2291,7 +2338,6 @@ class ContentRepository private constructor() {
     suspend fun fetchAllActiveContent(isAdmin: Boolean = false): List<Content> {
         return fetchAllContentFromServer().filter { it.shouldDisplay(isAdmin) }
     }
-
 
     suspend fun fetchSimilarContent(
         categories: List<String>,
