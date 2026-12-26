@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -44,9 +45,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,14 +71,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cinematixapp.app.PreferencesManager
 import com.cinematixapp.app.data.ProfileRepository
-import com.cinematixapp.app.ui.auth.AuthGlow
-import com.cinematixapp.app.ui.auth.AuthPrimaryButton
 import com.cinematixapp.app.ui.components.BundledImage
 import com.cinematixapp.app.ui.components.BundledImages
 import com.cinematixapp.app.ui.components.followsRtl
 import com.cinematixapp.app.ui.theme.CinematixCyan
 import com.cinematixapp.app.ui.theme.CinematixGradientGreen
-import com.cinematixapp.app.utils.PremiumBackgroundGradient
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.launch
 
@@ -93,16 +94,57 @@ private data class GenreOption(val name: String, val imageUrl: String)
 
 private const val MAX_GENRES = 5
 
+// ---------------------------------------------------------------------------
+// الألوان والقياسات مأخوذة من لقطات شاهد التي أرسلها صاحب الحساب، بالبكسل:
+// الخلفية تدرّج رأسي #162636 ← #172128 ← #1B2F35، حقل الاسم #2F3945 بإطار
+// فاتح، الشريحة #2F3849 ونصّها #E6EDFD، المختارة #F7F5F6 ونصّها داكن، الزر
+// المعطّل #42546C ونصّه #8797B0، الزر المفعّل أبيض ونصّه #2D3035، النقاط
+// الفعّالة بيضاء والخامدة #3E4A58. القياسات: الزر 42dp عرض الشاشة ناقص 32dp،
+// الحقل 53dp، الشريحة 30dp بنصف قطر 6dp، الصورة الرمزية 120dp.
+// الاستبدالان الوحيدان المصرّح بهما: الشعار (سينماتيكس) والصور (كتالوجنا).
+// ---------------------------------------------------------------------------
+private val BgTop = Color(0xFF162636)
+private val BgMid = Color(0xFF172128)
+private val BgBottom = Color(0xFF1B2F35)
+private val FieldFill = Color(0xFF2F3945)
+private val FieldBorder = Color(0xFFC9D4DE)
+private val ChipFill = Color(0xFF2F3849)
+private val ChipText = Color(0xFFE6EDFD)
+private val ChipSelectedFill = Color(0xFFF7F5F6)
+private val ChipSelectedText = Color(0xFF232A33)
+private val ButtonDisabledFill = Color(0xFF42546C)
+private val ButtonDisabledText = Color(0xFF8797B0)
+private val ButtonEnabledText = Color(0xFF2D3035)
+private val DotActive = Color(0xFFFFFFFF)
+private val DotInactive = Color(0xFF3E4A58)
+private val TitleText = Color(0xFFF7FFFF)
+private val SubtitleText = Color(0xFFD8E0E8)
+private val SkipText = Color(0xFFC8D2DC)
+
+private val FlowBackground = Brush.verticalGradient(
+    colorStops = arrayOf(
+        0.0f to BgTop,
+        0.55f to BgMid,
+        1.0f to BgBottom
+    )
+)
+
+/** مجموعة الأسماء المختارة تُحفظ كنص في الحزمة: Set ليست نوعاً يحفظه النظام. */
+private val StringSetSaver = Saver<Set<String>, ArrayList<String>>(
+    save = { ArrayList(it) },
+    restore = { it.toSet() }
+)
+
 /**
- * خطوات إنشاء الملف الشخصي، على شاشات شاهد التي أرسلها صاحب الحساب:
- * صفحة واحدة لكل سؤال، شعار في الأعلى، مساحة فارغة واسعة، نقاط تقدّم، وزر
- * عريض مثبّت في الأسفل، وخطوات التفضيل تحمل «تخطي وابدأ المشاهدة».
+ * خطوات إنشاء الملف الشخصي: نسخة مطابقة لشاشات شاهد التسع التي أرسلها صاحب
+ * الحساب — نفس الخطوات، نفس المسافات، نفس الكلمات، نفس شكل الشريحة والنجمة
+ * والحلقة البيضاء، ونفس الزر الرمادي ثم الأبيض.
  *
  * الترتيب: الملف (اسم وصورة) ← العمر والجنس والأطفال ← المسلسلات ← الأفلام
- * والبرامج. أربع خطوات، أربع نقاط. واختيار الصورة شاشة مستقلة بخطوة رجوع،
- * كما في الشاشة الثانية: شبكة أربعة أعمدة والمختار بحلقة بيضاء وعلامة صح.
+ * والبرامج. أربع خطوات، أربع نقاط. واختيار الصورة شاشة مستقلة بخطوة رجوع.
  *
- * الألوان ألوان التطبيق (السماوي والتدرّج الأخضر) لا ألوان MBC.
+ * الحالة كلها تحت `rememberSaveable`: الدوران أو موت العملية لا يُعيده إلى
+ * الخطوة الأولى ولا يُضيّع اختياراته.
  */
 @Composable
 fun ProfileCreationFlow(
@@ -118,33 +160,43 @@ fun ProfileCreationFlow(
 
     val active = remember { repository.activeProfile(prefs) }
 
-    var step by remember { mutableStateOf(CreationStep.Identity) }
-    var pickingAvatar by remember { mutableStateOf(false) }
-    var name by remember { mutableStateOf(initialName.ifBlank { active?.name.orEmpty() }) }
-    var avatarUrl by remember {
+    val personalisation = mode == ProfileFlowMode.FirstRun
+    val steps = remember(personalisation) {
+        if (personalisation) {
+            listOf(
+                CreationStep.Identity,
+                CreationStep.Demographics,
+                CreationStep.Series,
+                CreationStep.Films
+            )
+        } else {
+            listOf(CreationStep.Identity)
+        }
+    }
+
+    var stepOrdinal by rememberSaveable { mutableIntStateOf(0) }
+    val stepIndex = stepOrdinal.coerceIn(0, steps.lastIndex)
+    val step = steps[stepIndex]
+
+    var pickingAvatar by rememberSaveable { mutableStateOf(false) }
+    var name by rememberSaveable {
+        mutableStateOf(initialName.ifBlank { active?.name.orEmpty() })
+    }
+    var avatarUrl by rememberSaveable {
         mutableStateOf(active?.avatarUrl?.takeIf { it.isNotBlank() } ?: ProfileAvatars.default)
     }
-    var isKids by remember { mutableStateOf(active?.isKids ?: false) }
-    var gender by remember { mutableStateOf<String?>(null) }
-    var ageRange by remember { mutableStateOf<String?>(null) }
-    var hasChildren by remember { mutableStateOf<Boolean?>(null) }
-    var series by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var films by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var saving by remember { mutableStateOf(false) }
-    var errorMessage by remember { mutableStateOf("") }
-
-    val personalisation = mode == ProfileFlowMode.FirstRun
-    val steps = if (personalisation) {
-        listOf(
-            CreationStep.Identity,
-            CreationStep.Demographics,
-            CreationStep.Series,
-            CreationStep.Films
-        )
-    } else {
-        listOf(CreationStep.Identity)
+    var isKids by rememberSaveable { mutableStateOf(active?.isKids ?: false) }
+    var gender by rememberSaveable { mutableStateOf<String?>(null) }
+    var ageRange by rememberSaveable { mutableStateOf<String?>(null) }
+    var hasChildren by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    var series by rememberSaveable(stateSaver = StringSetSaver) {
+        mutableStateOf(emptySet<String>())
     }
-    val stepIndex = steps.indexOf(step)
+    var films by rememberSaveable(stateSaver = StringSetSaver) {
+        mutableStateOf(emptySet<String>())
+    }
+    var saving by remember { mutableStateOf(false) }
+    var errorMessage by rememberSaveable { mutableStateOf("") }
 
     fun finish() {
         if (saving) return
@@ -158,9 +210,14 @@ fun ProfileCreationFlow(
             errorMessage = ""
             val uid = FirebaseAuth.getInstance().currentUser?.uid
             val chosenAvatar = avatarUrl.ifBlank { ProfileAvatars.default }
+            val chosenGender = gender.orEmpty()
+            val chosenAge = ageRange.orEmpty()
+            val chosenSeries = series.toList()
+            val chosenFilms = films.toList()
+
             // الملف الأول (بعد التسجيل) يُعدَّل لا يُنشأ ثانياً. وملف الموقع
-            // لا يُكتب من هنا: يبقى كما هو، وتُحفظ التفضيلات على الجهاز.
-            // وملف إضافي من المنتقي يُنشأ دائماً
+            // لا يُكتب من هنا: يبقى كما هو في مكانه. وملف إضافي من المنتقي
+            // يُنشأ دائماً
             val editsExisting = personalisation && active != null &&
                 active.id.isNotEmpty() && !active.isSiteProfile
             val result: Result<Unit> = when {
@@ -170,8 +227,11 @@ fun ProfileCreationFlow(
                     active.copy(
                         name = trimmed,
                         avatarUrl = chosenAvatar,
-                        gender = gender ?: active.gender,
-                        isKids = isKids
+                        gender = chosenGender.ifEmpty { active.gender },
+                        isKids = isKids,
+                        ageRange = chosenAge,
+                        seriesGenres = chosenSeries,
+                        filmGenres = chosenFilms
                     )
                 ).map { Unit }
 
@@ -182,10 +242,13 @@ fun ProfileCreationFlow(
                     uid = uid,
                     name = trimmed,
                     avatarUrl = chosenAvatar,
-                    gender = gender.orEmpty(),
+                    gender = chosenGender,
                     birthYear = "",
                     birthMonth = "",
-                    isKids = isKids
+                    isKids = isKids,
+                    ageRange = chosenAge,
+                    seriesGenres = chosenSeries,
+                    filmGenres = chosenFilms
                 ).map { Unit }
             }
 
@@ -195,13 +258,13 @@ fun ProfileCreationFlow(
                 return@launch
             }
 
-            // ما اختاره يُحفظ حتى لو خرج بـ«تخطي»: لا يضيع اختيار اختاره
+            // نسخة محلية أيضاً: الشاشات تقرأ من الجهاز، فلا تنتظر الشبكة
             if (personalisation) {
-                gender?.let { prefs.saveUserGender(it) }
-                ageRange?.let { prefs.saveUserAgeRange(it) }
+                if (chosenGender.isNotEmpty()) prefs.saveUserGender(chosenGender)
+                if (chosenAge.isNotEmpty()) prefs.saveUserAgeRange(chosenAge)
                 hasChildren?.let { prefs.saveHasChildren(it) }
-                prefs.saveSeriesGenres(series.toList())
-                prefs.saveFilmGenres(films.toList())
+                prefs.saveSeriesGenres(chosenSeries)
+                prefs.saveFilmGenres(chosenFilms)
             }
             // التوجيه ينتهي هنا: لا يُحتجز المستخدم في شاشة إعداد، ويبقى في
             // الحساب صفّ «أكمل إعداد ملفك» لمن خرج قبل أن يتمّه
@@ -215,7 +278,7 @@ fun ProfileCreationFlow(
     fun goBack() {
         when {
             pickingAvatar -> pickingAvatar = false
-            stepIndex > 0 -> step = steps[stepIndex - 1]
+            stepIndex > 0 -> stepOrdinal = stepIndex - 1
             else -> onCancel()
         }
     }
@@ -226,25 +289,22 @@ fun ProfileCreationFlow(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
-            .background(PremiumBackgroundGradient)
+            .background(FlowBackground)
     ) {
-        AuthGlow()
-
         Column(modifier = Modifier.fillMaxSize()) {
 
-            // شريط علوي: الشعار في الوسط، والرجوع في الطرف. شاهد يضع الشعار
-            // نفسه في كل شاشات هذه المجموعة
+            // الشعار في الوسط، والرجوع في طرف البداية (يمين في العربية)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
-                    .padding(horizontal = 8.dp)
+                    .padding(horizontal = 4.dp)
             ) {
                 BrandMark(modifier = Modifier.align(Alignment.Center))
                 if (pickingAvatar || stepIndex > 0 || !personalisation) {
                     IconButton(
                         onClick = { goBack() },
-                        modifier = Modifier.align(Alignment.CenterEnd)
+                        modifier = Modifier.align(Alignment.CenterStart)
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -320,8 +380,8 @@ fun ProfileCreationFlow(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 24.dp)
-                        .padding(top = 8.dp, bottom = 16.dp),
+                        .padding(horizontal = 16.dp)
+                        .padding(top = 4.dp, bottom = 14.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     if (errorMessage.isNotEmpty()) {
@@ -338,7 +398,7 @@ fun ProfileCreationFlow(
 
                     if (personalisation) {
                         StepDots(current = stepIndex, total = steps.size)
-                        Spacer(modifier = Modifier.height(16.dp))
+                        Spacer(modifier = Modifier.height(18.dp))
                     }
 
                     val enabled = !saving && when (step) {
@@ -350,17 +410,16 @@ fun ProfileCreationFlow(
                         CreationStep.Films -> films.isNotEmpty()
                     }
 
-                    AuthPrimaryButton(
+                    FlowButton(
                         text = when {
                             step == CreationStep.Identity && !personalisation -> "إنشاء الملف"
                             step == CreationStep.Demographics -> "أرسل وابدأ المشاهدة"
-                            step == CreationStep.Films -> "متابعة"
                             else -> "متابعة"
                         },
-                        loading = saving,
                         enabled = enabled,
+                        loading = saving,
                         onClick = {
-                            if (stepIndex == steps.lastIndex) finish() else step = steps[stepIndex + 1]
+                            if (stepIndex == steps.lastIndex) finish() else stepOrdinal = stepIndex + 1
                         }
                     )
 
@@ -368,11 +427,11 @@ fun ProfileCreationFlow(
                         TextButton(
                             onClick = { finish() },
                             enabled = !saving,
-                            modifier = Modifier.padding(top = 4.dp)
+                            modifier = Modifier.padding(top = 2.dp)
                         ) {
                             Text(
                                 text = "تخطي وابدأ المشاهدة",
-                                color = Color.White.copy(alpha = 0.8f),
+                                color = SkipText,
                                 fontSize = 13.sp
                             )
                         }
@@ -380,6 +439,32 @@ fun ProfileCreationFlow(
                 }
             }
         }
+    }
+}
+
+/** الزر كما في اللقطات: عريض، رمادي معطّل، أبيض مفعّل، ونصّ داكن. */
+@Composable
+private fun FlowButton(
+    text: String,
+    enabled: Boolean,
+    loading: Boolean,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(42.dp)
+            .clip(RoundedCornerShape(21.dp))
+            .background(if (enabled) Color.White else ButtonDisabledFill)
+            .clickable(enabled = enabled && !loading, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            color = if (enabled) ButtonEnabledText else ButtonDisabledText,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold
+        )
     }
 }
 
@@ -433,7 +518,7 @@ private fun BrandMark(modifier: Modifier = Modifier) {
     )
 }
 
-/** نقاط التقدّم: نقطة لكل خطوة، والمتحرّكة بلون العلامة. */
+/** نقاط التقدّم: نقطة لكل خطوة، الفعّالة بيضاء. */
 @Composable
 private fun StepDots(current: Int, total: Int) {
     Row(
@@ -443,12 +528,9 @@ private fun StepDots(current: Int, total: Int) {
         repeat(total) { index ->
             Box(
                 modifier = Modifier
-                    .size(if (index == current) 9.dp else 8.dp)
+                    .size(8.dp)
                     .clip(CircleShape)
-                    .background(
-                        if (index == current) CinematixCyan
-                        else Color.White.copy(alpha = 0.25f)
-                    )
+                    .background(if (index == current) DotActive else DotInactive)
             )
         }
     }
@@ -470,26 +552,26 @@ private fun IdentityStep(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp)
+            .padding(horizontal = 16.dp)
     ) {
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
         Text(
             text = "أنشئ ملف شخصي",
-            color = Color.White,
+            color = TitleText,
             fontSize = 22.sp,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth()
         )
 
-        Spacer(modifier = Modifier.height(28.dp))
+        Spacer(modifier = Modifier.height(26.dp))
 
         Box(
             modifier = Modifier
-                .size(112.dp)
+                .size(120.dp)
                 .clip(CircleShape)
-                .border(2.dp, Color.White.copy(alpha = 0.85f), CircleShape)
+                .border(2.dp, Color.White, CircleShape)
                 .padding(3.dp)
                 .clip(CircleShape)
         ) {
@@ -504,7 +586,7 @@ private fun IdentityStep(
             )
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
         TextButton(onClick = onPickAvatar) {
             Text(
@@ -514,7 +596,7 @@ private fun IdentityStep(
             )
         }
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
         OutlinedTextField(
             value = name,
@@ -522,7 +604,7 @@ private fun IdentityStep(
             placeholder = {
                 Text(
                     "اسم الملف الشخصي",
-                    color = Color.White.copy(alpha = 0.45f),
+                    color = Color(0xFFA8B2BE),
                     fontSize = 15.sp
                 )
             },
@@ -534,55 +616,57 @@ private fun IdentityStep(
                 color = Color.White
             ),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(6.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedTextColor = Color.White,
                 unfocusedTextColor = Color.White,
-                cursorColor = CinematixCyan,
-                focusedContainerColor = Color(0xFF1B2839),
-                unfocusedContainerColor = Color(0xFF1B2839),
-                focusedBorderColor = Color.White.copy(alpha = 0.6f),
-                unfocusedBorderColor = Color.White.copy(alpha = 0.25f)
+                cursorColor = Color.White,
+                focusedContainerColor = FieldFill,
+                unfocusedContainerColor = FieldFill,
+                focusedBorderColor = FieldBorder,
+                unfocusedBorderColor = FieldBorder
             ),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(58.dp)
+                .padding(horizontal = 18.dp)
+                .height(53.dp)
         )
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // مفتاح ملف الأطفال: ليس في لقطات شاهد، وبقاؤه ضروري لأن التطبيق
-        // يعرف ملفات الأطفال ورمز ولي الأمر، وحذفه كان سيُلغي قدرة قائمة
+        // مفتاح ملف الأطفال: ليس في اللقطات، وبقاؤه ضروري لأن التطبيق يعرف
+        // ملفات الأطفال ورمز ولي الأمر، وحذفه كان سيُلغي قدرة قائمة
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color.White.copy(alpha = 0.05f))
+                .padding(horizontal = 18.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(ChipFill)
                 .clickable { onKidsChange(!isKids) }
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "ملف أطفال",
-                    color = Color.White,
+                    color = ChipText,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium
                 )
                 Text(
                     text = "محتوى آمن، ويُقفل برمز ولي الأمر للخروج منه",
-                    color = Color.White.copy(alpha = 0.55f),
+                    color = Color(0xFF9FA9B8),
                     fontSize = 11.sp
                 )
             }
             Box(
                 modifier = Modifier
-                    .size(22.dp)
+                    .size(20.dp)
                     .clip(CircleShape)
-                    .background(if (isKids) CinematixCyan else Color.Transparent)
+                    .background(if (isKids) Color.White else Color.Transparent)
                     .border(
                         1.5.dp,
-                        if (isKids) CinematixCyan else Color.White.copy(alpha = 0.35f),
+                        if (isKids) Color.White else Color(0xFF7A8797),
                         CircleShape
                     ),
                 contentAlignment = Alignment.Center
@@ -591,8 +675,8 @@ private fun IdentityStep(
                     Icon(
                         imageVector = Icons.Default.Check,
                         contentDescription = null,
-                        tint = Color.Black,
-                        modifier = Modifier.size(14.dp)
+                        tint = ChipSelectedText,
+                        modifier = Modifier.size(13.dp)
                     )
                 }
             }
@@ -609,24 +693,19 @@ private fun AvatarPickerStep(
     Column(modifier = modifier.fillMaxSize()) {
         Text(
             text = "اختر صورة الملف الشخصي",
-            color = Color.White,
+            color = TitleText,
             fontSize = 20.sp,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 12.dp)
+                .padding(horizontal = 24.dp, vertical = 10.dp)
         )
         LazyVerticalGrid(
             columns = GridCells.Fixed(4),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                start = 20.dp,
-                end = 20.dp,
-                top = 8.dp,
-                bottom = 24.dp
-            ),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier.fillMaxSize()
         ) {
             items(ProfileAvatars.all) { url ->
@@ -665,7 +744,7 @@ private fun AvatarPickerStep(
                             Icon(
                                 imageVector = Icons.Default.Check,
                                 contentDescription = null,
-                                tint = Color(0xFF111827),
+                                tint = ChipSelectedText,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -689,28 +768,28 @@ private fun DemographicsStep(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp)
+            .padding(horizontal = 16.dp)
     ) {
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(6.dp))
 
         Text(
             text = "متحمسون للتعرف عليك أكثر",
-            color = Color.White,
+            color = TitleText,
             fontSize = 21.sp,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth()
         )
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = "شاركنا بعض التفاصيل حتى نتمكن من تقديم خدمة مصممة خصيصاً لك",
-            color = Color.White.copy(alpha = 0.6f),
+            color = SubtitleText,
             fontSize = 13.sp,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth()
         )
 
-        Spacer(modifier = Modifier.height(36.dp))
+        Spacer(modifier = Modifier.height(34.dp))
 
         ChipGroup(
             title = "الجنس",
@@ -733,9 +812,7 @@ private fun DemographicsStep(
         ChipGroup(
             title = "هل لديك أطفال دون سن ال 13؟",
             options = listOf("نعم", "لا"),
-            isSelected = { option ->
-                hasChildren != null && hasChildren == (option == "نعم")
-            },
+            isSelected = { option -> hasChildren != null && hasChildren == (option == "نعم") },
             onSelect = { onHasChildren(it == "نعم") }
         )
 
@@ -754,33 +831,35 @@ private fun ChipGroup(
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
             text = title,
-            color = Color.White,
-            fontSize = 14.sp,
+            color = TitleText,
+            fontSize = 15.sp,
             fontWeight = FontWeight.Medium,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 4.dp),
             textAlign = TextAlign.Start
         )
         Spacer(modifier = Modifier.height(12.dp))
         FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             options.forEach { option ->
                 val selected = isSelected(option)
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(
-                            if (selected) Color.White else Color.White.copy(alpha = 0.10f)
-                        )
+                        .height(30.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(if (selected) ChipSelectedFill else ChipFill)
                         .clickable { onSelect(option) }
-                        .padding(horizontal = 18.dp, vertical = 10.dp)
+                        .padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = option,
-                        color = if (selected) Color(0xFF111827) else Color.White,
-                        fontSize = 13.sp,
+                        color = if (selected) ChipSelectedText else ChipText,
+                        fontSize = 14.sp,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
                     )
                 }
@@ -801,30 +880,30 @@ private fun GenreStep(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp)
+            .padding(horizontal = 16.dp)
     ) {
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(6.dp))
 
         Text(
             text = title,
-            color = Color.White,
+            color = TitleText,
             fontSize = 20.sp,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth()
         )
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = "الحد الأقصى 5 فقط",
-            color = Color.White.copy(alpha = 0.6f),
+            color = SubtitleText,
             fontSize = 13.sp,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth()
         )
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(18.dp))
 
-        Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             options.chunked(3).forEach { row ->
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -844,7 +923,7 @@ private fun GenreStep(
             }
         }
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(18.dp))
     }
 }
 
@@ -867,9 +946,7 @@ private fun GenreItem(
                 .fillMaxWidth()
                 .then(if (circular) Modifier.aspectRatio(1f) else Modifier.aspectRatio(0.66f))
                 .clip(shape)
-                .then(
-                    if (isSelected) Modifier.border(2.dp, Color.White, shape) else Modifier
-                )
+                .then(if (isSelected) Modifier.border(2.dp, Color.White, shape) else Modifier)
                 .padding(if (isSelected) 3.dp else 0.dp)
                 .clip(shape)
                 .background(Color(0xFF1F2937)),
@@ -894,7 +971,7 @@ private fun GenreItem(
                     Icon(
                         imageVector = Icons.Default.Star,
                         contentDescription = null,
-                        tint = Color(0xFF111827),
+                        tint = ChipSelectedText,
                         modifier = Modifier.size(if (circular) 18.dp else 20.dp)
                     )
                 }
@@ -903,7 +980,7 @@ private fun GenreItem(
         Spacer(modifier = Modifier.height(8.dp))
         Text(
             text = option.name,
-            color = Color.White,
+            color = TitleText,
             fontSize = 12.sp,
             textAlign = TextAlign.Center,
             maxLines = 2,

@@ -16,6 +16,13 @@ data class ViewingProfile(
     val birthYear: String = "",
     val birthMonth: String = "",
     val isKids: Boolean = false,
+    /**
+     * تفضيلات خطوات الإعداد الأول: تُحفظ في وثيقة الملف كما يُحفظ `gender`،
+     * فتبقى مع الحساب على أي جهاز ولا تضيع بإعادة التثبيت.
+     */
+    val ageRange: String = "",
+    val seriesGenres: List<String> = emptyList(),
+    val filmGenres: List<String> = emptyList(),
     val createdAt: Long = 0L
 ) {
     companion object {

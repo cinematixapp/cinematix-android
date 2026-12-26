@@ -35,6 +35,9 @@ class FirestoreProfilesDataSource(
                 birthYear = document.getString("birthYear") ?: "",
                 birthMonth = document.getString("birthMonth") ?: "",
                 isKids = document.getBoolean("isKids") ?: false,
+                ageRange = document.getString("ageRange") ?: "",
+                seriesGenres = document.getStringList("seriesGenres") ?: emptyList(),
+                filmGenres = document.getStringList("filmGenres") ?: emptyList(),
                 createdAt = (document.get("createdAt") as? Timestamp)?.toDate()?.time ?: 0L
             )
         }.sortedBy { it.createdAt }
@@ -110,7 +113,7 @@ class FirestoreProfilesDataSource(
     /** كل كتابة تحمل الحقول السبعة كاملة، ومنها الثلاثة التي تفرضها القاعدة. */
     private fun toDocument(profile: ViewingProfile): Map<String, Any> {
         val created = if (profile.createdAt > 0L) profile.createdAt else System.currentTimeMillis()
-        return mapOf(
+        val document = mutableMapOf<String, Any>(
             "name" to profile.name,
             "avatarUrl" to profile.avatarUrl,
             "gender" to profile.gender,
@@ -119,5 +122,11 @@ class FirestoreProfilesDataSource(
             "isKids" to profile.isKids,
             "createdAt" to Timestamp(Date(created))
         )
+        // التفضيلات تُكتب فقط إن كانت لها قيمة: ملف بلا تفضيلات يبقى بنفس
+        // شكل الوثيقة القديم بالحروف السبعة، فلا تتغيّر أي كتابة قائمة
+        if (profile.ageRange.isNotBlank()) document["ageRange"] = profile.ageRange
+        if (profile.seriesGenres.isNotEmpty()) document["seriesGenres"] = profile.seriesGenres
+        if (profile.filmGenres.isNotEmpty()) document["filmGenres"] = profile.filmGenres
+        return document
     }
 }

@@ -1,5 +1,7 @@
 package com.cinematixapp.app.ui.search
 
+import com.cinematixapp.app.ui.components.BundledImages
+
 data class DiscoverCategory(
     val name: String,
     val imageUrl: String,

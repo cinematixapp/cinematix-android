@@ -45,20 +45,4 @@ object ProfileAvatars {
 
     /** ملف بلا اختيار لا يبقى بلا صورة: أول صورة هي الافتراضية. */
     val default: String get() = male.first()
-
-    private val legacyPattern =
-        Regex("""avatar-v3/(Male|Female)/(Male|Female)-([A-Za-z0-9]+)/""")
-
-    /**
-     * معرّف العرض: رابط شاهد القديم يتحوّل إلى المعرّف المحزوم، وأي رابط آخر
-     * يبقى كما هو (يُجلب كالسابق).
-     */
-    fun displayable(value: String): String {
-        if (value.startsWith(BundledImages.PREFIX)) return value
-        val match = legacyPattern.find(value) ?: return value
-        val kind = if (match.groupValues[1] == "Male") "male" else "female"
-        return BundledImages.token("avatar_" + kind + "_" + match.groupValues[3].lowercase())
-    }
-
-    fun drawableOf(value: String): Int? = BundledImages.drawableOf(displayable(value))
 }

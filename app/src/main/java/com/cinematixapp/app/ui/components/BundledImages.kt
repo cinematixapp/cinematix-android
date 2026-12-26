@@ -25,6 +25,9 @@ object BundledImages {
 
     const val PREFIX = "res:"
 
+    private val legacyAvatarPattern =
+        Regex("""avatar-v3/(Male|Female)/(Male|Female)-([A-Za-z0-9]+)/""")
+
     private val table: Map<String, Int> = mapOf(
         "avatar_female_15" to R.drawable.avatar_female_15,
         "avatar_female_19" to R.drawable.avatar_female_19,
@@ -70,10 +73,28 @@ object BundledImages {
         "genre_series_turkish" to R.drawable.genre_series_turkish,
     )
 
-    /** معرّف الرسم لمعرّف نصي، أو null إن لم يكن محزوماً (رابط قديم مثلاً). */
+    /**
+     * معرّف الرسم لأي قيمة محفوظة: معرّف نصي، أو رابط شاهد قديم.
+     *
+     * التحويل من الرابط القديم يحدث هنا، في مسار الرسم نفسه، لأن الملفات التي
+     * أُنشئت قبل الحزم تحمل رابطاً كاملاً إلى خادم شاهد؛ بدون هذا التحويل كانت
+     * ستُجلب منه في كل رسم وتصير فارغة يوم يحجبونه — وهو نفس العطل الذي جاء
+     * الحزم لإنهائه.
+     */
     fun drawableOf(value: String?): Int? {
-        if (value.isNullOrBlank() || !value.startsWith(PREFIX)) return null
-        return table[value.removePrefix(PREFIX)]
+        if (value.isNullOrBlank()) return null
+        val key = when {
+            value.startsWith(PREFIX) -> value.removePrefix(PREFIX)
+            else -> legacyAvatarKey(value) ?: return null
+        }
+        return table[key]
+    }
+
+    /** `.../avatar-v3/Male/Male-4/...` ← `avatar_male_4` */
+    private fun legacyAvatarKey(value: String): String? {
+        val match = legacyAvatarPattern.find(value) ?: return null
+        val kind = if (match.groupValues[1] == "Male") "male" else "female"
+        return "avatar_" + kind + "_" + match.groupValues[3].lowercase()
     }
 
     fun token(name: String): String = PREFIX + name

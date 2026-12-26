@@ -49,12 +49,15 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import android.content.Intent
 import android.net.Uri
 import com.cinematixapp.app.ui.components.CinematixBottomNavigation
+import com.cinematixapp.app.ui.components.BundledImage
+import com.cinematixapp.app.ui.components.BundledImages
 import com.cinematixapp.app.ui.components.CinematixPrimaryButton
 import com.cinematixapp.app.data.Content
 import com.cinematixapp.app.data.PlaybackProgress
 import com.cinematixapp.app.data.YouTubeStreams
 import com.cinematixapp.app.PreferencesManager
 import com.cinematixapp.app.data.ProfileRepository
+import com.cinematixapp.app.data.ViewingProfile
 import com.cinematixapp.app.ui.auth.AccountGateScreen
 import kotlinx.coroutines.launch
 import com.cinematixapp.app.ui.theme.CairoFontFamily
