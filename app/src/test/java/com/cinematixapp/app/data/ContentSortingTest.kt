@@ -51,8 +51,13 @@ class ContentSortingTest {
         assertEquals("Should use tenMinsAgo from episode as effective date", tenMinsAgo, series.effectiveUpdateDate)
     }
 
+    /**
+     * لا توجد أي منطقة سماح (buffer) في effectiveUpdateDate: النموذج يفلتر
+     * `it in 1..now`، فأي موعد في المستقبل يُسقط ويُستخدم createdAt.
+     * الاختبار ده كان يوصف سلوكًا لم يُنفّذ في أي مكان.
+     */
     @Test
-    fun `effectiveUpdateDate should use future scheduledAt within 5 minutes buffer`() {
+    fun `effectiveUpdateDate ignores a scheduledAt that is still in the future`() {
         val currentTime = System.currentTimeMillis()
         val twoMinsInFuture = currentTime + (2 * 60 * 1000)
         val oneDayAgo = currentTime - (24 * 60 * 60 * 1000)
@@ -64,7 +69,11 @@ class ContentSortingTest {
             scheduledAt = twoMinsInFuture
         )
 
-        assertEquals("Should use twoMinsInFuture because it is within the 5-min buffer", twoMinsInFuture, movie.effectiveUpdateDate)
+        assertEquals(
+            "A future scheduledAt is not an effective update date; createdAt is used instead",
+            oneDayAgo,
+            movie.effectiveUpdateDate
+        )
     }
 
     @Test
