@@ -440,11 +440,15 @@ fun CinematixApp(
         val currentRoute = routeNow ?: lastRealRoute
         // سطح الخطأ يحتاج أن يعرف أين وقع: تُنشر الشاشة والمكدس هنا
         SideEffect { ErrorReporter.route = currentRoute }
+        // currentRoute داخل LaunchedEffect(navController) كان يُقرأ من تركيب
+        // الإطلاق: المفتاح لا يتغيّر، فتبقى أول قيمة هي المسجَّلة أبداً.
+        // الغلاف يُقرأ عند كل تحديث للمكدس، فيُسجَّل المسار الحقيقي
+        val currentRouteLatest = rememberUpdatedState(currentRoute)
         LaunchedEffect(navController) {
             navController.currentBackStack.collect { entries ->
                 val stack = entries.joinToString(" > ") { it.destination.route ?: "?" }
                 ErrorReporter.backStack = stack
-                ErrorReporter.noteNavigation(currentRoute, stack)
+                ErrorReporter.noteNavigation(currentRouteLatest.value, stack)
             }
         }
         // خطأ الجلسة السابقة (قبل قيام الواجهة) يظهر مرة واحدة

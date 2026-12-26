@@ -682,6 +682,14 @@ fun CinematixBottomNavigation(
     val matchedSlot = if (matchedIndex >= 0) slotOf(matchedIndex) else -1
     // أحدث قيمة للتاب المفتوح، تُقرأ من كوروتين التحقق بعد اللمسة
     val matchedIndexLatest = rememberUpdatedState(matchedIndex)
+    // نفس العلة في ثلاثة مواضع أخرى: `pointerInput(count)` مفتاحه ثابت (٥)،
+    // فالكوروتين لا يُعاد تشغيله ويحمل قيم أول تركيب أبداً. أول تركيب دائماً
+    // «home»، فيبقى matchedIndex الملتقط صفراً ما دامت العملية حيّة — ولهذا
+    // كانت «الرئيسية» لا تتنقّل أبداً (0 != 0 غير صحيح) بينما أفلام ومسلسلات
+    // تعملان (1 و2 تخالفان الصفر). الغلاف يُقرأ عند اللمسة لا عند التركيب
+    val matchedSlotLatest = rememberUpdatedState(matchedSlot)
+    val currentRouteLatest = rememberUpdatedState(currentRoute)
+    val onNavigateLatest = rememberUpdatedState(onNavigate)
 
     // nav.dart:235 — BackdropFilter(ImageFilter.blur(sigmaX: 28, sigmaY: 28))
     val blurStyle = remember {
@@ -808,7 +816,7 @@ fun CinematixBottomNavigation(
                         if (layer != null && shotActive != null &&
                             android.os.Build.VERSION.SDK_INT >= 33 &&
                             !GlassLensShader.rejected && !capturing.value &&
-                            (!hasShot || shotRoute != currentRoute)
+                            (!hasShot || shotRoute != currentRouteLatest.value)
                         ) {
                             capturing.value = true
                             val myId = ++captureSeq[0]
@@ -842,7 +850,7 @@ fun CinematixBottomNavigation(
                                     // الشيدر يتملّك اللقطة، ولا مرجع عندنا بعدها
                                     hasShot = lensShader?.take(captured, myId) == true
                                     shotGen = myId
-                                    shotRoute = currentRoute
+                                    shotRoute = currentRouteLatest.value
                                 } catch (e: kotlinx.coroutines.CancellationException) {
                                     throw e
                                 } catch (e: Exception) {
@@ -905,7 +913,11 @@ fun CinematixBottomNavigation(
                         }
                         if (cancelled) {
                             // يعود إلى التبويب المفتوح، ولا تنقّل
-                            posTarget = if (matchedSlot >= 0) matchedSlot.toFloat() else posTarget
+                            posTarget = if (matchedSlotLatest.value >= 0) {
+                                matchedSlotLatest.value.toFloat()
+                            } else {
+                                posTarget
+                            }
                         } else {
                             val landedSlot = Math.round(slotAt(lastX)).coerceIn(0, count - 1)
                             posTarget = landedSlot.toFloat()
@@ -920,12 +932,13 @@ fun CinematixBottomNavigation(
                             Diagnostics.note(
                                 "nav",
                                 "tap slot=$landedSlot tab=$landedTab route=${items[landedTab].second} " +
-                                    "matchedIndex=$matchedIndex matchedSlot=$matchedSlot " +
-                                    "onNavigate=${landedTab != matchedIndex}"
+                                    "matchedIndex=${matchedIndexLatest.value} " +
+                                    "matchedSlot=${matchedSlotLatest.value} " +
+                                    "onNavigate=${landedTab != matchedIndexLatest.value}"
                             )
-                            if (landedTab != matchedIndex) {
+                            if (landedTab != matchedIndexLatest.value) {
                                 val tappedAt = System.currentTimeMillis()
-                                onNavigate(items[landedTab].second)
+                                onNavigateLatest.value(items[landedTab].second)
                                 // الفقاعة لا تُوهم: تتبع الضغطة فوراً، فإن لم
                                 // يصل الـroute إلى التاب المطلوب خلال ٤٠٠ms
                                 // ترجع بنابض إلى التاب المفتوح
@@ -942,8 +955,8 @@ fun CinematixBottomNavigation(
                                     if (matchedIndexLatest.value != landedTab) {
                                         // دليل لا نظرية: هذا هو عطل الرئيسية إن
                                         // بقي بعد cp85، ويُصوّره المستخدم
-                                        val fromRoute = if (matchedIndex in items.indices) {
-                                            items[matchedIndex].second
+                                        val fromRoute = if (matchedIndexLatest.value in items.indices) {
+                                            items[matchedIndexLatest.value].second
                                         } else {
                                             "?"
                                         }
@@ -960,8 +973,8 @@ fun CinematixBottomNavigation(
                                             ),
                                             "التنقّل لم يُغيّر الشاشة خلال ٤٠٠ms"
                                         )
-                                        posTarget = if (matchedSlot >= 0) {
-                                            matchedSlot.toFloat()
+                                        posTarget = if (matchedSlotLatest.value >= 0) {
+                                            matchedSlotLatest.value.toFloat()
                                         } else {
                                             posTarget
                                         }

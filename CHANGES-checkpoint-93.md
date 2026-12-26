@@ -113,3 +113,66 @@ if (route == startRoute) {
 في بقية قراءات فايربيز (البطل من `settings/pinned`، top10، `home_sections`،
 إعدادات الموقع، الملفات الشخصية): ما دام الحد مستنفداً تفشل، وصفوف الكتالوج
 وحدها هي التي تصل من سوبابيز.
+
+## ١١. تصحيح لاحق: سبب عطل «الرئيسية» الحقيقي — التقاط قديم في `pointerInput`
+
+السبب ليس في `navigateTab` أصلاً: النداء لم يكن يصل إليه.
+
+`CinematixComponents.kt:796` — `.pointerInput(count)`: مفتاحه `count` وهو دائماً ٥،
+فكوروتين الإيماءات لا يُعاد تشغيله ويحمل قيم أول تركيب أبداً. أول تركيب دائماً
+`currentRoute = "home"`، فيبقى `matchedIndex` الملتقط صفراً طوال عمر العملية.
+السطر الذي يقرر النداء كان `if (landedTab != matchedIndex)`، و«الرئيسية» = 0،
+فـ`0 != 0` غير صحيح: لا `onNavigate` إطلاقاً. أفلام (1) ومسلسلات (2) تخالف
+الصفر، ولهذا كانتا تعملان. `matchedIndexLatest` كان موجوداً لهذا الغرض بالضبط
+منذ cp88، لكن السطر كان يقرأ القيمة الملتقطة.
+
+التصحيح، كله في `CinematixComponents.kt` و`MainActivity.kt`:
+
+| الموضع | قبل | بعد |
+|---|---|---|
+| بعد ٦٨٤ | `matchedIndexLatest` وحده | + `matchedSlotLatest` و`currentRouteLatest` و`onNavigateLatest` |
+| ٨١٩ (حارس اللقطة) | `shotRoute != currentRoute` | `shotRoute != currentRouteLatest.value` |
+| ٨٥٣ (تسجيل اللقطة) | `shotRoute = currentRoute` | `shotRoute = currentRouteLatest.value` |
+| ٩١٦ (تراجع الإلغاء) | `if (matchedSlot >= 0) matchedSlot.toFloat()` | `if (matchedSlotLatest.value >= 0) matchedSlotLatest.value.toFloat()` |
+| ٩٣٥-٩٣٧ (سطر التشخيص) | `matchedIndex`/`matchedSlot` | `.value` من الغلافين |
+| ٩٣٩ (شرط النداء — العطل) | `if (landedTab != matchedIndex)` | `if (landedTab != matchedIndexLatest.value)` |
+| ٩٤١ (النداء) | `onNavigate(...)` | `onNavigateLatest.value(...)` |
+| ٩٥٨-٩٥٩ (`fromRoute`) | `matchedIndex` | `matchedIndexLatest.value` |
+| ٩٧٦ (رجوع الفقاعة) | `matchedSlot` | `matchedSlotLatest.value` |
+| `MainActivity.kt:447` | `noteNavigation(currentRoute, ...)` داخل `LaunchedEffect(navController)` | `currentRouteLatest.value` من غلاف جديد |
+
+`AppNav.kt` لم يُمسّ في هذا التصحيح: فرع `popBackStack` يبقى كما هو، وهو يعمل
+بمجرد أن يصل إليه النداء.
+
+لم تُغيَّر الهندسة ولا الإيماءات ولا شكل الاختيار ولا أيّ تاب يُعدّ مختاراً.
+
+## ١٢. الفشل في مستمعات فايربيز لا يُسقط الشاشة بعد اليوم
+
+المراجعة الكاملة لمسار الكتالوج وجدت السبب الباقي: صفوف الرئيسية لا تأتي من
+الكتالوج وحده، بل من `combine` بين مستمع فايربيز والكتالوج:
+
+- الصفوف: `getHomeSectionsFlow` (١٤٠٤) — مستمع `home_sections` + الكتالوج.
+- البطل: `getHeroContentFlow` (١٩٥٤) — مستمع `settings/pinned` + الكتالوج.
+- العشرة: `getTop10Flow` (١٩٩٣) — `settings/site` و`settings/top10` + الكتالوج.
+
+والمستمعان (`addSnapshotListenerFlow` ١٦١٠ و`addDocumentSnapshotListenerFlow`
+١٦٦٣) كانا يُغلقان القناة بالخطأ، و`combine` يمرّر الخطأ فيموت التدفق كله.
+النتيجة: شاشة بلا صفوف حتى لو كان الكتالوج كاملاً في اليد، وبطل بلا عناصر
+رغم أن فرع الاحتياطي (أحدث خمسة من الكتالوج، ١٩٦٢) موجود ولم يكن يُصل إليه.
+
+التصحيح:
+
+| الموضع | ما أُضيف |
+|---|---|
+| `getHomeSectionsFlow` | `.catch { … emit(DataWithMetadata(emptyList<HomeSection>(), false)) }` |
+| `pinnedSettingsFlow` | `.catch { … emit(DataWithMetadata<PinnedDocument?>(null, false)) }` قبل `shareIn` |
+| `getTop10Flow` | `.catch` على `siteFlow` و`top10Flow` بالفراغ نفسه |
+| المستمعان | `Diagnostics.error("listener", …)` قبل `close(error)`: فشل الأقسام والبطل والعشرة كان غير مرئي في اللوحة تماماً |
+
+بالفراغ، يبني `DEFAULT_SECTIONS_CACHE` خمسة عشر صفاً تلقائياً من الكتالوج،
+ويأخذ البطل أحدث خمسة. لم تُمسّ `clearPersistence` في `StorageMaintenance.kt`،
+ولا مسار الكتالوج، ولا الواجهة.
+
+قيد معروف: `pinnedSettingsFlow` مشترك بـ`shareIn`، فإذا فشل مرة يبقى على
+القيمة الفارغة حتى إعادة تشغيل التطبيق؛ البطل يعرض عندها بديل الكتالوج،
+وبعد رجوع الحد يعيد `fetchFreshHomeData` قراءة الوثيقة مباشرة.

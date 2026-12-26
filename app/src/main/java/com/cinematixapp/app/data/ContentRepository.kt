@@ -1304,6 +1304,15 @@ class ContentRepository private constructor() {
     private val pinnedSettingsFlow: Flow<DataWithMetadata<PinnedDocument?>> by lazy {
         firestore.collection("settings").document("pinned")
             .addDocumentSnapshotListenerFlow<PinnedDocument>()
+            // نفس علة الأقسام: وثيقة «pinned» فاشلة كانت تُسقط combine البطل
+            // كله، فلا يُصل إليه فرع الاحتياطي (أحدث خمسة من الكتالوج) أصلاً
+            .catch { e ->
+                Diagnostics.error(
+                    "hero",
+                    "settings/pinned: ${e.javaClass.name}: ${e.message}"
+                )
+                emit(DataWithMetadata<PinnedDocument?>(null, false))
+            }
             .shareIn(repositoryScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
     }
 
@@ -1398,6 +1407,17 @@ class ContentRepository private constructor() {
                 ErrorReporter.noteData(
                     "sections[$pageLocation] n=${w.data.size} cache=${w.isFromCache}"
                 )
+            }
+            // فشل مستمع الأقسام كان يُسقط التمريرة كلها: combine يمرّر الخطأ
+            // فيموت التدفق، فتبقى الصفوف فارغة حتى لو كان الكتالوج كاملاً في
+            // اليد. الفراغ هنا يعني «لا أقسام من الخادم»، فيبني
+            // DEFAULT_SECTIONS_CACHE الصفوف من الكتالوج بدلاً من لا شيء
+            .catch { e ->
+                Diagnostics.error(
+                    "sections",
+                    "$pageLocation: ${e.javaClass.name}: ${e.message}"
+                )
+                emit(DataWithMetadata(emptyList<HomeSection>(), false))
             }
         val allContentFlow = getAllActiveContentFlow(isAdmin)
 
@@ -1608,10 +1628,21 @@ class ContentRepository private constructor() {
     }
 
     private inline fun <reified T : Any> Query.addSnapshotListenerFlow(): Flow<DataWithMetadata<List<T>>> = callbackFlow {
+        val source = try {
+            this@addSnapshotListenerFlow.toString().take(200)
+        } catch (e: Exception) {
+            "query"
+        }
         val listener = addSnapshotListener { snapshot, error ->
             // الخطأ يُمرَّر لا يُطرح أرضاً: قناة تُغلق بخطأ تُخرج Failed فوراً
             // عند القارئ، بدل أن تُصمت وتترك الشاشة تنتظر
             if (error != null) {
+                // وفي اللوحة أيضاً: فشل مستمع الأقسام/البطل/top10 كان غير
+                // مرئي تماماً، ولهذا بدا سجلّ الجهاز نظيفاً بلا سبب
+                Diagnostics.error(
+                    "listener",
+                    "${T::class.java.simpleName} $source: ${error.javaClass.name}: ${error.message}"
+                )
                 close(error)
                 return@addSnapshotListener
             }
@@ -1661,8 +1692,18 @@ class ContentRepository private constructor() {
     }
 
     private inline fun <reified T : Any> com.google.firebase.firestore.DocumentReference.addDocumentSnapshotListenerFlow(): Flow<DataWithMetadata<T?>> = callbackFlow {
+        val source = try {
+            this@addDocumentSnapshotListenerFlow.path
+        } catch (e: Exception) {
+            "document"
+        }
         val listener = addSnapshotListener { snapshot, error ->
             if (error != null) {
+                // في اللوحة أيضاً: انظر تعليق النسخة الأخرى
+                Diagnostics.error(
+                    "listener",
+                    "${T::class.java.simpleName} $source: ${error.javaClass.name}: ${error.message}"
+                )
                 close(error)
                 return@addSnapshotListener
             }
@@ -1986,8 +2027,19 @@ class ContentRepository private constructor() {
 
     fun getTop10Flow(pageKey: String, kidsMode: Boolean = false, isAdmin: Boolean = false): Flow<DataWithMetadata<List<Content>>> {
         val epk = if (kidsMode) "kids" else pageKey
-        val siteFlow = firestore.collection("settings").document("site").addDocumentSnapshotListenerFlow<SiteSettings>()
-        val top10Flow = firestore.collection("settings").document("top10").addDocumentSnapshotListenerFlow<Top10Document>()
+        // وثيقتا الإعدادات هنا كانتا تُسقطان combine الـtop10 كله بالفشل نفسه
+        val siteFlow = firestore.collection("settings").document("site")
+            .addDocumentSnapshotListenerFlow<SiteSettings>()
+            .catch { e ->
+                Diagnostics.error("top10", "settings/site: ${e.javaClass.name}: ${e.message}")
+                emit(DataWithMetadata<SiteSettings?>(null, false))
+            }
+        val top10Flow = firestore.collection("settings").document("top10")
+            .addDocumentSnapshotListenerFlow<Top10Document>()
+            .catch { e ->
+                Diagnostics.error("top10", "settings/top10: ${e.javaClass.name}: ${e.message}")
+                emit(DataWithMetadata<Top10Document?>(null, false))
+            }
         val allContentFlow = getAllActiveContentFlow(isAdmin)
 
         return combine(siteFlow, top10Flow, allContentFlow) { siteWrapper, top10Wrapper, allContentWrapper ->
