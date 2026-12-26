@@ -2006,7 +2006,7 @@ class ContentRepository private constructor() {
                 android.util.Log.e("ContentRepository", "Content mapping error for $id: ${e.message}")
                             Diagnostics.note(
                                 "map",
-                                "${doc.id}: ${e.javaClass.simpleName}: ${e.message}"
+                                "$id: ${e.javaClass.simpleName}: ${e.message}"
                             )
                 trySend(null)
             }
