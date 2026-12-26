@@ -73,6 +73,7 @@ import com.cinematixapp.app.ui.auth.LoginScreen
 import com.cinematixapp.app.ui.auth.SignupScreen
 import com.cinematixapp.app.ui.coming_soon.ComingSoonScreen
 import com.cinematixapp.app.ui.components.CinematixBottomNavigation
+import com.cinematixapp.app.ui.components.ErrorSurfaceHost
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import com.cinematixapp.app.ui.components.CinematixSideMenu
@@ -426,6 +427,17 @@ fun CinematixApp(
             if (routeNow != null && routeNow != lastRealRoute) lastRealRoute = routeNow
         }
         val currentRoute = routeNow ?: lastRealRoute
+        // سطح الخطأ يحتاج أن يعرف أين وقع: تُنشر الشاشة والمكدس هنا
+        SideEffect { ErrorReporter.route = currentRoute }
+        LaunchedEffect(navController) {
+            navController.currentBackStack.collect { entries ->
+                ErrorReporter.backStack = entries.joinToString(" > ") {
+                    it.destination.route ?: "?"
+                }
+            }
+        }
+        // خطأ الجلسة السابقة (قبل قيام الواجهة) يظهر مرة واحدة
+        LaunchedEffect(Unit) { ErrorReporter.consumePending(context) }
 
         val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
 
@@ -446,9 +458,7 @@ fun CinematixApp(
                     }
                 } else {
                     if (currentRoute == "maintenance") {
-                        navController.navigate("home") {
-                            popUpTo("maintenance") { inclusive = true }
-                        }
+                        navController.navigateHome(clearTo = "maintenance")
                     }
                 }
             }
@@ -486,14 +496,7 @@ fun CinematixApp(
                     // مكدساً محفوظاً. هنا: تُفكّ هي أيضاً بلا حفظ، ثم
                     // تُدفع إجبارياً (launchSingleTop = false) بلا استعادة.
                     // النتيجة دائماً entry جديد للرئيسية — والشاشة تفتح
-                    route == "home" -> navController.navigate("home") {
-                        popUpTo("home") {
-                            inclusive = true
-                            saveState = false
-                        }
-                        launchSingleTop = false
-                        restoreState = false
-                    }
+                    route == "home" -> navController.navigateHome()
                     route in topTabs -> navController.navigate(route) {
                         popUpTo("home") {
                             saveState = true
@@ -651,6 +654,10 @@ fun CinematixApp(
                         ) {
                             composable("home") {
                                 HomeScreen(
+                                    // نفس الـViewModel على مستوى النشاط: entry
+                                    // جديد لكل ضغطة، لكن البيانات لا تُجلب
+                                    // مرتين ولا يظهر هيكل عظمي في وجهه
+                                    viewModel = homeViewModel,
                                     onNavigate = onNavigateToDestination,
                                     onItemClick = { id, type ->
                                         if (id.isNotEmpty()) {
@@ -1023,9 +1030,7 @@ fun CinematixApp(
                                         }
                                     },
                                     onExploreClick = {
-                                        navController.navigate("home") {
-                                            popUpTo("home") { inclusive = true }
-                                        }
+                                        navController.navigateHome()
                                     }
                                 )
                             }
@@ -1123,14 +1128,10 @@ fun CinematixApp(
                                 ProfileCreationFlow(
                                     mode = ProfileFlowMode.FirstRun,
                                     onDone = {
-                                        navController.navigate("home") {
-                                            popUpTo("onboarding") { inclusive = true }
-                                        }
+                                        navController.navigateHome(clearTo = "onboarding")
                                     },
                                     onCancel = {
-                                        navController.navigate("home") {
-                                            popUpTo("onboarding") { inclusive = true }
-                                        }
+                                        navController.navigateHome(clearTo = "onboarding")
                                     }
                                 )
                             }
@@ -1140,9 +1141,7 @@ fun CinematixApp(
                                 ProfilePickerScreen(
                                     onBack = { navController.popBackStack() },
                                     onSelected = {
-                                        navController.navigate("home") {
-                                            popUpTo("home") { inclusive = true }
-                                        }
+                                        navController.navigateHome()
                                     }
                                 )
                             }
@@ -1387,6 +1386,9 @@ fun CinematixApp(
                     }
                 )
             }
+
+            // آخر عنصر في الجذر: يعلو كل شيء، ولا يحجب اللمس إلا على نفسه
+            ErrorSurfaceHost(modifier = Modifier.fillMaxSize())
         }
     }
 }
@@ -1573,5 +1575,24 @@ private fun StaleCatalogBanner(onRetry: () -> Unit, onDismiss: () -> Unit) {
                 .clickable { onDismiss() }
                 .padding(start = 12.dp, top = 4.dp, bottom = 4.dp)
         )
+    }
+}
+
+/**
+ * الانتقال إلى الرئيسية في مكان واحد. الرئيسية هي startDestination، فلا
+ * تُدفع بالنمط العادي: `popUpTo("home")` مع `launchSingleTop` يعني «اكشفها»
+ * بلا حدث تنقّل ولا بناء جديد. هنا تُفكّ هي نفسها بلا حفظ ثم تُدفع إجبارياً
+ * بلا استعادة: entry جديد في كل ضغطة، والبيانات والموضع من الـViewModel.
+ *
+ * @param clearTo ما يُفكّ معها عند العودة من مسار آخر (onboarding، maintenance)
+ */
+private fun NavController.navigateHome(clearTo: String? = null) {
+    navigate("home") {
+        popUpTo(clearTo ?: "home") {
+            inclusive = true
+            saveState = false
+        }
+        launchSingleTop = false
+        restoreState = false
     }
 }

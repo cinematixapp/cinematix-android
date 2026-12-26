@@ -49,6 +49,17 @@ data class PlaybackSessionData(
 )
 
 class HomeViewModel : ViewModel() {
+    // موضع قائمة الرئيسية: يعيش مع الـViewModel لا مع entry التنقّل،
+    // فتبقى الشاشة في مكانها بعد إعادة الدفع
+    var homeScrollIndex: Int = 0
+        private set
+    var homeScrollOffset: Int = 0
+        private set
+
+    fun rememberHomeScroll(index: Int, offset: Int) {
+        homeScrollIndex = index
+        homeScrollOffset = offset
+    }
     private val repository: ContentDataSource = DataSource.get()
     private var prioritizeJob: Job? = null
     private var heroObserveJob: Job? = null

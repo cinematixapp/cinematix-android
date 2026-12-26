@@ -31,22 +31,61 @@ internal class GlassLensShader {
     }
 
     private var bitmapShader: BitmapShader? = null
-    private var lastShot: ImageBitmap? = null
-    private var softwareBitmap: Bitmap? = null
-    private var softwareFor: ImageBitmap? = null
+    /**
+     * البتماب الوحيد المحفوظ. هو ما يبقي البكسلات حيّة بعد أن يُسقط الشريط
+     * مرجعه إلى `ImageBitmap`: `BitmapShader` يحفظ البتماب أيضاً
+     * (`BitmapShader.mBitmap` في AOSP)، والمرجع هنا صريح لا اعتماداً عليه.
+     */
+    private var held: Bitmap? = null
+    /** رقم آخر لقطة استُلمت: تغيّره يعني لقطة جديدة بلا مقارنة مراجع */
+    private var heldGeneration: Int = -1
+    private var shotW: Float = 0f
+    private var shotH: Float = 0f
 
     /** null حين يرفض النظام الشيدر؛ عندها يبقى الشريط على البديل الشفاف. */
     val shader: Shader? get() = runtime
 
+    /** صورة صالحة محفوظة داخل الشيدر */
+    val ready: Boolean get() = bitmapShader != null
+
     /**
-     * يُحدّث الصورة الموحّدة والأرقام قبل الرسم. يعيد false إن لم يكن الشيدر
-     * صالحاً، فلا يُرسم شيء ويُترك المكان للبديل.
+     * يستلم اللقطة ويملكها: لا يحتفظ الشريط بأي مرجع إليها بعدها. البتماب
+     * السابق يُسقط هنا، فلا تعيش صورتان على الشاشة الواحدة.
      *
-     * @param shot لقطة الشاشة المجمّدة عند النزول (نفس `_shot` عندهم)
+     * @param generation رقم التصوير؛ يكفي تغيّره ليعرف الشيدر أنها لقطة جديدة
+     * @return false إن لم تصلح اللقطة (شيدر مرفوض، أو HARDWARE تعذّر نسخها)
+     */
+    fun take(shot: ImageBitmap, generation: Int): Boolean {
+        val r = runtime ?: return false
+        if (generation == heldGeneration && bitmapShader != null) return true
+        val bmp = readableBitmap(shot) ?: return false
+        val bs = BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+        bitmapShader = bs
+        held = bmp
+        heldGeneration = generation
+        shotW = shot.width.toFloat()
+        shotH = shot.height.toFloat()
+        r.setInputShader("u_img", bs)
+        return true
+    }
+
+    /** يُحرّر البتماب المحفوظ قبل تصوير شاشة جديدة: القمة تبقى نسخة واحدة */
+    fun dropShot() {
+        bitmapShader = null
+        held = null
+        heldGeneration = -1
+        shotW = 0f
+        shotH = 0f
+    }
+
+    /**
+     * يُحدّث الصورة الموحّدة والأرقام قبل الرسم. يعيد false إن لم تكن هناك
+     * لقطة محفوظة لهذا الرقم، فلا يُرسم شيء ويُترك المكان للبديل.
+     *
      * @param press قيمة الضغط كما هي، بلا قصّ (الشيدر نفسه يقصّها 0..1)
      */
     fun update(
-        shot: ImageBitmap,
+        generation: Int,
         sizeWidthPx: Float,
         sizeHeightPx: Float,
         press: Float,
@@ -54,37 +93,26 @@ internal class GlassLensShader {
         originYPx: Float
     ): Boolean {
         val r = runtime ?: return false
-        if (shot !== lastShot) {
-            val bmp = readableBitmap(shot) ?: return false
-            // مرجع محلي غير nullable: setInputShader يريد Shader، والحقل
-            // نفسه nullable فلا يُمرَّر مباشرة
-            val bs = BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-            bitmapShader = bs
-            r.setInputShader("u_img", bs)
-            lastShot = shot
-        }
+        if (bitmapShader == null || generation != heldGeneration) return false
         r.setFloatUniform("u_size", sizeWidthPx, sizeHeightPx)
         r.setFloatUniform("u_press", press)
         r.setFloatUniform("u_origin", originXPx, originYPx)
-        r.setFloatUniform("u_shot", shot.width.toFloat(), shot.height.toFloat())
+        r.setFloatUniform("u_shot", shotW, shotH)
         return true
     }
 
     /**
      * `BitmapShader` لا يقرأ `Config.HARDWARE` على كل الأجهزة، وبعض اللقطات
-     * تخرج هكذا. تُنسخ مرة واحدة إلى ARGB_8888 وتُحفظ.
+     * تخرج هكذا. تُنسخ مرة واحدة إلى ARGB_8888، والنسخة هي ما يُحفظ.
      */
     private fun readableBitmap(shot: ImageBitmap): Bitmap? {
         val src = shot.asAndroidBitmap()
         if (src.config != Bitmap.Config.HARDWARE) return src
-        softwareFor?.let { if (softwareFor === shot) return softwareBitmap }
         val copy = runCatching { src.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull()
         if (copy == null) {
             android.util.Log.e("CinematixNav", "lens: hardware bitmap could not be copied")
             return null
         }
-        softwareFor = shot
-        softwareBitmap = copy
         return copy
     }
 

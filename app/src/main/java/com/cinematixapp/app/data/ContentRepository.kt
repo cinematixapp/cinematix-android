@@ -83,6 +83,8 @@ class ContentRepository private constructor() {
         // تسامح انحراف الساعة: builtAt في المستقبل بأكثر من هذا يُرفض
         private const val CLOCK_SKEW_MS = 5L * 60L * 1000L
 
+        // سقف كاش Firestore المستمر (الافتراضي 100MB ولا يصغر أبداً)
+        private const val FIRESTORE_CACHE_BYTES = 32L * 1024 * 1024
         // قرار النافذة يُحفظ بين التشغيلات حتى لا ينتظر أول إطار عدّاداً على الشبكة
         private const val PREFS_NAME = "catalog_state"
         private const val KEY_WINDOWED = "windowed"
@@ -92,7 +94,13 @@ class ContentRepository private constructor() {
             FirebaseFirestore.getInstance().apply {
                 try {
                     val settings = FirebaseFirestoreSettings.Builder()
-                        .setLocalCacheSettings(PersistentCacheSettings.newBuilder().build())
+                        // الافتراضي 100MB: كاش مستندات ينمو مع كل قراءة
+                        // ولا يعود يصغر. سقف صريح يجعل الأقدم يخرج
+                        .setLocalCacheSettings(
+                            PersistentCacheSettings.newBuilder()
+                                .setSizeBytes(FIRESTORE_CACHE_BYTES)
+                                .build()
+                        )
                         .build()
                     firestoreSettings = settings
                 } catch (_: IllegalStateException) {}

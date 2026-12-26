@@ -27,7 +27,17 @@ class CinematixApplication : Application() {
     override fun onCreate() {
         super.onCreate()
 
+        // مسؤول الأخطاء أولاً: أي انهيار من هذه اللحظة يُبلَّغ ويُكتب
+        ErrorReporter.install(this)
+        // يقرأ رقم النسخة وينظّف ما يجب قبل أن يُفتح Firestore
+        val deepClean = runCatching { StorageMaintenance.begin(this) }.getOrDefault(false)
+
         applicationScope.launch {
+            // بعد تحديث النسخة مرة واحدة: الكاش كله يُبنى من جديد، قبل
+            // Coil وقبل المشغّل حتى لا يُحذف تحت أيديهما
+            if (deepClean) {
+                step("storage") { StorageMaintenance.wipeCaches(this@CinematixApplication) }
+            }
             // الكتالوج أولاً: هو ما يرسم أول إطار، وكل خطوة معزولة حتى لا
             // يُسقط فشل واحد (إعلانات، صور، إشعارات) بقية الإقلاع
             step("catalog") {

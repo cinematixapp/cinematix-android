@@ -84,6 +84,7 @@ import com.cinematixapp.app.data.ViewingProfile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import com.cinematixapp.app.ui.components.BundledImage
+import com.cinematixapp.app.ui.components.CinematixPrimaryButton
 import com.cinematixapp.app.ui.components.BundledImages
 import com.cinematixapp.app.ui.components.followsRtl
 import com.cinematixapp.app.ui.theme.CinematixCyan
@@ -195,6 +196,10 @@ fun ProfileCreationFlow(
     val active = remember { editing ?: repository.activeProfile(prefs) }
 
     val personalisation = mode == ProfileFlowMode.FirstRun
+    // ما يُملأ به النموذج: الملف المعدَّل، أو ملف الجهاز في التوجيه الأول.
+    // «إضافة ملف» يبدأ فارغاً: كان يُملأ من آخر ملف مستخدم فيظهر اسمه في
+    // حقل ملف جديد، ويُقرأ كأن الملف موجود بالفعل
+    val prefill = if (personalisation) active else editing
     val steps = remember(personalisation) {
         if (personalisation) {
             listOf(
@@ -214,12 +219,12 @@ fun ProfileCreationFlow(
 
     var pickingAvatar by rememberSaveable { mutableStateOf(false) }
     var name by rememberSaveable {
-        mutableStateOf(initialName.ifBlank { active?.name.orEmpty() })
+        mutableStateOf(initialName.ifBlank { prefill?.name.orEmpty() })
     }
     var avatarUrl by rememberSaveable {
-        mutableStateOf(active?.avatarUrl?.takeIf { it.isNotBlank() } ?: ProfileAvatars.default)
+        mutableStateOf(prefill?.avatarUrl?.takeIf { it.isNotBlank() } ?: ProfileAvatars.default)
     }
-    var isKids by rememberSaveable { mutableStateOf(active?.isKids ?: false) }
+    var isKids by rememberSaveable { mutableStateOf(prefill?.isKids ?: false) }
     var gender by rememberSaveable { mutableStateOf<String?>(null) }
     var ageRange by rememberSaveable { mutableStateOf<String?>(null) }
     var hasChildren by rememberSaveable { mutableStateOf<Boolean?>(null) }
@@ -872,7 +877,11 @@ private fun ReferenceCardRow(
     )
 }
 
-/** الزر العريض في اللقطات: حبّة رمادية داكنة بعرض الشاشة ودوّار أبيض. */
+/**
+ * الزر العريض: مفعّلاً هو زر التطبيق الأساسي نفسه — أبيض ونصّ أسود، نفس
+ * [CinematixPrimaryButton] بلا نسخة ثانية تفترق عنه — ومعطّلاً حبّة رمادية
+ * داكنة. المقاس واحد في الحالتين فلا يقفز الزر لحظة امتلاء الاسم.
+ */
 @Composable
 private fun SlateWideButton(
     text: String,
@@ -880,13 +889,21 @@ private fun SlateWideButton(
     loading: Boolean,
     onClick: () -> Unit
 ) {
+    if (enabled && !loading) {
+        CinematixPrimaryButton(
+            text = text,
+            onClick = onClick,
+            modifier = Modifier.fillMaxWidth()
+        )
+        return
+    }
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(56.dp)
-            .clip(RoundedCornerShape(28.dp))
-            .background(if (enabled || loading) SlateButtonFill else SlateButtonFillDisabled)
-            .clickable(enabled = enabled && !loading, onClick = onClick),
+            .height(54.dp)
+            .clip(RoundedCornerShape(50.dp))
+            .background(if (loading) SlateButtonFill else SlateButtonFillDisabled)
+            .clickable(enabled = false, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         if (loading) {
@@ -898,9 +915,9 @@ private fun SlateWideButton(
         } else {
             Text(
                 text = text,
-                color = if (enabled) Color.White else Color(0xFF8A90A0),
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Medium
+                color = Color(0xFF8A90A0),
+                fontSize = 18.sp,
+                fontWeight = FontWeight.ExtraBold
             )
         }
     }

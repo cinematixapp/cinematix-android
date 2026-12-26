@@ -2,6 +2,7 @@
 
 package com.cinematixapp.app.ui.components
 
+import com.cinematixapp.app.ErrorReporter
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
@@ -40,7 +41,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.layer.GraphicsLayer
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
@@ -635,8 +635,16 @@ fun CinematixBottomNavigation(
     // عدسة التكبير (glass_nav.dart:139-204): لقطة مجمّدة عند النزول، وشيدر
     // AGSL يكبّرها. الشيدر يحتاج API 33، وما دونه تبقى الفقاعة الشفافة.
     val captureScope = rememberCoroutineScope()
-    var shot by remember { mutableStateOf<ImageBitmap?>(null) }
+    // لا نحفظ اللقطة هنا: مالكها الوحيد الشيدر (GlassLensShader.held).
+    // علم فقط، فلا تعيش على الشاشة الواحدة صورتان: واحدة عندنا وواحدة عنده
+    var hasShot by remember { mutableStateOf(false) }
+    // رقم آخر تصوير: يُمرَّر للشيدر بدل مقارنة المراجع
+    var shotGen by remember { mutableStateOf(0) }
     var lensHidden by remember { mutableStateOf(false) }
+    // الشاشة التي التُقطت لها الصورة: لقطة واحدة لكل شاشة، لا مع كل لمسة.
+    // كل لقطة ~١٠ ميجا + نسخة ARGB ثانية، والتقاطها مع كل تنقّل كان
+    // يولّد نفايات أسرع من الـGC فيموت العملية
+    var shotRoute by remember { mutableStateOf<String?>(null) }
     // حارس إعادة الدخول: لمسة أثناء تصوير قائم لا تفتح تصويراً ثانياً
     val capturing = remember { mutableStateOf(false) }
     // رقم التصوير الحالي: الحارس المتأخر لا يصفّر تصويراً أحدث منه
@@ -790,7 +798,8 @@ fun CinematixBottomNavigation(
                         val layer = shotLayer
                         if (layer != null && shotActive != null &&
                             android.os.Build.VERSION.SDK_INT >= 33 &&
-                            !GlassLensShader.rejected && !capturing.value
+                            !GlassLensShader.rejected && !capturing.value &&
+                            (!hasShot || shotRoute != currentRoute)
                         ) {
                             capturing.value = true
                             val myId = ++captureSeq[0]
@@ -812,11 +821,19 @@ fun CinematixBottomNavigation(
                                 lensHidden = true
                                 shotActive.value = true
                                 try {
+                                    // نحرّر صورة الشاشة السابقة قبل تصوير
+                                    // الجديدة: لا تعيش أكثر من واحدة
+                                    lensShader?.dropShot()
+                                    hasShot = false
                                     // إطاران: الأول يمحو الفقاعة من الرسم،
                                     // والثاني يضمن أن الطبقة سُجّلت بلا فقاعة
                                     withFrameNanos { }
                                     withFrameNanos { }
-                                    shot = layer.toImageBitmap()
+                                    val captured = layer.toImageBitmap()
+                                    // الشيدر يتملّك اللقطة، ولا مرجع عندنا بعدها
+                                    hasShot = lensShader?.take(captured, myId) == true
+                                    shotGen = myId
+                                    shotRoute = currentRoute
                                 } catch (e: kotlinx.coroutines.CancellationException) {
                                     throw e
                                 } catch (e: Exception) {
@@ -905,6 +922,19 @@ fun CinematixBottomNavigation(
                                         waited += 16
                                     }
                                     if (matchedIndexLatest.value != landedTab) {
+                                        // دليل لا نظرية: هذا هو عطل الرئيسية إن
+                                        // بقي بعد cp85، ويُصوّره المستخدم
+                                        val fromRoute = if (matchedIndex in items.indices) {
+                                            items[matchedIndex].second
+                                        } else {
+                                            "?"
+                                        }
+                                        ErrorReporter.report(
+                                            IllegalStateException(
+                                                "nav-failed: $fromRoute -> ${items[landedTab].second}"
+                                            ),
+                                            "التنقّل لم يُغيّر الشاشة خلال ٤٠٠ms"
+                                        )
                                         posTarget = if (matchedSlot >= 0) {
                                             matchedSlot.toFloat()
                                         } else {
@@ -1063,14 +1093,14 @@ fun CinematixBottomNavigation(
             val pcl = p.coerceIn(0f, 1f)
             // glass_nav.dart:373 — الشيدر يحتاج البرنامج واللقطة، ويُستعمل فوق
             // ٠.٠٤ من الضغط فقط؛ وما دون ذلك الفقاعة الشفافة نفسها
-            val useShader = lensBrush != null && shot != null && pcl > 0.04f
+            val useShader = lensBrush != null && hasShot && pcl > 0.04f
 
             // سطر واحد عند تغيّر القرار فقط، لا في كل رسم: هو ما يقول
             // من اللوج أي فرع رُسم — شيدر أم بديل، ولماذا
             val branch = when {
                 GlassLensShader.rejected -> "fallback:shader-rejected"
                 lensBrush == null -> "fallback:no-shader"
-                shot == null -> "fallback:no-shot"
+                !hasShot -> "fallback:no-shot"
                 pcl <= 0.04f -> "fallback:rest"
                 else -> "shader"
             }
@@ -1132,14 +1162,14 @@ fun CinematixBottomNavigation(
                         .then(
                             if (useShader) {
                                 Modifier.drawBehind {
-                                    val s = shot
                                     val sh = lensShader
                                     val br = lensBrush
-                                    if (s != null && sh != null && br != null) {
+                                    if (sh != null && br != null) {
                                         // اللقطة شاشة كاملة، فأصل الشيدر هو
-                                        // موضع الفقاعة في الجذر مباشرة
+                                        // موضع الفقاعة في الجذر مباشرة. الشيدر
+                                        // يملك اللقطة، فلا نمرّر صورة
                                         val ok = sh.update(
-                                            shot = s,
+                                            generation = shotGen,
                                             sizeWidthPx = size.width,
                                             sizeHeightPx = size.height,
                                             press = press,

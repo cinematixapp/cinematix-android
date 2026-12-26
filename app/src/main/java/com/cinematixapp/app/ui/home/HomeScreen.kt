@@ -117,7 +117,19 @@ fun HomeScreen(
             .statusBarsPadding()
             .background(CinematixBackground)
     ) {
-        val listState = rememberLazyListState()
+        // الموضع محفوظ في الـViewModel المشترك: entry الرئيسية جديد في كل
+        // ضغطة، فـrememberSaveable وحده يرجّع القائمة إلى أولها
+        val listState = rememberLazyListState(
+            initialFirstVisibleItemIndex = viewModel.homeScrollIndex,
+            initialFirstVisibleItemScrollOffset = viewModel.homeScrollOffset
+        )
+        LaunchedEffect(listState) {
+            snapshotFlow {
+                listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
+            }.collect { (index, offset) ->
+                viewModel.rememberHomeScroll(index, offset)
+            }
+        }
 
         // فشل بلا نسخة على الجهاز: لا شيء يُنتظر، فلا هيكل عظمي بلا نهاية
         val nothingToShow = (catalogFailed || catalogEmpty) && dynamicSections.isEmpty()
