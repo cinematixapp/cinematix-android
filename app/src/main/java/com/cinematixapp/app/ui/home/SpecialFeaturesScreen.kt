@@ -6,9 +6,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -26,6 +23,7 @@ import com.cinematixapp.app.ui.theme.CinematixCyan
 import com.cinematixapp.app.ui.theme.CinematixGradientGreen
 import com.cinematixapp.app.utils.PremiumBackgroundGradient
 import com.cinematixapp.app.utils.glassMorphism
+import com.cinematixapp.app.ui.components.CupIcons
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -57,7 +55,7 @@ fun SpecialFeaturesScreen(
                                     .glassMorphism(CircleShape, baseAlpha = 0.2f)
                             ) {
                                 Icon(
-                                    Icons.AutoMirrored.Filled.ArrowBack,
+                                    CupIcons.ArrowBack,
                                     contentDescription = "Back",
                                     tint = Color.White
                                 )
@@ -105,7 +103,7 @@ fun SpecialFeaturesScreen(
                 ) {
                     item {
                         PremiumFeatureCard(
-                            icon = Icons.Default.Block,
+                            icon = CupIcons.Block,
                             title = "مشاهدة بدون إعلانات",
                             description = "استمتع بمحتواك المفضل دون أي انقطاع إعلاني.",
                             glowColor = Color(0xFFFF4B4B)
@@ -113,7 +111,7 @@ fun SpecialFeaturesScreen(
                     }
                     item {
                         PremiumFeatureCard(
-                            icon = Icons.Default.HighQuality,
+                            icon = CupIcons.HighQuality,
                             title = "جودة 4K سينمائية",
                             description = "أفضل دقة وضوح لتجربة سينمائية حقيقية في منزلك.",
                             glowColor = CinematixCyan
@@ -121,7 +119,7 @@ fun SpecialFeaturesScreen(
                     }
                     item {
                         PremiumFeatureCard(
-                            icon = Icons.Default.Download,
+                            icon = CupIcons.Download,
                             title = "تحميل بلا حدود",
                             description = "شاهد في أي مكان وفي أي وقت بدون الحاجة لاتصال إنترنت.",
                             glowColor = CinematixGradientGreen

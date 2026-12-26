@@ -11,8 +11,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -37,6 +35,7 @@ import coil.compose.AsyncImage
 import com.cinematixapp.app.R
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.cinematixapp.app.ui.components.CupIcons
 
 /**
  * بيانات القصة الواحدة في واجهة الاستعراض (Onboarding Story Model)
@@ -73,7 +72,7 @@ val defaultOnboardingStories = listOf(
         title = "عالم سينمائي بلا حدود",
         description = "استمتع بمكتبة ضخمة ومتجددة يومياً من أقوى الأفلام والمسلسلات العربية والعالمية بجودة فائقة الوضوح.",
         badgeText = "مكتبة ضخمة",
-        icon = Icons.Rounded.Movie,
+        icon = CupIcons.Movie,
         accentColor = Color(0xFF00E5FF),
         gradientColors = listOf(Color(0xFF0038A8), Color(0xFF5100B6), Color(0xFF1B0033)),
         imageRes = R.drawable.onboarding_1,
@@ -87,7 +86,7 @@ val defaultOnboardingStories = listOf(
         title = "تابع المشاهدة\nمن حيث توقفت",
         description = "لن تفقد مكانك بعد الآن. من قسم متابعة المشاهدة، يمكنك استكمال أي فيلم، مسلسل، أو حلقة من حيث توقفت.",
         badgeText = "استكمال تلقائي",
-        icon = Icons.Rounded.PlayCircle,
+        icon = CupIcons.PlayCircle,
         accentColor = Color(0xFF00E676),
         gradientColors = listOf(Color(0xFF0044CC), Color(0xFF6B00B6), Color(0xFF1A0033)),
         imageRes = R.drawable.onboarding_2,
@@ -100,7 +99,7 @@ val defaultOnboardingStories = listOf(
         title = "عالم آمن ومخصص لأطفالك",
         description = "قسم كامل مخصص للأطفال يوفر محتوى ترفيهي آمن وممتع لجميع الأعمار مع إمكانية القفل بالرمز للأبوين.",
         badgeText = "قسم أطفال آمن",
-        icon = Icons.Rounded.ChildCare,
+        icon = CupIcons.ChildCare,
         accentColor = Color(0xFFFFD700),
         gradientColors = listOf(Color(0xFF0052D4), Color(0xFF6500B6), Color(0xFF1F0038)),
         imageRes = R.drawable.onboarding_3,
@@ -113,7 +112,7 @@ val defaultOnboardingStories = listOf(
         title = "مشاهدة وتحميل بدون إنترنت",
         description = "حمل ألقابك وأعمالك المفضلة مباشرة إلى جهازك لمتابعتها أينما كنت بدون الحاجة لاتصال بالإنترنت.",
         badgeText = "تحميل أوفلاين",
-        icon = Icons.Rounded.FileDownload,
+        icon = CupIcons.FileDownload,
         accentColor = Color(0xFFFF3D00),
         gradientColors = listOf(Color(0xFF003BB3), Color(0xFF7A00B6), Color(0xFF22003B)),
         imageRes = R.drawable.onboarding_4,
@@ -126,7 +125,7 @@ val defaultOnboardingStories = listOf(
         title = "الأكثر مشاهدة",
         description = "اكتشف الأعمال التي يحبها الجميع\nشاهد أبرز الأفلام والمسلسلات\nالتي تتصدر الآن.",
         badgeText = "توصيات حصرية",
-        icon = Icons.Rounded.AutoAwesome,
+        icon = CupIcons.AutoAwesome,
         accentColor = Color(0xFFE040FB),
         gradientColors = listOf(Color(0xFF002B99), Color(0xFF8800B6), Color(0xFF280042)),
         imageRes = R.drawable.onboarding_5,
@@ -208,7 +207,7 @@ fun OnboardingScreen(
                             color = Color.White
                         )
                         Icon(
-                            imageVector = Icons.Rounded.SkipNext,
+                            imageVector = CupIcons.SkipNext,
                             contentDescription = "تخطي",
                             tint = Color.White,
                             modifier = Modifier.size(18.dp)

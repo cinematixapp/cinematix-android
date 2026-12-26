@@ -15,9 +15,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -43,6 +40,7 @@ import com.cinematixapp.app.utils.glassMorphism
 import com.cinematixapp.app.ui.kids.KidsViewModel
 import com.cinematixapp.app.ui.components.*
 import kotlinx.coroutines.delay
+import com.cinematixapp.app.ui.components.CupIcons
 
 enum class ParentalState {
     Intro,
@@ -164,7 +162,7 @@ fun ParentalIntro(onBack: () -> Unit, onProceed: () -> Unit) {
                 title = { Text("الوضع الآمن للأطفال", color = Color.White, fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onBack, modifier = Modifier.glassMorphism(CircleShape)) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = Color.White)
+                        Icon(CupIcons.ArrowBack, contentDescription = null, tint = Color.White)
                     }
                 },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = Color.Transparent)
@@ -186,7 +184,7 @@ fun ParentalIntro(onBack: () -> Unit, onProceed: () -> Unit) {
                     .glassMorphism(CircleShape, baseAlpha = 0.2f),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Default.ChildCare, contentDescription = null, tint = CinematixCyan, modifier = Modifier.size(50.dp))
+                Icon(CupIcons.ChildCare, contentDescription = null, tint = CinematixCyan, modifier = Modifier.size(50.dp))
             }
             Spacer(modifier = Modifier.height(32.dp))
             Text(
@@ -213,7 +211,7 @@ fun ParentalIntro(onBack: () -> Unit, onProceed: () -> Unit) {
                     .padding(20.dp)
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(Icons.Default.Warning, contentDescription = null, tint = Color(0xFFFF4B4B))
+                    Icon(CupIcons.Warning, contentDescription = null, tint = Color(0xFFFF4B4B))
                     Spacer(modifier = Modifier.height(12.dp))
                     Text(
                         "تنبيه: في حال نسيان رمز المرور، الطريقة الوحيدة لاستعادة الوصول هي مسح بيانات التطبيق من إعدادات النظام.",
@@ -276,7 +274,7 @@ fun PinEntryScreen(
                 title = { Text(title, color = Color.White, fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onBack, modifier = Modifier.glassMorphism(CircleShape)) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = Color.White)
+                        Icon(CupIcons.ArrowBack, contentDescription = null, tint = Color.White)
                     }
                 },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = Color.Transparent)
@@ -340,7 +338,7 @@ fun PinEntryScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (num == "DEL") {
-                                    Icon(Icons.Default.Backspace, contentDescription = null, tint = Color.White)
+                                    Icon(CupIcons.Backspace, contentDescription = null, tint = Color.White)
                                 } else {
                                     Text(num, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                                 }
@@ -400,7 +398,7 @@ fun KidsHomeLayout(onExitRequested: () -> Unit) {
                     NavigationBarItem(
                         selected = currentTab == 0,
                         onClick = { currentTab = 0 },
-                        icon = { Icon(Icons.Default.Home, contentDescription = null) },
+                        icon = { Icon(CupIcons.Home, contentDescription = null) },
                         label = { Text("الرئيسية") },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = CinematixCyan,
@@ -413,7 +411,7 @@ fun KidsHomeLayout(onExitRequested: () -> Unit) {
                     NavigationBarItem(
                         selected = currentTab == 1,
                         onClick = { currentTab = 1 },
-                        icon = { Icon(Icons.Default.Search, contentDescription = null) },
+                        icon = { Icon(CupIcons.Search, contentDescription = null) },
                         label = { Text("البحث") },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = CinematixCyan,
@@ -426,7 +424,7 @@ fun KidsHomeLayout(onExitRequested: () -> Unit) {
                     NavigationBarItem(
                         selected = false,
                         onClick = { onExitRequested() },
-                        icon = { Icon(Icons.Default.ExitToApp, contentDescription = null) },
+                        icon = { Icon(CupIcons.ExitToApp, contentDescription = null) },
                         label = { Text("الخروج") },
                         colors = NavigationBarItemDefaults.colors(
                             unselectedIconColor = Color.Gray,
@@ -566,7 +564,7 @@ fun KidsSearchView() {
                 .fillMaxWidth()
                 .glassMorphism(RoundedCornerShape(12.dp), baseAlpha = 0.1f),
             placeholder = { Text("ابحث عن مغامرتك القادمة...", color = Color.Gray) },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = Color.Gray) },
+            leadingIcon = { Icon(CupIcons.Search, contentDescription = null, tint = Color.Gray) },
             colors = OutlinedTextFieldDefaults.colors(
                 focusedTextColor = Color.White,
                 unfocusedTextColor = Color.White,
@@ -612,7 +610,7 @@ fun ForgotPinScreen(
                 title = { Text("استعادة الوصول", color = Color.White) },
                 navigationIcon = {
                     IconButton(onClick = onBack, modifier = Modifier.glassMorphism(CircleShape)) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = Color.White)
+                        Icon(CupIcons.ArrowBack, contentDescription = null, tint = Color.White)
                     }
                 },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = Color.Transparent)
@@ -629,7 +627,7 @@ fun ForgotPinScreen(
             verticalArrangement = Arrangement.Center
         ) {
             Icon(
-                imageVector = if (onDeleteProfile != null) Icons.Default.LockOpen else Icons.Default.Settings,
+                imageVector = if (onDeleteProfile != null) CupIcons.LockOpen else CupIcons.Settings,
                 contentDescription = null,
                 tint = Color.Gray,
                 modifier = Modifier.size(80.dp)

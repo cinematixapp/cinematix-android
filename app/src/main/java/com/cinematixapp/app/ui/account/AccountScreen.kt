@@ -16,9 +16,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -72,6 +69,7 @@ import com.cinematixapp.app.utils.glassMorphism
 import com.cinematixapp.app.utils.ultraGlassMorphism
 import com.cinematixapp.app.ui.home.components.ContinueWatchingCarousel
 import com.cinematixapp.app.ui.details.components.MoreInfoBottomSheet
+import com.cinematixapp.app.ui.components.CupIcons
 
 @Composable
 fun AccountScreen(
@@ -229,7 +227,7 @@ fun AccountScreen(
                     // Notification Icon (Left in RTL)
                     IconButton(onClick = { onNavigate("notifications") }) {
                         Icon(
-                            imageVector = Icons.Default.NotificationsNone,
+                            imageVector = CupIcons.NotificationsNone,
                             contentDescription = "Notifications",
                             tint = Color.White,
                             modifier = Modifier.size(26.dp)
@@ -272,7 +270,7 @@ fun AccountScreen(
                             )
                         } else {
                             Icon(
-                                Icons.Default.Person,
+                                CupIcons.Person,
                                 contentDescription = null,
                                 tint = Color.White.copy(alpha = 0.8f),
                                 modifier = Modifier.size(60.dp)
@@ -298,7 +296,7 @@ fun AccountScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = if (badgeVerified) Icons.Default.Check else Icons.Default.Edit,
+                            imageVector = if (badgeVerified) CupIcons.Check else CupIcons.Edit,
                             contentDescription = if (badgeVerified) "البريد مؤكَّد" else "تعديل الصورة",
                             tint = if (badgeVerified) Color.Black else Color.White,
                             modifier = Modifier.size(16.dp)
@@ -326,7 +324,7 @@ fun AccountScreen(
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Icon(
-                        Icons.Default.KeyboardArrowDown,
+                        CupIcons.KeyboardArrowDown,
                         contentDescription = "تبديل الملف",
                         tint = Color.White,
                         modifier = Modifier.size(20.dp)
@@ -474,7 +472,7 @@ fun ProfileSetupFlow(
                     }
                 }) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft, 
+                        imageVector = CupIcons.KeyboardArrowLeft, 
                         contentDescription = "Back", 
                         tint = Color.White
                     )
@@ -608,7 +606,7 @@ fun Step1Profile(viewModel: ProfileSetupViewModel) {
                     .border(2.dp, Color(0xFF111827), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Default.CameraAlt, contentDescription = null, tint = Color.Black, modifier = Modifier.size(20.dp))
+                Icon(CupIcons.CameraAlt, contentDescription = null, tint = Color.Black, modifier = Modifier.size(20.dp))
             }
         }
 
@@ -900,7 +898,7 @@ fun AvatarItem(url: String, isSelected: Boolean, onClick: () -> Unit) {
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        Icons.Default.Add,
+                        CupIcons.Add,
                         contentDescription = null,
                         tint = Color.White,
                         modifier = Modifier.size(20.dp)
@@ -977,7 +975,7 @@ fun CategoryGridItem(name: String, imageUrl: String, isSelected: Boolean, onClic
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        Icons.Default.Star,
+                        CupIcons.Star,
                         contentDescription = null,
                         tint = Color.White,
                         modifier = Modifier.size(32.dp)
@@ -1026,7 +1024,7 @@ fun ContentGridItem(item: Content, isSelected: Boolean, onClick: () -> Unit) {
                     .background(CinematixCyan.copy(alpha = 0.2f)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Default.CheckCircle, contentDescription = null, tint = CinematixCyan, modifier = Modifier.size(32.dp))
+                Icon(CupIcons.CheckCircle, contentDescription = null, tint = CinematixCyan, modifier = Modifier.size(32.dp))
             }
         }
     }
@@ -1066,7 +1064,7 @@ fun ProfileTabContent(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(text = "قائمتي", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.width(4.dp))
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                Icon(CupIcons.KeyboardArrowLeft, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
             }
 
             Text(
@@ -1080,7 +1078,7 @@ fun ProfileTabContent(
 
         if (myList.isEmpty()) {
             EmptyGlassState(
-                icon = Icons.Default.BookmarkBorder,
+                icon = CupIcons.BookmarkBorder,
                 message = "قائمتك فارغة. أضف مسلسلاتك وأفلامك المفضلة للرجوع إليها لاحقاً.",
                 modifier = Modifier.padding(horizontal = 16.dp),
                 height = 190.dp
@@ -1154,10 +1152,10 @@ fun AccountSettingsContent(
         // من المسجَّل الآن، وأي ملف نشط، وحالة تأكيد البريد. كل صف يفعل ما
         // كان يفعله بالضبط، وتغيّر مكانه وشكله فقط
         SettingsGroup(title = "حسابك") {
+            // الهوية أولاً: من المسجَّل الآن. الخروج ليس هنا بعد اليوم
             AccountSessionRow(
                 email = email,
-                onSignIn = onSignIn,
-                onSignOut = onSignOut
+                onSignIn = onSignIn
             )
             activeProfile?.let { profile ->
                 HorizontalDivider(color = ShahidDividerColor, thickness = 0.5.dp, modifier = Modifier.padding(start = 56.dp))
@@ -1173,29 +1171,37 @@ fun AccountSettingsContent(
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
-        SettingsGroup(title = "إدارة الحساب") {
-            SettingItemRow(icon = Icons.Default.Person, title = "معلومات الحساب") { onNavigate("account_management") }
+        Spacer(modifier = Modifier.height(20.dp))
+        // ما يغيّره المستخدم فعلاً، بعد الهوية
+        SettingsGroup(title = "الإعدادات") {
+            SettingItemRow(icon = CupIcons.Person, title = "معلومات الحساب") { onNavigate("account_management") }
             HorizontalDivider(color = ShahidDividerColor, thickness = 0.5.dp, modifier = Modifier.padding(start = 56.dp))
-            SettingItemRow(icon = Icons.Default.Settings, title = "الإعدادات") { onNavigate("settings") }
+            SettingItemRow(icon = CupIcons.Settings, title = "الإعدادات") { onNavigate("settings") }
             HorizontalDivider(color = ShahidDividerColor, thickness = 0.5.dp, modifier = Modifier.padding(start = 56.dp))
-            SettingItemRow(icon = Icons.Default.Password, title = "الوضع الآمن للأطفال") { onNavigate("parental_control") }
+            SettingItemRow(icon = CupIcons.Password, title = "الوضع الآمن للأطفال") { onNavigate("parental_control") }
             HorizontalDivider(color = ShahidDividerColor, thickness = 0.5.dp, modifier = Modifier.padding(start = 56.dp))
-            SettingItemRow(icon = Icons.Default.Download, title = "التنزيلات") { onNavigate("downloads") }
+            SettingItemRow(icon = CupIcons.Download, title = "التنزيلات") { onNavigate("downloads") }
         }
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(20.dp))
 
         SettingsGroup(title = "المساعدة والدعم") {
-            SettingItemRow(icon = Icons.Default.SupportAgent, title = "مركز خدمة العملاء") { onNavigate("help_center") }
+            SettingItemRow(icon = CupIcons.SupportAgent, title = "مركز خدمة العملاء") { onNavigate("help_center") }
             HorizontalDivider(color = ShahidDividerColor, thickness = 0.5.dp, modifier = Modifier.padding(start = 56.dp))
-            SettingItemRow(icon = Icons.Default.Description, title = "الشروط والأحكام") { onNavigate("terms_conditions") }
+            SettingItemRow(icon = CupIcons.Description, title = "الشروط والأحكام") { onNavigate("terms_conditions") }
             HorizontalDivider(color = ShahidDividerColor, thickness = 0.5.dp, modifier = Modifier.padding(start = 56.dp))
-            SettingItemRow(icon = Icons.Default.PrivacyTip, title = "سياسة الخصوصية") { onNavigate("privacy_policy") }
+            SettingItemRow(icon = CupIcons.PrivacyTip, title = "سياسة الخصوصية") { onNavigate("privacy_policy") }
             HorizontalDivider(color = ShahidDividerColor, thickness = 0.5.dp, modifier = Modifier.padding(start = 56.dp))
-            SettingItemRow(icon = Icons.Default.Warning, title = "إخلاء المسؤولية") { onNavigate("disclaimer") }
+            SettingItemRow(icon = CupIcons.Warning, title = "إخلاء المسؤولية") { onNavigate("disclaimer") }
             HorizontalDivider(color = ShahidDividerColor, thickness = 0.5.dp, modifier = Modifier.padding(start = 56.dp))
-            SettingItemRow(icon = Icons.Default.Info, title = "عن التطبيق") { onNavigate("about_us") }
+            SettingItemRow(icon = CupIcons.Info, title = "عن التطبيق") { onNavigate("about_us") }
+        }
+
+        // الخروج آخر الصفحة ومنفصل عن كل ما فوقه: كان في أعلى الشاشة،
+        // والمنطق في بقية التطبيق أن الخروج في الآخر
+        if (email != null) {
+            Spacer(modifier = Modifier.height(28.dp))
+            SignOutRow(onSignOut = onSignOut)
         }
 
         Spacer(modifier = Modifier.height(32.dp))
@@ -1259,7 +1265,7 @@ fun SettingItemRow(icon: ImageVector, title: String, onClick: () -> Unit) {
             Icon(icon, contentDescription = null, tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(24.dp))
             Spacer(modifier = Modifier.width(16.dp))
             Text(text = title, color = Color.White.copy(alpha = 0.95f), fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = null, tint = Color.White.copy(alpha = 0.5f), modifier = Modifier.size(20.dp))
+            Icon(CupIcons.KeyboardArrowLeft, contentDescription = null, tint = Color.White.copy(alpha = 0.5f), modifier = Modifier.size(20.dp))
         }
     }
 }
@@ -1272,8 +1278,7 @@ fun SettingItemRow(icon: ImageVector, title: String, onClick: () -> Unit) {
 @Composable
 private fun AccountSessionRow(
     email: String?,
-    onSignIn: () -> Unit,
-    onSignOut: () -> Unit
+    onSignIn: () -> Unit
 ) {
     Row(
         modifier = Modifier
@@ -1282,7 +1287,7 @@ private fun AccountSessionRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
-            imageVector = Icons.Default.AccountCircle,
+            imageVector = CupIcons.AccountCircle,
             contentDescription = null,
             tint = CinematixCyan,
             modifier = Modifier.size(24.dp)
@@ -1303,13 +1308,15 @@ private fun AccountSessionRow(
                 overflow = TextOverflow.Ellipsis
             )
         }
-        TextButton(onClick = if (email == null) onSignIn else onSignOut) {
-            Text(
-                text = if (email == null) "تسجيل الدخول" else "خروج",
-                color = CinematixCyan,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold
-            )
+        if (email == null) {
+            TextButton(onClick = onSignIn) {
+                Text(
+                    text = "تسجيل الدخول",
+                    color = CinematixCyan,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
         }
     }
 }
@@ -1324,7 +1331,7 @@ private fun ProfileSwitchRow(name: String, isKids: Boolean, onClick: () -> Unit)
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
-            imageVector = Icons.Default.SwitchAccount,
+            imageVector = CupIcons.SwitchAccount,
             contentDescription = null,
             tint = CinematixCyan,
             modifier = Modifier.size(24.dp)
@@ -1346,10 +1353,44 @@ private fun ProfileSwitchRow(name: String, isKids: Boolean, onClick: () -> Unit)
             )
         }
         Icon(
-            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+            imageVector = CupIcons.KeyboardArrowLeft,
             contentDescription = null,
             tint = Color.White.copy(alpha = 0.5f),
             modifier = Modifier.size(20.dp)
+        )
+    }
+}
+
+/**
+ * «تسجيل الخروج» في آخر صفحة الحساب، منفصلاً عن بقية الصفوف: هو آخر ما يفعله
+ * المستخدم لا أول ما يراه. شكله زجاجي كبقية الصفحة، ولونه أحمر لأن فعله
+ * لا رجعة فيه.
+ */
+@Composable
+private fun SignOutRow(onSignOut: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color(0xFFFF6B6B).copy(alpha = 0.10f))
+            .border(1.dp, Color(0xFFFF6B6B).copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+            .clickable { onSignOut() }
+            .padding(vertical = 16.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = CupIcons.ExitToApp,
+            contentDescription = null,
+            tint = Color(0xFFFF6B6B),
+            modifier = Modifier.size(20.dp)
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = "تسجيل الخروج",
+            color = Color(0xFFFF6B6B),
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold
         )
     }
 }
@@ -1367,7 +1408,7 @@ private fun AccountEmailNoticeRow(onVerify: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
-            imageVector = Icons.Default.Info,
+            imageVector = CupIcons.Info,
             contentDescription = null,
             tint = CinematixYellow,
             modifier = Modifier.size(24.dp)
@@ -1411,7 +1452,7 @@ private fun AccountNoticeRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
-            imageVector = Icons.Default.Info,
+            imageVector = CupIcons.Info,
             contentDescription = null,
             tint = CinematixYellow,
             modifier = Modifier.size(20.dp)

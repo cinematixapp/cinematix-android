@@ -31,12 +31,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -80,6 +74,7 @@ import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import com.cinematixapp.app.ui.components.CupIcons
 
 /**
  * منتقي «من يشاهد؟»: يعرض ملفات الحساب من النسخة المحلية، فيعمل بلا شبكة،
@@ -189,7 +184,7 @@ fun ProfilePickerScreen(
             ) {
                 IconButton(onClick = onBack) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        imageVector = CupIcons.ArrowBack,
                         contentDescription = "رجوع",
                         tint = Color.White
                     )
@@ -484,7 +479,7 @@ private fun ProfileTile(
                 )
             } else {
                 Icon(
-                    imageVector = Icons.Default.Person,
+                    imageVector = CupIcons.Person,
                     contentDescription = null,
                     tint = Color.White.copy(alpha = 0.5f),
                     modifier = Modifier.size(44.dp)
@@ -501,7 +496,7 @@ private fun ProfileTile(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Lock,
+                        imageVector = CupIcons.Lock,
                         contentDescription = "ملف أطفال",
                         tint = CinematixGradientGreen,
                         modifier = Modifier.size(14.dp)
@@ -522,7 +517,7 @@ private fun ProfileTile(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Edit,
+                        imageVector = CupIcons.Edit,
                         contentDescription = "تعديل الملف",
                         tint = Color.White,
                         modifier = Modifier.size(14.dp)
@@ -560,7 +555,7 @@ private fun AddProfileTile(onClick: () -> Unit) {
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = Icons.Default.Add,
+                imageVector = CupIcons.Add,
                 contentDescription = "أضف ملف",
                 tint = Color.White,
                 modifier = Modifier.size(24.dp)
@@ -585,7 +580,7 @@ private fun EmptyProfilesState(modifier: Modifier = Modifier, onCreate: () -> Un
         verticalArrangement = Arrangement.Center
     ) {
         Icon(
-            imageVector = Icons.Default.Person,
+            imageVector = CupIcons.Person,
             contentDescription = null,
             tint = CinematixCyan.copy(alpha = 0.5f),
             modifier = Modifier.size(96.dp)

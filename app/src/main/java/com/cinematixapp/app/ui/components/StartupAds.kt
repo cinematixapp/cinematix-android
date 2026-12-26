@@ -13,9 +13,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -184,7 +181,7 @@ private fun StartupAdModal(
                                     .border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Close,
+                                    imageVector = CupIcons.Close,
                                     contentDescription = "إغلاق",
                                     tint = Color.White,
                                     modifier = Modifier.size(18.dp)
@@ -293,7 +290,7 @@ private fun StartupAdModal(
                                         horizontalArrangement = Arrangement.Center
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Default.PlayArrow,
+                                            imageVector = CupIcons.PlayArrow,
                                             contentDescription = null,
                                             tint = Color.White,
                                             modifier = Modifier.size(24.dp)

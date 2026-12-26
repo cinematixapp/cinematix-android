@@ -11,8 +11,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -218,7 +216,7 @@ fun FeaturedHeroPager(
             ) {
                 // Add to List (Toggleable)
                 CinematixIconButton(
-                    icon = if (isAddedToMyList) Icons.Default.Check else Icons.Default.Add,
+                    icon = if (isAddedToMyList) CupIcons.Check else CupIcons.Add,
                     onClick = {
                         onToggleMyList(currentContent)
                     },
@@ -239,9 +237,9 @@ fun FeaturedHeroPager(
                 }
 
                 val buttonIcon = when {
-                    isSoonWithPromo -> Icons.Default.PlayArrow
-                    isSoon -> Icons.Default.CalendarMonth
-                    else -> Icons.Default.PlayArrow
+                    isSoonWithPromo -> CupIcons.PlayArrow
+                    isSoon -> CupIcons.CalendarMonth
+                    else -> CupIcons.PlayArrow
                 }
 
                 val containerColor = when {
@@ -280,7 +278,7 @@ fun FeaturedHeroPager(
 
                 // More Info (...) opens bottom sheet
                 CinematixIconButton(
-                    icon = Icons.Default.MoreHoriz,
+                    icon = CupIcons.MoreHoriz,
                     onClick = {
                         onMoreInfoClick(currentContent)
                     },

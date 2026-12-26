@@ -9,8 +9,6 @@ import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -29,6 +27,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.cinematixapp.app.data.Trailer
 import com.cinematixapp.app.ui.theme.CinematixCyan
+import com.cinematixapp.app.ui.components.CupIcons
 
 /**
  * دالة مساعدة لتحويل الرقم إلى ترتيب باللغة العربية.
@@ -133,7 +132,7 @@ fun TrailerCard(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    Icons.Default.PlayArrow,
+                    CupIcons.PlayArrow,
                     contentDescription = null,
                     tint = Color.White,
                     modifier = Modifier.size(24.dp)

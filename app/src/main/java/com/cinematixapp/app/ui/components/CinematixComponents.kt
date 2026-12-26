@@ -16,11 +16,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -61,6 +56,7 @@ import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.hazeBlur
 import com.cinematixapp.app.utils.ultraGlassMorphism
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlin.time.Duration.Companion.milliseconds
 
 data class CinematixDrawerItemData(
@@ -189,24 +185,25 @@ fun CinematixSideMenu(
                             .clip(CircleShape)
                             .background(Color.White.copy(0.05f))
                     ) {
-                        Icon(Icons.Default.Close, contentDescription = "Close", tint = Color.White)
+                        Icon(CupIcons.Close, contentDescription = "Close", tint = Color.White)
                     }
                 }
 
                 Spacer(Modifier.height(8.dp))
 
                 val menuItems = listOf(
-                    CinematixDrawerItemData("الرئيسية", "home", CinematixIcons.House, selectedIcon = CinematixIcons.HouseFill),
-                    CinematixDrawerItemData("تصفح", "search", CinematixIcons.MagnifyingGlass, selectedIcon = CinematixIcons.MagnifyingGlassBold),
-                    CinematixDrawerItemData("أفلام", "movies", CinematixIcons.Film, selectedIcon = CinematixIcons.FilmFill),
-                    CinematixDrawerItemData("مسلسلات", "series", CinematixIcons.Tv, selectedIcon = CinematixIcons.TvFill),
-                    CinematixDrawerItemData("رمضان", "ramadan", CinematixIcons.MoonStars),
-                    CinematixDrawerItemData("الأطفال", "kids", CinematixIcons.Sparkles, trailingEmojiUrl = "https://fonts.gstatic.com/s/e/notoemoji/latest/1f423/512.webp"),
-                    CinematixDrawerItemData("قريباً", "coming_soon", CinematixIcons.Calendar),
-                    CinematixDrawerItemData("حسابي", "account", CinematixIcons.PersonCropCircle, selectedIcon = CinematixIcons.PersonCropCircleFill),
-                    CinematixDrawerItemData("طلب محتوى", "request_content", CinematixIcons.PlusCircle),
-                    CinematixDrawerItemData("الإشعارات", "notifications", CinematixIcons.Bell),
-                    CinematixDrawerItemData("قائمتي", "my_list", CinematixIcons.Bookmark)
+                    CinematixDrawerItemData("الرئيسية", "home", CinematixIcons.NavHouse, selectedIcon = CinematixIcons.NavHouseFill),
+                    CinematixDrawerItemData("تصفح", "search", CinematixIcons.NavSearch, selectedIcon = CinematixIcons.NavSearchFill),
+                    CinematixDrawerItemData("أفلام", "movies", CinematixIcons.NavFilm, selectedIcon = CinematixIcons.NavFilmFill),
+                    CinematixDrawerItemData("مسلسلات", "series", CinematixIcons.NavTv, selectedIcon = CinematixIcons.NavTvFill),
+                    // رمضان: هلال بنجوم من الخط نفسه (moon_stars_fill) بدل الشكل المرسوم يدوياً
+                    CinematixDrawerItemData("رمضان", "ramadan", CupIcons.MoonStars),
+                    CinematixDrawerItemData("الأطفال", "kids", CupIcons.AutoAwesome, trailingEmojiUrl = "https://fonts.gstatic.com/s/e/notoemoji/latest/1f423/512.webp"),
+                    CinematixDrawerItemData("قريباً", "coming_soon", CupIcons.CalendarMonth),
+                    CinematixDrawerItemData("حسابي", "account", CinematixIcons.NavPerson, selectedIcon = CinematixIcons.NavPersonFill),
+                    CinematixDrawerItemData("طلب محتوى", "request_content", CupIcons.PlusCircle),
+                    CinematixDrawerItemData("الإشعارات", "notifications", CupIcons.NotificationsNone),
+                    CinematixDrawerItemData("قائمتي", "my_list", CupIcons.BookmarkBorder)
                 )
 
                 Column(modifier = Modifier.padding(horizontal = 12.dp)) {
@@ -444,7 +441,7 @@ fun CinematixHeader(
                     .size(48.dp)
             ) {
                 Icon(
-                    Icons.Default.Search,
+                    CupIcons.Search,
                     contentDescription = "Search",
                     tint = Color.White,
                     modifier = Modifier.size(28.dp)
@@ -487,7 +484,7 @@ fun CinematixHeader(
                     )
             ) {
                 Icon(
-                    imageVector = if (showBackButton) Icons.AutoMirrored.Filled.ArrowBack else Icons.Default.Menu,
+                    imageVector = if (showBackButton) CupIcons.ArrowBack else CupIcons.Menu,
                     contentDescription = if (showBackButton) "Back" else "Menu",
                     tint = Color.White,
                     modifier = Modifier.size(if (showBackButton) 24.dp else 32.dp)
@@ -618,22 +615,20 @@ fun CinematixBottomNavigation(
     val isRtl = layoutDirection == LayoutDirection.Rtl
     val haptics = LocalHapticFeedback.current
 
-    // أرقام الكروان: 74 للكبسولة، 10 لكل جانب، وأسفلها 10 + ٦٠٪ من هامش
-    // شريط النظام (١٦ إن لم يوجد)، والمحدد ٦٢ في الراحة و١٠٣.٦ عند الضغط
+    // أرقام nav.dart حرفياً:
+    //   h = 74، _pad = 6، ضغط = h × 1.40 = 103.6، راحة = h - 2×_pad = 62
+    //   الهامش الجانبي 10، والأسفل 10 + ٦٠٪ من هامش شريط النظام (١٦ إن لم يوجد)
     val capsuleHeight = 74.dp
-    val innerPad = 6.dp
-    // الفقاعة في الراحة بارتفاع الكبسولة نفسها وتبارز قليلاً، كما في اللقطة:
-    // كانت 62 داخل 74 فلا تُرى حوافها
-    val restHeight = capsuleHeight + 2.dp
+    val pad = 6.dp
     val pressedDiameter = capsuleHeight * 1.4f
+    val restHeight = capsuleHeight - pad * 2
     val gestureInset = with(density) {
         WindowInsets.navigationBars.getBottom(this).toDp()
     }
     val bottomInset = 10.dp + (if (gestureInset > 0.dp) gestureInset else 16.dp) * 0.6f
 
-    // الكروان: BackdropFilter سيغما 28 على المحورين. RenderEffect يأخذ نصف
-    // قطر بالبكسل وتستخدمه Skia سيغما، فالتحويل 1:1: 28dp. والبلور متاح من
-    // أندرويد ١٢؛ تحته ترسم المكتبة تعبئة شفافة بديلة
+    // BackdropFilter سيغما 28 على المحورين في الكروان؛ haze يرسم الطبقة المسجَّلة
+    // من محتوى الصفحات بنفس نصف القطر
     val blurStyle = remember {
         HazeBlurStyle {
             blurRadius(28.dp)
@@ -642,117 +637,148 @@ fun CinematixBottomNavigation(
         }
     }
 
-    // مسار غير موجود في الشريط يبقى -1: لا يُسقط على الفتحة الأولى بصمت،
-    // فلا تظهر الرئيسية مختارة على شاشة ليست الرئيسية
+    // مسار غير موجود في الشريط يبقى -1: لا يُسقط على الفتحة الأولى بصمت
     val matchedIndex = items.indexOfFirst { it.second == currentRoute }
+    val currentMatched by rememberUpdatedState(matchedIndex)
 
-    // المحدد: أثناء وجود الإصبع يُقاد الموضع من المؤشر مباشرة بلا نابض،
-    // والنابض للاستقرار بعد الرفع ولنمو الضغط وحده. الكروان كان يضع نابضاً
-    // 620/40 بين الإصبع والفقاعة، وتأخره 0.77 فتحة في السحب العادي — وهو ما
-    // قُرئ «الفقاعة مش بتتبع صباعي». الضغط: 420/17 نمواً و300/21 انكماشاً،
-    // ونسبة التخميد ζ = c / (2√k)
-    var pressed by remember { mutableStateOf(false) }
-    // تمطيط سائل: سرعة المؤشر نفسها، لا مُكامل نابض
-    var stretch by remember { mutableFloatStateOf(0f) }
-    // الموضع قيمة عادية لا Animatable: داخل awaitEachGesture لا يجوز استدعاء
-    // دالة معلّقة على مستقبل آخر (النطاق مقيَّد)، وكتابة قيمة عادية تعطي
-    // «الموضع من المؤشر مباشرة» بلا نابض ولا إطار تأخير. النابض للاستقرار
-    // بعد الرفع وحده، ويُشغَّل من LaunchedEffect خارج الإيماءة
+    // ------------------------------------------------------------------
+    // نابضان يُكامَلان يدوياً كل إطار، كما في الكروان: لا AnimationController
+    // ولا منحنى. dt محدود بـ[0.001، 1/30] حتى لا يفجّر إطارٌ بطيء المُكامل.
+    // الموضع: k=620 c=40 أثناء السحب، وk=330 c=24 في الاستقرار.
+    // الضغط: k=420 c=17 نمواً، وk=300 c=21 انكماشاً.
+    // ------------------------------------------------------------------
     var pos by remember {
         mutableFloatStateOf(if (matchedIndex >= 0) matchedIndex.toFloat() else 0f)
     }
-    var settleTo by remember { mutableStateOf<Float?>(null) }
-    // آخر تبويب هبط عليه سحبٌ في هذا الشريط: تغيّر المسار بسببه لا يُعاد لقطه،
-    // لأن نابض الاستقرار يعمل أصلاً
+    var posVel by remember { mutableFloatStateOf(0f) }
+    var targetPos by remember { mutableFloatStateOf(pos) }
+    var press by remember { mutableFloatStateOf(0f) }
+    var pressVel by remember { mutableFloatStateOf(0f) }
+    var pressTarget by remember { mutableFloatStateOf(0f) }
+    var dragging by remember { mutableStateOf(false) }
+    // آخر تبويب هبط عليه سحبٌ في هذا الشريط: تغيّر المسار بسببه لا يُعاد لقطه
     var dragLanded by remember { mutableStateOf<Int?>(null) }
-    // نسخة محدَّثة من الفتحة المطابقة يقرأها جسم الإيماءة: pointerInput لا
-    // يُعاد تشغيله عند تغيّر المسار، فالقراءة المباشرة تعني قيمة قديمة
-    val currentMatched by rememberUpdatedState(matchedIndex)
-    val press = remember { Animatable(0f) }
+    var running by remember { mutableStateOf(false) }
 
-    LaunchedEffect(settleTo) {
-        val target = settleTo ?: return@LaunchedEffect
-        animate(
-            initialValue = pos,
-            targetValue = target,
-            animationSpec = spring(stiffness = 330f, dampingRatio = 0.660f)
-        ) { value, _ -> pos = value }
-        settleTo = null
+    LaunchedEffect(Unit) {
+        snapshotFlow { running }.collectLatest { on ->
+            if (!on) return@collectLatest
+            var last = 0L
+            while (true) {
+                val now = withFrameNanos { it }
+                if (last == 0L) {
+                    last = now
+                    continue
+                }
+                val dt = ((now - last) / 1_000_000_000f).coerceIn(0.001f, 1f / 30f)
+                last = now
+
+                val k = if (dragging) 620f else 330f
+                val c = if (dragging) 40f else 24f
+                posVel += (-k * (pos - targetPos) - c * posVel) * dt
+                pos += posVel * dt
+
+                val pk = if (pressTarget > 0.5f) 420f else 300f
+                val pc = if (pressTarget > 0.5f) 17f else 21f
+                pressVel += (-pk * (press - pressTarget) - pc * pressVel) * dt
+                press += pressVel * dt
+
+                // الاستقرار: |target-pos| < 0.0008 و|vel| < 0.01 و|target-press| < 0.001
+                val settled = !dragging &&
+                    kotlin.math.abs(targetPos - pos) < 0.0008f &&
+                    kotlin.math.abs(posVel) < 0.01f &&
+                    kotlin.math.abs(pressTarget - press) < 0.001f &&
+                    kotlin.math.abs(pressVel) < 0.01f
+                if (settled) {
+                    pos = targetPos
+                    posVel = 0f
+                    press = pressTarget
+                    pressVel = 0f
+                    running = false
+                    return@collectLatest
+                }
+            }
+        }
     }
 
-    // المسار هو المصدر الوحيد: تغيّرٌ لم يأتِ من سحب في الشريط يلقط الموضع
-    // فوراً بلا نابض. بلا هذا يبقى الموضع على تبويب سابق فتُملأ أيقونته
-    // بينما التبويب المفتوح غيره
+    // المسار هو المصدر الوحيد: تغيّرٌ لم يأتِ من سحب في الشريط يحرّك الهدف
+    // بنابض الاستقرار (k=330 c=24)، وإن كان الموضع بعيداً يلحقه النابض
     LaunchedEffect(matchedIndex) {
         if (matchedIndex < 0) return@LaunchedEffect
         if (dragLanded == matchedIndex) {
             dragLanded = null
             return@LaunchedEffect
         }
-        settleTo = null
-        pos = matchedIndex.toFloat()
+        targetPos = matchedIndex.toFloat()
+        running = true
     }
 
     // سطر واحد لكل رسم يُثبت أن الموضع يطابق التبويب المفتوح: يُقرأ في
     // logcat بوسم CinematixNav
     android.util.Log.d(
         "CinematixNav",
-        "route=$currentRoute matched=$matchedIndex pos=$pos pressed=$pressed"
+        "route=$currentRoute matched=$matchedIndex pos=$pos target=$targetPos press=$press"
     )
-    LaunchedEffect(pressed) {
-        press.animateTo(
-            if (pressed) 1f else 0f,
-            spring(
-                stiffness = if (pressed) 420f else 300f,
-                dampingRatio = if (pressed) 0.415f else 0.606f
-            )
-        )
-    }
 
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            // لمسة تبدأ على الكبسولة لا تُسرق بسحب الحافة أو زر الرئيسية:
-            // الكبسولة تبعد 10dp عن الحافة، فهي داخل شريطي إيماءة النظام
+            // لمسة تبدأ على الكبسولة لا تُسرق بسحب الحافة أو زر الرئيسية
             .systemGestureExclusion()
             .padding(start = 10.dp, end = 10.dp, bottom = bottomInset)
             .height(pressedDiameter),
-        // المحاذاة من أعلى اليسار عمداً: الفقاعة تُوضع بإحداثي مطلق، ولو
-        // كان الأب يوسّط أبناءه لانزاحت الفقاعة بنصف الفرق مرتين
+        // المحاذاة من أعلى اليسار عمداً: الفقاعة تُوضع بإحداثي مطلق
         contentAlignment = Alignment.TopStart
     ) {
-        val slotW = (maxWidth - innerPad * 2) / items.size
-        val p = press.value.coerceIn(0f, 1.2f)
-        val st = stretch
-        val bubbleW = ((slotW + 8.dp) + (pressedDiameter - (slotW + 8.dp)) * p) * (1f + st)
-        val bubbleH = (restHeight + (pressedDiameter - restHeight) * p) / (1f + st * 0.7f)
-        val bubbleRadius = bubbleH / 2
-        // في العربية الفتحة صفر على اليمين، وoffset يقيس من اليسار: يُعكس
+        val slotW = (maxWidth - pad * 2) / items.size
+        val p = press.coerceIn(0f, 1.2f)
+        // تمطيط سائل: st = (|vel| × 0.05).clamp(0, 0.28) × press
+        val st = (kotlin.math.abs(posVel) * 0.05f).coerceIn(0f, 0.28f) * press
+        // العرض يذهب إلى 103.6 والعرض في الراحة slotW + 8، والارتفاع إلى 103.6
+        // والارتفاع في الراحة 62، مع التمطيط
+        val lensW = ((slotW + 8.dp) + (pressedDiameter - (slotW + 8.dp)) * p) * (1f + st)
+        val lensH = (restHeight + (pressedDiameter - restHeight) * p) / (1f + st * 0.7f)
+        val lensRadius = lensH / 2
+        // left = _pad + pos × slotW + (slotW - lensW)/2، وفي العربية الفتحة
+        // صفر على اليمين فيُعكس الحساب
         val slotLeft = if (isRtl) {
-            maxWidth - innerPad - slotW * (pos + 1f)
+            maxWidth - pad - slotW * (pos + 1f)
         } else {
-            innerPad + slotW * pos
+            pad + slotW * pos
         }
-        val bubbleLeft = slotLeft + (slotW - bubbleW) / 2
-        val bubbleTop = (pressedDiameter - bubbleH) / 2
+        // عند الراحة (p < 0.05) تُقيَّد الفقاعة داخل الكبسولة: clamp(2, w-2-lensW)
+        val lensLeft = if (p < 0.05f) {
+            (slotLeft + (slotW - lensW) / 2).coerceIn(2.dp, maxWidth - 2.dp - lensW)
+        } else {
+            slotLeft + (slotW - lensW) / 2
+        }
+        val lensTop = (pressedDiameter - lensH) / 2
 
-        // الكبسولة: ظل، ثم تعبئة داكنة، ثم صبغة الكروان، ثم الحدّ
+        // الظل خارج القصّ: أسود ٣٥٪، ضباب ٢٨، إزاحة (0,10). Compose لا يعبّر
+        // عن spread، فيُرسم على صندوق مُزاح بدل صبغ الكبسولة
         Box(
             modifier = Modifier
                 .align(Alignment.Center)
                 .fillMaxWidth()
                 .height(capsuleHeight)
+                .absoluteOffset(y = 10.dp)
                 .shadow(
-                    elevation = 24.dp,
+                    elevation = 28.dp,
                     shape = RoundedCornerShape(capsuleHeight / 2),
                     ambientColor = Color.Black.copy(alpha = 0.35f),
                     spotColor = Color.Black.copy(alpha = 0.35f)
                 )
+        )
+
+        // الكبسولة: بلور حقيقي من محتوى الصفحات، ثم الصبغة الرمادية المتدرّجة
+        // #B9BCC6 ٢٦٪ ← #7C7F8A ٣٠٪، ثم الحدّ
+        Box(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .fillMaxWidth()
+                .height(capsuleHeight)
                 .clip(RoundedCornerShape(capsuleHeight / 2))
-                // زجاج حقيقي: الطبقة المسجَّلة من محتوى الصفحات تُبلور هنا
                 .hazeBlur(input = HazeInput.Sources(hazeState), style = blurStyle)
-                // طبقة خفيفة للقراءة، وبديل المكتبة قبل أندرويد ١٢
-                .background(Color(0xFF0B1220).copy(alpha = 0.20f))
                 .background(
                     Brush.verticalGradient(
                         listOf(
@@ -764,46 +790,50 @@ fun CinematixBottomNavigation(
                 .border(
                     width = 1.2.dp,
                     brush = Brush.linearGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = 0.55f),
-                            Color.White.copy(alpha = 0.10f),
-                            Color.White.copy(alpha = 0.30f)
+                        colorStops = arrayOf(
+                            0.0f to Color.White.copy(alpha = 0.55f),
+                            0.5f to Color.White.copy(alpha = 0.10f),
+                            1.0f to Color.White.copy(alpha = 0.30f)
                         )
                     ),
                     shape = RoundedCornerShape(capsuleHeight / 2)
                 )
         )
 
-        // الفقاعة تحت الأيقونات: الكروان يرسمها فوقها لأنها تكبير للقطة،
-        // وبلا عدسة يجب أن تبقى تحتها وإلا حجبت أيقونة المحدد
+        // ظل الفقاعة: أسود ١٠٪+١٢٪×p، ضباب ١٠+١٠×p، إزاحة (0، 2+4×p)
+        Box(
+            modifier = Modifier
+                .absoluteOffset(x = lensLeft, y = lensTop + (2.dp + 4.dp * p))
+                .size(width = lensW, height = lensH)
+                .shadow(
+                    elevation = 10.dp + 10.dp * p,
+                    shape = RoundedCornerShape(lensRadius),
+                    ambientColor = Color.Black.copy(alpha = 0.10f + 0.12f * p),
+                    spotColor = Color.Black.copy(alpha = 0.10f + 0.12f * p)
+                )
+        )
+
+        // الفقاعة تحت الأيقونات: بلا عدسة يجب أن تبقى تحتها وإلا حجبت المحدد
         Box(
             modifier = Modifier
                 // absoluteOffset لا offset: الثاني يُعكس في RTL، والموضع
                 // هنا محسوب من اليسار في الحالتين
-                .absoluteOffset(x = bubbleLeft, y = bubbleTop)
-                .size(width = bubbleW, height = bubbleH)
-                .shadow(
-                    elevation = (10.dp + 10.dp * p),
-                    shape = RoundedCornerShape(bubbleRadius),
-                    ambientColor = Color.Black.copy(alpha = 0.10f + 0.12f * p),
-                    spotColor = Color.Black.copy(alpha = 0.10f + 0.12f * p)
-                )
-                .clip(RoundedCornerShape(bubbleRadius))
-                // في الراحة كانت 0.20→0.09 بإطار 0.30 فوق كبسولة مصبوغة،
-                // فكانت تختفي حتى يظهر الضغط. الآن لها حضور دائم: تعبئة
-                // 0.22→0.16 وإطار 0.50، والضغط يزيدها ولا هو الذي يُظهرها
+                .absoluteOffset(x = lensLeft, y = lensTop)
+                .size(width = lensW, height = lensH)
+                .clip(RoundedCornerShape(lensRadius))
+                // في الراحة: أبيض ٢٠٪ ← ٩٪ وإطار أبيض ٣٠٪ — أرقام nav.dart
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            Color.White.copy(alpha = 0.22f + 0.08f * p),
-                            Color.White.copy(alpha = 0.16f + 0.06f * p)
+                            Color.White.copy(alpha = 0.20f - p * 0.08f),
+                            Color.White.copy(alpha = 0.09f - p * 0.03f)
                         )
                     )
                 )
                 .border(
-                    width = 1.2.dp + 0.4.dp * p,
-                    color = Color.White.copy(alpha = 0.50f + 0.20f * p),
-                    shape = RoundedCornerShape(bubbleRadius)
+                    width = 1.dp + 0.4.dp * p,
+                    color = Color.White.copy(alpha = 0.30f + 0.35f * p),
+                    shape = RoundedCornerShape(lensRadius)
                 )
         )
 
@@ -812,88 +842,90 @@ fun CinematixBottomNavigation(
                 .align(Alignment.Center)
                 .fillMaxWidth()
                 .height(capsuleHeight)
-                .padding(horizontal = innerPad)
+                .padding(horizontal = pad)
                 .pointerInput(items.size, slotW) {
-                    // لمسة واحدة تدير كل شيء: النزول يكبّر الفقاعة على الفتحة
-                    // تحته، والسحب ينقلها، والرفع يستقر ويفتح التبويب
+                    // _slotAt: ((dx - pad) / slotW - 0.5).clamp(0, n-1)، ومعكوسة
+                    // في العربية لأن الفتحة صفر على اليمين
                     fun slotAt(x: Float): Float {
                         val w = slotW.toPx()
                         if (w <= 0f) return pos
                         val raw = if (isRtl) {
-                            (size.width - innerPad.toPx() - x) / w - 0.5f
+                            (size.width - pad.toPx() - x) / w - 0.5f
                         } else {
-                            (x - innerPad.toPx()) / w - 0.5f
+                            (x - pad.toPx()) / w - 0.5f
                         }
                         return raw.coerceIn(0f, (items.size - 1).toFloat())
                     }
 
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
-                        // الموضع من المؤشر مباشرة، بلا نابض بينهما
-                        pos = slotAt(down.position.x)
-                        pressed = true
-                        stretch = 0f
+                        // النزول: الهدف يقفز إلى الفتحة تحت الإصبع، والضغط إلى ١
+                        targetPos = Math.round(slotAt(down.position.x)).toFloat()
+                        pressTarget = 1f
+                        dragging = false
+                        running = true
                         down.consume()
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        var lastSlot = Math.round(pos)
-                        var lastTime = System.nanoTime()
-                        // إلغاء اللمسة (سحب من حافة الشاشة، أو استيلاء حاوية
-                        // أخرى) حالة مستقلة: لا تُثبّت تبويباً ولا تبتلع ما بعدها
+                        var lastSlot = Math.round(targetPos)
+                        var travelled = 0f
+                        var lastX = down.position.x
+                        // إلغاء اللمسة حالة مستقلة: لا تُثبّت تبويباً
                         var cancelled = false
                         try {
                             while (true) {
                                 val event = awaitPointerEvent()
                                 val change = event.changes.firstOrNull { it.id == down.id } ?: break
                                 if (change.isConsumed) {
-                                    // غيرنا أخذ الإيماءة: إلغاء لا اختيار
                                     cancelled = true
                                     break
                                 }
                                 if (!change.pressed) {
+                                    lastX = change.position.x
                                     change.consume()
                                     break
                                 }
-                                val next = slotAt(change.position.x)
-                                val now = System.nanoTime()
-                                val dt = ((now - lastTime) / 1_000_000_000f).coerceIn(0.001f, 0.1f)
-                                // السرعة من أحداث المؤشر وحدها: وحدات فتحة/ثانية
-                                stretch = (Math.abs(next - pos) / dt * 0.05f)
-                                    .coerceIn(0f, 0.28f)
-                                pos = next
-                                lastTime = now
-                                val rounded = Math.round(next)
-                                if (rounded != lastSlot) {
-                                    lastSlot = rounded
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                travelled += kotlin.math.abs(change.position.x - lastX)
+                                lastX = change.position.x
+                                // السحب يبدأ بعد ٦ نقاط سفر، لا من أول حركة
+                                if (!dragging && travelled > 6.dp.toPx()) dragging = true
+                                if (dragging) {
+                                    targetPos = slotAt(change.position.x)
+                                    val nearest = Math.round(targetPos)
+                                    if (nearest != lastSlot) {
+                                        lastSlot = nearest
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
                                 }
                                 change.consume()
                             }
                         } finally {
-                            pressed = false
-                            stretch = 0f
+                            pressTarget = 0f
+                            dragging = false
                         }
                         if (cancelled) {
-                            // يعود إلى مكانه الحالي، ولا تبويب
-                            settleTo = if (currentMatched >= 0) currentMatched.toFloat() else pos
+                            // يعود إلى التبويب المفتوح، ولا تنقّل — وهو الفرق
+                            // الوحيد المقصود عن الكروان، حيث كان الإلغاء يفتح
+                            // التبويب الذي بدأ منه السحب
+                            targetPos = if (currentMatched >= 0) currentMatched.toFloat() else pos
                         } else {
-                            // الاستقرار على أقرب فتحة بنابض الاستقرار
-                            val landed = Math.round(pos).coerceIn(0, items.size - 1)
-                            settleTo = landed.toFloat()
+                            // الرفع: الهدف إلى أقرب فتحة، ثم التنقّل
+                            val landed = Math.round(slotAt(lastX)).coerceIn(0, items.size - 1)
+                            targetPos = landed.toFloat()
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             if (landed != currentMatched) {
-                                // هذا التغيّر جاء من الشريط: لا يُعاد لقطه
                                 dragLanded = landed
                                 onNavigate(items[landed].second)
                             }
                         }
+                        running = true
                     }
                 },
             verticalAlignment = Alignment.CenterVertically
         ) {
             items.forEachIndexed { index, item ->
-                // prox = 1 على الفتحة التي وصلتها الفقاعة، ويهبط تدريجياً
+                // prox = (1 - |slot - pos|).clamp(0,1)
                 val prox = (1f - kotlin.math.abs(index - pos)).coerceIn(0f, 1f)
-                // أثناء السحب يتبع الإصبع (prox)، وفي الراحة الموضع ملتصق
-                // بالتبويب المفتوح، فلا تبقى أيقونة ممتلئة على غيره
+                // التبديل حاد عند النصف، واللون متصل
                 val on = matchedIndex >= 0 && prox > 0.5f
                 val tint = androidx.compose.ui.graphics.lerp(
                     Color.White.copy(alpha = 0.70f),
@@ -915,7 +947,7 @@ fun CinematixBottomNavigation(
                             contentDescription = item.first,
                             modifier = Modifier
                                 .size(25.dp)
-                                .scale(1f + 0.10f * prox * press.value.coerceIn(0f, 1f)),
+                                .scale(1f + 0.10f * prox * press.coerceIn(0f, 1f)),
                             tint = tint
                         )
                         Spacer(modifier = Modifier.height(2.dp))
@@ -925,7 +957,8 @@ fun CinematixBottomNavigation(
                             fontWeight = if (on) FontWeight.W800 else FontWeight.W500,
                             color = tint,
                             maxLines = 1,
-                            overflow = TextOverflow.Visible,
+                            softWrap = false,
+                            overflow = TextOverflow.Clip,
                             textAlign = TextAlign.Center
                         )
                     }

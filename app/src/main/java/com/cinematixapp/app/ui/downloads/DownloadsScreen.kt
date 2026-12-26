@@ -6,12 +6,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -34,6 +28,7 @@ import com.cinematixapp.app.data.DownloadsRepository
 import com.cinematixapp.app.data.DownloadsRepository.DownloadItemUi
 import com.cinematixapp.app.ui.theme.CinematixBackground
 import com.cinematixapp.app.ui.theme.CinematixCyan
+import com.cinematixapp.app.ui.components.CupIcons
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -61,7 +56,7 @@ fun DownloadsScreen(
                                 .clip(CircleShape)
                                 .background(Color.White.copy(0.1f))
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع", tint = Color.White)
+                            Icon(CupIcons.ArrowBack, contentDescription = "رجوع", tint = Color.White)
                         }
                     },
                     colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = CinematixBackground)
@@ -78,7 +73,7 @@ fun DownloadsScreen(
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(
-                            Icons.Default.Download,
+                            CupIcons.Download,
                             contentDescription = null,
                             modifier = Modifier.size(80.dp),
                             tint = Color.Gray.copy(0.3f)
@@ -199,19 +194,19 @@ private fun DownloadRow(
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             if (item.isComplete) {
                 IconButton(onClick = onPlay) {
-                    Icon(Icons.Default.PlayArrow, contentDescription = "تشغيل", tint = CinematixCyan)
+                    Icon(CupIcons.PlayArrow, contentDescription = "تشغيل", tint = CinematixCyan)
                 }
             } else if (item.state == Download.STATE_DOWNLOADING || item.state == Download.STATE_QUEUED) {
                 IconButton(onClick = onPause) {
-                    Icon(Icons.Default.Pause, contentDescription = "إيقاف مؤقت", tint = Color.White)
+                    Icon(CupIcons.Pause, contentDescription = "إيقاف مؤقت", tint = Color.White)
                 }
             } else {
                 IconButton(onClick = onResume) {
-                    Icon(Icons.Default.PlayArrow, contentDescription = "استئناف", tint = Color.White)
+                    Icon(CupIcons.PlayArrow, contentDescription = "استئناف", tint = Color.White)
                 }
             }
             IconButton(onClick = onRemove) {
-                Icon(Icons.Default.Delete, contentDescription = "إلغاء", tint = Color.White.copy(0.7f))
+                Icon(CupIcons.Delete, contentDescription = "إلغاء", tint = Color.White.copy(0.7f))
             }
         }
     }

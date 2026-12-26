@@ -7,12 +7,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Movie
-import androidx.compose.material.icons.filled.Tv
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -35,6 +29,7 @@ import com.cinematixapp.app.ui.theme.CinematixBackground
 import com.cinematixapp.app.ui.theme.CinematixCyan
 import com.cinematixapp.app.utils.PremiumBackgroundGradient
 import com.cinematixapp.app.utils.ultraGlassMorphism
+import com.cinematixapp.app.ui.components.CupIcons
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -67,7 +62,7 @@ fun NotificationsScreen(
                                 .background(Color.White.copy(0.08f))
                         ) {
                             Icon(
-                                Icons.AutoMirrored.Filled.ArrowForward, 
+                                CupIcons.ArrowForward, 
                                 contentDescription = "Back", 
                                 tint = Color.White,
                                 modifier = Modifier.size(20.dp)
@@ -95,7 +90,7 @@ fun NotificationsScreen(
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Icon(
-                                Icons.Default.Notifications, 
+                                CupIcons.Notifications, 
                                 contentDescription = null, 
                                 modifier = Modifier.size(100.dp), 
                                 tint = Color.White.copy(0.1f)
@@ -183,7 +178,7 @@ fun NotificationCard(item: NotificationEntity, onClick: () -> Unit) {
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Notifications,
+                            imageVector = CupIcons.Notifications,
                             contentDescription = null,
                             tint = if (item.isRead) Color.White.copy(0.4f) else CinematixCyan,
                             modifier = Modifier.size(32.dp)

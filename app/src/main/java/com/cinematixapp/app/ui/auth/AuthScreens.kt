@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -35,6 +33,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.cinematixapp.app.ui.theme.CinematixCyan
 import com.cinematixapp.app.ui.theme.CinematixGradientGreen
+import com.cinematixapp.app.ui.components.CupIcons
 
 /**
  * شاشة الدخول. الحقول في بطاقة واحدة، والخطأ داخلها، والإجراءات الثانوية
@@ -366,7 +365,7 @@ private fun AuthTopBar(onBack: () -> Unit) {
     Row(modifier = Modifier.fillMaxWidth()) {
         IconButton(onClick = onBack) {
             Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                imageVector = CupIcons.ArrowBack,
                 contentDescription = "رجوع",
                 tint = Color.White
             )

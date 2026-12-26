@@ -40,12 +40,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -96,6 +90,7 @@ import com.cinematixapp.app.ui.theme.CinematixCyan
 import com.cinematixapp.app.ui.theme.CinematixGradientGreen
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.launch
+import com.cinematixapp.app.ui.components.CupIcons
 
 /** من أين جاء المستخدم إلى شاشة إنشاء الملف. */
 enum class ProfileFlowMode {
@@ -393,7 +388,7 @@ fun ProfileCreationFlow(
                             modifier = Modifier.align(Alignment.CenterStart)
                         ) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                imageVector = CupIcons.ArrowBack,
                                 contentDescription = "رجوع",
                                 tint = Color.White
                             )
@@ -412,7 +407,7 @@ fun ProfileCreationFlow(
                 ) {
                     IconButton(onClick = { goBack() }) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            imageVector = CupIcons.ArrowBack,
                             contentDescription = "رجوع",
                             tint = Color.White
                         )
@@ -549,7 +544,7 @@ fun ProfileCreationFlow(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Delete,
+                                    imageVector = CupIcons.Delete,
                                     contentDescription = null,
                                     tint = Color.White.copy(alpha = 0.9f),
                                     modifier = Modifier.size(16.dp)
@@ -763,7 +758,7 @@ private fun ReferenceIdentityStep(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Default.Edit,
+                    imageVector = CupIcons.Edit,
                     contentDescription = "تغيير صورة الملف الشخصي",
                     tint = Color.White,
                     modifier = Modifier.size(16.dp)
@@ -1158,7 +1153,7 @@ private fun IdentityStep(
             ) {
                 if (isKids) {
                     Icon(
-                        imageVector = Icons.Default.Check,
+                        imageVector = CupIcons.Check,
                         contentDescription = null,
                         tint = ChipSelectedText,
                         modifier = Modifier.size(13.dp)
@@ -1227,7 +1222,7 @@ private fun AvatarPickerStep(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Check,
+                                imageVector = CupIcons.Check,
                                 contentDescription = null,
                                 tint = ChipSelectedText,
                                 modifier = Modifier.size(16.dp)
@@ -1454,7 +1449,7 @@ private fun GenreItem(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Star,
+                        imageVector = CupIcons.Star,
                         contentDescription = null,
                         tint = ChipSelectedText,
                         modifier = Modifier.size(if (circular) 18.dp else 20.dp)

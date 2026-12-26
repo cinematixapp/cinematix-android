@@ -4,9 +4,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -25,6 +22,7 @@ import androidx.compose.ui.unit.sp
 import com.cinematixapp.app.data.Server
 import com.cinematixapp.app.ui.theme.CairoFontFamily
 import com.cinematixapp.app.ui.theme.CinematixCyan
+import com.cinematixapp.app.ui.components.CupIcons
 
 /**
  * نافذة سفلية لاختيار جودة المشاهدة، مصممة لتطابق التصميم الجديد بالكامل.
@@ -136,7 +134,7 @@ fun QualitySelectionBottomSheet(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.Shield,
+                            imageVector = CupIcons.Shield,
                             contentDescription = null,
                             tint = CinematixCyan,
                             modifier = Modifier.size(16.dp)
@@ -226,7 +224,7 @@ private fun QualityItem(
             // شارة الجودة أو أيقونة التشغيل (على اليسار في وضع RTL)
             if (usePlayIcon) {
                 Icon(
-                    imageVector = Icons.Default.PlayArrow,
+                    imageVector = CupIcons.PlayArrow,
                     contentDescription = null,
                     tint = CinematixCyan,
                     modifier = Modifier.size(24.dp)
@@ -312,7 +310,7 @@ fun QualitySelectionContentPreview() {
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.Shield,
+                    imageVector = CupIcons.Shield,
                     contentDescription = null,
                     tint = CinematixCyan,
                     modifier = Modifier.size(16.dp)

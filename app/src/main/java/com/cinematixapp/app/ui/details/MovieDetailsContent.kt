@@ -11,11 +11,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Comment
-import androidx.compose.material.icons.automirrored.filled.Reply
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.runtime.*
@@ -53,6 +48,7 @@ import com.cinematixapp.app.data.DetailsUiState
 import com.cinematixapp.app.ui.components.*
 import com.cinematixapp.app.ui.details.components.*
 import com.cinematixapp.app.ui.theme.CinematixCyan
+import com.cinematixapp.app.ui.components.CupIcons
 
 /**
  * واجهة تفاصيل الفيلم.
@@ -150,7 +146,7 @@ fun MovieDetailsContent(
                                 .background(Color.Black.copy(0.4f))
                         ) {
                             Icon(
-                                Icons.AutoMirrored.Filled.ArrowBack,
+                                CupIcons.ArrowBack,
                                 contentDescription = "Back",
                                 tint = Color.White
                             )
@@ -362,7 +358,7 @@ fun MovieDetailsContent(
                 ) {
                     // Right (Start): My List (+)
                     CinematixIconButton(
-                        icon = if (isAddedToMyList) Icons.Default.Check else Icons.Default.Add,
+                        icon = if (isAddedToMyList) CupIcons.Check else CupIcons.Add,
                         onClick = onMyListClick,
                         contentDescription = "My List",
                         containerColor = Color.White.copy(alpha = 0.1f),
@@ -380,7 +376,7 @@ fun MovieDetailsContent(
                     // Center: Watch Now
                     CinematixPrimaryButton(
                         text = buttonText,
-                        icon = if (effectiveIsSoon) Icons.Default.CalendarMonth else Icons.Default.PlayArrow,
+                        icon = if (effectiveIsSoon) CupIcons.CalendarMonth else CupIcons.PlayArrow,
                         onClick = {
                             if (effectiveIsSoon) {
                                 onComingSoonTap()
@@ -402,7 +398,7 @@ fun MovieDetailsContent(
 
                     // Left (End): More (...)
                     CinematixIconButton(
-                        icon = Icons.Default.MoreHoriz,
+                        icon = CupIcons.MoreHoriz,
                         onClick = onMoreInfoClick,
                         contentDescription = "More"
                     )
@@ -492,7 +488,7 @@ fun MovieDetailsContent(
 
                     if (hasDownloadServers && !content.isUpcoming) {
                         MovieActionIcon(
-                            icon = Icons.Default.FileDownload,
+                            icon = CupIcons.FileDownload,
                             label = "تحميل",
                             onClick = { onDownloadClick("") }
                         )
@@ -503,7 +499,7 @@ fun MovieDetailsContent(
 
                     if (!effectiveAdLink.isNullOrEmpty()) {
                         MovieActionIcon(
-                            icon = Icons.Default.PlayCircleFilled,
+                            icon = CupIcons.PlayCircleFilled,
                             label = "الإعلان",
                             onClick = {
                                 onPlayClick(effectiveAdLink, "trailer", null)
@@ -512,7 +508,7 @@ fun MovieDetailsContent(
                     }
 
                         MovieActionIcon(
-                            icon = Icons.AutoMirrored.Filled.Reply,
+                            icon = CupIcons.Reply,
                             label = "مشاركة",
                             onClick = {
                                 val shareText = """
@@ -531,13 +527,13 @@ fun MovieDetailsContent(
                         )
 
                         MovieActionIcon(
-                            icon = Icons.AutoMirrored.Filled.Comment,
+                            icon = CupIcons.Comment,
                             label = "التعليقات",
                             onClick = onCommentsClick
                         )
 
                         MovieActionIcon(
-                            icon = Icons.Default.PriorityHigh,
+                            icon = CupIcons.PriorityHigh,
                             label = "إبلاغ",
                             onClick = onReportClick
                         )

@@ -9,14 +9,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CalendarToday
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.FileDownload
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.PriorityHigh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.mutableStateOf
@@ -52,6 +44,7 @@ import com.cinematixapp.app.ui.components.CinematixPrimaryButton
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.cinematixapp.app.ui.components.CupIcons
 
 /**
  * مكون عرض بطاقة الحلقة بشكل عصري (Modern Episode Card)
@@ -163,7 +156,7 @@ fun ModernEpisodeCard(
 
             if (isComingSoon) {
                 Icon(
-                    Icons.Default.Lock,
+                    CupIcons.Lock,
                     contentDescription = null,
                     tint = Color.White.copy(alpha = 0.6f),
                     modifier = Modifier
@@ -182,7 +175,7 @@ fun ModernEpisodeCard(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        Icons.Default.PlayArrow,
+                        CupIcons.PlayArrow,
                         contentDescription = null,
                         tint = Color.White,
                         modifier = Modifier.size(18.dp)
@@ -200,7 +193,7 @@ fun ModernEpisodeCard(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            Icons.Default.Check,
+                            CupIcons.Check,
                             contentDescription = "تمت المشاهدة",
                             tint = Color.White,
                             modifier = Modifier.size(12.dp)
@@ -313,7 +306,7 @@ fun ModernEpisodeCard(
                     modifier = Modifier.size(32.dp)
                 ) {
                     Icon(
-                        Icons.Default.MoreVert,
+                        CupIcons.MoreVert,
                         contentDescription = "خيارات",
                         tint = Color.White.copy(alpha = 0.4f),
                         modifier = Modifier.size(20.dp)
@@ -333,7 +326,7 @@ fun ModernEpisodeCard(
                         },
                         leadingIcon = {
                             Icon(
-                                Icons.Default.PriorityHigh,
+                                CupIcons.PriorityHigh,
                                 contentDescription = null,
                                 tint = Color.White
                             )
@@ -418,7 +411,7 @@ fun CompactEpisodeCard(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            Icons.Default.PlayArrow,
+                            CupIcons.PlayArrow,
                             contentDescription = null,
                             tint = Color.White,
                             modifier = Modifier.size(16.dp)
@@ -437,7 +430,7 @@ fun CompactEpisodeCard(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            Icons.Default.Check,
+                            CupIcons.Check,
                             contentDescription = null,
                             tint = Color.White,
                             modifier = Modifier.size(10.dp)
@@ -446,7 +439,7 @@ fun CompactEpisodeCard(
                 }
             } else {
                 Icon(
-                    Icons.Default.Lock,
+                    CupIcons.Lock,
                     contentDescription = null,
                     tint = Color.White.copy(alpha = 0.6f),
                     modifier = Modifier
@@ -608,7 +601,7 @@ fun EpisodeBottomSheet(
                         modifier = Modifier.size(36.dp)
                     ) {
                         Icon(
-                            Icons.Default.MoreVert,
+                            CupIcons.MoreVert,
                             contentDescription = "خيارات",
                             tint = Color.White.copy(alpha = 0.7f),
                             modifier = Modifier.size(20.dp)
@@ -628,7 +621,7 @@ fun EpisodeBottomSheet(
                             },
                             leadingIcon = {
                                 Icon(
-                                    Icons.Default.PriorityHigh,
+                                    CupIcons.PriorityHigh,
                                     contentDescription = null,
                                     tint = Color.White
                                 )
@@ -677,7 +670,7 @@ fun EpisodeBottomSheet(
                                 .border(1.dp, Color.White.copy(alpha = 0.4f), CircleShape),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp))
+                            Icon(CupIcons.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp))
                         }
                     }
 
@@ -744,7 +737,7 @@ fun EpisodeBottomSheet(
                             horizontalArrangement = Arrangement.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Default.CalendarToday,
+                                imageVector = CupIcons.CalendarToday,
                                 contentDescription = null,
                                 tint = accentColor,
                                 modifier = Modifier.size(13.dp)
@@ -781,7 +774,7 @@ fun EpisodeBottomSheet(
                 ) {
                     CinematixPrimaryButton(
                         text = "مشاهدة",
-                        icon = Icons.Default.PlayArrow,
+                        icon = CupIcons.PlayArrow,
                         onClick = onPlay,
                         modifier = Modifier
                             .weight(1f)
@@ -806,7 +799,7 @@ fun EpisodeBottomSheet(
                                 )
                                 Spacer(Modifier.width(8.dp))
                                 Icon(
-                                    Icons.Default.FileDownload,
+                                    CupIcons.FileDownload,
                                     contentDescription = null,
                                     tint = Color.White,
                                     modifier = Modifier.size(20.dp)

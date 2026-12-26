@@ -6,12 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -32,6 +26,7 @@ import com.cinematixapp.app.data.Content
 import com.cinematixapp.app.data.Server
 import com.cinematixapp.app.data.Season
 import com.cinematixapp.app.ui.theme.CinematixCyan
+import com.cinematixapp.app.ui.components.CupIcons
 
 /**
  * نافذة سفلية لاختيار سيرفر المشاهدة أو التحميل.
@@ -86,7 +81,7 @@ fun ServerSelectionBottomSheet(
                     ) {
                         Text(serverName, color = Color.White, fontWeight = FontWeight.Medium)
                         Icon(
-                            Icons.Default.PlayArrow,
+                            CupIcons.PlayArrow,
                             contentDescription = null,
                             tint = CinematixCyan
                         )

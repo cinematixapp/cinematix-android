@@ -10,12 +10,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.ModeComment
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -49,6 +43,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import com.cinematixapp.app.ui.components.CupIcons
 
 // حالات الإبلاغ عن التعليق
 enum class ReportStep { NONE, INITIAL, REASONS, SUCCESS, DELETE_CONFIRM }
@@ -134,7 +129,7 @@ fun CommentsBottomSheet(
                             modifier = Modifier.size(32.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Close,
+                                imageVector = CupIcons.Close,
                                 contentDescription = "Close",
                                 tint = Color.White
                             )
@@ -223,7 +218,7 @@ fun CommentsBottomSheet(
                                     modifier = Modifier.weight(1f)
                                 )
                                 Icon(
-                                    imageVector = Icons.Default.Close,
+                                    imageVector = CupIcons.Close,
                                     contentDescription = null,
                                     tint = Color.Gray,
                                     modifier = Modifier
@@ -310,7 +305,7 @@ fun CommentsBottomSheet(
                                     )
                                 } else {
                                     Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.Send,
+                                        imageVector = CupIcons.Send,
                                         contentDescription = "Send",
                                         tint = if (commentText.isNotBlank()) Color.Black else Color.White.copy(alpha = 0.4f),
                                         modifier = Modifier.size(20.dp)
@@ -609,7 +604,7 @@ fun CommentItem(
                         }
 
                         Icon(
-                            imageVector = Icons.Default.MoreVert,
+                            imageVector = CupIcons.MoreVert,
                             contentDescription = "More",
                             tint = Color(0xFF9CA3AF),
                             modifier = Modifier
@@ -748,7 +743,7 @@ fun ReportBottomSheet(
                                 fontFamily = CairoFontFamily
                             )
                             Icon(
-                                imageVector = Icons.Default.DeleteOutline,
+                                imageVector = CupIcons.DeleteOutline,
                                 contentDescription = null,
                                 tint = Color(0xFFFF4B4B),
                                 modifier = Modifier.size(22.dp)
@@ -771,7 +766,7 @@ fun ReportBottomSheet(
                                 fontFamily = CairoFontFamily
                             )
                             Icon(
-                                imageVector = Icons.Outlined.ErrorOutline,
+                                imageVector = CupIcons.ErrorOutline,
                                 contentDescription = null,
                                 tint = Color(0xFF9CA3AF),
                                 modifier = Modifier.size(22.dp)
@@ -880,7 +875,7 @@ fun ReportBottomSheet(
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    imageVector = Icons.Default.Check,
+                                    imageVector = CupIcons.Check,
                                     contentDescription = null,
                                     tint = Color.Black,
                                     modifier = Modifier.size(28.dp)
@@ -977,7 +972,7 @@ fun EmptyCommentsState() {
         verticalArrangement = Arrangement.Center
     ) {
         Icon(
-            imageVector = Icons.Outlined.ModeComment,
+            imageVector = CupIcons.ModeComment,
             contentDescription = null,
             tint = Color.White.copy(alpha = 0.2f),
             modifier = Modifier.size(64.dp)

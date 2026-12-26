@@ -13,12 +13,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -53,7 +47,7 @@ import com.cinematixapp.app.ui.components.StandardMediaCard
 import com.cinematixapp.app.ui.theme.CairoFontFamily
 import com.cinematixapp.app.ui.theme.CinematixBackground
 import com.cinematixapp.app.ui.theme.CinematixCyan
-import androidx.compose.material.icons.filled.Mic
+import com.cinematixapp.app.ui.components.CupIcons
 
 @Composable
 fun SearchScreen(
@@ -236,7 +230,7 @@ fun RecentSearchesList(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
-                    imageVector = Icons.Default.History,
+                    imageVector = CupIcons.History,
                     contentDescription = null,
                     tint = Color.Gray,
                     modifier = Modifier.size(20.dp)
@@ -253,7 +247,7 @@ fun RecentSearchesList(
                     modifier = Modifier.size(24.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Close,
+                        imageVector = CupIcons.Close,
                         contentDescription = "Delete",
                         tint = Color.Gray,
                         modifier = Modifier.size(18.dp)
@@ -306,7 +300,7 @@ fun SearchHeaderExact(
                     .background(Color.Black.copy(0.4f))
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    imageVector = CupIcons.ArrowBack,
                     contentDescription = "Back",
                     tint = Color.White,
                     modifier = Modifier.size(24.dp)
@@ -374,7 +368,7 @@ fun SearchHeaderExact(
                                 modifier = Modifier.size(24.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Close,
+                                    imageVector = CupIcons.Close,
                                     contentDescription = "Clear",
                                     tint = Color.White,
                                     modifier = Modifier.size(18.dp)
@@ -388,7 +382,7 @@ fun SearchHeaderExact(
                             modifier = Modifier.size(24.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Mic,
+                                imageVector = CupIcons.Mic,
                                 contentDescription = "Voice Search",
                                 tint = Color.Gray,
                                 modifier = Modifier.size(24.dp)
@@ -398,7 +392,7 @@ fun SearchHeaderExact(
                         Spacer(modifier = Modifier.width(8.dp))
 
                         Icon(
-                            imageVector = Icons.Default.Search,
+                            imageVector = CupIcons.Search,
                             contentDescription = "Search",
                             tint = Color.Gray,
                             modifier = Modifier.size(24.dp)
@@ -650,7 +644,7 @@ fun ResultSectionHeaderExact(title: String) {
         )
         Spacer(modifier = Modifier.width(6.dp))
         Icon(
-            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+            imageVector = CupIcons.KeyboardArrowLeft,
             contentDescription = null,
             tint = Color.White,
             modifier = Modifier.size(20.dp)

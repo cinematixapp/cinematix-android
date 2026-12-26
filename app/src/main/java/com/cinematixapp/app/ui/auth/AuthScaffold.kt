@@ -31,10 +31,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -70,6 +66,7 @@ import com.cinematixapp.app.ui.theme.CinematixCyan
 import com.cinematixapp.app.ui.theme.CinematixGradientGreen
 import com.cinematixapp.app.utils.PremiumBackgroundGradient
 import com.cinematixapp.app.utils.glassMorphism
+import com.cinematixapp.app.ui.components.CupIcons
 
 /**
  * هوية واحدة لشاشات الحساب: الخلفية المتدرّجة القائمة، وهالتان سماويتان
@@ -240,7 +237,7 @@ fun AuthField(
             {
                 IconButton(onClick = { revealed = !revealed }) {
                     Icon(
-                        imageVector = if (revealed) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                        imageVector = if (revealed) CupIcons.VisibilityOff else CupIcons.Visibility,
                         contentDescription = if (revealed) "إخفاء كلمة المرور" else "إظهار كلمة المرور",
                         tint = Color.White.copy(alpha = 0.55f)
                     )
@@ -342,7 +339,7 @@ fun AuthErrorBanner(message: String?) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
-            imageVector = Icons.Default.ErrorOutline,
+            imageVector = CupIcons.ErrorOutline,
             contentDescription = null,
             tint = Color(0xFFFF8A8A),
             modifier = Modifier.size(18.dp)

@@ -8,10 +8,6 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -32,6 +28,7 @@ import com.cinematixapp.app.data.UiState
 import com.cinematixapp.app.ui.theme.CinematixBackground
 import com.cinematixapp.app.ui.theme.CinematixCyan
 import com.cinematixapp.app.ui.theme.CinematixGradientGreen
+import com.cinematixapp.app.ui.components.CupIcons
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -118,7 +115,7 @@ fun ViewAllScreen(
                                 .background(Color.White.copy(0.1f))
                         ) {
                             Icon(
-                                Icons.AutoMirrored.Filled.ArrowBack,
+                                CupIcons.ArrowBack,
                                 contentDescription = "Back",
                                 tint = Color.White
                             )
@@ -151,11 +148,11 @@ fun ViewAllScreen(
                             .padding(horizontal = 16.dp, vertical = 8.dp)
                             .height(56.dp),
                         placeholder = { Text("بحث في $cleanTitle...", color = Color.Gray, fontSize = 14.sp) },
-                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = CinematixCyan) },
+                        leadingIcon = { Icon(CupIcons.Search, contentDescription = null, tint = CinematixCyan) },
                         trailingIcon = {
                             if (searchQuery.isNotEmpty()) {
                                 IconButton(onClick = { viewModel.onSearchQueryChange("") }) {
-                                    Icon(Icons.Default.Close, contentDescription = "Clear", tint = Color.Gray)
+                                    Icon(CupIcons.Close, contentDescription = "Clear", tint = Color.Gray)
                                 }
                             }
                         },

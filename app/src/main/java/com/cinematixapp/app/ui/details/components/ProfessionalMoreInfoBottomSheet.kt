@@ -5,8 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -32,6 +30,7 @@ import com.cinematixapp.app.data.Content
 import com.cinematixapp.app.data.Season
 import com.cinematixapp.app.ui.theme.CairoFontFamily
 import com.cinematixapp.app.ui.theme.CinematixCyan
+import com.cinematixapp.app.ui.components.CupIcons
 
 /**
  * نافذة سفلية عائمة بتصميم مضغوط ومطابق 100% لتطبيق شاهد (MBC Shahid)
@@ -292,21 +291,21 @@ fun MoreInfoBottomSheet(
 
                             if (!trailerUrl.isNullOrEmpty()) {
                                 ProfessionalActionRow(
-                                    icon = Icons.Default.PlayArrow,
+                                    icon = CupIcons.PlayArrow,
                                     label = "شاهد الإعلان",
                                     onClick = { onTrailerClick(trailerUrl) }
                                 )
                             }
 
                             ProfessionalActionRow(
-                                icon = if (isInMyList) Icons.Default.Check else Icons.Default.Add,
+                                icon = if (isInMyList) CupIcons.Check else CupIcons.Add,
                                 label = "قائمتي",
                                 color = if (isInMyList) CinematixCyan else Color.White,
                                 onClick = onMyListClick
                             )
 
                             ProfessionalActionRow(
-                                icon = Icons.Default.Info,
+                                icon = CupIcons.Info,
                                 label = "مزيد من المعلومات",
                                 onClick = onDetailsClick
                             )
@@ -437,9 +436,9 @@ fun MoreInfoBottomSheetPreview() {
                         Spacer(modifier = Modifier.height(14.dp))
 
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            ProfessionalActionRow(Icons.Default.PlayArrow, "شاهد الإعلان", onClick = {})
-                            ProfessionalActionRow(Icons.Default.Add, "قائمتي", onClick = {})
-                            ProfessionalActionRow(Icons.Default.Info, "مزيد من المعلومات", onClick = {})
+                            ProfessionalActionRow(CupIcons.PlayArrow, "شاهد الإعلان", onClick = {})
+                            ProfessionalActionRow(CupIcons.Add, "قائمتي", onClick = {})
+                            ProfessionalActionRow(CupIcons.Info, "مزيد من المعلومات", onClick = {})
                         }
                     }
                 }

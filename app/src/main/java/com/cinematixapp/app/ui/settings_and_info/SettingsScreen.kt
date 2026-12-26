@@ -9,11 +9,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Cached
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -54,6 +49,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
+import com.cinematixapp.app.ui.components.CupIcons
 
 class SettingsViewModel : ViewModel() {
     private val repository: ContentDataSource = DataSource.get()
@@ -206,7 +202,7 @@ fun SettingsScreen(
 
                     SettingsSection(title = "التخصيص") {
                         SettingsToggleItem(
-                            icon = Icons.Default.Palette,
+                            icon = CupIcons.Palette,
                             title = "الألوان الديناميكية",
                             description = "تتكيّف ألوان صفحة التفاصيل لتتطابق مع العمل الفني المعروض. يُطبق النظام إعداداً افتراضياً، ويمكنك تعديله يدوياً ليتم حفظ اختيارك كإعداد مفضل.",
                             checked = isDynamicEnabled,
@@ -218,7 +214,7 @@ fun SettingsScreen(
 
                     SettingsSection(title = "اللغة") {
                         SettingsItem(
-                            icon = Icons.Default.Language,
+                            icon = CupIcons.Language,
                             title = "لغة التطبيق",
                             subtitle = "العربية",
                             onClick = {
@@ -231,7 +227,7 @@ fun SettingsScreen(
 
                     SettingsSection(title = "إعدادات عامة") {
                         SettingsItem(
-                            icon = Icons.Default.Cached,
+                            icon = CupIcons.Cached,
                             title = "مسح ذاكرة التخزين المؤقت",
                             subtitle = cacheSize,
                             onClick = {
@@ -287,7 +283,7 @@ fun SettingsTopBar(onBack: () -> Unit) {
             modifier = Modifier.align(Alignment.CenterStart)
         ) {
             Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                imageVector = CupIcons.ArrowBack,
                 contentDescription = "رجوع",
                 tint = Color.White,
                 modifier = Modifier.size(28.dp)

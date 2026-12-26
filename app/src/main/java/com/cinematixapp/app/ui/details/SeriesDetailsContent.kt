@@ -9,10 +9,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Comment
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.runtime.*
@@ -54,6 +50,7 @@ import com.cinematixapp.app.ui.details.components.*
 import com.cinematixapp.app.ui.player.*
 import com.cinematixapp.app.ui.theme.*
 import kotlinx.coroutines.launch
+import com.cinematixapp.app.ui.components.CupIcons
 
 /**
  * واجهة تفاصيل المسلسل (أو الأعمال متعددة الحلقات والمواسم).
@@ -198,7 +195,7 @@ fun SeriesDetailsContent(
                                 .background(Color.Black.copy(0.4f))
                         ) {
                             Icon(
-                                Icons.AutoMirrored.Filled.ArrowBack,
+                                CupIcons.ArrowBack,
                                 contentDescription = "Back",
                                 tint = Color.White
                             )
@@ -418,7 +415,7 @@ fun SeriesDetailsContent(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     CinematixIconButton(
-                        icon = if (isAddedToMyList) Icons.Default.Check else Icons.Default.Add,
+                        icon = if (isAddedToMyList) CupIcons.Check else CupIcons.Add,
                         onClick = onMyListClick,
                         contentDescription = "My List",
                         containerColor = Color.White.copy(alpha = 0.1f),
@@ -452,7 +449,7 @@ fun SeriesDetailsContent(
                             ) {
                                 // 1. أيقونة التشغيل في الأول
                                 Icon(
-                                    imageVector = Icons.Default.PlayArrow,
+                                    imageVector = CupIcons.PlayArrow,
                                     contentDescription = null,
                                     tint = Color.Black,
                                     modifier = Modifier.size(24.dp)
@@ -519,7 +516,7 @@ fun SeriesDetailsContent(
                         // Standard Button
                         CinematixPrimaryButton(
                             text = if (effectiveIsSoon) "قريباً" else "شاهد الآن",
-                            icon = if (effectiveIsSoon) Icons.Default.CalendarMonth else Icons.Default.PlayArrow,
+                            icon = if (effectiveIsSoon) CupIcons.CalendarMonth else CupIcons.PlayArrow,
                             onClick = {
                                 if (effectiveIsSoon) {
                                     onComingSoonTap()
@@ -542,7 +539,7 @@ fun SeriesDetailsContent(
                     Spacer(modifier = Modifier.width(16.dp))
 
                     CinematixIconButton(
-                        icon = Icons.Default.MoreHoriz,
+                        icon = CupIcons.MoreHoriz,
                         onClick = onMoreInfoClick,
                         contentDescription = "More"
                     )
@@ -649,7 +646,7 @@ fun SeriesDetailsContent(
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
                     MovieActionIcon(
-                        icon = Icons.Default.Reply,
+                        icon = CupIcons.Reply,
                         label = "مشاركة",
                         onClick = {
                             val shareText = """
@@ -668,7 +665,7 @@ fun SeriesDetailsContent(
                     )
 
                     MovieActionIcon(
-                        icon = Icons.AutoMirrored.Filled.Comment,
+                        icon = CupIcons.Comment,
                         label = "التعليقات",
                         onClick = onCommentsClick
                     )
@@ -681,7 +678,7 @@ fun SeriesDetailsContent(
 
                     if (!effectiveAdLink.isNullOrEmpty()) {
                         MovieActionIcon(
-                            icon = Icons.Default.PlayCircleFilled,
+                            icon = CupIcons.PlayCircleFilled,
                             label = "الإعلان",
                             onClick = {
                                 effectiveAdLink?.let { onPlayClick(it, "trailer", null) }
@@ -828,7 +825,7 @@ fun SeriesDetailsContent(
                                             modifier = Modifier.size(32.dp)
                                         ) {
                                             Icon(
-                                                imageVector = Icons.Default.ViewList,
+                                                imageVector = CupIcons.ViewList,
                                                 contentDescription = "عرض قائمة",
                                                 tint = if (!isGridView) accentColor else Color.Gray,
                                                 modifier = Modifier.size(20.dp)
@@ -840,7 +837,7 @@ fun SeriesDetailsContent(
                                             modifier = Modifier.size(32.dp)
                                         ) {
                                             Icon(
-                                                imageVector = Icons.Default.GridView,
+                                                imageVector = CupIcons.GridView,
                                                 contentDescription = "عرض شبكي",
                                                 tint = if (isGridView) accentColor else Color.Gray,
                                                 modifier = Modifier.size(20.dp)
@@ -849,7 +846,7 @@ fun SeriesDetailsContent(
                                     }
 
                                     val sortText = if (episodeSortOrder == "ASC") "الأقدم" else "الأحدث"
-                                    val sortIcon = if (episodeSortOrder == "ASC") Icons.Default.ArrowDownward else Icons.Default.ArrowUpward
+                                    val sortIcon = if (episodeSortOrder == "ASC") CupIcons.ArrowDownward else CupIcons.ArrowUpward
 
                                     Surface(
                                         onClick = onToggleSort,

@@ -5,14 +5,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.FlashOn
-import androidx.compose.material.icons.filled.HighQuality
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -29,6 +21,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.cinematixapp.app.ui.player.TdmAction
 import com.cinematixapp.app.ui.theme.CinematixCyan
+import com.cinematixapp.app.ui.components.CupIcons
 
 /**
  * نافذة تثبيت TDM (النسخة المضغوطة Compact UI)
@@ -50,7 +43,7 @@ fun TdmInstallationDialog(
         "لأفضل تجربة مشاهدة بدون تقطيع وبأعلى جودة وسرعة."
     }
 
-    val mainIcon = if (isDownload) Icons.Default.Download else Icons.Default.PlayArrow
+    val mainIcon = if (isDownload) CupIcons.Download else CupIcons.PlayArrow
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -83,7 +76,7 @@ fun TdmInstallationDialog(
                         .background(Color.White.copy(alpha = 0.08f), CircleShape)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Close,
+                        imageVector = CupIcons.Close,
                         contentDescription = "إغلاق",
                         tint = Color.White.copy(alpha = 0.7f),
                         modifier = Modifier.size(16.dp)
@@ -134,7 +127,7 @@ fun TdmInstallationDialog(
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.VerifiedUser,
+                                imageVector = CupIcons.VerifiedUser,
                                 contentDescription = null,
                                 tint = CinematixCyan,
                                 modifier = Modifier.size(12.dp)
@@ -178,17 +171,17 @@ fun TdmInstallationDialog(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         CompactFeatureItem(
-                            icon = Icons.Default.FlashOn,
+                            icon = CupIcons.FlashOn,
                             title = if (isDownload) "سرعة تحميل فائقة" else "أداء سريع وسلس",
                             subtitle = if (isDownload) "تحميل بأقصى سرعة بدون تقييد." else "مشاهدة بدون تقطيع أو تهنيج."
                         )
                         CompactFeatureItem(
-                            icon = Icons.Default.HighQuality,
+                            icon = CupIcons.HighQuality,
                             title = "جودة عالية حتى 4K",
                             subtitle = "دعم تشغيل جميع جودات الفيديو."
                         )
                         CompactFeatureItem(
-                            icon = Icons.Default.Security,
+                            icon = CupIcons.Security,
                             title = "آمن 100% وبدون إعلانات",
                             subtitle = "حماية كاملة للخصوصية وتنزيل مباشر."
                         )
@@ -214,7 +207,7 @@ fun TdmInstallationDialog(
                             horizontalArrangement = Arrangement.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Download,
+                                imageVector = CupIcons.Download,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp)
                             )

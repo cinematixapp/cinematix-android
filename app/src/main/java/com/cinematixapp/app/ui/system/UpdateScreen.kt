@@ -8,10 +8,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.RocketLaunch
-import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -27,6 +23,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import com.cinematixapp.app.ui.theme.CinematixCyan
 import com.cinematixapp.app.ui.theme.CinematixGradientGreen
+import com.cinematixapp.app.ui.components.CupIcons
 
 @Composable
 fun UpdateScreen(
@@ -109,7 +106,7 @@ fun UpdateScreen(
                     )
             ) {
                 Icon(
-                    imageVector = Icons.Default.RocketLaunch,
+                    imageVector = CupIcons.RocketLaunch,
                     contentDescription = "تحديث",
                     modifier = Modifier.size(60.dp),
                     tint = CinematixCyan
@@ -215,7 +212,7 @@ fun UpdateScreen(
                         horizontalArrangement = Arrangement.Center
                     ) {
                         Icon(
-                            imageVector = if (isComplete) Icons.Default.SystemUpdate else Icons.Default.Download,
+                            imageVector = if (isComplete) CupIcons.SystemUpdate else CupIcons.Download,
                             contentDescription = null,
                             modifier = Modifier.size(24.dp)
                         )

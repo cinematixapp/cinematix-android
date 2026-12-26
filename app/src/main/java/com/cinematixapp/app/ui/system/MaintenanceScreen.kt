@@ -7,9 +7,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -26,6 +23,7 @@ import com.cinematixapp.app.ui.theme.CinematixBackground
 import com.cinematixapp.app.ui.theme.CinematixCyan
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.cinematixapp.app.ui.components.CupIcons
 
 @Composable
 fun MaintenanceScreen(
@@ -150,7 +148,7 @@ fun MaintenanceScreen(
                     if (lottieCompositionResult.isFailure) {
                         // أيقونة بديلة فخمة في حال فشل تحميل Lottie لعدم وجود إنترنت
                         Icon(
-                            imageVector = Icons.Rounded.Build,
+                            imageVector = CupIcons.Build,
                             contentDescription = "Maintenance Icon",
                             modifier = Modifier.size(100.dp),
                             tint = CinematixCyan.copy(alpha = 0.6f)
@@ -231,7 +229,7 @@ fun MaintenanceScreen(
                                         horizontalArrangement = Arrangement.Center
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Default.Refresh,
+                                            imageVector = CupIcons.Refresh,
                                             contentDescription = null,
                                             modifier = Modifier.size(22.dp)
                                         )

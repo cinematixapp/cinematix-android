@@ -14,8 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -34,6 +32,7 @@ import androidx.compose.ui.unit.sp
 import com.cinematixapp.app.ui.theme.CinematixCyan
 import com.cinematixapp.app.ui.theme.CinematixGradientGreen
 import com.cinematixapp.app.utils.PremiumBackgroundGradient
+import com.cinematixapp.app.ui.components.CupIcons
 
 /**
  * الحالة التي لم تكن لها شاشة في التدقيق: حساب مسجَّل بلا ملف واحد.
@@ -63,7 +62,7 @@ fun NoProfileSignedInScreen(
             verticalArrangement = Arrangement.Center
         ) {
             Icon(
-                imageVector = Icons.Default.PersonAdd,
+                imageVector = CupIcons.PersonAdd,
                 contentDescription = null,
                 tint = CinematixCyan.copy(alpha = 0.6f),
                 modifier = Modifier.size(96.dp)

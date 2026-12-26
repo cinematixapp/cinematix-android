@@ -6,8 +6,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -23,6 +21,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.cinematixapp.app.utils.PremiumBackgroundGradient
+import com.cinematixapp.app.ui.components.CupIcons
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -59,7 +58,7 @@ fun NotificationDetailScreen(
                                 .background(Color.White.copy(0.08f))
                         ) {
                             Icon(
-                                Icons.AutoMirrored.Filled.ArrowForward, 
+                                CupIcons.ArrowForward, 
                                 contentDescription = "Back", 
                                 tint = Color.White,
                                 modifier = Modifier.size(20.dp)

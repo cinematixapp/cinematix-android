@@ -8,9 +8,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -26,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cinematixapp.app.data.Season
 import com.cinematixapp.app.ui.theme.CinematixCyan
+import com.cinematixapp.app.ui.components.CupIcons
 
 /**
  * مكون عرض القائمة المنسدلة لاختيار المواسم.
@@ -55,7 +53,7 @@ fun SeasonDropdown(
             if (!isSingleSeason) {
                 Spacer(modifier = Modifier.width(6.dp))
                 Icon(
-                    Icons.Default.KeyboardArrowDown,
+                    CupIcons.KeyboardArrowDown,
                     contentDescription = null,
                     tint = Color.White,
                     modifier = Modifier.size(20.dp)
@@ -187,7 +185,7 @@ fun FullSeasonSelectionOverlay(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = Icons.Default.Close,
+                imageVector = CupIcons.Close,
                 contentDescription = "Close",
                 tint = Color.Black,
                 modifier = Modifier.size(28.dp)

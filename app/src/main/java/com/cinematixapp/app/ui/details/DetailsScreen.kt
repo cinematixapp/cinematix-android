@@ -6,8 +6,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -42,6 +40,7 @@ import com.cinematixapp.app.ui.theme.CinematixBackground
 import kotlinx.coroutines.launch
 import androidx.core.net.toUri
 import kotlinx.coroutines.Dispatchers
+import com.cinematixapp.app.ui.components.CupIcons
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -716,7 +715,7 @@ fun ProfilePromptBottomSheet(
                 Spacer(modifier = Modifier.height(24.dp))
 
                 Icon(
-                    imageVector = Icons.Default.AccountCircle,
+                    imageVector = CupIcons.AccountCircle,
                     contentDescription = null,
                     tint = CinematixCyan,
                     modifier = Modifier.size(64.dp)

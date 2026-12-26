@@ -9,10 +9,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -38,6 +34,7 @@ import coil.compose.AsyncImage
 import com.cinematixapp.app.ui.theme.CinematixBackground
 import com.cinematixapp.app.ui.theme.CinematixCyan
 import com.cinematixapp.app.ui.theme.CinematixGradientGreen
+import com.cinematixapp.app.ui.components.CupIcons
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -112,7 +109,7 @@ fun RequestContentScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Person,
+                            imageVector = CupIcons.Person,
                             contentDescription = null,
                             tint = CinematixCyan,
                             modifier = Modifier.size(40.dp)
@@ -197,7 +194,7 @@ fun RequestContentScreen(
                                 modifier = Modifier.padding(start = 8.dp)
                             ) {
                                 Icon(
-                                    Icons.AutoMirrored.Filled.ArrowBack,
+                                    CupIcons.ArrowBack,
                                     contentDescription = "Back",
                                     tint = Color.White
                                 )
@@ -292,7 +289,7 @@ fun RequestContentScreen(
                                 placeholder = { Text("اكتب اسم الفيلم أو المسلسل", color = Color.White.copy(alpha = 0.3f), fontSize = 13.sp) },
                                 trailingIcon = {
                                     Icon(
-                                        Icons.Rounded.Search,
+                                        CupIcons.Search,
                                         contentDescription = null,
                                         tint = Color.White.copy(alpha = 0.3f),
                                         modifier = Modifier.size(20.dp)
@@ -324,14 +321,14 @@ fun RequestContentScreen(
                             ) {
                                 TypeSelectButton(
                                     text = "فيلم",
-                                    icon = Icons.Rounded.Movie,
+                                    icon = CupIcons.Movie,
                                     isSelected = selectedType == "فيلم",
                                     onClick = { selectedType = "فيلم" },
                                     modifier = Modifier.weight(1f)
                                 )
                                 TypeSelectButton(
                                     text = "مسلسل",
-                                    icon = Icons.Rounded.Tv,
+                                    icon = CupIcons.Tv,
                                     isSelected = selectedType == "مسلسل",
                                     onClick = { selectedType = "مسلسل" },
                                     modifier = Modifier.weight(1f)
@@ -432,7 +429,7 @@ fun RequestContentScreen(
                                     fontWeight = FontWeight.Bold
                                 )
                                 Icon(
-                                    Icons.AutoMirrored.Rounded.Send,
+                                    CupIcons.Send,
                                     contentDescription = null,
                                     tint = Color.Black,
                                     modifier = Modifier.size(20.dp)
@@ -448,7 +445,7 @@ fun RequestContentScreen(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.VerifiedUser,
+                            imageVector = CupIcons.VerifiedUser,
                             contentDescription = null,
                             tint = Color(0xFF00FFB0).copy(alpha = 0.7f),
                             modifier = Modifier.size(14.dp)

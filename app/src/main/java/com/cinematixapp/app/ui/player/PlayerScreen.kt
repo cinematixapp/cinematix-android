@@ -40,10 +40,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -105,6 +101,7 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import com.cinematixapp.app.ui.components.CupIcons
 
 private val PlayerAccentBlue = Color(0xFF00A7F8)
 private val PlayerTrackDark = Color(0xFF2C2C2C)
@@ -340,7 +337,7 @@ fun PlayerScreen(
                             ) {
                                 IconButton(onClick = handleBack, modifier = Modifier.size(44.dp)) {
                                     Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                        imageVector = CupIcons.ArrowForward,
                                         contentDescription = "Exit",
                                         tint = Color.White,
                                         modifier = Modifier.size(28.dp)
@@ -355,7 +352,7 @@ fun PlayerScreen(
                                     .padding(16.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.ErrorOutline,
+                                    imageVector = CupIcons.ErrorOutline,
                                     contentDescription = "Error",
                                     tint = Color.White.copy(alpha = 0.7f),
                                     modifier = Modifier.size(64.dp)
@@ -390,7 +387,7 @@ fun PlayerScreen(
                                         colors = ButtonDefaults.buttonColors(containerColor = PlayerAccentBlue),
                                         shape = RoundedCornerShape(8.dp)
                                     ) {
-                                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Icon(CupIcons.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(8.dp))
                                         Text("إعادة المحاولة", fontWeight = FontWeight.Bold)
                                     }
@@ -509,7 +506,7 @@ fun PlayerScreen(
                         ) {
                             IconButton(onClick = handleBack, modifier = Modifier.size(44.dp)) {
                                 Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                    imageVector = CupIcons.ArrowForward,
                                     contentDescription = "Exit",
                                     tint = Color.White,
                                     modifier = Modifier.size(28.dp)
@@ -522,7 +519,7 @@ fun PlayerScreen(
                             modifier = Modifier.padding(24.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.WifiOff,
+                                imageVector = CupIcons.WifiOff,
                                 contentDescription = "No Internet",
                                 tint = Color(0xFFFF5252),
                                 modifier = Modifier.size(72.dp)
@@ -558,7 +555,7 @@ fun PlayerScreen(
                                     shape = RoundedCornerShape(8.dp),
                                     contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp)
                                 ) {
-                                    Icon(Icons.Default.Refresh, contentDescription = null, tint = Color.Black, modifier = Modifier.size(20.dp))
+                                    Icon(CupIcons.Refresh, contentDescription = null, tint = Color.Black, modifier = Modifier.size(20.dp))
                                     Spacer(Modifier.width(8.dp))
                                     Text("إعادة المحاولة", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                                 }
@@ -569,7 +566,7 @@ fun PlayerScreen(
                                     shape = RoundedCornerShape(8.dp),
                                     contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp)
                                 ) {
-                                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                                    Icon(CupIcons.ArrowForward, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
                                     Spacer(Modifier.width(8.dp))
                                     Text("خروج", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                                 }
@@ -590,7 +587,7 @@ fun PlayerScreen(
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Icon(
-                                imageVector = Icons.Default.Warning,
+                                imageVector = CupIcons.Warning,
                                 contentDescription = null,
                                 tint = Color(0xFFFFB300),
                                 modifier = Modifier.size(48.dp)
@@ -653,7 +650,7 @@ fun PlayerScreen(
                                         Spacer(Modifier.width(8.dp))
                                         Text("جارٍ إعادة المحاولة…", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                                     } else {
-                                        Icon(Icons.Default.Refresh, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                                        Icon(CupIcons.Refresh, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
                                         Spacer(Modifier.width(8.dp))
                                         Text("إعادة المحاولة", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                                     }
@@ -664,7 +661,7 @@ fun PlayerScreen(
                                     shape = RoundedCornerShape(8.dp),
                                     contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp)
                                 ) {
-                                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                                    Icon(CupIcons.ArrowForward, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
                                     Spacer(Modifier.width(8.dp))
                                     Text("خروج", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                                 }
@@ -1305,10 +1302,10 @@ fun ProfessionalPlayer(
     }
 
     val aspectRatioIcon = when (resizeMode) {
-        AspectRatioFrameLayout.RESIZE_MODE_FIT -> Icons.Default.Fullscreen
-        AspectRatioFrameLayout.RESIZE_MODE_FILL -> Icons.Default.FullscreenExit
-        AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> Icons.Default.ZoomIn
-        else -> Icons.Default.AspectRatio
+        AspectRatioFrameLayout.RESIZE_MODE_FIT -> CupIcons.Fullscreen
+        AspectRatioFrameLayout.RESIZE_MODE_FILL -> CupIcons.FullscreenExit
+        AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> CupIcons.ZoomIn
+        else -> CupIcons.AspectRatio
     }
 
     val isNearEnd = duration > 0 && (duration - currentPosition) <= 10000 && hasNextEpisode && playbackState != Player.STATE_ENDED
@@ -1487,7 +1484,7 @@ fun ProfessionalPlayer(
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Icon(
-                                imageVector = Icons.Default.FastForward,
+                                imageVector = CupIcons.FastForward,
                                 contentDescription = null,
                                 tint = Color.White,
                                 modifier = Modifier.size(32.dp)
@@ -1531,7 +1528,7 @@ fun ProfessionalPlayer(
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Icon(
-                                imageVector = Icons.Default.FastRewind,
+                                imageVector = CupIcons.FastRewind,
                                 contentDescription = null,
                                 tint = Color.White,
                                 modifier = Modifier.size(32.dp)
@@ -1591,7 +1588,7 @@ fun ProfessionalPlayer(
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(
-                        imageVector = Icons.Default.Replay,
+                        imageVector = CupIcons.Replay,
                         contentDescription = "Replay",
                         tint = Color.White,
                         modifier = Modifier.size(64.dp)
@@ -1627,7 +1624,7 @@ fun ProfessionalPlayer(
                     ) {
                         Text("الحلقة التالية", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                         Spacer(Modifier.width(8.dp))
-                        Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.Black, modifier = Modifier.size(20.dp))
+                        Icon(CupIcons.PlayArrow, contentDescription = null, tint = Color.Black, modifier = Modifier.size(20.dp))
                     }
 
                     Column(horizontalAlignment = Alignment.End) {
@@ -1772,7 +1769,7 @@ fun ProfessionalPlayer(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        imageVector = Icons.Default.LockOpen,
+                        imageVector = CupIcons.LockOpen,
                         contentDescription = "Unlock",
                         tint = PlayerAccentBlue,
                         modifier = Modifier.size(24.dp)
@@ -1930,7 +1927,7 @@ fun BrightnessControl(brightness: Float, onBrightnessChange: (Float) -> Unit) {
         verticalArrangement = Arrangement.Center
     ) {
         Icon(
-            imageVector = Icons.Default.WbSunny,
+            imageVector = CupIcons.WbSunny,
             contentDescription = "Brightness",
             tint = Color.White,
             modifier = Modifier.size(22.dp)
@@ -1985,7 +1982,7 @@ fun PlayerTopBar(title: String, subtitle: String, onBack: () -> Unit) {
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         IconButton(onClick = {}, modifier = Modifier.size(44.dp)) {
-            Icon(Icons.Default.Share, contentDescription = "Share", tint = Color.White, modifier = Modifier.size(24.dp))
+            Icon(CupIcons.Share, contentDescription = "Share", tint = Color.White, modifier = Modifier.size(24.dp))
         }
 
         Column(
@@ -2014,7 +2011,7 @@ fun PlayerTopBar(title: String, subtitle: String, onBack: () -> Unit) {
         }
 
         IconButton(onClick = onBack, modifier = Modifier.size(44.dp)) {
-            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(26.dp))
+            Icon(CupIcons.ArrowForward, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(26.dp))
         }
     }
 }
@@ -2033,7 +2030,7 @@ fun PlayerCenterControls(
         verticalAlignment = Alignment.CenterVertically
     ) {
         CenterControlButton(
-            icon = Icons.Default.Replay10,
+            icon = CupIcons.Replay10,
             contentDescription = "-10s",
             onClick = onSeekBack,
             iconSize = 42.dp,
@@ -2053,7 +2050,7 @@ fun PlayerCenterControls(
             }
         } else {
             CenterControlButton(
-                icon = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                icon = if (isPlaying) CupIcons.Pause else CupIcons.PlayArrow,
                 contentDescription = "Play/Pause",
                 onClick = onTogglePlay,
                 iconSize = 64.dp,
@@ -2063,7 +2060,7 @@ fun PlayerCenterControls(
 
         Spacer(Modifier.width(56.dp))
         CenterControlButton(
-            icon = Icons.Default.Forward10,
+            icon = CupIcons.Forward10,
             contentDescription = "+10s",
             onClick = onSeekForward,
             iconSize = 42.dp,
@@ -2171,14 +2168,14 @@ fun PlayerBottomBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                PlayerRowButton(Icons.Default.Lock, "قفل", onLock)
-                PlayerRowButton(Icons.Default.Settings, "الجودة", onQuality)
-                PlayerRowButton(Icons.AutoMirrored.Filled.VolumeUp, "الصوت", onAudio)
+                PlayerRowButton(CupIcons.Lock, "قفل", onLock)
+                PlayerRowButton(CupIcons.Settings, "الجودة", onQuality)
+                PlayerRowButton(CupIcons.VolumeUp, "الصوت", onAudio)
                 if (hasCaptions) {
-                    PlayerRowButton(Icons.Default.Subtitles, "الترجمة", onSubtitles)
+                    PlayerRowButton(CupIcons.Subtitles, "الترجمة", onSubtitles)
                 }
                 if (hasEpisodes) {
-                    PlayerRowButton(Icons.Default.Tv, "الحلقات", onEpisodes)
+                    PlayerRowButton(CupIcons.Tv, "الحلقات", onEpisodes)
                 }
                 if (hasNextEpisode) {
                     Row(
@@ -2188,7 +2185,7 @@ fun PlayerBottomBar(
                             .padding(horizontal = 8.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Default.SkipNext, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                        Icon(CupIcons.SkipNext, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(
                             text = "التالي: $nextEpisodeName",
@@ -2364,7 +2361,7 @@ fun ServerSelectionDialog(
                                 )
                                 if (isSelected) {
                                     Icon(
-                                        imageVector = Icons.Default.Check,
+                                        imageVector = CupIcons.Check,
                                         contentDescription = null,
                                         tint = PlayerAccentBlue,
                                         modifier = Modifier.size(24.dp)
@@ -2422,7 +2419,7 @@ fun PlayerChoiceDialog(
                                 )
                                 if (isSelected) {
                                     Icon(
-                                        imageVector = Icons.Default.Check,
+                                        imageVector = CupIcons.Check,
                                         contentDescription = null,
                                         tint = PlayerAccentBlue,
                                         modifier = Modifier.size(24.dp)
@@ -2467,7 +2464,7 @@ fun StaticTrackSelectionDialog(title: String, selectedOption: String, onDismiss:
                             modifier = Modifier.weight(1f)
                         )
                         Icon(
-                            imageVector = Icons.Default.Check,
+                            imageVector = CupIcons.Check,
                             contentDescription = null,
                             tint = PlayerAccentBlue,
                             modifier = Modifier.size(24.dp)
@@ -2536,7 +2533,7 @@ fun TrackSelectionDialog(
                                     )
                                     if (isSelected) {
                                         Icon(
-                                            imageVector = Icons.Default.Check,
+                                            imageVector = CupIcons.Check,
                                             contentDescription = null,
                                             tint = PlayerAccentBlue,
                                             modifier = Modifier.size(24.dp)
@@ -2636,7 +2633,7 @@ fun SeasonsAndEpisodesOverlay(
                             .background(Color.White.copy(0.1f))
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Close,
+                            imageVector = CupIcons.Close,
                             contentDescription = "Close",
                             tint = Color.White,
                             modifier = Modifier.size(24.dp)
@@ -2731,7 +2728,7 @@ fun SeasonsAndEpisodesOverlay(
                                     ) {
                                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                                                Icon(CupIcons.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
                                                 Spacer(Modifier.width(4.dp))
                                                 Text(
                                                     text = ep.displayDuration,

@@ -8,10 +8,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
 // تم التعديل هنا إلى MoreVert بدلاً من MoreHoriz
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -30,6 +27,7 @@ import coil.compose.SubcomposeAsyncImage
 import com.cinematixapp.app.data.PlaybackProgress
 import com.cinematixapp.app.ui.theme.CinematixCyan
 import java.util.Locale
+import com.cinematixapp.app.ui.components.CupIcons
 
 @Composable
 fun ContinueWatchingCarousel(
@@ -86,7 +84,7 @@ fun ContinueWatchingCarousel(
             if (isProfileMode) {
                 Spacer(modifier = Modifier.width(4.dp))
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                    imageVector = CupIcons.KeyboardArrowLeft,
                     contentDescription = null,
                     tint = Color.White,
                     modifier = Modifier.size(18.dp)
@@ -274,7 +272,7 @@ fun ContinueWatchingCard(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Default.MoreVert,
+                    imageVector = CupIcons.MoreVert,
                     contentDescription = "Options",
                     tint = Color.White.copy(alpha = 0.7f),
                     modifier = Modifier.size(20.dp)

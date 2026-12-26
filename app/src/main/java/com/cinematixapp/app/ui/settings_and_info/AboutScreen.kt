@@ -14,11 +14,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -43,6 +38,7 @@ import androidx.compose.ui.unit.sp
 import com.cinematixapp.app.R
 import com.cinematixapp.app.ui.theme.CinematixBackground
 import com.cinematixapp.app.ui.theme.CinematixCyan
+import com.cinematixapp.app.ui.components.CupIcons
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -103,7 +99,7 @@ fun AboutScreen(
                                     .background(Color.White.copy(0.1f))
                             ) {
                                 Icon(
-                                    Icons.AutoMirrored.Filled.ArrowBack,
+                                    CupIcons.ArrowBack,
                                     contentDescription = "Back",
                                     tint = Color.White
                                 )
@@ -176,7 +172,7 @@ fun AboutScreen(
                     // Card 2: Action Buttons
                     AboutGlassCard {
                         AboutActionItem(
-                            icon = Icons.Default.Email,
+                            icon = CupIcons.Email,
                             title = "تواصل معنا",
                             onClick = {
                                 try {
@@ -192,7 +188,7 @@ fun AboutScreen(
                             color = Color.White.copy(alpha = 0.05f)
                         )
                         AboutActionItem(
-                            icon = Icons.Default.Star,
+                            icon = CupIcons.Star,
                             title = "تقييم التطبيق",
                             onClick = {
                                 Toast.makeText(context, "قريباً", Toast.LENGTH_SHORT).show()
@@ -268,7 +264,7 @@ fun AboutActionItem(
             modifier = Modifier.weight(1f)
         )
         Icon(
-            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+            imageVector = CupIcons.KeyboardArrowLeft,
             contentDescription = null,
             tint = Color.Gray,
             modifier = Modifier.size(20.dp)

@@ -15,11 +15,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -54,6 +49,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import com.cinematixapp.app.data.WatchlistSync
+import com.cinematixapp.app.ui.components.CupIcons
 
 // أنماط العرض المتاحة في القائمة
 enum class ViewMode { GRID_3, GRID_2, LIST }
@@ -223,7 +219,7 @@ fun MyListScreen(
                                     .background(Color.White.copy(alpha = 0.08f), CircleShape)
                             ) {
                                 Icon(
-                                    Icons.AutoMirrored.Filled.ArrowBack,
+                                    CupIcons.ArrowBack,
                                     contentDescription = "عودة",
                                     tint = Color.White
                                 )
@@ -287,7 +283,7 @@ fun MyListScreen(
                                 trailingIcon = {
                                     if (searchQuery.isNotEmpty()) {
                                         IconButton(onClick = { viewModel.setSearchQuery("") }) {
-                                            Icon(Icons.Default.Clear, contentDescription = null, tint = Color.White.copy(0.6f), modifier = Modifier.size(16.dp))
+                                            Icon(CupIcons.Clear, contentDescription = null, tint = Color.White.copy(0.6f), modifier = Modifier.size(16.dp))
                                         }
                                     }
                                 }
@@ -311,7 +307,7 @@ fun MyListScreen(
                                         .background(if (isSearchActive) Color.White else Color.White.copy(0.08f), CircleShape)
                                 ) {
                                     Icon(
-                                        if (isSearchActive) Icons.Default.Close else Icons.Default.Search,
+                                        if (isSearchActive) CupIcons.Close else CupIcons.Search,
                                         contentDescription = "بحث",
                                         tint = if (isSearchActive) Color.Black else Color.White,
                                         modifier = Modifier.size(18.dp)
@@ -395,9 +391,9 @@ fun ViewModeIconButton(currentMode: ViewMode, onModeChanged: (ViewMode) -> Unit)
         ViewMode.LIST -> ViewMode.GRID_3
     }
     val icon = when (currentMode) {
-        ViewMode.GRID_3 -> Icons.Default.Apps
-        ViewMode.GRID_2 -> Icons.Default.Dashboard
-        ViewMode.LIST -> Icons.AutoMirrored.Filled.List
+        ViewMode.GRID_3 -> CupIcons.Apps
+        ViewMode.GRID_2 -> CupIcons.Dashboard
+        ViewMode.LIST -> CupIcons.List
     }
 
     IconButton(
@@ -558,7 +554,7 @@ fun Grid3Card(content: Content, onClick: () -> Unit, onRemove: () -> Unit, modif
                 onClick = onRemove,
                 modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(26.dp).glassMorphism(CircleShape, baseAlpha = 0.4f)
             ) {
-                Icon(Icons.Default.Close, contentDescription = "حذف", tint = Color.White, modifier = Modifier.size(14.dp))
+                Icon(CupIcons.Close, contentDescription = "حذف", tint = Color.White, modifier = Modifier.size(14.dp))
             }
         }
 
@@ -568,7 +564,7 @@ fun Grid3Card(content: Content, onClick: () -> Unit, onRemove: () -> Unit, modif
             if (ratingStr.isNotEmpty() && ratingStr != "0.0" && ratingStr != "0") {
                 Spacer(modifier = Modifier.height(4.dp))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Icon(Icons.Default.Star, contentDescription = null, tint = Color(0xFFFFD700), modifier = Modifier.size(11.dp))
+                    Icon(CupIcons.Star, contentDescription = null, tint = Color(0xFFFFD700), modifier = Modifier.size(11.dp))
                     Text(ratingStr, color = Color.White.copy(0.7f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 }
             } else Spacer(modifier = Modifier.height(4.dp))
@@ -628,7 +624,7 @@ fun Grid2Card(content: Content, onClick: () -> Unit, onRemove: () -> Unit, modif
                 onClick = onRemove,
                 modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(30.dp).glassMorphism(CircleShape, baseAlpha = 0.4f)
             ) {
-                Icon(Icons.Default.Close, contentDescription = "حذف", tint = Color.White, modifier = Modifier.size(16.dp))
+                Icon(CupIcons.Close, contentDescription = "حذف", tint = Color.White, modifier = Modifier.size(16.dp))
             }
 
             // زر تشغيل سريع في المنتصف
@@ -640,7 +636,7 @@ fun Grid2Card(content: Content, onClick: () -> Unit, onRemove: () -> Unit, modif
                     .background(Color.White.copy(0.15f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Default.PlayArrow, contentDescription = "تشغيل", tint = Color.White, modifier = Modifier.size(26.dp))
+                Icon(CupIcons.PlayArrow, contentDescription = "تشغيل", tint = Color.White, modifier = Modifier.size(26.dp))
             }
 
             if (content.type.isNotEmpty()) {
@@ -659,7 +655,7 @@ fun Grid2Card(content: Content, onClick: () -> Unit, onRemove: () -> Unit, modif
             if (ratingStr.isNotEmpty() && ratingStr != "0.0" && ratingStr != "0") {
                 Spacer(modifier = Modifier.height(4.dp))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Icon(Icons.Default.Star, contentDescription = null, tint = Color(0xFFFFD700), modifier = Modifier.size(13.dp))
+                    Icon(CupIcons.Star, contentDescription = null, tint = Color(0xFFFFD700), modifier = Modifier.size(13.dp))
                     Text(ratingStr, color = Color.White.copy(0.7f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
@@ -741,7 +737,7 @@ fun ListViewCard(content: Content, onClick: () -> Unit, onRemove: () -> Unit, mo
             if (ratingStr.isNotEmpty() && ratingStr != "0.0" && ratingStr != "0") {
                 Spacer(modifier = Modifier.height(4.dp))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Icon(Icons.Default.Star, contentDescription = null, tint = Color(0xFFFFD700), modifier = Modifier.size(12.dp))
+                    Icon(CupIcons.Star, contentDescription = null, tint = Color(0xFFFFD700), modifier = Modifier.size(12.dp))
                     Text(ratingStr, color = Color.White.copy(0.7f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
@@ -752,14 +748,14 @@ fun ListViewCard(content: Content, onClick: () -> Unit, onRemove: () -> Unit, mo
                 modifier = Modifier.size(38.dp).clip(CircleShape).background(Color.White).clickable(onClick = onClick),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Default.PlayArrow, contentDescription = "تشغيل", tint = Color.Black, modifier = Modifier.size(20.dp))
+                Icon(CupIcons.PlayArrow, contentDescription = "تشغيل", tint = Color.Black, modifier = Modifier.size(20.dp))
             }
 
             IconButton(
                 onClick = onRemove,
                 modifier = Modifier.size(36.dp).background(Color.White.copy(0.06f), CircleShape)
             ) {
-                Icon(Icons.Default.Close, contentDescription = "حذف", tint = Color.White.copy(0.7f), modifier = Modifier.size(16.dp))
+                Icon(CupIcons.Close, contentDescription = "حذف", tint = Color.White.copy(0.7f), modifier = Modifier.size(16.dp))
             }
         }
     }
@@ -775,7 +771,7 @@ fun EmptyListState(onExploreClick: () -> Unit) {
             Box(contentAlignment = Alignment.Center) {
                 Box(modifier = Modifier.size(110.dp).background(Color.White.copy(0.03f), CircleShape))
                 Box(modifier = Modifier.size(140.dp).background(Color.White.copy(0.02f), CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = null, modifier = Modifier.size(60.dp), tint = Color.White.copy(0.3f))
+                    Icon(CupIcons.PlaylistAdd, contentDescription = null, modifier = Modifier.size(60.dp), tint = Color.White.copy(0.3f))
                 }
             }
             Spacer(modifier = Modifier.height(28.dp))
@@ -800,7 +796,7 @@ fun EmptyListState(onExploreClick: () -> Unit) {
 fun EmptyFilterState(filterType: String, searchQuery: String) {
     Box(modifier = Modifier.fillMaxSize().padding(top = 60.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(48.dp), tint = Color.White.copy(0.2f))
+            Icon(CupIcons.Search, contentDescription = null, modifier = Modifier.size(48.dp), tint = Color.White.copy(0.2f))
             Spacer(modifier = Modifier.height(16.dp))
             if (searchQuery.isNotEmpty()) {
                 Text("لا توجد نتائج مطابقة لـ \"$searchQuery\"", color = Color.White.copy(0.8f), fontSize = 16.sp, fontWeight = FontWeight.Bold)

@@ -12,12 +12,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -35,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cinematixapp.app.ui.theme.CinematixBackground
 import com.cinematixapp.app.ui.theme.CinematixCyan
+import com.cinematixapp.app.ui.components.CupIcons
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -77,7 +72,7 @@ fun HelpCenterScreen(
                                     .background(Color.White.copy(0.1f))
                             ) {
                                 Icon(
-                                    Icons.AutoMirrored.Filled.ArrowBack,
+                                    CupIcons.ArrowBack,
                                     contentDescription = "Back",
                                     tint = Color.White
                                 )
@@ -181,7 +176,7 @@ fun FaqItem(question: String, answer: String) {
                     modifier = Modifier.weight(1f)
                 )
                 Icon(
-                    imageVector = if (isExpanded) Icons.Default.KeyboardArrowDown else Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                    imageVector = if (isExpanded) CupIcons.KeyboardArrowDown else CupIcons.KeyboardArrowLeft,
                     contentDescription = null,
                     tint = CinematixCyan
                 )
@@ -234,7 +229,7 @@ fun ContactSection() {
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             ContactButton(
-                icon = Icons.Default.Email,
+                icon = CupIcons.Email,
                 text = "مراسلة الدعم",
                 modifier = Modifier.weight(1f),
                 onClick = {
@@ -242,7 +237,7 @@ fun ContactSection() {
                 }
             )
             ContactButton(
-                icon = Icons.Default.Send,
+                icon = CupIcons.Send,
                 text = "تليجرام",
                 modifier = Modifier.weight(1f),
                 onClick = {
