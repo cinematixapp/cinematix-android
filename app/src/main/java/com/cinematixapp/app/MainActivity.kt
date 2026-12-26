@@ -547,7 +547,13 @@ fun CinematixApp(
                     // عبر innerPadding، فلا يغطي بطاقة ولا آخر صف
                     topBar = {
                         if (catalogStale && currentRoute in topLevelRoutes && !staleDismissed) {
-                            StaleCatalogBanner(onDismiss = { staleDismissed = true })
+                            StaleCatalogBanner(
+                                onRetry = {
+                                    staleDismissed = false
+                                    homeViewModel.retryCatalog()
+                                },
+                                onDismiss = { staleDismissed = true }
+                            )
                         }
                     }
                 ) { innerPadding ->
@@ -1477,7 +1483,7 @@ fun SplashVideoPlayer(
  * ويضغط المحتوى عبر innerPadding بدل أن يغطي بطاقة أو آخر صف.
  */
 @Composable
-private fun StaleCatalogBanner(onDismiss: () -> Unit) {
+private fun StaleCatalogBanner(onRetry: () -> Unit, onDismiss: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1493,6 +1499,15 @@ private fun StaleCatalogBanner(onDismiss: () -> Unit) {
             color = Color.White.copy(alpha = 0.9f),
             fontSize = 12.sp,
             modifier = Modifier.weight(1f)
+        )
+        Text(
+            text = "إعادة المحاولة",
+            color = CinematixCyan,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier
+                .clickable { onRetry() }
+                .padding(start = 12.dp, top = 4.dp, bottom = 4.dp)
         )
         Text(
             text = "إخفاء",

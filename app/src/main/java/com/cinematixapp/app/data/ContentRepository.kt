@@ -1,8 +1,8 @@
 package com.cinematixapp.app.data
 
+import com.cinematixapp.app.data.local.HomeCatalogCache
 import com.cinematixapp.app.data.remote.SupabaseClient
 import com.cinematixapp.app.utils.SearchUtils
-import com.google.firebase.firestore.AggregateSource
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.QuerySnapshot
 import com.google.firebase.firestore.FieldPath
@@ -36,6 +36,17 @@ import org.json.JSONObject
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class ContentRepository private constructor() {
+
+    /**
+     * الكتالوج محفوظاً على الجهاز: **بديل عند فشل الطلب، لا أول إطار**.
+     * الترتيب المطلوب: يُطلب الكتالوج كله من الشبكة أولاً، ويُعرض مؤشر قصير
+     * أثناء الطلب، وإن فشل الطلب عُرضت هذه النسخة مع تنبيه بأن المحتوى لم
+     * يُحدَّث. لا تُعرض نسخة قديمة قبل المحاولة.
+     */
+    private var catalogCache: HomeCatalogCache? = null
+
+    @Volatile
+    private var cachedCatalog: List<Content>? = null
     companion object {
         @Volatile
         private var instance: ContentRepository? = null
@@ -134,7 +145,7 @@ class ContentRepository private constructor() {
     suspend fun fetchPinnedDocumentFromServer(): PinnedDocument? {
         return try {
             firestore.collection("settings").document("pinned")
-                .get(Source.SERVER).await()
+                .get(Source.DEFAULT).await()
                 .toObject(PinnedDocument::class.java)
         } catch (e: Exception) {
             android.util.Log.e("ContentRepository", "Pinned document fetch failed: ${e.message}")
@@ -146,7 +157,7 @@ class ContentRepository private constructor() {
     suspend fun fetchTop10DocumentFromServer(): Top10Document? {
         return try {
             firestore.collection("settings").document("site")
-                .get(Source.SERVER).await()
+                .get(Source.DEFAULT).await()
                 .toObject(Top10Document::class.java)
         } catch (e: Exception) {
             android.util.Log.e("ContentRepository", "Top10 document fetch failed: ${e.message}")
@@ -161,7 +172,7 @@ class ContentRepository private constructor() {
         return try {
             val snapshot = firestore.collection("home_sections")
                 .whereEqualTo("pageLocation", pageLocation)
-                .get(Source.SERVER)
+                .get(Source.DEFAULT)
                 .await()
             snapshot.documents.mapNotNull { doc ->
                 try {
@@ -286,16 +297,10 @@ class ContentRepository private constructor() {
      * فبلا شبكة نبقى على القرار المحفوظ من تشغيل سابق.
      */
     private suspend fun refreshCatalogWindow() {
-        val total: Long? = withTimeoutOrNull(2500) {
-            try {
-                firestore.collection("content").count().get(AggregateSource.SERVER).await().count
-                    .also { contentCountEstimate = it }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                null
-            }
-        }
+        // لا عدّ من الخادم في مسار الرسم: العدّ رحلة كاملة على كل إقلاع مقابل
+        // رقم واحد. الرقم يأتي من `_meta` إن وُجد، وإلا يبقى القرار المحفوظ
+        // من تشغيل سابق كما هو
+        val total: Long? = contentCountEstimate.takeIf { it > 0 }
         if (total == null) {
             android.util.Log.w(
                 "ContentRepository",
@@ -323,11 +328,12 @@ class ContentRepository private constructor() {
     }
 
     /**
-     * أول رسم للشاشة يقرأ الكتالوج من مخزن Firestore المحلي على القرص،
-     * بلا أي طلب شبكة. تحديث الشبكة يأتي بعد ذلك من المستمع نفسه.
+     * يملأ نسخة الطوارئ من مخزن Firestore المحلي على القرص — بلا أي طلب
+     * شبكة وبلا رسم. لا يُعرض شيء من هنا: الترتيب المطلوب أن يُطلب الكتالوج
+     * من الشبكة أولاً، ولا تظهر نسخة قديمة قبل المحاولة.
      */
     private suspend fun seedCatalogFromDisk() {
-        if (_catalog.value != null) return
+        if (cachedCatalog?.isNotEmpty() == true) return
 
         // 1) كاش الكروت: هو نفسه ما سيقرأه المستمع، فلا يظهر ما لن يبقى.
         //    لا نزرع منه إلا إذا اجتاز نفس فحص _meta (بلا شرط الحداثة)
@@ -338,13 +344,10 @@ class ContentRepository private constructor() {
                     val seeded = evaluateCards(cardsSnap, requireFresh = false)
                     if (seeded != null) {
                         catalogMode = CatalogMode.CARDS
-                        val written = _catalog.compareAndSet(
-                            null,
-                            DataWithMetadata(seeded, true)
-                        )
+                        cachedCatalog = seeded
                         android.util.Log.d(
                             "ContentRepository",
-                            "Catalog seeded from cards: ${seeded.size} items (applied=$written)"
+                            "Fallback catalog read from the Firestore disk cache: ${seeded.size} items"
                         )
                         return
                     }
@@ -366,12 +369,11 @@ class ContentRepository private constructor() {
                     contentMemoryCache[doc.id] = this
                 }
             }
-            if (list.isNotEmpty()) {
-                // لا نكتب فوق لقطة حية وصلت أثناء القراءة من القرص
-                val written = _catalog.compareAndSet(null, DataWithMetadata(list, true))
+            if (list.isNotEmpty() && cachedCatalog.isNullOrEmpty()) {
+                cachedCatalog = list
                 android.util.Log.d(
                     "ContentRepository",
-                    "Catalog seeded from disk: ${list.size} items (applied=$written)"
+                    "Fallback catalog read from disk: ${list.size} items"
                 )
             }
         } catch (e: Exception) {
@@ -403,7 +405,7 @@ class ContentRepository private constructor() {
                     _catalogStale.value = true
                     // ونفس سلوكه أيضاً: لا نترك الشاشات على دوّار بلا نهاية
                     if (_catalog.value == null) {
-                        _catalog.value = DataWithMetadata(emptyList(), false)
+                        _catalog.value = DataWithMetadata(cachedCatalog ?: emptyList(), cachedCatalog != null)
                     }
                     return@addSnapshotListener
                 }
@@ -411,7 +413,10 @@ class ContentRepository private constructor() {
                 if (catalogMode == CatalogMode.LEGACY) return@addSnapshotListener
 
                 val fromCache = snapshot.metadata.isFromCache
-                // لقطة الكاش تُعرض كأول إطار؛ القرار النهائي من الخادم وحده
+                // لا إطار من الكاش قبل محاولة الشبكة: المطلوب أن تُعرض النسخة
+                // الحديثة أولاً، والقديمة لا تظهر إلا عند فشل الطلب (بعد
+                // مهلة المراقب) ومعلَّمة بأنها لم تُحدَّث
+                if (fromCache) return@addSnapshotListener
                 val cards = evaluateCards(snapshot, requireFresh = !fromCache)
                 if (cards == null) {
                     if (!fromCache) {
@@ -430,6 +435,7 @@ class ContentRepository private constructor() {
                 if (_catalogStale.value) _catalogStale.value = false
                 markHadSnapshot()
                 _catalog.value = DataWithMetadata(cards, fromCache)
+                rememberCatalog(cards)
             }
         } catch (e: Exception) {
             android.util.Log.e("ContentRepository", "Cards listener attach failed: ${e.message}")
@@ -483,6 +489,8 @@ class ContentRepository private constructor() {
                         return@addSnapshotListener
                     }
                     if (snapshot == null) return@addSnapshotListener
+                    // كما في مسار الكروت: لا رسم من الكاش قبل رد الخادم
+                    if (snapshot.metadata.isFromCache) return@addSnapshotListener
                     catalogSnapshots++
                     if (_catalogStale.value) _catalogStale.value = false
                     markHadSnapshot()
@@ -498,6 +506,7 @@ class ContentRepository private constructor() {
                         }
                     }
                     _catalog.value = DataWithMetadata(list, snapshot.metadata.isFromCache)
+                    rememberCatalog(list)
                 }
             } catch (e: Exception) {
                 android.util.Log.e("ContentRepository", "Catalog listener attach failed: ${e.message}")
@@ -547,9 +556,10 @@ class ContentRepository private constructor() {
                 if (!metaDoc.exists()) return@withTimeoutOrNull
                 val meta = parseCardsMeta(metaDoc)
 
-                val total = firestore.collection(CARDS_COLLECTION)
-                    .count().get(AggregateSource.SERVER).await().count
-                val cardsInSnapshot = (total - 1).toInt() // ناقص _meta
+                // العدد من `_meta` لا من عدّاد: `_meta` تحمله أصلاً، والعدّ
+                // رحلة خادم كاملة على كل إقلاع. والتطابق الفعلي يتحقق منه
+                // evaluateCards حين يقرأ المجموعة كلها
+                val cardsInSnapshot = meta.cardCount
 
                 // لا نرقّي إلى الكروت إلا بشرط أقسى من شرط المستمع، وإلا دار
                 // الاثنان: الفحص يمر، المستمع يرفض، رجوع، ثم الفحص مرة أخرى
@@ -559,30 +569,13 @@ class ContentRepository private constructor() {
                 // وثيقة لا تحمل الحقل أصلاً، وهي بالضبط حالة باكفيل نصف مكتوب.
                 // وwhereEqualTo لا يطابق إلا وثيقة فيها الحقل، فالعدّ يكشف
                 // الغائب والخاطئ والمختلط بتجميعة واحدة
-                val withVersion = firestore.collection(CARDS_COLLECTION)
-                    .whereEqualTo("v", ContentCard.PROJECTION_VERSION)
-                    .count().get(AggregateSource.SERVER).await().count
-                if (withVersion.toInt() < cardsInSnapshot) {
-                    android.util.Log.d(
-                        "ContentRepository",
-                        "Cards probe refused: ${cardsInSnapshot - withVersion.toInt()} cards " +
-                            "without v = ${ContentCard.PROJECTION_VERSION}"
-                    )
+                if (cardsInSnapshot <= 0) {
+                    android.util.Log.d("ContentRepository", "Cards probe: _meta has no cardCount")
                     return@withTimeoutOrNull
                 }
 
                 // العدد المتوقع: من _meta، وإلا تجميعة content، وإلا نحسبها الآن
-                if (meta.contentCount <= 0 && contentCountEstimate <= 0) {
-                    try {
-                        contentCountEstimate = firestore.collection("content")
-                            .count().get(AggregateSource.SERVER).await().count
-                    } catch (e: Exception) {
-                        android.util.Log.w(
-                            "ContentRepository",
-                            "Probe could not count content: ${e.message}"
-                        )
-                    }
-                }
+                if (meta.contentCount > 0) contentCountEstimate = meta.contentCount.toLong()
 
                 val problem = cardsGateProblem(meta, cardsInSnapshot, requireFresh = true)
                 if (problem != null) {
@@ -677,6 +670,13 @@ class ContentRepository private constructor() {
         return cards.map { it.toContent() }
     }
 
+    /** يحفظ الكتالوج على الجهاز بعد نجاح الطلب، ويجعله نسخة الطوارئ. */
+    private fun rememberCatalog(items: List<Content>) {
+        if (items.isEmpty()) return
+        cachedCatalog = items
+        repositoryScope.launch { catalogCache?.write(items) }
+    }
+
     private fun markHadSnapshot() {
         if (catalogPrefs?.getBoolean(KEY_HAD_SNAPSHOT, false) != true) {
             catalogPrefs?.edit()?.putBoolean(KEY_HAD_SNAPSHOT, true)?.apply()
@@ -695,14 +695,34 @@ class ContentRepository private constructor() {
         if (catalogPrefs?.getBoolean(KEY_HAD_SNAPSHOT, false) == true) return
         catalogRetried = true
         repositoryScope.launch {
-            delay(12000)
+            // مؤشر قصير لا دوّار بلا نهاية: بعد ست ثوانٍ تُعرض نسخة الجهاز
+            // إن وُجدت، ويُقال صراحةً إن المحتوى لم يُحدَّث
+            delay(6000)
             if (catalogSnapshots > 0) return@launch
             _catalogStale.value = true
+            if (_catalog.value == null) {
+                val fallback = cachedCatalog
+                _catalog.value = DataWithMetadata(fallback ?: emptyList(), fallback != null)
+            }
             android.util.Log.w(
                 "ContentRepository",
-                "No catalog snapshot yet on a fresh install; showing the stale banner"
+                "No catalog snapshot within 6s; showing ${if (cachedCatalog != null) "the device copy" else "an empty catalog"}"
             )
         }
+    }
+
+    /**
+     * إعادة محاولة يدوية من شريط «تعذّر تحديث المحتوى»: يفصل المستمع ويعيد
+     * ربطه، ويعيد تسليح المراقب. المحتوى المعروض لا يُمسح، فإن فشلت المحاولة
+     * بقي ما يراه المستخدم ولم تتحول الشاشة إلى فراغ.
+     */
+    fun retryCatalog() {
+        catalogRetried = false
+        synchronized(this) {
+            catalogListener?.remove()
+            catalogListener = null
+        }
+        ensureCatalogListener()
     }
 
     /** الحالة المشتركة للكتالوج. أول قراءة تبدأ المستمع مرة واحدة فقط. */
@@ -720,6 +740,9 @@ class ContentRepository private constructor() {
     fun warmUp(context: android.content.Context) {
         catalogPrefs = context.applicationContext
             .getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE)
+        // نسخة الجهاز تُقرأ للطوارئ فقط: لا تُعرض قبل محاولة الشبكة
+        catalogCache = HomeCatalogCache(context.applicationContext)
+        cachedCatalog = catalogCache?.read()?.items
         catalogWindowed = catalogPrefs?.getBoolean(KEY_WINDOWED, false) ?: false
 
         // القرار مرة واحدة لكل إطلاق: علم الإعدادات أولاً، ثم قرار الجلسة السابقة.

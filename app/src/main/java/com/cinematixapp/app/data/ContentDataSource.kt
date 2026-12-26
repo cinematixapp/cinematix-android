@@ -171,6 +171,9 @@ interface ContentDataSource {
      */
     fun catalogStaleFlow(): StateFlow<Boolean>
 
+    /** إعادة محاولة جلب الكتالوج بعد فشل، من غير مسح ما هو معروض. */
+    fun retryCatalog()
+
     /**
      * يعيد null فقط عندما لا تكون وثيقة المستخدم موجودة.
      * فشل القراءة (صلاحيات، نوع حقل، شبكة) يُرمى كما هو ولا يُترجم إلى null،

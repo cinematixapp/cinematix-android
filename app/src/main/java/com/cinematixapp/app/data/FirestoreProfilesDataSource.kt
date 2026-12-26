@@ -36,8 +36,12 @@ class FirestoreProfilesDataSource(
                 birthMonth = document.getString("birthMonth") ?: "",
                 isKids = document.getBoolean("isKids") ?: false,
                 ageRange = document.getString("ageRange") ?: "",
-                seriesGenres = document.getStringList("seriesGenres") ?: emptyList(),
-                filmGenres = document.getStringList("filmGenres") ?: emptyList(),
+                // DocumentSnapshot في أندرويد لا يعرف getStringList (تلك في
+                // JS وAdmin SDK)؛ تُقرأ القائمة كما تُقرأ بقية الحقول المرنة
+                seriesGenres = (document.get("seriesGenres") as? List<*>)
+                    ?.filterIsInstance<String>() ?: emptyList(),
+                filmGenres = (document.get("filmGenres") as? List<*>)
+                    ?.filterIsInstance<String>() ?: emptyList(),
                 createdAt = (document.get("createdAt") as? Timestamp)?.toDate()?.time ?: 0L
             )
         }.sortedBy { it.createdAt }

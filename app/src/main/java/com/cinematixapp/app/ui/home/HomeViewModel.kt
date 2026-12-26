@@ -275,6 +275,9 @@ class HomeViewModel : ViewModel() {
     /** كتالوج من القرص بلا مستمع حي: تعرضه الواجهة كتنبيه */
     val catalogStale: StateFlow<Boolean> = repository.catalogStaleFlow()
 
+    /** إعادة المحاولة من شريط «تعذّر تحديث المحتوى». */
+    fun retryCatalog() = repository.retryCatalog()
+
     private val _isOffline = MutableStateFlow(false)
     val isOffline: StateFlow<Boolean> = _isOffline.asStateFlow()
 
