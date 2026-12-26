@@ -85,7 +85,6 @@ fun AccountScreen(
     val userName by viewModel.userName.collectAsState()
     val userAvatar by viewModel.userAvatar.collectAsState()
     val isInitialLoading by viewModel.isInitialLoading.collectAsState()
-    val selectedTab by viewModel.selectedTab.collectAsState()
     val setupCompleted by viewModel.setupCompleted.collectAsState()
 
     // حساب Firebase هو مصدر الحالة الحقيقية، لا ملف الضيف المحلي.
@@ -94,9 +93,13 @@ fun AccountScreen(
     var accountEmail by remember {
         mutableStateOf(auth.currentUser?.let { it.email ?: it.displayName })
     }
+    // التأكيد من Firebase وحدها، والغياب ليس تأكيداً: `?: true` كان يجعل
+    // الزائر وحساباً بلا بريد «مؤكَّدين»، فتُعرض شارة تأكيد على حساب غير مؤكَّد
+    var emailVerified by remember { mutableStateOf(auth.currentUser?.isEmailVerified == true) }
     DisposableEffect(Unit) {
         val listener = com.google.firebase.auth.FirebaseAuth.AuthStateListener { firebaseAuth ->
             accountEmail = firebaseAuth.currentUser?.let { it.email ?: it.displayName }
+            emailVerified = firebaseAuth.currentUser?.isEmailVerified == true
         }
         auth.addAuthStateListener(listener)
         onDispose { auth.removeAuthStateListener(listener) }
@@ -126,10 +129,6 @@ fun AccountScreen(
         activeProfile = ProfileRepository.getInstance()
             .activeProfile(PreferencesManager.getInstance(context))
         profilesLoaded = true
-    }
-
-    val emailVerified = remember(accountEmail) {
-        auth.currentUser?.isEmailVerified ?: true
     }
 
     var showAvatarSheet by remember { mutableStateOf(false) }
@@ -278,17 +277,29 @@ fun AccountScreen(
                         }
                     }
                     
+                    // الشارة تعني «بريد مؤكَّد» لا «صورة قابلة للتعديل». كانت
+                    // دائرة سماوية دائمة بينما سطر البريد يقول إنه غير مؤكَّد،
+                    // فصار الشكلان يقولان الشيء نفسه: التأكيد من Firebase
+                    val badgeVerified = accountEmail != null && emailVerified
                     Box(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .offset(x = (-5).dp, y = (-5).dp)
                             .zIndex(1f)
                             .size(32.dp)
-                            .background(CinematixCyan, CircleShape)
+                            .background(
+                                if (badgeVerified) CinematixCyan else Color.White.copy(alpha = 0.18f),
+                                CircleShape
+                            )
                             .border(2.dp, Color(0xFF111827), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Default.Edit, contentDescription = null, tint = Color.Black, modifier = Modifier.size(16.dp))
+                        Icon(
+                            imageVector = if (badgeVerified) Icons.Default.Check else Icons.Default.Edit,
+                            contentDescription = if (badgeVerified) "البريد مؤكَّد" else "تعديل الصورة",
+                            tint = if (badgeVerified) Color.Black else Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
                     }
                 }
 
@@ -321,61 +332,38 @@ fun AccountScreen(
 
                 Spacer(modifier = Modifier.height(32.dp))
 
-                // Tabs Container
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .height(52.dp)
-                        .glassMorphism(RoundedCornerShape(16.dp), baseAlpha = 0.1f)
-                        .padding(4.dp)
-                ) {
-                    TabItem(
-                        title = "الملف الشخصي",
-                        isSelected = selectedTab == 0,
-                        modifier = Modifier.weight(1f),
-                        onClick = { viewModel.setSelectedTab(0) }
-                    )
-                    TabItem(
-                        title = "إعدادات الحساب",
-                        isSelected = selectedTab == 1,
-                        modifier = Modifier.weight(1f),
-                        onClick = { viewModel.setSelectedTab(1) }
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // Content
-                if (selectedTab == 1) {
-                    AccountSettingsContent(
-                        email = accountEmail,
-                        emailVerified = emailVerified,
-                        activeProfile = activeProfile,
-                        onNavigate = onNavigate,
-                        onSignIn = { onNavigate("login") },
-                        onSignOut = { authViewModel.logoutUser(context) },
-                        onVerify = { authViewModel.sendVerificationEmail() }
-                    )
-                } else {
-                    ProfileTabContent(
-                        onNavigate = onNavigate,
-                        myList = myList,
-                        watchHistory = watchHistory,
-                        onPlayClick = onPlayClick,
-                        onMoreInfoClick = { progress ->
-                            val targetId = if (progress.type == "episode" || progress.seriesId != null) progress.seriesId ?: progress.contentId else progress.contentId
-                            viewModel.fetchContentById(context, targetId) { content ->
-                                if (content != null) {
-                                    selectedContentForSheet = content
-                                    val seasonNumber = FormatUtils.extractSeasonNumber(progress.episodeInfo)
-                                    selectedSeasonForSheet = content.seasons.find { it.safeSeasonNumber == seasonNumber }
-                                    showMoreInfoSheet = true
-                                }
+                // شاشة واحدة بلا تبويبات: الاسم والشيفرون أعلى الشاشة هو
+                // المدخل الوحيد إلى إدارة الملف وتبديله، وأسفله أقسام الحساب
+                // وفيها الصفوف الثلاثة: المسجَّل، والملف، وحالة البريد
+                ProfileTabContent(
+                    onNavigate = onNavigate,
+                    myList = myList,
+                    watchHistory = watchHistory,
+                    onPlayClick = onPlayClick,
+                    onMoreInfoClick = { progress ->
+                        val targetId = if (progress.type == "episode" || progress.seriesId != null) progress.seriesId ?: progress.contentId else progress.contentId
+                        viewModel.fetchContentById(context, targetId) { content ->
+                            if (content != null) {
+                                selectedContentForSheet = content
+                                val seasonNumber = FormatUtils.extractSeasonNumber(progress.episodeInfo)
+                                selectedSeasonForSheet = content.seasons.find { it.safeSeasonNumber == seasonNumber }
+                                showMoreInfoSheet = true
                             }
                         }
-                    )
-                }
+                    }
+                )
+
+                Spacer(modifier = Modifier.height(24.dp))
+
+                AccountSettingsContent(
+                    email = accountEmail,
+                    emailVerified = emailVerified,
+                    activeProfile = activeProfile,
+                    onNavigate = onNavigate,
+                    onSignIn = { onNavigate("login") },
+                    onSignOut = { authViewModel.logoutUser(context) },
+                    onVerify = { authViewModel.sendVerificationEmail() }
+                )
 
                 Spacer(modifier = Modifier.height(140.dp))
             }
@@ -1149,28 +1137,30 @@ fun AccountSettingsContent(
     onVerify: () -> Unit
 ) {
     Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-        // حالة الحساب هنا لا في تبويب الملف: من المسجَّل الآن، وأي ملف نشط،
-        // وحالة تأكيد البريد
-        AccountSessionCard(
-            email = email,
-            onSignIn = onSignIn,
-            onSignOut = onSignOut
-        )
+        val showVerify = email != null && !emailVerified
 
-        activeProfile?.let { profile ->
-            ProfileSwitchRow(
-                name = profile.name,
-                isKids = profile.isKids,
-                onClick = { onNavigate("profiles") }
+        // الصفوف الثلاثة داخل مجموعة زجاجية واحدة بدل أسطح مسطّحة منفصلة:
+        // من المسجَّل الآن، وأي ملف نشط، وحالة تأكيد البريد. كل صف يفعل ما
+        // كان يفعله بالضبط، وتغيّر مكانه وشكله فقط
+        SettingsGroup(title = "حسابك") {
+            AccountSessionRow(
+                email = email,
+                onSignIn = onSignIn,
+                onSignOut = onSignOut
             )
+            activeProfile?.let { profile ->
+                HorizontalDivider(color = ShahidDividerColor, thickness = 0.5.dp, modifier = Modifier.padding(start = 56.dp))
+                ProfileSwitchRow(
+                    name = profile.name,
+                    isKids = profile.isKids,
+                    onClick = { onNavigate("profiles") }
+                )
+            }
+            if (showVerify) {
+                HorizontalDivider(color = ShahidDividerColor, thickness = 0.5.dp, modifier = Modifier.padding(start = 56.dp))
+                AccountEmailNoticeRow(onVerify = onVerify)
+            }
         }
-
-        AccountNoticeRow(
-            showCompleteSetup = false,
-            showVerify = email != null && !emailVerified,
-            onCompleteSetup = {},
-            onVerify = onVerify
-        )
 
         Spacer(modifier = Modifier.height(16.dp))
         SettingsGroup(title = "إدارة الحساب") {
@@ -1202,19 +1192,6 @@ fun AccountSettingsContent(
 }
 
 @Composable
-fun TabItem(title: String, isSelected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Box(
-        modifier = modifier
-            .fillMaxHeight()
-            .then(if (isSelected) Modifier.glassMorphism(RoundedCornerShape(12.dp), baseAlpha = 0.3f) else Modifier.clip(RoundedCornerShape(12.dp)))
-            .clickable { onClick() },
-        contentAlignment = Alignment.Center
-    ) {
-        Text(text = title, color = if (isSelected) Color.White else Color.White.copy(alpha = 0.6f), fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium, fontSize = 14.sp)
-    }
-}
-
-@Composable
 fun SettingsGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(text = title, color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(bottom = 12.dp, start = 4.dp))
@@ -1235,11 +1212,12 @@ fun SettingItemRow(icon: ImageVector, title: String, onClick: () -> Unit) {
 }
 
 /**
- * سطر الحساب في أعلى الملف الشخصي: من هو المسجَّل الآن، أو مدخل إلى الدخول.
- * التطبيق كان يعرض ملف الضيف فقط ولا يذكر حساب Firebase إطلاقاً.
+ * صف «من المسجَّل الآن» داخل مجموعة الحساب. الشكل صار شكل صفوف الإعدادات
+ * نفسها (24dp أيقونة، 16dp فراغ، 15sp عنوان) بعد أن كان سطحاً مسطّحاً وحده.
+ * الفعل لم يتغيّر: زر واحد يفتح الدخول أو يخرج.
  */
 @Composable
-private fun AccountSessionCard(
+private fun AccountSessionRow(
     email: String?,
     onSignIn: () -> Unit,
     onSignOut: () -> Unit
@@ -1247,25 +1225,22 @@ private fun AccountSessionCard(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color.White.copy(alpha = 0.06f))
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(vertical = 14.dp, horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
             imageVector = Icons.Default.AccountCircle,
             contentDescription = null,
             tint = CinematixCyan,
-            modifier = Modifier.size(22.dp)
+            modifier = Modifier.size(24.dp)
         )
-        Spacer(modifier = Modifier.width(10.dp))
+        Spacer(modifier = Modifier.width(16.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = if (email == null) "لم تسجّل الدخول" else "مسجَّل الدخول",
-                color = Color.White,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold
+                color = Color.White.copy(alpha = 0.95f),
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium
             )
             Text(
                 text = email ?: "سجّل الدخول لتصلك قائمتك على كل أجهزتك",
@@ -1291,26 +1266,23 @@ private fun ProfileSwitchRow(name: String, isKids: Boolean, onClick: () -> Unit)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 4.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color.White.copy(alpha = 0.04f))
             .clickable { onClick() }
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(vertical = 14.dp, horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
             imageVector = Icons.Default.SwitchAccount,
             contentDescription = null,
             tint = CinematixCyan,
-            modifier = Modifier.size(20.dp)
+            modifier = Modifier.size(24.dp)
         )
-        Spacer(modifier = Modifier.width(10.dp))
+        Spacer(modifier = Modifier.width(16.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = name,
-                color = Color.White,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
+                color = Color.White.copy(alpha = 0.95f),
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -1323,9 +1295,47 @@ private fun ProfileSwitchRow(name: String, isKids: Boolean, onClick: () -> Unit)
         Icon(
             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
             contentDescription = null,
-            tint = Color.White.copy(alpha = 0.7f),
-            modifier = Modifier.size(18.dp)
+            tint = Color.White.copy(alpha = 0.5f),
+            modifier = Modifier.size(20.dp)
         )
+    }
+}
+
+/**
+ * صف «بريدك غير مؤكَّد» داخل مجموعة الحساب: الحالة نفسها والزر نفسه
+ * (إعادة إرسال رابط التأكيد)، والشكل صار شكل بقية الصفوف.
+ */
+@Composable
+private fun AccountEmailNoticeRow(onVerify: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 14.dp, horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = Icons.Default.Info,
+            contentDescription = null,
+            tint = CinematixYellow,
+            modifier = Modifier.size(24.dp)
+        )
+        Spacer(modifier = Modifier.width(16.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "بريدك غير مؤكَّد",
+                color = Color.White.copy(alpha = 0.95f),
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium
+            )
+            Text(
+                text = "أرسلنا رابطاً عند التسجيل، ويمكن إرساله مرة أخرى",
+                color = Color.White.copy(alpha = 0.6f),
+                fontSize = 12.sp
+            )
+        }
+        TextButton(onClick = onVerify) {
+            Text(text = "أرسل", color = CinematixCyan, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        }
     }
 }
 

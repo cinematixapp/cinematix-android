@@ -22,6 +22,9 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -535,36 +538,7 @@ class ContentRepository private constructor() {
             return null
         }
 
-        val raw = snapshot.get("cards") as? List<*> ?: return null
-        val cards = raw.mapNotNull { entry ->
-            val map = entry as? Map<*, *> ?: return@mapNotNull null
-            @Suppress("UNCHECKED_CAST")
-            val data = map as Map<String, Any?>
-            try {
-                ContentCard.fromData((data["id"] as? String).orEmpty(), data)
-            } catch (e: Exception) {
-                null
-            }
-        }
-        if (cards.isEmpty()) return null
-        if (cards.any { it.v != ContentCard.PROJECTION_VERSION }) {
-            android.util.Log.d("ContentRepository", "Home payload carries a card of an unknown version")
-            return null
-        }
-        // العدد المعلن شرط لا معلومة: بطاقة تالفة في المنتصف تُسقطها mapNotNull
-        // فتبقى حمولة تُقرأ بلا خطأ وتعرض كتالوجاً ناقصاً بصمت. غياب العدد
-        // نفسه رفض، لأن الكاتب يضعه دائماً ولا نثق أنه فعل
-        val declared = (snapshot.get("cardCount") as? Number)?.toInt() ?: -1
-        if (declared != cards.size) {
-            android.util.Log.d(
-                "ContentRepository",
-                "Home payload rejected: cardCount $declared vs ${cards.size} present"
-            )
-            return null
-        }
-
-        // عمر الحمولة: تُبنى عند حفظ في لوحة الإدارة، فقد تبقى أسابيع. حمولة
-        // أقدم من نافذة الكروت نفسها تُرفض ليعمل مسار المجموعة وبوّابته
+        // العمر قبل الأجزاء: حمولة قديمة لا تستحق قراءة أجزائها
         val builtAt = snapshot.getTimestamp("builtAt")?.toDate()?.time ?: 0L
         if (builtAt <= 0L) {
             android.util.Log.d("ContentRepository", "Home payload rejected: no builtAt")
@@ -578,7 +552,124 @@ class ContentRepository private constructor() {
             )
             return null
         }
+
+        // شكلان: مستند واحد يحمل cards، أو فهرس يحمل parts وأجزاءه في
+        // app_status/home_payload_p0..pN
+        val single = snapshot.get("cards") as? List<*>
+        val cards: List<ContentCard> = if (single != null) {
+            parsePayloadCards(single) ?: return null
+        } else {
+            readPayloadParts(snapshot) ?: return null
+        }
+        if (cards.isEmpty()) return null
+        if (cards.any { it.v != ContentCard.PROJECTION_VERSION }) {
+            android.util.Log.d("ContentRepository", "Home payload carries a card of an unknown version")
+            return null
+        }
+        // العدد المعلن شرط لا معلومة: عنصر تالف في المنتصف يُسقط البطاقة، فتبقى
+        // حمولة تُقرأ بلا خطأ وتعرض كتالوجاً ناقصاً بصمت
+        val declared = (snapshot.get("cardCount") as? Number)?.toInt() ?: -1
+        if (declared != cards.size) {
+            android.util.Log.d(
+                "ContentRepository",
+                "Home payload rejected: cardCount $declared vs ${cards.size} present"
+            )
+            return null
+        }
         return HomePayload(cards.map { it.toContent() }, builtAt)
+    }
+
+    /**
+     * بطاقات مصفوفة واحدة — من المستند الواحد أو من أحد الأجزاء.
+     * عنصر تالف واحد يُسقط المصفوفة كلها: الحمولة لا تُعرض ناقصة.
+     */
+    private fun parsePayloadCards(raw: List<*>): List<ContentCard>? {
+        if (raw.isEmpty()) return null
+        val cards = raw.mapNotNull { entry ->
+            val map = entry as? Map<*, *> ?: return@mapNotNull null
+            @Suppress("UNCHECKED_CAST")
+            val data = map as Map<String, Any?>
+            try {
+                ContentCard.fromData((data["id"] as? String).orEmpty(), data)
+            } catch (e: Exception) {
+                null
+            }
+        }
+        return if (cards.size == raw.size) cards else null
+    }
+
+    /**
+     * الحمولة المجزأة: الفهرس صغير ويحمل cardCount وpartCount وقائمة parts،
+     * والبطاقات في أجزاء منفصلة تحت سقف مستند واحد.
+     *
+     * تُقرأ الأجزاء كلها معاً لا واحدة بعد أخرى، وتُجمَّع بالترتيب الذي تعطيه
+     * القائمة. وغياب جزء واحد أو فشل قراءته يُسقط الحمولة كلها: حمولة ناقصة
+     * أسوأ من المجموعة، لأنها تبدو كتالوجاً كاملاً.
+     */
+    private suspend fun readPayloadParts(index: DocumentSnapshot): List<ContentCard>? {
+        val partCount = (index.get("partCount") as? Number)?.toInt() ?: -1
+        val parts = index.get("parts") as? List<*> ?: return null
+        if (partCount <= 0 || parts.size != partCount) {
+            android.util.Log.d(
+                "ContentRepository",
+                "Payload rejected: partCount $partCount vs ${parts.size} parts"
+            )
+            return null
+        }
+        val ids = parts.mapIndexed { position, value ->
+            when (value) {
+                // الاسم قد يصل كاملاً أو لاحقة فقط: «p0» تعني home_payload_p0
+                is String -> {
+                    val name = value.trim()
+                    when {
+                        name.isEmpty() -> "${HOME_PAYLOAD_DOC}_p$position"
+                        name.startsWith(HOME_PAYLOAD_DOC) -> name
+                        else -> "${HOME_PAYLOAD_DOC}_$name"
+                    }
+                }
+                is Number -> "${HOME_PAYLOAD_DOC}_p${value.toInt()}"
+                else -> "${HOME_PAYLOAD_DOC}_p$position"
+            }
+        }
+        val collection = firestore.collection(HOME_PAYLOAD_COLLECTION)
+        val docs = coroutineScope {
+            ids.map { id ->
+                async {
+                    try {
+                        withTimeoutOrNull(PAYLOAD_READ_TIMEOUT_MS) {
+                            collection.document(id).get(Source.SERVER).await()
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        android.util.Log.d(
+                            "ContentRepository",
+                            "Payload part $id unreadable: ${e.message}"
+                        )
+                        null
+                    }
+                }
+            }.awaitAll()
+        }
+        val cards = ArrayList<ContentCard>()
+        docs.forEachIndexed { position, doc ->
+            if (doc == null || !doc.exists()) {
+                android.util.Log.d("ContentRepository", "Payload rejected: part $position missing")
+                return null
+            }
+            val data = doc.data ?: return null
+            // اسم حقل البطاقات في الجزء غير مثبت في العقد: يُقبل أي حقل يحمل
+            // مصفوفة من كائنات، والعدد المعلن في الفهرس يكشف أي خطأ
+            val list = data.values.firstOrNull { value ->
+                value is List<*> && value.isNotEmpty() && value.all { it is Map<*, *> }
+            } as? List<*> ?: run {
+                android.util.Log.d("ContentRepository", "Payload rejected: part $position has no cards")
+                return null
+            }
+            val parsed = parsePayloadCards(list) ?: return null
+            cards.addAll(parsed)
+        }
+        return cards
     }
 
     /** يُكتب مرة عند أول خدمة، ومرة أخرى إن تغيّر المسار. */
@@ -586,6 +677,27 @@ class ContentRepository private constructor() {
         if (servedPath == path) return
         servedPath = path
         android.util.Log.i("ContentRepository", "Catalog served by $path ($count items)")
+    }
+
+    /**
+     * عمر الحمولة من الفهرس وحده، بلا أجزاء. يُستخدم في الاستطلاع: خمس دقائق
+     * بين كل قراءة وأخرى، وقراءة واحدة لا 1+N.
+     */
+    private suspend fun readPayloadBuiltAt(): Long {
+        val snapshot = try {
+            withTimeoutOrNull(PAYLOAD_READ_TIMEOUT_MS) {
+                firestore.collection(HOME_PAYLOAD_COLLECTION)
+                    .document(HOME_PAYLOAD_DOC)
+                    .get(Source.SERVER)
+                    .await()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        } ?: return 0L
+        if (!snapshot.exists()) return 0L
+        return snapshot.getTimestamp("builtAt")?.toDate()?.time ?: 0L
     }
 
     /**
@@ -599,6 +711,11 @@ class ContentRepository private constructor() {
             while (isActive) {
                 delay(PAYLOAD_POLL_MS)
                 if (catalogMode != CatalogMode.PAYLOAD) return@launch
+                // الفهرس وحده أولاً: قراءة واحدة كل خمس دقائق، لا قراءة لكل جزء.
+                // الأجزاء لا تُقرأ إلا إذا تغيّر builtAt فعلاً
+                val stamp = readPayloadBuiltAt()
+                if (stamp <= 0L) continue
+                if (stamp == appliedPayloadBuiltAt) continue
                 val fresh = readHomePayload() ?: continue
                 // بلا builtAt لا شيء يُطبَّق: وإلا لأُعيد تطبيق الحمولة وكتابتها
                 // على القرص كل خمس دقائق بلا نهاية
