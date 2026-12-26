@@ -377,7 +377,7 @@ fun AccountScreen(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(114.dp))
+                Spacer(modifier = Modifier.height(140.dp))
             }
 
             val sheetContent = selectedContentForSheet

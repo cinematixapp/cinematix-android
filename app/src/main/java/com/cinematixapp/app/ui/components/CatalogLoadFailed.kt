@@ -30,7 +30,11 @@ import com.cinematixapp.app.ui.theme.CinematixCyan
  * التطبيق كأنه يحمّل شيئاً لا يأتي. الهيكل حالةُ طلبٍ جارٍ فقط.
  */
 @Composable
-fun CatalogLoadFailedState(onRetry: () -> Unit) {
+fun CatalogLoadFailedState(
+    onRetry: () -> Unit,
+    title: String = "تعذّر تحميل المحتوى",
+    subtitle: String = "تحقّق من اتصالك بالإنترنت ثم أعد المحاولة"
+) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -40,7 +44,7 @@ fun CatalogLoadFailedState(onRetry: () -> Unit) {
         verticalArrangement = Arrangement.Center
     ) {
         Text(
-            text = "تعذّر تحميل المحتوى",
+            text = title,
             color = Color.White,
             fontSize = 18.sp,
             fontWeight = FontWeight.Bold,
@@ -48,7 +52,7 @@ fun CatalogLoadFailedState(onRetry: () -> Unit) {
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = "تحقّق من اتصالك بالإنترنت ثم أعد المحاولة",
+            text = subtitle,
             color = Color.White.copy(alpha = 0.65f),
             fontSize = 13.sp,
             textAlign = TextAlign.Center

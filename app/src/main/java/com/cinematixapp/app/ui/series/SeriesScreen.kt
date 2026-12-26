@@ -49,6 +49,7 @@ fun SeriesScreen(
     val dynamicSections by viewModel.dynamicSections.collectAsState()
     val isDynamicLoading by viewModel.isDynamicLoading.collectAsState()
     val catalogFailed by viewModel.catalogFailed.collectAsState()
+    val catalogEmpty by viewModel.catalogEmpty.collectAsState()
 
     var showMoreInfoSheet by remember { mutableStateOf(false) }
     var selectedContentForSheet by remember { mutableStateOf<com.cinematixapp.app.data.Content?>(null) }
@@ -62,9 +63,7 @@ fun SeriesScreen(
         val listState = rememberLazyListState()
         
         // فشل بلا نسخة على الجهاز: لا هيكل عظمي بلا نهاية، بل رسالة وزر
-        val nothingToShow = catalogFailed &&
-            heroState !is com.cinematixapp.app.data.UiState.Success &&
-            dynamicSections.isEmpty()
+        val nothingToShow = (catalogFailed || catalogEmpty) && dynamicSections.isEmpty()
         
         Box(
             modifier = Modifier.fillMaxSize()
@@ -73,12 +72,20 @@ fun SeriesScreen(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(bottom = 114.dp)
+                contentPadding = PaddingValues(bottom = 140.dp)
             ) {
                 // فشل بلا نسخة: الرسالة أولاً، والهيكل لا يُعرض
                 if (nothingToShow) {
                     item(key = "load_failed") {
-                        CatalogLoadFailedState(onRetry = { viewModel.retryCatalog() })
+                        CatalogLoadFailedState(
+                                onRetry = { viewModel.retryCatalog() },
+                                title = if (catalogEmpty) "لا يوجد محتوى منشور بعد" else "تعذّر تحميل المحتوى",
+                                subtitle = if (catalogEmpty) {
+                                    "يُضاف المحتوى من لوحة الإدارة، ثم أعد المحاولة"
+                                } else {
+                                    "تحقّق من اتصالك بالإنترنت ثم أعد المحاولة"
+                                }
+                        )
                     }
                 }
                 // 1. Hero Section

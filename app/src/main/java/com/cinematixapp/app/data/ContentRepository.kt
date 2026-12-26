@@ -306,6 +306,14 @@ class ContentRepository private constructor() {
 
     fun catalogFailedFlow(): StateFlow<Boolean> = _catalogFailed
 
+    /**
+     * لقطة من الخادم بمحتوى صفر: ليست تحميلاً ولا فشلاً. تُقرأ من الردّ نفسه
+     * لا من غياب القيمة، لأن الغياب في أول إطلاق لا يعني أن الكتالوج فارغ.
+     */
+    private val _catalogEmpty = MutableStateFlow(false)
+
+    fun catalogEmptyFlow(): StateFlow<Boolean> = _catalogEmpty
+
     @Volatile
     private var catalogSnapshots = 0
 
@@ -474,6 +482,7 @@ class ContentRepository private constructor() {
                 catalogSnapshots++
                 if (_catalogStale.value) _catalogStale.value = false
                 _catalogFailed.value = false
+                _catalogEmpty.value = cards.isEmpty()
                 markHadSnapshot()
                 _catalog.value = DataWithMetadata(cards, fromCache)
                 rememberCatalog(cards)
@@ -548,6 +557,7 @@ class ContentRepository private constructor() {
                             null
                         }
                     }
+                    _catalogEmpty.value = list.isEmpty()
                     _catalog.value = DataWithMetadata(list, snapshot.metadata.isFromCache)
                     rememberCatalog(list)
                 }

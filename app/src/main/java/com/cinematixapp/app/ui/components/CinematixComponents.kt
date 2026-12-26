@@ -8,6 +8,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
@@ -24,7 +26,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -596,111 +605,243 @@ fun CinematixBottomNavigation(
         Triple("حسابي", "account", CinematixIcons.PersonCropCircleFill to CinematixIcons.PersonCropCircle)
     )
 
-    // من لقطات المرجع: كبسولة عائمة، والمحدد دائرة أكبر منها تتجاوزها من أعلى
-    // وأسفل. الكبسولة تُرسم وحدها، والدائرة طفل فوقها لا داخلها، فلا يقصّها
-    // الأب. والقياسات من الصورة: 56 للكبسولة و64 للدائرة، أي 4 أعلى و4 أسفل
-    val capsuleHeight = 56.dp
-    val selectedSize = 64.dp
-    val capsuleColor = Color(0xFF16161A).copy(alpha = 0.92f)
-    val selectedFill = Color(0xFF2E2E35)
-    val idleColor = Color(0xFF9C9CA6)
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    val isRtl = layoutDirection == LayoutDirection.Rtl
+    val haptics = LocalHapticFeedback.current
 
-    Box(
+    // أرقام الكروان: 74 للكبسولة، 10 لكل جانب، وأسفلها 10 + ٦٠٪ من هامش
+    // شريط النظام (١٦ إن لم يوجد)، والمحدد ٦٢ في الراحة و١٠٣.٦ عند الضغط
+    val capsuleHeight = 74.dp
+    val innerPad = 6.dp
+    val restHeight = capsuleHeight - 12.dp
+    val pressedDiameter = capsuleHeight * 1.4f
+    val gestureInset = with(density) {
+        WindowInsets.navigationBars.getBottom(this).toDp()
+    }
+    val bottomInset = 10.dp + (if (gestureInset > 0.dp) gestureInset else 16.dp) * 0.6f
+
+    val selectedIndex = items.indexOfFirst { it.second == currentRoute }.coerceAtLeast(0)
+
+    // المحدد: موضع بنابض، وضغط بنابض آخر. ثوابت الكروان: الموضع 620/40 أثناء
+    // السحب و330/24 عند الاستقرار، والضغط 420/17 نمواً و300/21 انكماشاً.
+    // نسبة التخميد = c / (2 * sqrt(k))، وهي ما تأخذه Compose مكان c
+    var targetPos by remember { mutableFloatStateOf(selectedIndex.toFloat()) }
+    var dragging by remember { mutableStateOf(false) }
+    var pressed by remember { mutableStateOf(false) }
+    val pos = remember { Animatable(selectedIndex.toFloat()) }
+    val press = remember { Animatable(0f) }
+
+    // تبديل من خارج الشريط (رجوع، «شاهد الكل») يحرّك الفقاعة بنابض الاستقرار
+    LaunchedEffect(selectedIndex) {
+        if (!pressed) {
+            targetPos = selectedIndex.toFloat()
+            dragging = false
+        }
+    }
+    LaunchedEffect(targetPos, dragging) {
+        pos.animateTo(
+            targetPos,
+            spring(
+                stiffness = if (dragging) 620f else 330f,
+                dampingRatio = if (dragging) 0.803f else 0.660f
+            )
+        )
+    }
+    LaunchedEffect(pressed) {
+        press.animateTo(
+            if (pressed) 1f else 0f,
+            spring(
+                stiffness = if (pressed) 420f else 300f,
+                dampingRatio = if (pressed) 0.415f else 0.606f
+            )
+        )
+    }
+
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            // شريط النظام: الشريط العائم لا يجلس فوق أزرار الجهاز
-            .navigationBarsPadding()
-            .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
-        contentAlignment = Alignment.Center
+            .padding(start = 10.dp, end = 10.dp, bottom = bottomInset)
+            .height(pressedDiameter),
+        // المحاذاة من أعلى اليسار عمداً: الفقاعة تُوضع بإحداثي مطلق، ولو
+        // كان الأب يوسّط أبناءه لانزاحت الفقاعة بنصف الفرق مرتين
+        contentAlignment = Alignment.TopStart
     ) {
+        val slotW = (maxWidth - innerPad * 2) / items.size
+        val p = press.value.coerceIn(0f, 1.2f)
+        val bubbleW = (slotW + 8.dp) + (pressedDiameter - (slotW + 8.dp)) * p
+        val bubbleH = restHeight + (pressedDiameter - restHeight) * p
+        val bubbleRadius = bubbleH / 2
+        // في العربية الفتحة صفر على اليمين، وoffset يقيس من اليسار: يُعكس
+        val slotLeft = if (isRtl) {
+            maxWidth - innerPad - (pos.value + 1f) * slotW
+        } else {
+            innerPad + pos.value * slotW
+        }
+        val bubbleLeft = slotLeft + (slotW - bubbleW) / 2
+        val bubbleTop = (pressedDiameter - bubbleH) / 2
+
+        // الكبسولة: ظل، ثم تعبئة داكنة، ثم صبغة الكروان، ثم الحدّ
         Box(
             modifier = Modifier
+                .align(Alignment.Center)
                 .fillMaxWidth()
                 .height(capsuleHeight)
                 .shadow(
-                    elevation = 18.dp,
-                    shape = RoundedCornerShape(100.dp),
-                    ambientColor = Color.Black.copy(alpha = 0.45f),
-                    spotColor = Color.Black.copy(alpha = 0.55f)
+                    elevation = 24.dp,
+                    shape = RoundedCornerShape(capsuleHeight / 2),
+                    ambientColor = Color.Black.copy(alpha = 0.35f),
+                    spotColor = Color.Black.copy(alpha = 0.35f)
                 )
-                .clip(RoundedCornerShape(100.dp))
-                .background(capsuleColor)
-                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(100.dp))
+                .clip(RoundedCornerShape(capsuleHeight / 2))
+                // بدل البلور: طبقة داكنة تحمل الصبغة، لأن Compose بلا
+                // BackdropFilter (يُشرح في تقرير هذا الـcheckpoint)
+                .background(Color(0xFF0B1220).copy(alpha = 0.58f))
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color(0xFFB9BCC6).copy(alpha = 0.26f),
+                            Color(0xFF7C7F8A).copy(alpha = 0.30f)
+                        )
+                    )
+                )
+                .border(
+                    width = 1.2.dp,
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.55f),
+                            Color.White.copy(alpha = 0.10f),
+                            Color.White.copy(alpha = 0.30f)
+                        )
+                    ),
+                    shape = RoundedCornerShape(capsuleHeight / 2)
+                )
+        )
+
+        // الفقاعة تحت الأيقونات: الكروان يرسمها فوقها لأنها تكبير للقطة،
+        // وبلا عدسة يجب أن تبقى تحتها وإلا حجبت أيقونة المحدد
+        Box(
+            modifier = Modifier
+                // absoluteOffset لا offset: الثاني يُعكس في RTL، والموضع
+                // هنا محسوب من اليسار في الحالتين
+                .absoluteOffset(x = bubbleLeft, y = bubbleTop)
+                .size(width = bubbleW, height = bubbleH)
+                .shadow(
+                    elevation = (10.dp + 10.dp * p),
+                    shape = RoundedCornerShape(bubbleRadius),
+                    ambientColor = Color.Black.copy(alpha = 0.10f + 0.12f * p),
+                    spotColor = Color.Black.copy(alpha = 0.10f + 0.12f * p)
+                )
+                .clip(RoundedCornerShape(bubbleRadius))
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.20f - 0.08f * p),
+                            Color.White.copy(alpha = 0.09f - 0.03f * p)
+                        )
+                    )
+                )
+                .border(
+                    width = 1.dp + 0.4.dp * p,
+                    color = Color.White.copy(alpha = 0.30f + 0.35f * p),
+                    shape = RoundedCornerShape(bubbleRadius)
+                )
         )
 
         Row(
             modifier = Modifier
+                .align(Alignment.Center)
                 .fillMaxWidth()
-                .height(selectedSize),
-            horizontalArrangement = Arrangement.SpaceEvenly,
+                .height(capsuleHeight)
+                .padding(horizontal = innerPad)
+                .pointerInput(items.size, slotW) {
+                    // لمسة واحدة تدير كل شيء: النزول يكبّر الفقاعة على الفتحة
+                    // تحته، والسحب ينقلها، والرفع يستقر ويفتح التبويب
+                    fun slotAt(x: Float): Float {
+                        val w = slotW.toPx()
+                        if (w <= 0f) return pos.value
+                        val raw = if (isRtl) {
+                            (size.width - innerPad.toPx() - x) / w - 0.5f
+                        } else {
+                            (x - innerPad.toPx()) / w - 0.5f
+                        }
+                        return raw.coerceIn(0f, (items.size - 1).toFloat())
+                    }
+
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        targetPos = slotAt(down.position.x).let { Math.round(it).toFloat() }
+                        pressed = true
+                        dragging = false
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        var lastSlot = Math.round(targetPos)
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) {
+                                change.consume()
+                                break
+                            }
+                            val next = slotAt(change.position.x)
+                            if (next != targetPos) {
+                                targetPos = next
+                                dragging = true
+                                val rounded = Math.round(next)
+                                if (rounded != lastSlot) {
+                                    lastSlot = rounded
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                            }
+                            change.consume()
+                        }
+                        pressed = false
+                        dragging = false
+                        val landed = Math.round(targetPos).coerceIn(0, items.size - 1)
+                        if (landed != selectedIndex) onNavigate(items[landed].second)
+                    }
+                },
             verticalAlignment = Alignment.CenterVertically
         ) {
-            items.forEach { (label, route, icons) ->
-                val isSelected = currentRoute == route
-
-                // الأبيض للمحدد وحده، والرمادي للبقية: لا خط ولا صندوق
-                val contentColor by animateColorAsState(
-                    targetValue = if (isSelected) Color.White else idleColor,
-                    label = "tab_content_color"
+            items.forEachIndexed { index, item ->
+                // prox = 1 على الفتحة التي وصلتها الفقاعة، ويهبط تدريجياً
+                val prox = (1f - kotlin.math.abs(index - pos.value)).coerceIn(0f, 1f)
+                val on = prox > 0.5f
+                val tint = androidx.compose.ui.graphics.lerp(
+                    Color.White.copy(alpha = 0.70f),
+                    Color.White,
+                    prox
                 )
-
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxHeight()
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = { if (!isSelected) onNavigate(route) }
-                        ),
+                        .fillMaxHeight(),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (isSelected) {
-                        Box(
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = if (on) item.third.first else item.third.second,
+                            contentDescription = item.first,
                             modifier = Modifier
-                                .size(selectedSize)
-                                .clip(CircleShape)
-                                .background(selectedFill),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            TabItemContent(icons.first, label, contentColor, selected = true)
-                        }
-                    } else {
-                        TabItemContent(icons.second, label, contentColor, selected = false)
+                                .size(25.dp)
+                                .scale(1f + 0.10f * prox * press.value.coerceIn(0f, 1f)),
+                            tint = tint
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = item.first,
+                            fontSize = 11.sp,
+                            fontWeight = if (on) FontWeight.W800 else FontWeight.W500,
+                            color = tint,
+                            maxLines = 1,
+                            overflow = TextOverflow.Visible,
+                            textAlign = TextAlign.Center
+                        )
                     }
                 }
             }
         }
-    }
-}
-
-/** أيقونة فوق نصّها: الحجم والمسافة نفساهما في الحالتين، فيتساوى الارتفاع. */
-@Composable
-private fun TabItemContent(
-    icon: ImageVector,
-    label: String,
-    color: Color,
-    selected: Boolean
-) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = label,
-            modifier = Modifier.size(if (selected) 23.dp else 22.dp),
-            tint = color
-        )
-        Spacer(modifier = Modifier.height(3.dp))
-        Text(
-            text = label,
-            fontSize = 10.5.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            color = color,
-            maxLines = 1,
-            overflow = TextOverflow.Visible,
-            textAlign = TextAlign.Center
-        )
     }
 }

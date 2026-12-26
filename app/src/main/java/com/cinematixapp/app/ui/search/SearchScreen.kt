@@ -201,7 +201,7 @@ fun RecentSearchesList(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 114.dp)
+        contentPadding = PaddingValues(bottom = 140.dp)
     ) {
         item {
             Row(
@@ -529,7 +529,7 @@ fun SearchContentExact(
             } else {
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(3),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 114.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 140.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
@@ -561,7 +561,7 @@ fun CategorizedResultsExact(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 114.dp)
+        contentPadding = PaddingValues(bottom = 140.dp)
     ) {
         if (series.isNotEmpty()) {
             item(key = "series_header") { ResultSectionHeaderExact("مسلسلات") }
@@ -663,7 +663,7 @@ fun DiscoverGrid(onCategoryClick: (String, String?) -> Unit) {
     LazyVerticalGrid(
         columns = GridCells.Fixed(3),
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 114.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 140.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {

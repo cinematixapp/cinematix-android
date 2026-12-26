@@ -74,6 +74,8 @@ fun HomeScreen(
     val dynamicSections by viewModel.dynamicSections.collectAsStateWithLifecycle()
     val isDynamicLoading by viewModel.isDynamicLoading.collectAsStateWithLifecycle()
     val catalogFailed by viewModel.catalogFailed.collectAsStateWithLifecycle()
+    val catalogEmpty by viewModel.catalogEmpty.collectAsStateWithLifecycle()
+    val catalogEmpty by viewModel.catalogEmpty.collectAsStateWithLifecycle()
     val pageKey by viewModel.pageKey.collectAsStateWithLifecycle()
     val watchHistory by viewModel.watchHistory.collectAsStateWithLifecycle()
 
@@ -119,9 +121,7 @@ fun HomeScreen(
         val listState = rememberLazyListState()
 
         // فشل بلا نسخة على الجهاز: لا شيء يُنتظر، فلا هيكل عظمي بلا نهاية
-        val nothingToShow = catalogFailed &&
-            heroState !is UiState.Success &&
-            dynamicSections.isEmpty()
+        val nothingToShow = (catalogFailed || catalogEmpty) && dynamicSections.isEmpty()
 
         Box(
             modifier = Modifier.fillMaxSize()
@@ -130,14 +130,23 @@ fun HomeScreen(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(bottom = 114.dp)
+                contentPadding = PaddingValues(bottom = 140.dp)
             ) {
                 // 1. Hero Section
                 item(key = "hero_section") {
                     if (nothingToShow) {
-                        // الهيكل العظمي حالةُ طلبٍ جارٍ فقط. طلبٌ فشل بلا نسخة
-                        // على الجهاز يقول ذلك صراحةً ويعطي مخرجاً
-                        CatalogLoadFailedState(onRetry = { viewModel.retryCatalog() })
+                        // الهيكل العظمي حالةُ طلبٍ جارٍ فقط: فشلٌ بلا نسخة، أو
+                        // كتالوج وصل فارغاً، كلاهما يقول ذلك ويعطي مخرجاً
+                        CatalogLoadFailedState(
+                            onRetry = { viewModel.retryCatalog() },
+                            title = if (catalogEmpty) "لا يوجد محتوى منشور بعد"
+                            else "تعذّر تحميل المحتوى",
+                            subtitle = if (catalogEmpty) {
+                                "يُضاف المحتوى من لوحة الإدارة، ثم أعد المحاولة"
+                            } else {
+                                "تحقّق من اتصالك بالإنترنت ثم أعد المحاولة"
+                            }
+                        )
                     } else {
                         SharedHeroCarousel(
                             heroState = heroState,

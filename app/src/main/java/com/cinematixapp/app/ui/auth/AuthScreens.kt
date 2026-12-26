@@ -198,7 +198,10 @@ fun SignupScreen(
     // لا نضيف شرطاً لا يفرضه الخادم، ولا نُعلن شرطاً لا نفحصه
     val lengthOk = password.length >= MIN_PASSWORD
     val confirmOk = confirm.isNotEmpty() && confirm == password
-    val canSubmit = firstName.isNotBlank() && email.isNotBlank() && lengthOk && confirmOk
+    // نفس شرط اسم الملف: حرف واحد لا يصير ملفاً، والتحقق في المستودع كان
+    // يُفشل إنشاء الملف الأساسي بعد إنشاء الحساب، فيبقى الحساب بلا ملف
+    val firstNameOk = firstName.trim().length >= com.cinematixapp.app.data.ProfileRepository.MIN_NAME
+    val canSubmit = firstNameOk && email.isNotBlank() && lengthOk && confirmOk
 
     AuthBackdrop {
         AuthColumn {
@@ -315,6 +318,7 @@ fun SignupScreen(
                             localError = null
                             when {
                                 firstName.isBlank() -> localError = "اكتب اسمك الأول"
+                                !firstNameOk -> localError = "الاسم الأول يجب أن يكون حرفين على الأقل"
                                 !email.contains("@") -> localError = "بريد إلكتروني غير صالح"
                                 !lengthOk -> localError = "كلمة المرور قصيرة جداً"
                                 !confirmOk -> localError = "تأكيد كلمة المرور غير مطابق"

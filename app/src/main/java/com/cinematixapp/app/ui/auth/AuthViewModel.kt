@@ -118,6 +118,12 @@ class AuthViewModel : ViewModel() {
             _authState.value = AuthState.Error("يرجى ملء جميع الحقول")
             return
         }
+        // نفس شرط اسم الملف، وقبل إنشاء الحساب: التحقق في المستودع وحده كان
+        // يترك حساباً أُنشئ فعلاً بلا ملف أساسي
+        if (first.length < com.cinematixapp.app.data.ProfileRepository.MIN_NAME) {
+            _authState.value = AuthState.Error("الاسم الأول يجب أن يكون حرفين على الأقل")
+            return
+        }
         val fullName = listOf(first, last).filter { it.isNotEmpty() }.joinToString(" ")
 
         viewModelScope.launch {

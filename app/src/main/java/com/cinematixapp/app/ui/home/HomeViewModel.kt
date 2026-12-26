@@ -124,6 +124,12 @@ class HomeViewModel : ViewModel() {
                 _catalogFailed.value = failed
             }
         }
+
+        viewModelScope.launch {
+            repository.catalogEmptyFlow().collect { empty ->
+                _catalogEmpty.value = empty
+            }
+        }
     }
 
     private val _heroState = MutableStateFlow<UiState>(UiState.Loading)
@@ -138,6 +144,13 @@ class HomeViewModel : ViewModel() {
     /** فشل التحميل بلا نسخة على الجهاز: الواجهة تُبدّل الهيكل برسالة وزر. */
     private val _catalogFailed = MutableStateFlow(false)
     val catalogFailed: StateFlow<Boolean> = _catalogFailed.asStateFlow()
+
+    /**
+     * الطلب نجح والكتالوج فارغ: ليست حالة تحميل بل حالة «لا محتوى منشور».
+     * بلا هذا يبقى الهيكل العظمي بلا نهاية لأن الفشل لم يقع ولا شيء وصل.
+     */
+    private val _catalogEmpty = MutableStateFlow(false)
+    val catalogEmpty: StateFlow<Boolean> = _catalogEmpty.asStateFlow()
 
     var showUpdateUI by mutableStateOf(false)
     var isForceUpdate by mutableStateOf(false)
@@ -431,6 +444,7 @@ class HomeViewModel : ViewModel() {
                             prefs?.saveLastCacheMaxUpdatedAt(currentMax)
                         }
                         preloadHeroImages(items)
+                        _catalogEmpty.value = false
                         _heroState.value = UiState.Success(items)
                         _isReady.value = true
                     }
@@ -627,6 +641,10 @@ class HomeViewModel : ViewModel() {
                     val pinnedDoc = pinnedTask.await()
 
                     val heroItemsConfig = pinnedDoc?.getItemsForPage("home") ?: emptyList()
+                    // طلب الهيرو انتهى بلا شيء: لا شريط يُنتظر، فلا هيكل عظمي
+                    if (heroItemsConfig.isEmpty() && _heroState.value !is UiState.Success) {
+                        _heroState.value = UiState.Success(emptyList())
+                    }
                     if (heroItemsConfig.isNotEmpty() && allContent.isNotEmpty()) {
                         val heroItems = heroItemsConfig.mapNotNull { pinned ->
                             allContent.find { it.safeId == pinned.safeContentId }?.applyLatestSeasonData(pinned.bannerNote)
