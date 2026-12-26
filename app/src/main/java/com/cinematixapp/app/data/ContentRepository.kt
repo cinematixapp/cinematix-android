@@ -204,18 +204,17 @@ class ContentRepository private constructor() {
     /** قائمة Top 10 للصفحة بدون تسريب أنواع Firestore للواجهة. */
     suspend fun fetchTop10DocumentFromServer(): Top10Document? {
         try {
-            // ملاحظة: الطريقة دي بتقرا settings/site النهاردة، والوثيقة دي فيها إعدادات
-            // الموقع ومفيش فيها مفاتيح Top10Document، فالنتيجة كائن فارغ. ده سلوك التطبيق
-            // الحالي، والترحيل بينسخه كما هو ولا بيصلّحه: تغيير الوثيقة هنا تغيير سلوك
-            // يراه المستخدم، وله ملاحظة منفصلة (BUG-APP-TOP10). الوثيقة الصحيحة
-            // settings/top10 هي اللي بتقراها getTop10Flow وباقي المسارات.
-            val json = SupabaseSettingsSource.fetchDocument("settings", "site")
+            // BUG-APP-TOP10: كان بيقرا settings/site، والوثيقة دي فيها إعدادات الموقع
+            // (الثيم، الإعلانات، apkUrl…) ومفيش فيها أي مفتاح من مفاتيح Top10Document،
+            // فكان بيرجع كائنًا فارغًا — يعني الشاشة الرئيسية كانت بتعرض Top 10 فاضي.
+            // الوثيقة الصحيحة هي settings/top10، وهي اللي getTop10Flow بيقراها.
+            val json = SupabaseSettingsSource.fetchDocument("settings", "top10")
             if (json != null) return SupabaseSettingsSource.toModel(json, Top10Document::class.java)
         } catch (e: Exception) {
             android.util.Log.w("ContentRepository", "top10: Supabase failed, falling back: ${e.message}")
         }
         return try {
-            firestore.collection("settings").document("site")
+            firestore.collection("settings").document("top10")
                 .get(Source.DEFAULT).await()
                 .toObject(Top10Document::class.java)
         } catch (e: Exception) {
