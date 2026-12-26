@@ -59,7 +59,9 @@ fun CommentsBottomSheet(
     initialParentCommentId: String? = null,
     onDismiss: () -> Unit,
     onPostComment: (String, String?) -> Unit,
-    onDeleteComment: (String) -> Unit
+    onDeleteComment: (String) -> Unit,
+    // إبلاغ عن تعليق: بيتبعت بالفعل بدل ما الشاشة تقول "تم" وهي ما بعتتش حاجة
+    onReportComment: (Comment, String) -> Unit
 ) {
     var commentText by remember { mutableStateOf("") }
     var replyingToRootId by remember { mutableStateOf<String?>(null) }
@@ -323,6 +325,9 @@ fun CommentsBottomSheet(
                     step = reportStep,
                     isMyComment = isMyComment,
                     onStepChange = { reportStep = it },
+                    onReport = { reason ->
+                        selectedComment?.let { commentToReport -> onReportComment(commentToReport, reason) }
+                    },
                     onDismiss = { reportStep = ReportStep.NONE },
                     onDeleteConfirm = {
                         selectedComment?.let { commentToDelete ->
@@ -692,7 +697,8 @@ fun ReportBottomSheet(
     isMyComment: Boolean,
     onStepChange: (ReportStep) -> Unit,
     onDismiss: () -> Unit,
-    onDeleteConfirm: () -> Unit
+    onDeleteConfirm: () -> Unit,
+    onReport: (String) -> Unit = {}
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -842,7 +848,11 @@ fun ReportBottomSheet(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { onStepChange(ReportStep.SUCCESS) }
+                                    .clickable {
+                                        // السبب بيتبعت، وبعدها شاشة الشكر
+                                        onReport(reason)
+                                        onStepChange(ReportStep.SUCCESS)
+                                    }
                             ) {
                                 Text(
                                     text = reason,

@@ -610,7 +610,14 @@ fun DetailsScreen(
                             viewModel.clearInitialParentCommentId()
                         },
                         onPostComment = { text, parentId -> viewModel.postComment(text, parentId) },
-                        onDeleteComment = { viewModel.deleteComment(it) }
+                        onDeleteComment = { viewModel.deleteComment(it) },
+                        onReportComment = { comment, reason ->
+                            viewModel.submitReport(
+                                content = state.content,
+                                reportType = reason,
+                                description = "comment ${comment.id}: ${comment.text}"
+                            )
+                        }
                     )
                 }
 
