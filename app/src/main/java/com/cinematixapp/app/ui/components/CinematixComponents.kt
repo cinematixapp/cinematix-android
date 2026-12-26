@@ -666,17 +666,45 @@ fun CinematixBottomNavigation(
     var posTarget by remember { mutableFloatStateOf(posAnim.value) }
     var pressTarget by remember { mutableFloatStateOf(0f) }
     var dragging by remember { mutableStateOf(false) }
+    // سرعة المُكامل اليدوي أثناء السحب، تُسلَّم لنابض الاستقرار عند الرفع
+    var dragVel by remember { mutableFloatStateOf(0f) }
     // آخر تبويب هبط عليه سحبٌ في هذا الشريط: تغيّر المسار بسببه لا يُعاد لقطه
     var dragLanded by remember { mutableStateOf<Int?>(null) }
 
-    // pos: سحب k=620 c=40 ← ζ=0.80322، استقرار k=330 c=24 ← ζ=0.66058
-    LaunchedEffect(posTarget, dragging) {
-        val spec = if (dragging) {
-            spring<Float>(dampingRatio = 0.80322f, stiffness = 620f)
-        } else {
-            spring<Float>(dampingRatio = 0.66058f, stiffness = 330f)
+    // pos أثناء السحب: مُكامل واحد كل إطار، كما في nav.dart:110-137، لا
+    // إعادة تشغيل لنابض كل إطار (وهو ما كان يُجمّد الموضع إطاراً ويحرّكه
+    // إطاراً فيتخلّف عن الإصبع). الحلقة مشروطة بـdragging، فأي سحب جديد
+    // يعيد تشغيلها ولا تبقى ميتة.
+    LaunchedEffect(dragging) {
+        if (!dragging) return@LaunchedEffect
+        var last = 0L
+        var p = posAnim.value
+        var v = dragVel
+        while (dragging) {
+            val now = withFrameNanos { it }
+            if (last == 0L) {
+                last = now
+                continue
+            }
+            val dt = ((now - last) / 1_000_000_000f).coerceIn(0.001f, 1f / 30f)
+            last = now
+            // k=620 c=40 كما في nav.dart
+            v += (-620f * (p - posTarget) - 40f * v) * dt
+            p += v * dt
+            posAnim.snapTo(p)
+            dragVel = v
         }
-        posAnim.animateTo(posTarget, spec)
+    }
+    // pos عند الاستقرار: k=330 c=24 ← ζ=0.66058، منبثقة من سرعة السحب نفسها
+    LaunchedEffect(posTarget, dragging) {
+        if (dragging) return@LaunchedEffect
+        val v0 = if (dragVel != 0f) dragVel else posAnim.velocity
+        dragVel = 0f
+        posAnim.animateTo(
+            targetValue = posTarget,
+            animationSpec = spring<Float>(dampingRatio = 0.66058f, stiffness = 330f),
+            initialVelocity = v0
+        )
     }
     // press: نمو k=420 c=17 ← ζ=0.41475، انكماش k=300 c=21 ← ζ=0.60622
     LaunchedEffect(pressTarget) {
@@ -779,7 +807,8 @@ fun CinematixBottomNavigation(
             val press = pressAnim.value
             val p = press.coerceIn(0f, 1.2f)
             // تمطيط سائل: st = (|vel| × 0.05).clamp(0, 0.28) × press
-            val st = (kotlin.math.abs(posAnim.velocity) * 0.05f).coerceIn(0f, 0.28f) * press
+            val stretchVel = if (dragging) dragVel else posAnim.velocity
+            val st = (kotlin.math.abs(stretchVel) * 0.05f).coerceIn(0f, 0.28f) * press
             // راحة: العرض slotW + 8 والارتفاع 62. ضغط: كلاهما 103.6
             val lensW = ((slotW + 8.dp) + (pressedSize - (slotW + 8.dp)) * p) * (1f + st)
             val lensH = (restLensH + (pressedSize - restLensH) * p) / (1f + st * 0.7f)
