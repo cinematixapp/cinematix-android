@@ -153,8 +153,6 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         val homeViewModel: HomeViewModel by viewModels()
-        // البحث أيضاً على مستوى النشاط: تبديل التاب لا يفقد ما كتبه
-        val searchViewModel: SearchViewModel by viewModels()
 
         // مسار الفتح لا ينتظر الشبكة: الكتالوج مقروء من القرص في ContentRepository،
         // والتحديث يبدأ بعد أول رسم للشاشة.
@@ -295,6 +293,10 @@ fun CinematixApp(
     var isProfileSetupActive by remember { mutableStateOf(false) }
 
     val homeViewModel: HomeViewModel = viewModel(viewModelStoreOwner = LocalActivity.current as ComponentActivity)
+    // البحث بنفس النمط تماماً: مالك المتجر هو النشاط، فتبديل التاب لا يفقد
+    // ما كتبه. كان `by viewModels()` في onCreate فلا يُرى داخل setContent
+    val searchViewModel: SearchViewModel =
+        viewModel(viewModelStoreOwner = LocalActivity.current as ComponentActivity)
 
     val maintenanceConfig by homeViewModel.maintenanceConfig.collectAsState()
     val catalogStale by homeViewModel.catalogStale.collectAsState()
