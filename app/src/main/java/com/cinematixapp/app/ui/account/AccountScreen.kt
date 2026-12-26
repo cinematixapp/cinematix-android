@@ -335,7 +335,7 @@ fun AccountScreen(
 
                 Spacer(modifier = Modifier.height(32.dp))
 
-                // شريط التبويبات الثلاثة تحت الاسم، كما في اللقطة المرجعية
+                // شريط تبويبين تحت الاسم: الملف الشخصي، وإعدادات الحساب
                 AccountTabRow(
                     selected = accountTab,
                     onSelect = { accountTab = it }
@@ -362,8 +362,9 @@ fun AccountScreen(
                             }
                         }
                     )
-                } else if (accountTab == 1) {
-                    // إعدادات الحساب: الصفوف الثلاثة ثم إدارة الحساب
+                } else {
+                    // إعدادات الحساب: الصفوف الثلاثة، ثم إدارة الحساب، ثم
+                    // المساعدة — كلها في تبويب واحد
                     AccountSettingsContent(
                         email = accountEmail,
                         emailVerified = emailVerified,
@@ -373,8 +374,6 @@ fun AccountScreen(
                         onSignOut = { authViewModel.logoutUser(context) },
                         onVerify = { authViewModel.sendVerificationEmail() }
                     )
-                } else {
-                    AppSettingsContent(onNavigate = onNavigate)
                 }
 
                 Spacer(modifier = Modifier.height(140.dp))
@@ -1177,20 +1176,7 @@ fun AccountSettingsContent(
         Spacer(modifier = Modifier.height(16.dp))
         SettingsGroup(title = "إدارة الحساب") {
             SettingItemRow(icon = Icons.Default.Person, title = "معلومات الحساب") { onNavigate("account_management") }
-        }
-
-        Spacer(modifier = Modifier.height(32.dp))
-    }
-}
-
-/**
- * تبويب «إعدادات التطبيق»: صفوف التطبيق والمساعدة. نُقلت من تبويب الحساب
- * بلا تغيير في وجهة أي صف.
- */
-@Composable
-fun AppSettingsContent(onNavigate: (String) -> Unit) {
-    Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-        SettingsGroup(title = "إعدادات التطبيق") {
+            HorizontalDivider(color = ShahidDividerColor, thickness = 0.5.dp, modifier = Modifier.padding(start = 56.dp))
             SettingItemRow(icon = Icons.Default.Settings, title = "الإعدادات") { onNavigate("settings") }
             HorizontalDivider(color = ShahidDividerColor, thickness = 0.5.dp, modifier = Modifier.padding(start = 56.dp))
             SettingItemRow(icon = Icons.Default.Password, title = "الوضع الآمن للأطفال") { onNavigate("parental_control") }
@@ -1222,7 +1208,7 @@ fun AppSettingsContent(onNavigate: (String) -> Unit) {
  */
 @Composable
 fun AccountTabRow(selected: Int, onSelect: (Int) -> Unit) {
-    val labels = listOf("الملف الشخصي", "إعدادات الحساب", "إعدادات التطبيق")
+    val labels = listOf("الملف الشخصي", "إعدادات الحساب")
     Row(
         modifier = Modifier
             .fillMaxWidth()

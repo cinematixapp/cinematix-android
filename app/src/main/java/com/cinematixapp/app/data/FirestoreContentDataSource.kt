@@ -119,6 +119,10 @@ class FirestoreContentDataSource(
 
     override fun catalogStaleFlow(): StateFlow<Boolean> = repo.catalogStaleFlow()
 
+    override fun catalogFailedFlow(): StateFlow<Boolean> = repo.catalogFailedFlow()
+
+    override fun catalogEmptyFlow(): StateFlow<Boolean> = repo.catalogEmptyFlow()
+
     override fun retryCatalog() = repo.retryCatalog()
 
     override suspend fun fetchUserProfile(uid: String): UserProfile? = repo.fetchUserProfile(uid)

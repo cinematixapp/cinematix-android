@@ -864,7 +864,12 @@ private fun ReferenceCardRow(
             .background(RefCardFill)
             .border(1.dp, RefCardBorder, RoundedCornerShape(12.dp))
             .then(
-                if (onClick != null) Modifier.clickable { onClick() } else Modifier
+                if (onClick != null) {
+                    val handler = onClick
+                    Modifier.clickable { handler() }
+                } else {
+                    Modifier
+                }
             )
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1108,7 +1113,7 @@ private fun IdentityStep(
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp, top = 6.dp)
+                    .padding(start = 18.dp, end = 18.dp, top = 6.dp)
             )
         }
 

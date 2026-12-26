@@ -171,6 +171,15 @@ interface ContentDataSource {
      */
     fun catalogStaleFlow(): StateFlow<Boolean>
 
+    /**
+     * true بعد فشل قراءة الكتالوج بلا نسخة على القرص: الشاشة تعرض حالة فشل
+     * بزر إعادة محاولة، لا هيكلاً عظمياً أبدياً.
+     */
+    fun catalogFailedFlow(): StateFlow<Boolean>
+
+    /** true حين تنجح القراءة وتعود فارغة: «لا محتوى» لا «خطأ». */
+    fun catalogEmptyFlow(): StateFlow<Boolean>
+
     /** إعادة محاولة جلب الكتالوج بعد فشل، من غير مسح ما هو معروض. */
     fun retryCatalog()
 

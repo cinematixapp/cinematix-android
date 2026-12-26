@@ -604,11 +604,13 @@ fun CinematixBottomNavigation(
     hazeState: HazeState
 ) {
     val items = listOf(
-        Triple("الرئيسية", "home", CinematixIcons.HouseFill to CinematixIcons.House),
-        Triple("أفلام", "movies", CinematixIcons.FilmFill to CinematixIcons.Film),
-        Triple("مسلسلات", "series", CinematixIcons.TvFill to CinematixIcons.Tv),
-        Triple("تصفح", "search", CinematixIcons.MagnifyingGlassBold to CinematixIcons.MagnifyingGlass),
-        Triple("حسابي", "account", CinematixIcons.PersonCropCircleFill to CinematixIcons.PersonCropCircle)
+        // أشكال Cupertino من ملف الخط نفسه: المفرّغ لغير المختار والمصمت
+        // للمختار، والتبديل حاد عند منتصف السحب كما في الكروان
+        Triple("الرئيسية", "home", CinematixIcons.NavHouseFill to CinematixIcons.NavHouse),
+        Triple("أفلام", "movies", CinematixIcons.NavFilmFill to CinematixIcons.NavFilm),
+        Triple("مسلسلات", "series", CinematixIcons.NavTvFill to CinematixIcons.NavTv),
+        Triple("تصفح", "search", CinematixIcons.NavSearchFill to CinematixIcons.NavSearch),
+        Triple("حسابي", "account", CinematixIcons.NavPersonFill to CinematixIcons.NavPerson)
     )
 
     val density = LocalDensity.current
@@ -648,15 +650,27 @@ fun CinematixBottomNavigation(
     var pressed by remember { mutableStateOf(false) }
     // تمطيط سائل: سرعة المؤشر نفسها، لا مُكامل نابض
     var stretch by remember { mutableFloatStateOf(0f) }
-    val pos = remember { Animatable(selectedIndex.toFloat()) }
+    // الموضع قيمة عادية لا Animatable: داخل awaitEachGesture لا يجوز استدعاء
+    // دالة معلّقة على مستقبل آخر (النطاق مقيَّد)، وكتابة قيمة عادية تعطي
+    // «الموضع من المؤشر مباشرة» بلا نابض ولا إطار تأخير. النابض للاستقرار
+    // بعد الرفع وحده، ويُشغَّل من LaunchedEffect خارج الإيماءة
+    var pos by remember { mutableFloatStateOf(selectedIndex.toFloat()) }
+    var settleTo by remember { mutableStateOf<Float?>(null) }
     val press = remember { Animatable(0f) }
-    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(settleTo) {
+        val target = settleTo ?: return@LaunchedEffect
+        animate(
+            initialValue = pos,
+            targetValue = target,
+            animationSpec = spring(stiffness = 330f, dampingRatio = 0.660f)
+        ) { value, _ -> pos = value }
+        settleTo = null
+    }
 
     // تبديل من خارج الشريط (رجوع، «شاهد الكل») يستقر بنابض الاستقرار
     LaunchedEffect(selectedIndex) {
-        if (!pressed) {
-            pos.animateTo(selectedIndex.toFloat(), spring(stiffness = 330f, dampingRatio = 0.660f))
-        }
+        if (!pressed) settleTo = selectedIndex.toFloat()
     }
     LaunchedEffect(pressed) {
         press.animateTo(
@@ -688,9 +702,9 @@ fun CinematixBottomNavigation(
         val bubbleRadius = bubbleH / 2
         // في العربية الفتحة صفر على اليمين، وoffset يقيس من اليسار: يُعكس
         val slotLeft = if (isRtl) {
-            maxWidth - innerPad - (pos.value + 1f) * slotW
+            maxWidth - innerPad - slotW * (pos + 1f)
         } else {
-            innerPad + pos.value * slotW
+            innerPad + slotW * pos
         }
         val bubbleLeft = slotLeft + (slotW - bubbleW) / 2
         val bubbleTop = (pressedDiameter - bubbleH) / 2
@@ -774,7 +788,7 @@ fun CinematixBottomNavigation(
                     // تحته، والسحب ينقلها، والرفع يستقر ويفتح التبويب
                     fun slotAt(x: Float): Float {
                         val w = slotW.toPx()
-                        if (w <= 0f) return pos.value
+                        if (w <= 0f) return pos
                         val raw = if (isRtl) {
                             (size.width - innerPad.toPx() - x) / w - 0.5f
                         } else {
@@ -786,12 +800,12 @@ fun CinematixBottomNavigation(
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         // الموضع من المؤشر مباشرة، بلا نابض بينهما
-                        pos.snapTo(slotAt(down.position.x))
+                        pos = slotAt(down.position.x)
                         pressed = true
                         stretch = 0f
                         down.consume()
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        var lastSlot = Math.round(pos.value)
+                        var lastSlot = Math.round(pos)
                         var lastTime = System.nanoTime()
                         // إلغاء اللمسة (سحب من حافة الشاشة، أو استيلاء حاوية
                         // أخرى) حالة مستقلة: لا تُثبّت تبويباً ولا تبتلع ما بعدها
@@ -813,9 +827,9 @@ fun CinematixBottomNavigation(
                                 val now = System.nanoTime()
                                 val dt = ((now - lastTime) / 1_000_000_000f).coerceIn(0.001f, 0.1f)
                                 // السرعة من أحداث المؤشر وحدها: وحدات فتحة/ثانية
-                                stretch = (Math.abs(next - pos.value) / dt * 0.05f)
+                                stretch = (Math.abs(next - pos) / dt * 0.05f)
                                     .coerceIn(0f, 0.28f)
-                                pos.snapTo(next)
+                                pos = next
                                 lastTime = now
                                 val rounded = Math.round(next)
                                 if (rounded != lastSlot) {
@@ -830,21 +844,11 @@ fun CinematixBottomNavigation(
                         }
                         if (cancelled) {
                             // يعود إلى مكانه الحالي، ولا تبويب
-                            scope.launch {
-                                pos.animateTo(
-                                    selectedIndex.toFloat(),
-                                    spring(stiffness = 330f, dampingRatio = 0.660f)
-                                )
-                            }
+                            settleTo = selectedIndex.toFloat()
                         } else {
                             // الاستقرار على أقرب فتحة بنابض الاستقرار
-                            val landed = Math.round(pos.value).coerceIn(0, items.size - 1)
-                            scope.launch {
-                                pos.animateTo(
-                                    landed.toFloat(),
-                                    spring(stiffness = 330f, dampingRatio = 0.660f)
-                                )
-                            }
+                            val landed = Math.round(pos).coerceIn(0, items.size - 1)
+                            settleTo = landed.toFloat()
                             if (landed != selectedIndex) onNavigate(items[landed].second)
                         }
                     }
@@ -853,7 +857,7 @@ fun CinematixBottomNavigation(
         ) {
             items.forEachIndexed { index, item ->
                 // prox = 1 على الفتحة التي وصلتها الفقاعة، ويهبط تدريجياً
-                val prox = (1f - kotlin.math.abs(index - pos.value)).coerceIn(0f, 1f)
+                val prox = (1f - kotlin.math.abs(index - pos)).coerceIn(0f, 1f)
                 val on = prox > 0.5f
                 val tint = androidx.compose.ui.graphics.lerp(
                     Color.White.copy(alpha = 0.70f),

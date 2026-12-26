@@ -75,7 +75,6 @@ fun HomeScreen(
     val isDynamicLoading by viewModel.isDynamicLoading.collectAsStateWithLifecycle()
     val catalogFailed by viewModel.catalogFailed.collectAsStateWithLifecycle()
     val catalogEmpty by viewModel.catalogEmpty.collectAsStateWithLifecycle()
-    val catalogEmpty by viewModel.catalogEmpty.collectAsStateWithLifecycle()
     val pageKey by viewModel.pageKey.collectAsStateWithLifecycle()
     val watchHistory by viewModel.watchHistory.collectAsStateWithLifecycle()
 
