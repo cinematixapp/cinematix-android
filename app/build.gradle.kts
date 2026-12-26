@@ -31,6 +31,8 @@ android {
     namespace = "com.cinematixapp.app"
     compileSdk = 37
 
+    // haze 2.3.0 يعلن minCompileSdk 37.1 (minCompileMinorSdk=1) في AAR metadata
+    compileSdkMinor = 1
     defaultConfig {
         applicationId = "com.cinematixapp.app"
         minSdk = 24
