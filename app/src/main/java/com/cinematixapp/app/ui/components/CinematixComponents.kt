@@ -615,9 +615,7 @@ fun CinematixBottomNavigation(
     onNavigate: (String) -> Unit,
     hazeState: HazeState,
     shotLayer: GraphicsLayer? = null,
-    shotActive: MutableState<Boolean>? = null,
-    // موضع طبقة اللقطة في الجذر: الشيدر يعمل بإحداثيات اللقطة لا الشاشة
-    shotRootPx: FloatArray? = null
+    shotActive: MutableState<Boolean>? = null
 ) {
     // ترتيب منطقي: ٠ الرئيسية … ٤ حسابي. الشريط نفسه LTR دائماً كما في
     // nav.dart:211، والعربية تُدار بعكس رقم الفتحة وحده (_slot/_tabOf في
@@ -790,7 +788,7 @@ fun CinematixBottomNavigation(
                         // لقطة واحدة عند النزول، والفقاعة مخفيّة أثناءها كي لا
                         // تُخبز في الصورة (glass_nav.dart:173, :193-204)
                         val layer = shotLayer
-                        if (layer != null && shotActive != null && shotRootPx != null &&
+                        if (layer != null && shotActive != null &&
                             android.os.Build.VERSION.SDK_INT >= 33 &&
                             !GlassLensShader.rejected && !capturing.value
                         ) {
@@ -1138,15 +1136,15 @@ fun CinematixBottomNavigation(
                                     val sh = lensShader
                                     val br = lensBrush
                                     if (s != null && sh != null && br != null) {
-                                        // أصل الشيدر هو أعلى يسار اللقطة،
-                                        // لا الجذر: نطرح موضع طبقة الشريط
+                                        // اللقطة شاشة كاملة، فأصل الشيدر هو
+                                        // موضع الفقاعة في الجذر مباشرة
                                         val ok = sh.update(
                                             shot = s,
                                             sizeWidthPx = size.width,
                                             sizeHeightPx = size.height,
                                             press = press,
-                                            originXPx = lensRootPx[0] - (shotRootPx?.get(0) ?: 0f),
-                                            originYPx = lensRootPx[1] - (shotRootPx?.get(1) ?: 0f)
+                                            originXPx = lensRootPx[0],
+                                            originYPx = lensRootPx[1]
                                         )
                                         if (ok) drawRect(br)
                                     }
