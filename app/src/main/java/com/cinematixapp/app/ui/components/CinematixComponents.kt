@@ -39,6 +39,10 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.GraphicsLayer
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -64,6 +68,7 @@ import dev.chrisbanes.haze.blur.hazeBlur
 import com.cinematixapp.app.utils.ultraGlassMorphism
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
 
 data class CinematixDrawerItemData(
@@ -605,7 +610,9 @@ fun ErrorState(message: String, onRetry: () -> Unit) {
 fun CinematixBottomNavigation(
     currentRoute: String,
     onNavigate: (String) -> Unit,
-    hazeState: HazeState
+    hazeState: HazeState,
+    shotLayer: GraphicsLayer? = null,
+    shotActive: MutableState<Boolean>? = null
 ) {
     // ترتيب منطقي: ٠ الرئيسية … ٤ حسابي. الشريط نفسه LTR دائماً كما في
     // nav.dart:211، والعربية تُدار بعكس رقم الفتحة وحده (_slot/_tabOf في
@@ -621,6 +628,17 @@ fun CinematixBottomNavigation(
     val density = LocalDensity.current
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val haptics = LocalHapticFeedback.current
+
+    // عدسة التكبير (glass_nav.dart:139-204): لقطة مجمّدة عند النزول، وشيدر
+    // AGSL يكبّرها. الشيدر يحتاج API 33، وما دونه تبقى الفقاعة الشفافة.
+    val captureScope = rememberCoroutineScope()
+    var shot by remember { mutableStateOf<ImageBitmap?>(null) }
+    var lensHidden by remember { mutableStateOf(false) }
+    val lensRootPx = remember { floatArrayOf(0f, 0f) }
+    val lensShader = remember {
+        if (android.os.Build.VERSION.SDK_INT >= 33) GlassLensShader() else null
+    }
+    val lensBrush = remember(lensShader) { lensShader?.shader?.let { ShaderBrush(it) } }
 
     fun slotOf(index: Int): Int = if (isRtl) count - 1 - index else index
     fun tabOf(slot: Int): Int = if (isRtl) count - 1 - slot else slot
@@ -758,6 +776,24 @@ fun CinematixBottomNavigation(
                         down.consume()
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                         lastNear = -1
+                        // لقطة واحدة عند النزول، والفقاعة مخفيّة أثناءها كي لا
+                        // تُخبز في الصورة (glass_nav.dart:173, :193-204)
+                        val layer = shotLayer
+                        if (layer != null && shotActive != null &&
+                            android.os.Build.VERSION.SDK_INT >= 33
+                        ) {
+                            captureScope.launch {
+                                // التسجيل يعمل من هذه اللحظة فقط، ويُطفأ بعد
+                                // اللقطة: لا كلفة على الرسم في بقية الوقت
+                                lensHidden = true
+                                shotActive.value = true
+                                withFrameNanos { }
+                                withFrameNanos { }
+                                shot = layer.toImageBitmap()
+                                shotActive.value = false
+                                lensHidden = false
+                            }
+                        }
                         var travelled = 0f
                         var lastX = down.position.x
                         var cancelled = false
@@ -978,66 +1014,102 @@ fun CinematixBottomNavigation(
             // Stack(clipBehavior: Clip.none)). ظلّها أولاً ثم هي
             val lastLensPx = remember { intArrayOf(0, 0) }
             val lastLensAt = remember { floatArrayOf(Float.NaN, Float.NaN) }
+            val pcl = p.coerceIn(0f, 1f)
+            // glass_nav.dart:373 — الشيدر يحتاج البرنامج واللقطة، ويُستعمل فوق
+            // ٠.٠٤ من الضغط فقط؛ وما دون ذلك الفقاعة الشفافة نفسها
+            val useShader = lensBrush != null && shot != null && pcl > 0.04f
 
-            Box(
-                modifier = Modifier
-                    .absoluteOffset(x = lensLeft, y = lensTop + (2.dp + 4.dp * p))
-                    .requiredSize(width = lensW, height = lensH)
-                    .shadow(
-                        elevation = 10.dp + 10.dp * p,
-                        shape = RoundedCornerShape(lensRadius),
-                        ambientColor = Color.Black.copy(alpha = 0.10f + 0.12f * p),
-                        spotColor = Color.Black.copy(alpha = 0.10f + 0.12f * p)
+            if (!lensHidden) {
+                // ظلّ الفقاعة لا وجود له في فرع الشيدر عندهم
+                if (!useShader) {
+                    Box(
+                        modifier = Modifier
+                            .absoluteOffset(x = lensLeft, y = lensTop + (2.dp + 4.dp * p))
+                            .requiredSize(width = lensW, height = lensH)
+                            .shadow(
+                                elevation = 10.dp + 10.dp * p,
+                                shape = RoundedCornerShape(lensRadius),
+                                ambientColor = Color.Black.copy(alpha = 0.10f + 0.12f * p),
+                                spotColor = Color.Black.copy(alpha = 0.10f + 0.12f * p)
+                            )
                     )
-            )
+                }
 
-            Box(
-                modifier = Modifier
-                    // absoluteOffset لا offset: الثاني يُعكس في RTL، والموضع
-                    // هنا محسوب من اليسار في الحالتين
-                    .absoluteOffset(x = lensLeft, y = lensTop)
-                    .requiredSize(width = lensW, height = lensH)
-                    // دليل مرسوم لا محسوب: مقاس العقدة كما قاسها التخطيط
-                    .onSizeChanged { s ->
-                        if (s.width != lastLensPx[0] || s.height != lastLensPx[1]) {
-                            lastLensPx[0] = s.width
-                            lastLensPx[1] = s.height
-                            android.util.Log.d(
-                                "CinematixNav",
-                                "lens node measured ${s.width}x${s.height}px"
-                            )
+                Box(
+                    modifier = Modifier
+                        // absoluteOffset لا offset: الثاني يُعكس في RTL، والموضع
+                        // هنا محسوب من اليسار في الحالتين
+                        .absoluteOffset(x = lensLeft, y = lensTop)
+                        .requiredSize(width = lensW, height = lensH)
+                        // دليل مرسوم لا محسوب: مقاس العقدة كما قاسها التخطيط
+                        .onSizeChanged { s ->
+                            if (s.width != lastLensPx[0] || s.height != lastLensPx[1]) {
+                                lastLensPx[0] = s.width
+                                lastLensPx[1] = s.height
+                                android.util.Log.d(
+                                    "CinematixNav",
+                                    "lens node measured ${s.width}x${s.height}px"
+                                )
+                            }
                         }
-                    }
-                    .onGloballyPositioned { co ->
-                        val o = co.positionInRoot()
-                        if (o.x.isNaN() || o.y.isNaN() ||
-                            kotlin.math.abs(o.x - lastLensAt[0]) > 0.5f ||
-                            kotlin.math.abs(o.y - lastLensAt[1]) > 0.5f
-                        ) {
-                            lastLensAt[0] = o.x
-                            lastLensAt[1] = o.y
-                            android.util.Log.d(
-                                "CinematixNav",
-                                "lens node at root ${o.x.toInt()},${o.y.toInt()}px"
-                            )
+                        .onGloballyPositioned { co ->
+                            val o = co.positionInRoot()
+                            lensRootPx[0] = o.x
+                            lensRootPx[1] = o.y
+                            if (o.x.isNaN() || o.y.isNaN() ||
+                                kotlin.math.abs(o.x - lastLensAt[0]) > 0.5f ||
+                                kotlin.math.abs(o.y - lastLensAt[1]) > 0.5f
+                            ) {
+                                lastLensAt[0] = o.x
+                                lastLensAt[1] = o.y
+                                android.util.Log.d(
+                                    "CinematixNav",
+                                    "lens node at root ${o.x.toInt()},${o.y.toInt()}px"
+                                )
+                            }
                         }
-                    }
-                    .clip(RoundedCornerShape(lensRadius))
-                    // في الراحة: أبيض ٢٠٪ ← ٩٪ وإطار أبيض ٣٠٪ (nav.dart:103-106)
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                Color.White.copy(alpha = 0.20f - p * 0.08f),
-                                Color.White.copy(alpha = 0.09f - p * 0.03f)
-                            )
+                        .then(
+                            if (useShader) {
+                                Modifier.drawBehind {
+                                    val s = shot
+                                    val sh = lensShader
+                                    val br = lensBrush
+                                    if (s != null && sh != null && br != null) {
+                                        val ok = sh.update(
+                                            shot = s,
+                                            sizeWidthPx = size.width,
+                                            sizeHeightPx = size.height,
+                                            press = press,
+                                            originXPx = lensRootPx[0],
+                                            originYPx = lensRootPx[1]
+                                        )
+                                        if (ok) drawRect(br)
+                                    }
+                                }
+                            } else {
+                                Modifier
+                                    .clip(RoundedCornerShape(lensRadius))
+                                    // في الراحة: أبيض ٢٠٪ ← ٩٪ (nav.dart:103-106)
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(
+                                                Color.White.copy(alpha = 0.20f - p * 0.08f),
+                                                Color.White.copy(alpha = 0.09f - p * 0.03f)
+                                            )
+                                        )
+                                    )
+                            }
                         )
-                    )
-                    .border(
-                        width = 1.dp + 0.4.dp * p,
-                        color = Color.White.copy(alpha = 0.30f + 0.35f * p),
-                        shape = RoundedCornerShape(lensRadius)
-                    )
-            )
+                        // فرع الشيدر: إطار ١pt بشفافية ٠.٢٠+٠.٣٠×p (nav.dart:317)
+                        .border(
+                            width = if (useShader) 1.dp else 1.dp + 0.4.dp * p,
+                            color = Color.White.copy(
+                                alpha = if (useShader) 0.20f + pcl * 0.30f else 0.30f + 0.35f * p
+                            ),
+                            shape = RoundedCornerShape(lensRadius)
+                        )
+                )
+            }
 
         }
     }

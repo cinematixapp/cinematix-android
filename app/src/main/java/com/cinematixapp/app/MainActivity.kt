@@ -29,6 +29,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -524,13 +526,27 @@ fun CinematixApp(
         // مصدر الزجاج: محتوى الصفحات يُسجَّل في طبقة خاصة، والشريط يقرأ منها.
         // الشريط نفسه خارج المصدر، فلا يمكن أن يرسم نفسه مرتين
         val hazeState = remember { HazeState() }
+        // طبقة تُسجَّل كل إطار، وتُقرأ لقطةً مجمَّدة عند النزول لعدسة التكبير
+        // (مقابل RepaintBoundary في glass_nav.dart:139-160)
+        val shotLayer = rememberGraphicsLayer()
+        // التسجيل يعمل فقط حين يطلبه الشريط عند اللمس، لا طوال الوقت
+        val shotActive = remember { mutableStateOf(false) }
 
         val showBottomBar = !isOverlayVisible &&
                 currentRoute in topLevelRoutes &&
                 !isProfileOrSubPage &&
                 !isProfileSetupActive
 
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawWithContent {
+                    if (shotActive.value) {
+                        shotLayer.record { this@drawWithContent.drawContent() }
+                    }
+                    drawContent()
+                }
+        ) {
             ModalNavigationDrawer(
                 drawerState = drawerState,
                 gesturesEnabled = !isOverlayVisible && currentRoute in listOf("home", "movies", "series", "kids", "ramadan"),
@@ -1259,7 +1275,9 @@ fun CinematixApp(
                             CinematixBottomNavigation(
                                 currentRoute = currentRoute,
                                 onNavigate = onNavigateToDestination,
-                                hazeState = hazeState
+                                hazeState = hazeState,
+                                shotLayer = shotLayer,
+                                shotActive = shotActive
                             )
                         }
                     }
