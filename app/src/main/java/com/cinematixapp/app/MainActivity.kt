@@ -416,7 +416,16 @@ fun CinematixApp(
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         val navBackStackEntry by navController.currentBackStackEntryAsState()
-        val currentRoute = navBackStackEntry?.destination?.route ?: "home"
+        // `?: "home"` كان يجعل أي null لحظي — ومكدس بلا entry أثناء الفكّ
+        // يعطي destination هو الـgraph وroute = null — يعني «الرئيسية»،
+        // فتُصدَّق الفقاعة وتتحرك إليها والمحتوى لم يتغيّر بعد. نحتفظ بآخر
+        // route حقيقي بدل افتراض الرئيسية
+        var lastRealRoute by remember { mutableStateOf("home") }
+        val routeNow = navBackStackEntry?.destination?.route
+        SideEffect {
+            if (routeNow != null && routeNow != lastRealRoute) lastRealRoute = routeNow
+        }
+        val currentRoute = routeNow ?: lastRealRoute
 
         val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
 
