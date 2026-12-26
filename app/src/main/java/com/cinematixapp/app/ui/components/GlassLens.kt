@@ -25,6 +25,8 @@ internal class GlassLensShader {
 
     private val runtime: RuntimeShader? = runCatching { RuntimeShader(SRC) }.getOrElse { e ->
         android.util.Log.e("CinematixNav", "AGSL rejected the lens shader", e)
+        // الرفض نهائي للجلسة: لا تُعاد المحاولة في كل نزول إصبع
+        rejected = true
         null
     }
 
@@ -86,7 +88,15 @@ internal class GlassLensShader {
         return copy
     }
 
-    private companion object {
+    companion object {
+        /**
+         * رُفض الشيدر مرة في هذه العملية. الشريط يقرؤه فيتوقف عن التصوير
+         * وعن فرع الشيدر معاً، ويبقى على الفقاعة الشفافة حتى إعادة التشغيل.
+         */
+        @Volatile
+        var rejected: Boolean = false
+            private set
+
         /**
          * `lens.frag` سطراً بسطر:
          *  - `FlutterFragCoord().xy` ← معامل `main`

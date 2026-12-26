@@ -69,7 +69,11 @@ import com.cinematixapp.app.utils.ultraGlassMorphism
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 import kotlin.time.Duration.Companion.milliseconds
+
+/** سقف تصوير العدسة: بعده تُترك اللقطة وتعود الفقاعة الشفافة. */
+private const val LENS_CAPTURE_TIMEOUT_MS = 500L
 
 data class CinematixDrawerItemData(
     val label: String,
@@ -612,7 +616,9 @@ fun CinematixBottomNavigation(
     onNavigate: (String) -> Unit,
     hazeState: HazeState,
     shotLayer: GraphicsLayer? = null,
-    shotActive: MutableState<Boolean>? = null
+    shotActive: MutableState<Boolean>? = null,
+    // موضع طبقة اللقطة في الجذر: الشيدر يعمل بإحداثيات اللقطة لا الشاشة
+    shotRootPx: FloatArray? = null
 ) {
     // ترتيب منطقي: ٠ الرئيسية … ٤ حسابي. الشريط نفسه LTR دائماً كما في
     // nav.dart:211، والعربية تُدار بعكس رقم الفتحة وحده (_slot/_tabOf في
@@ -634,6 +640,8 @@ fun CinematixBottomNavigation(
     val captureScope = rememberCoroutineScope()
     var shot by remember { mutableStateOf<ImageBitmap?>(null) }
     var lensHidden by remember { mutableStateOf(false) }
+    // حارس إعادة الدخول: لمسة أثناء تصوير قائم لا تفتح تصويراً ثانياً
+    val capturing = remember { mutableStateOf(false) }
     val lensRootPx = remember { floatArrayOf(0f, 0f) }
     val lensShader = remember {
         if (android.os.Build.VERSION.SDK_INT >= 33) GlassLensShader() else null
@@ -779,20 +787,29 @@ fun CinematixBottomNavigation(
                         // لقطة واحدة عند النزول، والفقاعة مخفيّة أثناءها كي لا
                         // تُخبز في الصورة (glass_nav.dart:173, :193-204)
                         val layer = shotLayer
-                        if (layer != null && shotActive != null &&
-                            android.os.Build.VERSION.SDK_INT >= 33
+                        if (layer != null && shotActive != null && shotRootPx != null &&
+                            android.os.Build.VERSION.SDK_INT >= 33 &&
+                            !GlassLensShader.rejected && !capturing.value
                         ) {
+                            capturing.value = true
                             captureScope.launch {
                                 // التسجيل يعمل من هذه اللحظة فقط، ويُطفأ بعد
                                 // اللقطة: لا كلفة على الرسم في بقية الوقت
                                 lensHidden = true
                                 shotActive.value = true
                                 try {
-                                    // إطاران: الأول يمحو الفقاعة من الرسم،
-                                    // والثاني يضمن أن الطبقة سُجّلت بلا فقاعة
-                                    withFrameNanos { }
-                                    withFrameNanos { }
-                                    shot = layer.toImageBitmap()
+                                    // سقف زمني صريح: finally وحده لا يكفي لو
+                                    // توقّف وصول الإطارات (التطبيق للخلفية)،
+                                    // فالكوروتين يبقى منوطاً ولا يصل إلى finally
+                                    withTimeout(LENS_CAPTURE_TIMEOUT_MS) {
+                                        // إطاران: الأول يمحو الفقاعة من الرسم،
+                                        // والثاني يضمن أن الطبقة سُجّلت بلا فقاعة
+                                        withFrameNanos { }
+                                        withFrameNanos { }
+                                        shot = layer.toImageBitmap()
+                                    }
+                                } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+                                    android.util.Log.w("CinematixNav", "lens capture timed out")
                                 } catch (e: kotlinx.coroutines.CancellationException) {
                                     throw e
                                 } catch (e: Exception) {
@@ -803,10 +820,10 @@ fun CinematixBottomNavigation(
                                         "lens capture failed: ${e.message}"
                                     )
                                 } finally {
-                                    // الحالتان تعودان دائماً، وإلا بقيت الفقاعة
-                                    // مخفيّة أو الطبقة تُسجَّل بلا نهاية
+                                    // لا مسار يترك التسجيل أو الإخفاء مفعّلاً
                                     shotActive.value = false
                                     lensHidden = false
+                                    capturing.value = false
                                 }
                             }
                         }
@@ -892,24 +909,6 @@ fun CinematixBottomNavigation(
             // top = (74 − lensH)/2، سالب عند الضغط فتخرج الفقاعة عن الصندوق
             val lensTop = (h - lensH) / 2
 
-            // أرقام الراحة والضغط في السجل نفسه، بالـdp وبالبكسل
-            val pxW = with(density) { lensW.toPx() }
-            val pxH = with(density) { lensH.toPx() }
-            val pxLeft = with(density) { lensLeft.toPx() }
-            val pxTop = with(density) { lensTop.toPx() }
-            android.util.Log.d(
-                "CinematixNav",
-                String.format(
-                    java.util.Locale.US,
-                    "route=%s routes=%s matched=%d slot=%d pos=%.3f target=%.3f press=%.3f p=%.3f " +
-                        "lensW=%.2fdp/%.1fpx lensH=%.2fdp/%.1fpx left=%.2fdp/%.1fpx " +
-                        "top=%.2fdp/%.1fpx h=%.0fdp slotW=%.2fdp",
-                    currentRoute, items.joinToString(separator = ",", transform = { it.second }),
-                    matchedIndex, matchedSlot, pos, posTarget, press, p,
-                    lensW.value, pxW, lensH.value, pxH, lensLeft.value, pxLeft,
-                    lensTop.value, pxTop, h.value, slotW.value
-                )
-            )
 
             // (أ) ظل الكبسولة وحده: أسود ٣٥٪، ضباب ٢٨، إزاحة (0,10)،
             // وspread −4 يُترجم بتصغير الصندوق ٤ نقاط (nav.dart:227)
@@ -1035,6 +1034,21 @@ fun CinematixBottomNavigation(
             // ٠.٠٤ من الضغط فقط؛ وما دون ذلك الفقاعة الشفافة نفسها
             val useShader = lensBrush != null && shot != null && pcl > 0.04f
 
+            // سطر واحد عند تغيّر القرار فقط، لا في كل رسم: هو ما يقول
+            // من اللوج أي فرع رُسم — شيدر أم بديل، ولماذا
+            val branch = when {
+                GlassLensShader.rejected -> "fallback:shader-rejected"
+                lensBrush == null -> "fallback:no-shader"
+                shot == null -> "fallback:no-shot"
+                pcl <= 0.04f -> "fallback:rest"
+                else -> "shader"
+            }
+            val lastBranch = remember { arrayOfNulls<String>(1) }
+            if (lastBranch[0] != branch) {
+                lastBranch[0] = branch
+                android.util.Log.d("CinematixNav", "lens branch: $branch")
+            }
+
             if (!lensHidden) {
                 // ظلّ الفقاعة لا وجود له في فرع الشيدر عندهم
                 if (!useShader) {
@@ -1091,13 +1105,15 @@ fun CinematixBottomNavigation(
                                     val sh = lensShader
                                     val br = lensBrush
                                     if (s != null && sh != null && br != null) {
+                                        // أصل الشيدر هو أعلى يسار اللقطة،
+                                        // لا الجذر: نطرح موضع طبقة الشريط
                                         val ok = sh.update(
                                             shot = s,
                                             sizeWidthPx = size.width,
                                             sizeHeightPx = size.height,
                                             press = press,
-                                            originXPx = lensRootPx[0],
-                                            originYPx = lensRootPx[1]
+                                            originXPx = lensRootPx[0] - (shotRootPx?.get(0) ?: 0f),
+                                            originYPx = lensRootPx[1] - (shotRootPx?.get(1) ?: 0f)
                                         )
                                         if (ok) drawRect(br)
                                     }

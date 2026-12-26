@@ -30,6 +30,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -526,11 +529,18 @@ fun CinematixApp(
         // مصدر الزجاج: محتوى الصفحات يُسجَّل في طبقة خاصة، والشريط يقرأ منها.
         // الشريط نفسه خارج المصدر، فلا يمكن أن يرسم نفسه مرتين
         val hazeState = remember { HazeState() }
-        // طبقة تُسجَّل كل إطار، وتُقرأ لقطةً مجمَّدة عند النزول لعدسة التكبير
-        // (مقابل RepaintBoundary في glass_nav.dart:139-160)
+        // طبقة تُسجَّل عند الطلب فقط، وتُقرأ لقطةً مجمَّدة عند النزول لعدسة
+        // التكبير (مقابل RepaintBoundary في glass_nav.dart:139-160).
+        // المسجَّل مستطيل الشريط وحده لا الشاشة: ~١.٤ ميجا بدل ~١٠، وفيه
+        // البار نفسه (أيقوناته ولابلاته) والمحتوى اللي وراه، فتُكبَّر
+        // اللابلات داخل العدسة كما في الكاروان
         val shotLayer = rememberGraphicsLayer()
         // التسجيل يعمل فقط حين يطلبه الشريط عند اللمس، لا طوال الوقت
         val shotActive = remember { mutableStateOf(false) }
+        // موضع اللقطة في الجذر: الشيدر يأخذ إحداثيات اللقطة لا الشاشة
+        val shotRootPx = remember { floatArrayOf(0f, 0f) }
+        // مستطيل الشريط في الجذر: يسار، أعلى، عرض، ارتفاع
+        val barRectPx = remember { floatArrayOf(0f, 0f, 0f, 0f) }
 
         val showBottomBar = !isOverlayVisible &&
                 currentRoute in topLevelRoutes &&
@@ -542,7 +552,26 @@ fun CinematixApp(
                 .fillMaxSize()
                 .drawWithContent {
                     if (shotActive.value) {
-                        shotLayer.record { this@drawWithContent.drawContent() }
+                        // المسجَّل مستطيل الشريط وحده مع ٢٠dp فوقه: الفقاعة
+                        // تطلع ١٤.٨dp عند الضغط، والمحتوى اللي وراها لازم
+                        // يكون داخل اللقطة. الرسم من الشجرة كلها بمقاس صغير،
+                        // فاللقطة ~٠.٦ ميجا بدل ~١٠
+                        val headroom = 20.dp.toPx()
+                        val left = barRectPx[0]
+                        val top = (barRectPx[1] - headroom).coerceAtLeast(0f)
+                        val width = barRectPx[2]
+                        val height = barRectPx[1] + barRectPx[3] - top
+                        if (width > 0f && height > 0f) {
+                            shotRootPx[0] = left
+                            shotRootPx[1] = top
+                            shotLayer.record(
+                                density = this,
+                                layoutDirection = layoutDirection,
+                                size = IntSize(width.toInt(), height.toInt())
+                            ) {
+                                translate(-left, -top) { this@drawWithContent.drawContent() }
+                            }
+                        }
                     }
                     drawContent()
                 }
@@ -1272,13 +1301,29 @@ fun CinematixApp(
                             enter = fadeIn(),
                             exit = fadeOut()
                         ) {
-                            CinematixBottomNavigation(
-                                currentRoute = currentRoute,
-                                onNavigate = onNavigateToDestination,
-                                hazeState = hazeState,
-                                shotLayer = shotLayer,
-                                shotActive = shotActive
-                            )
+                            // صندوق بلا حشو: غرضه الوحيد قياس مستطيل الشريط
+                            // في الجذر، ومنه يُحسب مستطيل اللقطة
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .onGloballyPositioned { co ->
+                                        val at = co.positionInRoot()
+                                        barRectPx[0] = at.x
+                                        barRectPx[1] = at.y
+                                        barRectPx[2] = co.size.width.toFloat()
+                                        barRectPx[3] = co.size.height.toFloat()
+                                    },
+                                contentAlignment = Alignment.BottomStart
+                            ) {
+                                CinematixBottomNavigation(
+                                    currentRoute = currentRoute,
+                                    onNavigate = onNavigateToDestination,
+                                    hazeState = hazeState,
+                                    shotLayer = shotLayer,
+                                    shotActive = shotActive,
+                                    shotRootPx = shotRootPx
+                                )
+                            }
                         }
                     }
                 }
