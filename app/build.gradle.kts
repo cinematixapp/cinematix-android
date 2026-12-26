@@ -171,3 +171,15 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
+
+// ---------------------------------------------------------------------------
+// haze 2.3.0 مبني بـ Kotlin 2.4 (metadata 2.4.0)، ومشروعنا على Kotlin 2.2.10
+// لأن KSP لسه مفيش له إصدار لـ 2.4 (آخر إصدار 2.3.16، والـ Room محتاجه).
+// العلم ده بيسمح للمترجم يقرا metadata أحدث بإصدار واحد. لو Kotlin اتحدّث
+// لـ 2.4 والـ KSP معاه، اشيل السطر ده.
+// ---------------------------------------------------------------------------
+kotlin {
+    compilerOptions {
+        freeCompilerArgs.add("-Xskip-metadata-version-check")
+    }
+}
