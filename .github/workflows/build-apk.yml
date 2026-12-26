@@ -28,6 +28,22 @@ jobs:
           java-version: '17'
           cache: gradle
 
+      - name: Provide Supabase config to the build
+        # الرابط والمفتاح بيتكتبوا في local.properties قبل أي بناء، لأن
+        # app/build.gradle.kts بيقرأ القيم من الملف ده (خارج المستودع).
+        # من غير الخطوة دي الـ APK بيتبني بقيم فاضية والتعليقات والإشعارات
+        # ما بتشتغلش — وده اللي كان بيحصل في كل نسخة قبل كده.
+        # المفتاح publishable ومصمم يكون علني، وبيتشحن جوه الـ APK أصلاً.
+        env:
+          SUPABASE_URL: https://cexvpyqkhulrlkrcifwh.supabase.co
+          SUPABASE_KEY: sb_publishable_WiaGORSpp9ZZjl-c540Erw_sF_yjh3t
+        run: |
+          set -euo pipefail
+          touch local.properties
+          grep -q '^SUPABASE_URL=' local.properties || printf 'SUPABASE_URL=%s\n' "$SUPABASE_URL" >> local.properties
+          grep -q '^SUPABASE_KEY=' local.properties || printf 'SUPABASE_KEY=%s\n' "$SUPABASE_KEY" >> local.properties
+          grep -E '^SUPABASE_(URL|KEY)=.' local.properties | sed -E 's/(KEY=).*/\1<set>/'
+
       - name: Cache Gradle caches and wrapper
         uses: actions/cache@v4
         with:
