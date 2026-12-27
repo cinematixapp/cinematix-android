@@ -132,6 +132,8 @@ interface ContentDataSource {
 
     suspend fun syncFcmToken(userId: String, token: String): Result<Unit>
 
+    suspend fun clearFcmToken(tokenOverride: String? = null): Result<Unit>
+
     suspend fun deleteComment(commentId: String): Result<Unit>
 
     suspend fun fetchPeopleByNames(names: List<String>): List<Person>

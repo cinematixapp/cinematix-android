@@ -85,6 +85,8 @@ class FirestoreContentDataSource(
 
     override suspend fun syncFcmToken(userId: String, token: String): Result<Unit> = repo.syncFcmToken(userId, token)
 
+    override suspend fun clearFcmToken(tokenOverride: String?): Result<Unit> = repo.clearFcmToken(tokenOverride)
+
     override suspend fun deleteComment(commentId: String): Result<Unit> = repo.deleteComment(commentId)
 
     override suspend fun fetchPeopleByNames(names: List<String>): List<Person> = repo.fetchPeopleByNames(names)

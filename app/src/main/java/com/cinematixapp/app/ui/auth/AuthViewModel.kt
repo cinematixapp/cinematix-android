@@ -256,6 +256,9 @@ class AuthViewModel : ViewModel() {
      */
     fun logoutUser(context: android.content.Context? = null) {
         val previousUid = auth.currentUser?.uid
+        // التوكن بيتاخد قبل signOut: النداء اللي بيمسح الرمز من السيرفر محتاج توكن صالح،
+        // وبعد signOut مفيش توكن خالص. الـTask بيتحل جوه الكوروتين تحت.
+        val detachToken = if (!previousUid.isNullOrEmpty()) auth.currentUser?.getIdToken(false) else null
         auth.signOut()
         _currentUser.value = null
         _authState.value = AuthState.Idle
@@ -265,9 +268,10 @@ class AuthViewModel : ViewModel() {
                 // الجهاز يفكّ ارتباطه بالإشعارات: بلا هذا تصل إشعارات الحساب
                 // السابق إلى من يستخدم الجهاز بعده. الجهاز الآخر للحساب نفسه
                 // يعيد تسجيل رمزه عند أول إقلاع، لأن الرمز يُزامن عند الإقلاع
-                if (!previousUid.isNullOrEmpty()) {
+                if (detachToken != null) {
                     try {
-                        repository.syncFcmToken(previousUid, "")
+                        val token = detachToken.await().token
+                        if (!token.isNullOrEmpty()) repository.clearFcmToken(token)
                     } catch (e: Exception) {
                         android.util.Log.w("AuthViewModel", "FCM detach failed: ${e.message}")
                     }

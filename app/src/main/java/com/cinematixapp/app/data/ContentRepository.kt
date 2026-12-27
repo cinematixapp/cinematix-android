@@ -2292,8 +2292,10 @@ class ContentRepository private constructor() {
     }
 
     /** نداء واحد لبوابة المستخدم: توكن Firebase في الهيدر، والسيرفر بيتحقق منه. */
-    private suspend fun postMemberOp(body: JSONObject) {
-        val token = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
+    private suspend fun postMemberOp(body: JSONObject, tokenOverride: String? = null) {
+        // tokenOverride موجودة عشان الخروج: الرمز بيتشال بعد signOut، فلازم نمسك التوكن
+        // قبله ونمرّره، وإلا النداء بيرجع 401 والتوكن بيفضل على السيرفر.
+        val token = tokenOverride ?: com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
             ?.getIdToken(false)?.await()?.token
             ?: throw IllegalStateException("not signed in")
         val mediaType = "application/json; charset=utf-8".toMediaType()
@@ -2340,6 +2342,18 @@ class ContentRepository private constructor() {
         Result.success(Unit)
     } catch (e: Exception) {
         android.util.Log.e("ContentRepository", "syncFcmToken failed: ${e.message}")
+        Result.failure(e)
+    }
+
+    /**
+     * فصل الجهاز عن الإشعارات عند الخروج: عملية مستقلة بتمسح fcm_token لصاحب التوكن بس.
+     * التوكن بيتمرّر من برّه لأن الخروج بيمسح جلسة Firebase قبل النداء.
+     */
+    suspend fun clearFcmToken(tokenOverride: String? = null): Result<Unit> = try {
+        postMemberOp(JSONObject().apply { put("op", "delete_fcm_token") }, tokenOverride)
+        Result.success(Unit)
+    } catch (e: Exception) {
+        android.util.Log.e("ContentRepository", "clearFcmToken failed: ${e.message}")
         Result.failure(e)
     }
 
