@@ -966,17 +966,27 @@ private fun genre(name: String, bundled: String) = GenreOption(
     imageUrl = BundledImages.token(bundled)
 )
 
+/**
+ * الفئات المعروضة في خطوة الاختيار، والصورة المحزومة لكل واحدة.
+ *
+ * الصورة ملصق عمل حقيقي من الكتالوج، لا رسم مصمّم ولا صورة من خادم شاهد: ما يُعرض
+ * هنا يجب أن يشبه ما سيراه بعد الاختيار. وبرامج أُزيلت بقراره، والفئات التي
+ * محتواها قليل (أفلام تركية ٩، أفلام هوليود ١٠) تبقى لأن المحتوى موجود فعلاً.
+ */
 private val seriesGenres = listOf(
-    genre("مسلسلات تركية", "genre_series_turkish"),
-    genre("مسلسلات مصرية", "genre_series_egyptian"),
-    genre("مسلسلات أجنبية", "genre_series_foreign"),
-    genre("مسلسلات خليجية", "genre_series_gulf")
+    genre("مسلسلات تركية", "pick_series_turkish"),
+    genre("مسلسلات مصرية", "pick_series_egyptian"),
+    genre("مسلسلات أجنبية", "pick_series_foreign"),
+    genre("مسلسلات عربية", "pick_series_arabic"),
+    genre("مسلسلات خليجية", "pick_series_gulf")
 )
 
 private val filmGenres = listOf(
-    genre("أفلام عربية", "genre_films_arabic"),
-    genre("أفلام أجنبية", "genre_films_foreign"),
-    genre("برامج", "discover_programs")
+    genre("أفلام عربية", "pick_films_arabic"),
+    genre("أفلام أجنبية", "pick_films_foreign"),
+    genre("أفلام هوليود", "pick_films_hollywood"),
+    genre("افلام تركية", "pick_films_turkish"),
+    genre("أفلام أنيميشن", "pick_films_animation")
 )
 
 /** الشعار: نفس كلمة العلامة المستخدمة في شاشة الحساب. */
