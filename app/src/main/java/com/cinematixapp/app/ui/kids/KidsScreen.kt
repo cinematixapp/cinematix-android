@@ -71,6 +71,7 @@ fun KidsScreen(
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = 96.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     // فشل بلا نسخة: الرسالة أولاً، والهيكل لا يُعرض

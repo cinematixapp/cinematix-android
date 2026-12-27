@@ -25,6 +25,14 @@ data class ContentCard(
     val isLogoEnabled: Boolean = true,
     val poster: String = "",
     val backdrop: String = "",
+    /**
+     * صورة الخلفية للموبايل: الحقل الذي يضبطه من لوحة التحكم لهذا العمل.
+     *
+     * الكارت لم يكن يحمله، فكان `displayBackdrop` يقع دائماً على الصورة الأفقية في
+     * الهيرو والكاروسيل، مهما اختار. ٣١٠ وثيقة من ٦٣٣ فيها الحقل مضبوطاً وكانت
+     * تُعرض بالأفقية.
+     */
+    val mobileBackdropUrl: String = "",
     val horizontalPoster: String = "",
     val top10Poster: String = "",
     val bannerNote: String = "",
@@ -70,6 +78,7 @@ data class ContentCard(
         // يفعله بقراءة المواسم، فلا تحتاج القوائم مواسم بعد اليوم
         poster = latestSeasonPoster.ifEmpty { poster },
         backdrop = latestSeasonBackdrop.ifEmpty { backdrop },
+        mobileBackdropUrl = mobileBackdropUrl,
         horizontalPoster = horizontalPoster,
         top10Poster = top10Poster,
         description = description,
@@ -140,6 +149,7 @@ data class ContentCard(
                 isLogoEnabled = data["isLogoEnabled"] as? Boolean ?: true,
                 poster = s("poster"),
                 backdrop = s("backdrop"),
+                mobileBackdropUrl = s("mobileBackdropUrl"),
                 horizontalPoster = s("horizontalPoster"),
                 top10Poster = s("top10Poster"),
                 bannerNote = s("bannerNote"),
