@@ -687,9 +687,13 @@ fun CinematixBottomNavigation(
     // nav.dart:32 — _h = 74، _pad = 6
     val h = 74.dp
     val pad = 6.dp
-    val restLensH = h - pad * 2
+    // كان المؤشر النشط أصغر من الشريط نفسه (74 - 12 = 62) فيجلس داخله ولا يرتفع عنه.
+    // المطلوب أن يكون أكبر من الشريط قليلاً فيطفو فوق حافته
+    val restLensH = h * 1.18f
     val pressedSize = h * 1.4f
     val capsuleRadius = h / 2
+    // هامش زائد فوق الشريط وتحته: يترك للمؤشر المرتفع بلا قصّ
+    val rise = 12.dp
 
     // nav.dart:204-206 — 10 + (bottom > 0 ? bottom * .6 : 6)
     val systemBottom = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
@@ -808,8 +812,11 @@ fun CinematixBottomNavigation(
                 .fillMaxWidth()
                 // لمسة تبدأ على الكبسولة لا تُسرق بسحب الحافة أو زر الرئيسية
                 .systemGestureExclusion()
-                .padding(start = 10.dp, end = 10.dp, bottom = bottomPad)
-                .height(h)
+                // مساحة فوق الشريط وتحته للمؤشر المرتفع: الشريط نفسه يبقى 74 في الوسط،
+                // وبلاها يقصّه حدّ الشاشة عند الحافة
+                .padding(start = 10.dp, end = 10.dp, bottom = (bottomPad - rise).coerceAtLeast(0.dp))
+                .height(h + rise * 2)
+                .padding(vertical = rise)
                 .pointerInput(count) {
                     // nav.dart:57 — ((dx - _pad) / slotW - .5).clamp(0, n-1)
                     fun slotAt(x: Float): Float {

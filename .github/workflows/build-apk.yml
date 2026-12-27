@@ -10,6 +10,7 @@ on:
   push:
     branches:
       - main
+      - feat/nav-floating-active
 
 permissions:
   contents: write
@@ -209,3 +210,24 @@ jobs:
           git add -A
           git commit -q -m "release apk build ${GITHUB_RUN_NUMBER}" || echo "nothing changed"
           git push -q --force origin apk-latest
+
+
+      - name: Publish APK to apk-preview branch (branch builds only)
+        if: success() && github.ref != 'refs/heads/main'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/apkout"
+          cd "$RUNNER_TEMP/apkout"
+          git init -q -b apk-preview
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if ls "$GITHUB_WORKSPACE"/app/build/outputs/apk/release/*.apk >/dev/null 2>&1; then
+            cp "$(ls "$GITHUB_WORKSPACE"/app/build/outputs/apk/release/*.apk | head -1)" cinematix-release.apk
+          fi
+          git add -A
+          git commit -q -m "preview apk from ${GITHUB_REF_NAME} build ${GITHUB_RUN_NUMBER}" || echo "nothing changed"
+          git push -q --force origin apk-preview
