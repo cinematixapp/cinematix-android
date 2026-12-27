@@ -1607,7 +1607,7 @@ class ContentRepository private constructor() {
         allContent: List<Content>,
         extras: Map<String, Content>
     ): List<ResolvedCarousel> {
-        return sections.mapNotNull { section ->
+        val resolvedSections = sections.mapNotNull { section ->
             val resolvedItems = if (section.contentType == "manual") {
                 section.selectedContentIds.mapNotNull { key ->
                     findContent(allContent, key) ?: extras[key]
@@ -1690,6 +1690,21 @@ class ContentRepository private constructor() {
                 contentType = section.contentType,
                 selectedContentIds = section.selectedContentIds
             )
+        }
+
+        // صفحة الأطفال: العمل يظهر في قسم واحد فقط، ومسلسلات أنيميشن لها الأولوية
+        // فتحتفظ بعنوانيها حتى لو كانا الأحدث. بدون هذا كان «أحدث الإضافات» يحتوي
+        // كل ما تحته، فتُعرض نفس الملصقات مرتين كما في لقطة المستخدم.
+        if (pageKey != "kids") return resolvedSections
+        fun isSeriesRow(c: ResolvedCarousel) =
+            c.id.contains("series", ignoreCase = true) || c.filterType == "series"
+        val reserved = resolvedSections.filter { isSeriesRow(it) }
+            .flatMap { it.items }.map { it.safeId }.toSet()
+        val seen = HashSet<String>(reserved)
+        return resolvedSections.mapNotNull { carousel ->
+            val items = if (isSeriesRow(carousel)) carousel.items
+            else carousel.items.filter { seen.add(it.safeId) }
+            if (items.isEmpty()) null else carousel.copy(items = items)
         }
     }
 
