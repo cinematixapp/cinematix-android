@@ -2203,11 +2203,38 @@ class ContentRepository private constructor() {
         return doc.toObject(Content::class.java)?.apply { this.id = doc.id }?.takeIf { it.shouldDisplay(isAdmin) }
     }
 
-    suspend fun fetchEpisodes(seriesId: String, isAdmin: Boolean = false): List<Episode> {
-        val snap = firestore.collection("episodes").whereEqualTo("seriesId", seriesId).orderBy("episodeNumber", Query.Direction.ASCENDING).get().await()
-        return snap.documents.mapNotNull { doc ->
-            runCatching { doc.toObject(Episode::class.java)?.apply { id = doc.id } }.getOrNull()
+    /**
+     * The episodes that live inside the content document: content/{id}.seasons[].episodes.
+     *
+     * This is where the catalogue actually keeps them. The top-level `episodes` collection is
+     * empty for these series, so a screen that only read the collection showed a count of zero
+     * and placeholders that never resolved — the fetch succeeded, it just had nothing to return.
+     * The season number is copied onto each episode because the caller groups by it, and inside
+     * the document the number lives on the season rather than on the episode.
+     */
+    suspend fun fetchEmbeddedEpisodes(seriesId: String, isAdmin: Boolean = false): List<Episode> {
+        val doc = runCatching { firestore.collection("content").document(seriesId).get().await() }.getOrNull()
+            ?: return emptyList()
+        val content = runCatching { doc.toObject(Content::class.java)?.apply { this.id = doc.id } }.getOrNull()
+            ?: return emptyList()
+        return content.seasons.flatMap { season ->
+            season.episodes.map { ep ->
+                ep.copy(seriesId = seriesId, seasonNumber = season.safeSeasonNumber)
+            }
         }.filter { it.shouldDisplay(isAdmin) }
+    }
+
+    suspend fun fetchEpisodes(seriesId: String, isAdmin: Boolean = false): List<Episode> {
+        // The collection first, for any series that still has one, and then the document. A
+        // failed query is not a reason to return nothing: it falls through to the document too.
+        val fromCollection = runCatching {
+            firestore.collection("episodes").whereEqualTo("seriesId", seriesId).orderBy("episodeNumber", Query.Direction.ASCENDING).get().await()
+                .documents.mapNotNull { doc ->
+                    runCatching { doc.toObject(Episode::class.java)?.apply { id = doc.id } }.getOrNull()
+                }.filter { it.shouldDisplay(isAdmin) }
+        }.getOrElse { emptyList() }
+        if (fromCollection.isNotEmpty()) return fromCollection
+        return fetchEmbeddedEpisodes(seriesId, isAdmin)
     }
 
     suspend fun fetchEpisodeById(id: String, isAdmin: Boolean = false): Episode? {
@@ -2216,6 +2243,15 @@ class ContentRepository private constructor() {
     }
 
     fun getEpisodesFlow(seriesId: String, isAdmin: Boolean = false): Flow<List<Episode>> = callbackFlow {
+        // The document first, because that is where this catalogue keeps its episodes. Emitting it
+        // here is also what ends the loading state honestly: a season with no episodes now sends
+        // an empty list that the screen can say something about, instead of a listener that never
+        // produces one and leaves placeholders up forever.
+        launch {
+            val embedded = fetchEmbeddedEpisodes(seriesId, isAdmin)
+            if (embedded.isNotEmpty()) episodesMemoryCache[seriesId] = embedded
+            trySend(embedded)
+        }
         val listener = firestore.collection("episodes").whereEqualTo("seriesId", seriesId).orderBy("episodeNumber", Query.Direction.ASCENDING)
             .addSnapshotListener { snapshot, _ ->
                 // وثيقة بحقل سيئ النوع كانت تُسقط التطبيق من داخل المستمع
