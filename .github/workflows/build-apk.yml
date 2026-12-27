@@ -10,7 +10,7 @@ on:
   push:
     branches:
       - main
-      - feat/nav-floating-active
+      - feat/all-in-one
 
 permissions:
   contents: write
