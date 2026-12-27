@@ -198,6 +198,13 @@ class PlayerViewModel : ViewModel() {
         // تفاصيل أخرى، فيُشغّل تريلر محتوى سابق بدل الرابط المطلوب
         if (type == "trailer" && (content.safeId == id || (videoUrl != null && sharedData.trailerUrl == videoUrl))) {
             val finalUrl = videoUrl ?: sharedData.trailerUrl ?: content.trailerUrl
+            // يوتيوب وحده يذهب إلى مشغّل التريلر الجديد؛ كل رابط آخر كما هو
+            if (!finalUrl.isNullOrEmpty() && isYouTubeTrailer(finalUrl)) {
+                appContext?.let {
+                    TrailerPlayerActivity.startFrom(it, finalUrl, content.title, content.poster)
+                }
+                return true
+            }
             if (!finalUrl.isNullOrEmpty()) {
                 _uiState.value = PlayerUiState.Success(
                     contentId = id,
@@ -358,6 +365,13 @@ class PlayerViewModel : ViewModel() {
         if (type == "trailer") {
             val content = withContext(Dispatchers.IO) { repository.fetchContentById(id, isAdmin) }
             val finalUrl = if (!videoUrl.isNullOrEmpty()) videoUrl else if (id.startsWith("http")) id else content?.trailerUrl
+            // يوتيوب وحده يذهب إلى مشغّل التريلر الجديد؛ كل رابط آخر كما هو
+            if (!finalUrl.isNullOrEmpty() && isYouTubeTrailer(finalUrl)) {
+                appContext?.let {
+                    TrailerPlayerActivity.startFrom(it, finalUrl, content?.title.orEmpty(), content?.poster)
+                }
+                return true
+            }
             if (!finalUrl.isNullOrEmpty()) {
                 _uiState.value = PlayerUiState.Success(
                     contentId = id,
