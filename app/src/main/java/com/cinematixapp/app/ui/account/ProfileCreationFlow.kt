@@ -979,6 +979,7 @@ private val seriesGenres = listOf(
     genre("مسلسلات أجنبية", "pick_series_foreign"),
     genre("مسلسلات عربية", "pick_series_arabic"),
     genre("مسلسلات خليجية", "pick_series_gulf")
+    genre("مسلسلات آسيوية", "pick_series_asian")
 )
 
 private val filmGenres = listOf(
@@ -987,6 +988,7 @@ private val filmGenres = listOf(
     genre("أفلام هوليود", "pick_films_hollywood"),
     genre("افلام تركية", "pick_films_turkish"),
     genre("أفلام أنيميشن", "pick_films_animation")
+    genre("أفلام آسيوية", "pick_films_asian")
 )
 
 /** الشعار: نفس كلمة العلامة المستخدمة في شاشة الحساب. */

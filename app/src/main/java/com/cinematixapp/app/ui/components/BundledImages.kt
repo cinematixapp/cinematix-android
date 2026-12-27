@@ -76,12 +76,14 @@ object BundledImages {
         "pick_series_arabic" to R.drawable.pick_series_arabic,
         "pick_series_foreign" to R.drawable.pick_series_foreign,
         "pick_series_turkish" to R.drawable.pick_series_turkish,
+        "pick_series_asian" to R.drawable.pick_series_asian,
         "pick_series_gulf" to R.drawable.genre_series_gulf,
         "pick_films_arabic" to R.drawable.pick_films_arabic,
         "pick_films_foreign" to R.drawable.pick_films_foreign,
         "pick_films_hollywood" to R.drawable.pick_films_hollywood,
         "pick_films_turkish" to R.drawable.pick_films_turkish,
         "pick_films_animation" to R.drawable.pick_films_animation,
+        "pick_films_asian" to R.drawable.pick_films_asian,
     )
 
     /**
