@@ -73,7 +73,7 @@ android {
         buildConfigField(
             "String",
             "ANALYTICS_URL",
-            "\"${localValue("ANALYTICS_URL", "https://www.cinematix.watch/api/app-analytics")}\""
+            "\"${localValue("ANALYTICS_URL", "https://cinematixnow.vercel.app/api/app-analytics")}\""
         )
         buildConfigField("String", "ANALYTICS_KEY", "\"${localValue("ANALYTICS_KEY")}\"")
     }

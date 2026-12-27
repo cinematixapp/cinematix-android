@@ -39,6 +39,10 @@ jobs:
           SUPABASE_KEY: sb_publishable_WiaGORSpp9ZZjl-c540Erw_sF_yjh3t
           CATALOG_SUPABASE_URL: https://cexvpyqkhulrlkrcifwh.supabase.co
           CATALOG_SUPABASE_KEY: sb_publishable_WiaGORSpp9ZZjl-c540Erw_sF_yjh3t
+          # عنوان نبضة التحليلات: أصله بقى cinematixnow.vercel.app بعد ما
+          # cinematix.watch صار صفحة parking. القيمة بتتكتب في الملف عشان
+          # أي بناء من CI ما يرجعش للافتراضي القديم ولا يبعت لجهة غريبة.
+          ANALYTICS_URL: https://cinematixnow.vercel.app/api/app-analytics
         run: |
           set -euo pipefail
           touch local.properties
@@ -46,7 +50,8 @@ jobs:
           grep -q '^SUPABASE_KEY=' local.properties || printf 'SUPABASE_KEY=%s\n' "$SUPABASE_KEY" >> local.properties
           grep -q '^CATALOG_SUPABASE_URL=' local.properties || printf 'CATALOG_SUPABASE_URL=%s\n' "$CATALOG_SUPABASE_URL" >> local.properties
           grep -q '^CATALOG_SUPABASE_KEY=' local.properties || printf 'CATALOG_SUPABASE_KEY=%s\n' "$CATALOG_SUPABASE_KEY" >> local.properties
-          grep -E '^SUPABASE_(URL|KEY)=.' local.properties | sed -E 's/(KEY=).*/\1<set>/'
+          grep -q '^ANALYTICS_URL=' local.properties || printf 'ANALYTICS_URL=%s\n' "$ANALYTICS_URL" >> local.properties
+          grep -E '^(SUPABASE_(URL|KEY)|ANALYTICS_URL)=.' local.properties | sed -E 's/(KEY=).*/\1<set>/'
 
       - name: Cache Gradle caches and wrapper
         uses: actions/cache@v4
