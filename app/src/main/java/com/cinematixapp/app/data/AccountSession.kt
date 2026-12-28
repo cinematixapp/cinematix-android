@@ -118,7 +118,12 @@ object AccountSession {
      * يخرج لا تكون العلامة عنده، فلا يتغيّر شيء في مساره.
      */
     fun restoreSignedOutBlock(marked: Boolean) {
-        if (marked) signedOutBlock = true
+        if (!marked) return
+        signedOutBlock = true
+        // رفع الحاجز هو نفسه نسيان الهوية: خطوة الإقلاع تعمل في كوروتين خلف
+        // خطوات أخرى، وقد تُركَّب شاشة الحساب قبلها فتقرأ هوية سابقة. لو
+        // بقيت في الحالة لظلّت الشاشة تعرضها بعد أن صار resolve() يعيد null.
+        _identity.value = null
     }
 
     /** يُنادى بعد دخول ناجح: الباب يُفتح من جديد. */

@@ -154,6 +154,11 @@ class AuthViewModel : ViewModel() {
                     _authState.value = AuthState.Error("تم إنشاء حسابك. تعذر الدخول تلقائياً، سجّل الدخول بنفس البريد وكلمة المرور.")
                     return@launch
                 }
+                // التسجيل ينشئ جلسة كما ينشئها الدخول، فكل مسار ينشئ جلسة يفتح
+                // الباب الذي أغلقه الخروج. بلا هذا كان التسجيل على جهاز خرج منه
+                // أحدٌ سابقاً يفشل بـ auth-user-missing ويهدم جلسته الجديدة.
+                AccountSession.markSignedIn()
+                try { PreferencesManager.getInstance(context).setSignedOutMarker(false) } catch (_: Exception) {}
                 val identity = AccountSession.resolve()
                     ?: throw IllegalStateException("auth-user-missing")
                 val uid = identity.uid
@@ -226,6 +231,14 @@ class AuthViewModel : ViewModel() {
     fun logoutUser(context: android.content.Context? = null) {
         val previousUid = AccountSession.cachedUid()
         viewModelScope.launch {
+            // العلامة أولاً: لو انقطعت العملية بين المسح والكتابة لبقيت جلسة
+            // حيّة بلا علامة ولا حاجز — وهي العلّة نفسها. العلامة أولاً تجعل
+            // الحالة السيئة قابلة للاسترجاع بدل أن تكون غير مرئية.
+            if (context != null) try {
+                PreferencesManager.getInstance(context).setSignedOutMarker(true)
+            } catch (e: Exception) {
+                android.util.Log.w("AuthViewModel", "could not persist the sign-out marker: ${e.message}")
+            }
             // Every step is wrapped, including the first. SupabaseAuth.signOut() used to be the
             // one unwrapped call and it is the first: offline it throws, and the throw left the
             // rest of the block unrun - no Firebase sign-out, no FCM detach, no local wipe - so
@@ -289,19 +302,15 @@ class AuthViewModel : ViewModel() {
             // الهاتف لشخص آخر. ما قد يفشل هو الإلغاء على الخادم أو مسح الملفات،
             // وكلاهما يُقال على الشاشة بدل أن يُبتلع.
             AccountSession.clear()
-            // العلامة تُخزَّن: الحاجز في الذاكرة لا يعيش إقلاعاً، وهذه الحالة
-            // يعقبها إقلاع بالضرورة.
-            if (ctx != null) try {
-                PreferencesManager.getInstance(ctx).setSignedOutMarker(true)
-            } catch (e: Exception) {
-                android.util.Log.w("AuthViewModel", "could not persist the sign-out marker: ${e.message}")
-            }
             val sessionLeft = try {
                 SupabaseAuth.hasLocalSession()
             } catch (e: Exception) {
-                false
+                // فحص فاشل ليس جلسة قائمة: يُقال إن الفحص فشل بدل أن يُبتلع
+                // كأن الجلسة نظيفة.
+                android.util.Log.e("AuthViewModel", "could not check the local session: ${e.message}")
+                null
             }
-            if (sessionLeft) {
+            if (sessionLeft == true) {
                 // الجلسة على هذا الجهاز لم تُمسح: يُقال بصراحة، والجهاز مقفل
                 // على الهوية حتى دخول جديد (AccountSession.clear أعلاه).
                 android.util.Log.e("AuthViewModel", "sign-out left a local session behind")

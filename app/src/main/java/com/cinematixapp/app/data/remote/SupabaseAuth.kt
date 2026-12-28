@@ -50,11 +50,16 @@ object SupabaseAuth {
         }
     }
 
-    /** هل بقيت جلسة على هذا الجهاز بعد محاولة الخروج؟ يُقرأ للتحقق لا للافتراض. */
-    suspend fun hasLocalSession(): Boolean = try {
+    /**
+     * هل بقيت جلسة على هذا الجهاز بعد محاولة الخروج؟ يُقرأ للتحقق لا للافتراض.
+     * ثلاث حالات: true، false، وnull إذا فشل الفحص نفسه — والفشل ليس جلسة
+     * نظيفة، فإرجاع false عنه كان يجعل التحذير الصادق لا يظهر أبداً.
+     */
+    suspend fun hasLocalSession(): Boolean? = try {
         SupabaseClient.client.auth.currentSessionOrNull() != null
     } catch (e: Exception) {
-        false
+        android.util.Log.w("SupabaseAuth", "could not read the local session: ${e.message}")
+        null
     }
 
     /** رابط إعادة تعيين كلمة المرور. redirectUrl فارغ: يُستخدم Site URL للمشروع. */

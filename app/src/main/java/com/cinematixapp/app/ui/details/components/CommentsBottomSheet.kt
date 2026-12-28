@@ -566,7 +566,6 @@ fun CommentItemWrapper(
             onToggleReplies = { showReplies = !showReplies },
             onMoreClick = { onMoreClick(comment) },
             onReplyClick = { onReplyClick(comment) },
-            canManage = comment.userId == currentUserId
         )
 
         if (showReplies && replies.isNotEmpty()) {
@@ -618,7 +617,6 @@ fun CommentItemWrapper(
                         onToggleReplies = {},
                         onMoreClick = { onMoreClick(reply) },
                         onReplyClick = { onReplyClick(reply) },
-                        canManage = reply.userId == currentUserId
                     )
                 }
             }
@@ -641,7 +639,6 @@ fun CommentItem(
     // shown where its one action is real: delete, on your own comment. It used to be shown on
     // every comment, and for someone else's it walked through the reasons to a thank-you screen
     // and sent nothing.
-    canManage: Boolean = false
 ) {
     val avatarSize = if (isReply) 28.dp else 40.dp
     val nameFontSize = if (isReply) 11.sp else 12.sp
