@@ -228,7 +228,8 @@ class TrailerPlayerActivity : Activity() {
     // ===== [S4] layout: 16:9 box + small auto-hiding back chip =====
     private fun buildBackChip() {
         backChip = ImageButton(this).apply {
-            setImageResource(android.R.drawable.ic_menu_back)   // swap for your own icon
+            // أيقونة رجوع من موارد النظام: ic_menu_back ليست في android.R
+            setImageResource(android.R.drawable.ic_menu_revert)
             setColorFilter(Color.WHITE)
             scaleType = ImageView.ScaleType.CENTER_INSIDE
             background = GradientDrawable().apply {

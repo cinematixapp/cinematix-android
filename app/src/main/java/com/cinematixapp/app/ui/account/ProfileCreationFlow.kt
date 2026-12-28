@@ -978,7 +978,7 @@ private val seriesGenres = listOf(
     genre("مسلسلات مصرية", "pick_series_egyptian"),
     genre("مسلسلات أجنبية", "pick_series_foreign"),
     genre("مسلسلات عربية", "pick_series_arabic"),
-    genre("مسلسلات خليجية", "pick_series_gulf")
+    genre("مسلسلات خليجية", "pick_series_gulf"),
     genre("مسلسلات آسيوية", "pick_series_asian")
 )
 
@@ -987,7 +987,7 @@ private val filmGenres = listOf(
     genre("أفلام أجنبية", "pick_films_foreign"),
     genre("أفلام هوليود", "pick_films_hollywood"),
     genre("افلام تركية", "pick_films_turkish"),
-    genre("أفلام أنيميشن", "pick_films_animation")
+    genre("أفلام أنيميشن", "pick_films_animation"),
     genre("أفلام آسيوية", "pick_films_asian")
 )
 
