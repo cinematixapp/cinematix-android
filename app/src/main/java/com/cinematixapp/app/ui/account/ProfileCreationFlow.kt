@@ -239,18 +239,21 @@ fun ProfileCreationFlow(
         mutableStateOf(prefill?.avatarUrl?.takeIf { it.isNotBlank() } ?: ProfileAvatars.default)
     }
     var isKids by rememberSaveable { mutableStateOf(prefill?.isKids ?: false) }
-    var gender by rememberSaveable { mutableStateOf<String?>(null) }
-    var ageRange by rememberSaveable { mutableStateOf<String?>(null) }
+    // الاختيارات تبدأ من الملف المفتوح، لا فارغة. كانت فارغة، فمن يفتح «تعديل
+    // الملف» ليغيّر الاسم فقط كان يحفظ اختيارات فارغة مكان اختياراته — وهذا هو
+    // سبب اختفاء favouriteWorks عند التعديل، وهو فقدُ بيانات لا مجرد عرض خاطئ.
+    var gender by rememberSaveable { mutableStateOf(prefill?.gender?.takeIf { it.isNotBlank() }) }
+    var ageRange by rememberSaveable { mutableStateOf(prefill?.ageRange?.takeIf { it.isNotBlank() }) }
     var hasChildren by rememberSaveable { mutableStateOf<Boolean?>(null) }
     var series by rememberSaveable(stateSaver = StringSetSaver) {
-        mutableStateOf(emptySet<String>())
+        mutableStateOf(prefill?.seriesGenres?.toSet() ?: emptySet())
     }
     var films by rememberSaveable(stateSaver = StringSetSaver) {
-        mutableStateOf(emptySet<String>())
+        mutableStateOf(prefill?.filmGenres?.toSet() ?: emptySet())
     }
     // اختيار الخطوة الرابعة: معرّفات أعمال من الكتالوج، لا أسماء فئات
     var chosenWorks by rememberSaveable(stateSaver = StringSetSaver) {
-        mutableStateOf(emptySet<String>())
+        mutableStateOf(prefill?.favouriteWorks?.toSet() ?: emptySet())
     }
     // الكتالوج كما يقرأه التطبيق: الملصقات العشرون تُبنى منه لا من قائمة ثابتة
     val contentRepository = remember { ContentRepository.getInstance() }
@@ -297,13 +300,21 @@ fun ProfileCreationFlow(
             val editsExisting = personalisation && active != null &&
                 active.id.isNotEmpty() && !active.isSiteProfile
             val result: Result<Unit> = when {
+                // كل حقل تحمله الشاشة يُكتب، لا الاسم والصورة وحدهما: الحفظ هنا
+                // يستبدل الصفّ، فما لا يُرسل يُفقد. والقيم تبدأ من الملف نفسه،
+                // فمن لم يغيّر شيئاً يحفظ ما كان.
                 mode == ProfileFlowMode.EditProfile && editing != null -> repository.update(
                     context,
                     uid,
                     editing.copy(
                         name = trimmed,
                         avatarUrl = chosenAvatar,
-                        isKids = isKids
+                        isKids = isKids,
+                        gender = chosenGender.ifEmpty { editing.gender },
+                        ageRange = chosenAge,
+                        seriesGenres = chosenSeries,
+                        filmGenres = chosenFilms,
+                        favouriteWorks = chosenWorks.toList()
                     )
                 ).map { Unit }
 
