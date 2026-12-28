@@ -105,14 +105,15 @@ enum class ProfileFlowMode {
     EditProfile
 }
 
-private enum class CreationStep { Identity, Demographics, Categories }
+private enum class CreationStep { Identity, Demographics, Categories, Films }
 
 private data class GenreOption(val name: String, val imageUrl: String)
 
-// ٦ سقف الاختيار بقراره. والنص تحته يُشتق من هذا الرقم فلا يمكن أن يتناقضا
-// كما حدث حين كان مكتوباً بيد. السقف يُحسب على المجموعتين معاً لأن ما يراه
-// المستخدم مجموعة واحدة في شاشة واحدة
+// ٦ سقف اختيار فئات المسلسلات، و١٢ سقف البرامج والأفلام بقراره ("يكون أكتر من ٦").
+// والنص تحت كل شاشة يُشتق من رقمها فلا يمكن أن يتناقض معه، كما حدث حين كان
+// مكتوباً بيد في اللقطة القديمة (٥ فقط وأمامها ست بطاقات).
 private const val MAX_GENRES = 6
+private const val MAX_FILMS = 6
 
 // ---------------------------------------------------------------------------
 // الألوان والقياسات مأخوذة من لقطات شاهد التي أرسلها صاحب الحساب، بالبكسل:
@@ -208,7 +209,8 @@ fun ProfileCreationFlow(
             listOf(
                 CreationStep.Identity,
                 CreationStep.Demographics,
-                CreationStep.Categories
+                CreationStep.Categories,
+                CreationStep.Films
             )
         } else {
             listOf(CreationStep.Identity)
@@ -489,25 +491,33 @@ fun ProfileCreationFlow(
                             hasChildren = hasChildren,
                             onHasChildren = { hasChildren = it }
                         )
-                        // شاشة واحدة للفئات الاثنتي عشرة، كما في شاهد:
-                        // الاختيار يبقى مقسوماً على مجموعتين منفصلتين
-                        // لأن حقلَي الملف seriesGenres و filmGenres كما هما
+                        // خطوة الفئة: فئات المسلسلات وحدها. البرامج والأفلام
+                        // خطوة مستقلة بعدها، كما كانت وكما يريدها
                         CreationStep.Categories -> CategoriesGrid(
                             seriesOptions = seriesGenres,
-                            filmOptions = filmGenres,
-                            selected = series + films,
-                            // السقف على المجموعتين معاً: seriesGenres و filmGenres
-                            // يبقيان منفصلين في الحفظ، لكن ما يراه المستخدم سقفاً
-                            // واحداً هو مجموعهما. لو حُسب لكل مجموعة وحده لأمكنه
-                            // اختيار ٦ + ٦ والنص يقول ٦، وهو الخطأ الوحيد الذي يهم
+                            filmOptions = emptyList(),
+                            selected = series,
                             onToggle = { name ->
-                                val chosen = series + films
-                                val inSeries = seriesGenres.any { it.name == name }
-                                when {
-                                    chosen.contains(name) ->
-                                        if (inSeries) series = series - name else films = films - name
-                                    chosen.size < MAX_GENRES ->
-                                        if (inSeries) series = series + name else films = films + name
+                                series = when {
+                                    series.contains(name) -> series - name
+                                    series.size < MAX_GENRES -> series + name
+                                    else -> series
+                                }
+                            }
+                        )
+                        // خطوة البرامج والأفلام: ملصقات بلا نص تحتها، السقف ٦ من ١٨ معروضة
+                        CreationStep.Films -> GenreStep(
+                            title = "اختر البرامج والأفلام المفضلة لديك",
+                            options = filmGenres,
+                            selected = films,
+                            circular = false,
+                            max = MAX_FILMS,
+                            showLabels = false,
+                            onToggle = { name ->
+                                films = when {
+                                    films.contains(name) -> films - name
+                                    films.size < MAX_FILMS -> films + name
+                                    else -> films
                                 }
                             }
                         )
@@ -582,7 +592,8 @@ fun ProfileCreationFlow(
                         // الشاشة تتيح المتابعة بعد أول اختيار، كما في اللقطات
                         CreationStep.Demographics ->
                             gender != null || ageRange != null || hasChildren != null
-                        CreationStep.Categories -> series.isNotEmpty() || films.isNotEmpty()
+                        CreationStep.Categories -> series.isNotEmpty()
+                        CreationStep.Films -> films.isNotEmpty()
                     }
 
                     FlowButton(
@@ -989,15 +1000,24 @@ private val seriesGenres = listOf(
 // البرامج والأنواع العامة تُحفظ مع الأفلام لأن الحقل الثاني كان دائماً
 // «الأفلام والبرامج»، ولا حقل ثالث في وثيقة الملف
 private val filmGenres = listOf(
-    genre("أفلام عربية", "cat_films_arabic"),
-    genre("أفلام أجنبية", "cat_films_foreign"),
-    genre("أفلام هوليود", "cat_films_hollywood"),
-    genre("افلام تركية", "cat_films_turkish"),
-    genre("أفلام أنيميشن", "cat_films_animation"),
-    genre("أفلام آسيوية", "cat_films_asian"),
-    genre("كوميدي", "cat_comedy"),
-    genre("جرائم", "cat_crime"),
-    genre("برامج", "cat_programs")
+    genre("أفلام عربية", "catf_arabic"),
+    genre("أفلام أجنبية", "catf_foreign"),
+    genre("أفلام أنيميشن", "catf_animation"),
+    genre("أفلام هندية", "catf_indian"),
+    genre("أفلام تركية", "catf_turkish"),
+    genre("برامج تلفزيونية", "catf_programs"),
+    genre("دراما", "catf_drama"),
+    genre("كوميديا", "catf_comedy"),
+    genre("عائلي", "catf_family"),
+    genre("مغامرة", "catf_adventure"),
+    genre("جريمة", "catf_crime"),
+    genre("حركة", "catf_action"),
+    genre("رسوم متحركة", "catf_cartoon"),
+    genre("إثارة", "catf_thriller"),
+    genre("خيال علمي", "catf_scifi"),
+    genre("رومنسية", "catf_romance"),
+    genre("غموض", "catf_mystery"),
+    genre("فانتازيا", "catf_fantasy")
 )
 
 /** الشعار: نفس كلمة العلامة المستخدمة في شاشة الحساب. */
@@ -1392,7 +1412,9 @@ private fun GenreStep(
     options: List<GenreOption>,
     selected: Set<String>,
     circular: Boolean,
-    onToggle: (String) -> Unit
+    onToggle: (String) -> Unit,
+    max: Int = MAX_GENRES,
+    showLabels: Boolean = true
 ) {
     Column(
         modifier = Modifier
@@ -1412,7 +1434,7 @@ private fun GenreStep(
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
-            text = "الحد الأقصى $MAX_GENRES فقط",
+            text = "الحد الأقصى $max فقط من ${options.size} معروضة",
             color = SubtitleText,
             fontSize = 13.sp,
             textAlign = TextAlign.Center,
@@ -1432,6 +1454,7 @@ private fun GenreStep(
                             option = option,
                             isSelected = selected.contains(option.name),
                             circular = circular,
+                            showLabels = showLabels,
                             onClick = { onToggle(option.name) },
                             modifier = Modifier.weight(1f)
                         )
@@ -1510,7 +1533,8 @@ private fun GenreItem(
     isSelected: Boolean,
     circular: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showLabels: Boolean = true
 ) {
     val shape = if (circular) CircleShape else RoundedCornerShape(10.dp)
 
@@ -1554,14 +1578,18 @@ private fun GenreItem(
                 }
             }
         }
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = option.name,
-            color = TitleText,
-            fontSize = 12.sp,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            modifier = Modifier.fillMaxWidth()
-        )
+        // في خطوة البرامج والأفلام الملصق وحده بلا نص تحته: حالة الاختيار
+        // يحملها الإطار الأبيض وعلامة النجمة داخل الصورة
+        if (showLabels) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = option.name,
+                color = TitleText,
+                fontSize = 12.sp,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 }

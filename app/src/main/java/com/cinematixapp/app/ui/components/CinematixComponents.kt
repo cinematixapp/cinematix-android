@@ -707,7 +707,14 @@ fun CinematixBottomNavigation(
 
     // nav.dart:204-206 — 10 + (bottom > 0 ? bottom * .6 : 6)
     val systemBottom = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
-    val bottomPad = 10.dp + (if (systemBottom > 0.dp) systemBottom * 0.6f else 6.dp)
+    // المسافة من حدّ النافذة إلى أسفل الشريط. الشريط يجلس داخل صندوق ارتفاعه
+    // h + 2×rise، فأسفله = هذه المسافة + rise. المطلوب أن يكون أسفل الشريط
+    // فوق شريط الإيماءات بقليل (gesture + 2)، لا أن يطفو فوقه بفراغ:
+    //   navBottom = systemBottom + 2 − rise
+    // وعند ٢٤dp إيماءات: ٢٤ + ٢ − ١٦٫٨ = ٩٫٢dp، أي أسفل الشريط ٢٦dp من الحدّ
+    // بدل ٤١٫٢dp. الفقاعة عند الضغط تنزل تحت الشريط ١٤٫٨dp فتصل إلى ١١٫٢dp من
+    // الحدّ — داخل نطاق الإيماءات العلوي لكنها مرسومة كاملة وغير مقصوصة
+    val navBottom = (systemBottom + 2.dp - rise).coerceAtLeast(6.dp)
 
     val matchedIndex = items.indexOfFirst { it.second == currentRoute }
     val matchedSlot = if (matchedIndex >= 0) slotOf(matchedIndex) else -1
@@ -827,9 +834,11 @@ fun CinematixBottomNavigation(
                 // الحشو السفلي bottomPad كاملاً بلا خصم: خصم rise منه كان ينزل
                 // بالشريط بمقدار المساحة التي يحتاجها فتصير الفقاعة عند الضغط
                 // بارزة من فوق فقط ومقطوعة من تحت عند حدّ إيماءة النظام
-                .padding(start = 10.dp, end = 10.dp, bottom = bottomPad)
+                .padding(start = 10.dp, end = 10.dp, bottom = navBottom)
+                // الصندوق بارتفاع الشريط + مساحة الفقاعة فوقه وتحته، والشريط
+                // نفسه يُزاح داخله بـ rise. بهذا تُرسم الفقاعة كاملة داخل حدود
+                // أبيها فلا يقصّها أي حدّ، وتتمدد من محور الشريط بالتساوي
                 .height(h + rise * 2)
-                .padding(vertical = rise)
                 .pointerInput(count) {
                     // nav.dart:57 — ((dx - _pad) / slotW - .5).clamp(0, n-1)
                     fun slotAt(x: Float): Float {
@@ -1053,8 +1062,11 @@ fun CinematixBottomNavigation(
             val st = (kotlin.math.abs(stretchVel) * 0.05f).coerceIn(0f, 0.28f) *
                 press.coerceIn(0f, 1f)
             // راحة: بيضاوي ٠٫٨٤×١٫٢٧ من الشريط. ضغط: دائرة قطرها pressedSize
-            val lensW = (restLensW + (pressedSize - restLensW) * p) * (1f + st)
-            val lensH = (restLensH + (pressedSize - restLensH) * p) / (1f + st * 0.7f)
+            // p مقصوصة عند ١ للنابض: تجاوز النابض (حتى ١٫٢) كان يجعل الفقاعة
+            // أكبر من المساحة المحفوظة لها فتُقصّ من تحت عند أقصى الضغط
+            val pg = p.coerceIn(0f, 1f)
+            val lensW = (restLensW + (pressedSize - restLensW) * pg) * (1f + st)
+            val lensH = (restLensH + (pressedSize - restLensH) * pg) / (1f + st * 0.7f)
             val lensRadius = lensH / 2
             // left = _pad + pos × slotW + (slotW − lensW)/2، مقصوصة عند الراحة
             val lensLeftRaw = pad + slotW * pos + (slotW - lensW) / 2
@@ -1063,8 +1075,10 @@ fun CinematixBottomNavigation(
             } else {
                 lensLeftRaw
             }
-            // top = (74 − lensH)/2، سالب عند الضغط فتخرج الفقاعة عن الصندوق
-            val lensTop = (h - lensH) / 2
+            // محور الشريط داخل الصندوق الأطول: rise + h/2. الفقاعة تُوسَّط عليه
+            // فتبرز فوق حافة الشريط وتحتها بالمقدار نفسه بالضبط، في الراحة
+            // والضغط والسحب على السواء
+            val lensTop = rise + (h - lensH) / 2
 
 
             // (أ) ظل الكبسولة وحده: أسود ٣٥٪، ضباب ٢٨، إزاحة (0,10)،
@@ -1074,7 +1088,7 @@ fun CinematixBottomNavigation(
                     .align(Alignment.TopStart)
                     .fillMaxWidth()
                     .height(h)
-                    .absoluteOffset(y = 10.dp)
+                    .absoluteOffset(y = rise + 10.dp)
                     .padding(4.dp)
                     .shadow(
                         elevation = 28.dp,
@@ -1091,6 +1105,7 @@ fun CinematixBottomNavigation(
                     .align(Alignment.TopStart)
                     .fillMaxWidth()
                     .height(h)
+                    .absoluteOffset(y = rise)
                     .clip(RoundedCornerShape(capsuleRadius))
                     .hazeBlur(input = HazeInput.Sources(hazeState), style = blurStyle)
                     .background(
@@ -1110,6 +1125,7 @@ fun CinematixBottomNavigation(
                     .align(Alignment.TopStart)
                     .fillMaxWidth()
                     .height(h)
+                    .absoluteOffset(y = rise)
             ) {
                 val deflate = 0.6.dp.toPx()
                 drawRoundRect(
@@ -1134,6 +1150,7 @@ fun CinematixBottomNavigation(
                     .align(Alignment.TopStart)
                     .fillMaxWidth()
                     .height(h)
+                    .absoluteOffset(y = rise)
                     .padding(horizontal = pad),
                 verticalAlignment = Alignment.CenterVertically
             ) {
