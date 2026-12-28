@@ -105,7 +105,7 @@ enum class ProfileFlowMode {
     EditProfile
 }
 
-private enum class CreationStep { Identity, Demographics, Series, Films }
+private enum class CreationStep { Identity, Demographics, Categories }
 
 private data class GenreOption(val name: String, val imageUrl: String)
 
@@ -207,8 +207,7 @@ fun ProfileCreationFlow(
             listOf(
                 CreationStep.Identity,
                 CreationStep.Demographics,
-                CreationStep.Series,
-                CreationStep.Films
+                CreationStep.Categories
             )
         } else {
             listOf(CreationStep.Identity)
@@ -489,19 +488,17 @@ fun ProfileCreationFlow(
                             hasChildren = hasChildren,
                             onHasChildren = { hasChildren = it }
                         )
-                        CreationStep.Series -> GenreStep(
-                            title = "اختر الفئة المفضلة لديك",
-                            options = seriesGenres,
-                            selected = series,
-                            circular = true,
-                            onToggle = { series = toggle(series, it) }
-                        )
-                        CreationStep.Films -> GenreStep(
-                            title = "اختر البرامج والأفلام المفضلة لديك",
-                            options = filmGenres,
-                            selected = films,
-                            circular = false,
-                            onToggle = { films = toggle(films, it) }
+                        // شاشة واحدة للفئات الاثنتي عشرة، كما في شاهد:
+                        // الاختيار يبقى مقسوماً على مجموعتين منفصلتين
+                        // لأن حقلَي الملف seriesGenres و filmGenres كما هما
+                        CreationStep.Categories -> CategoriesGrid(
+                            seriesOptions = seriesGenres,
+                            filmOptions = filmGenres,
+                            selected = series + films,
+                            onToggle = { name ->
+                                if (seriesGenres.any { it.name == name }) series = toggle(series, name)
+                                else films = toggle(films, name)
+                            }
                         )
                     }
                 }
@@ -574,8 +571,7 @@ fun ProfileCreationFlow(
                         // الشاشة تتيح المتابعة بعد أول اختيار، كما في اللقطات
                         CreationStep.Demographics ->
                             gender != null || ageRange != null || hasChildren != null
-                        CreationStep.Series -> series.isNotEmpty()
-                        CreationStep.Films -> films.isNotEmpty()
+                        CreationStep.Categories -> series.isNotEmpty() || films.isNotEmpty()
                     }
 
                     FlowButton(
@@ -1435,6 +1431,65 @@ private fun GenreStep(
         }
 
         Spacer(modifier = Modifier.height(18.dp))
+    }
+}
+
+/**
+ * كل الفئات في شاشة واحدة، ثلاث دوائر في الصف، كما في شاهد.
+ *
+ * الترتيب: فئات المسلسلات الست ثم فئات الأفلام الست، فيبقى ترتيب كل مجموعة
+ * كما اعتمده. الصورة اسم الملف يدل على الفئة لا على العمل الذي بداخلها، فتبديل
+ * صورةٍ لاحقاً ملفٌ مكان ملف بلا أي تغيير في المنطق.
+ */
+@Composable
+private fun CategoriesGrid(
+    seriesOptions: List<GenreOption>,
+    filmOptions: List<GenreOption>,
+    selected: Set<String>,
+    onToggle: (String) -> Unit
+) {
+    val options = seriesOptions + filmOptions
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp)
+    ) {
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = "اختر الفئة المفضلة لديك",
+            color = TitleText,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = "الحد الأقصى $MAX_GENRES فقط",
+            color = SubtitleText,
+            fontSize = 13.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(modifier = Modifier.height(18.dp))
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(3),
+            modifier = Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            contentPadding = PaddingValues(bottom = 24.dp)
+        ) {
+            items(options.size) { index ->
+                val option = options[index]
+                GenreItem(
+                    option = option,
+                    isSelected = selected.contains(option.name),
+                    circular = true,
+                    onClick = { onToggle(option.name) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
     }
 }
 
