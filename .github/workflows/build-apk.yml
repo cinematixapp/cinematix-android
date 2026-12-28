@@ -220,6 +220,16 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          # A branch that is pushed twice builds twice, in parallel, and both finish by force
+          # pushing this branch: the slower build then overwrites the newer APK with an older one.
+          # That is exactly how build 122 (the episodes fix) was replaced by build 121. Publish
+          # only if this run's commit is still the branch head; a superseded build keeps its
+          # artifact and skips the branch.
+          REMOTE_HEAD=$(git ls-remote "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "refs/heads/${GITHUB_REF_NAME}" | cut -f1)
+          if [ "$REMOTE_HEAD" != "$GITHUB_SHA" ]; then
+            echo "superseded: run commit $GITHUB_SHA, branch head $REMOTE_HEAD — not publishing"
+            exit 0
+          fi
           mkdir -p "$RUNNER_TEMP/apkout-preview"
           cd "$RUNNER_TEMP/apkout-preview"
           git init -q -b apk-preview
