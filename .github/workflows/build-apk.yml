@@ -215,19 +215,26 @@ jobs:
 
       - name: Publish APK to apk-preview branch (branch builds only)
         if: success() && github.ref != 'refs/heads/main'
-        continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           # A branch that is pushed twice builds twice, in parallel, and both finish by force
           # pushing this branch: the slower build then overwrites the newer APK with an older one.
-          # That is exactly how build 122 (the episodes fix) was replaced by build 121. Publish
-          # only if this run's commit is still the branch head; a superseded build keeps its
-          # artifact and skips the branch.
-          REMOTE_HEAD=$(git ls-remote "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "refs/heads/${GITHUB_REF_NAME}" | cut -f1)
-          if [ "$REMOTE_HEAD" != "$GITHUB_SHA" ]; then
-            echo "superseded: run commit $GITHUB_SHA, branch head $REMOTE_HEAD — not publishing"
+          # That is how build 122 (the episodes fix) was replaced by build 121.
+          #
+          # The head is read from the API rather than `git ls-remote`, because ls-remote answers
+          # with nothing when it cannot authenticate and an empty answer silently reads as
+          # "superseded" — which is how build 127 built fine and published nothing. Both SHAs are
+          # echoed, and a failure here fails the step: no more green runs with no APK.
+          ENCODED_REF="${GITHUB_REF_NAME//\//%2F}"
+          HEAD_SHA=$(curl -fsS -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/commits/${ENCODED_REF}" \
+            | python3 -c 'import json,sys; print(json.load(sys.stdin)["sha"])')
+          echo "run commit:   ${GITHUB_SHA}"
+          echo "branch head:  ${HEAD_SHA}"
+          if [ "${HEAD_SHA}" != "${GITHUB_SHA}" ]; then
+            echo "superseded: this run is not the branch head — not publishing"
             exit 0
           fi
           mkdir -p "$RUNNER_TEMP/apkout-preview"
@@ -238,7 +245,11 @@ jobs:
           git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           if ls "$GITHUB_WORKSPACE"/app/build/outputs/apk/release/*.apk >/dev/null 2>&1; then
             cp "$(ls "$GITHUB_WORKSPACE"/app/build/outputs/apk/release/*.apk | head -1)" cinematix-release.apk
+          else
+            echo "no release apk to publish" >&2
+            exit 1
           fi
+          sha256sum cinematix-release.apk
           git add -A
-          git commit -q -m "preview apk from ${GITHUB_REF_NAME} build ${GITHUB_RUN_NUMBER}" || echo "nothing changed"
-          git push -q --force origin apk-preview
+          git commit -q -m "preview apk from ${GITHUB_REF_NAME} build ${GITHUB_RUN_NUMBER}"
+          git push --force origin apk-preview
