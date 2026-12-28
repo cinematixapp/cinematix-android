@@ -1686,10 +1686,11 @@ private fun workViewsOf(content: Content): Long = when (val v = content.views) {
  */
 private fun pickTwentyWorks(catalogue: List<Content>, picks: Set<String>): List<Content> {
     val wanted = picks.map { normaliseAr(it) }.filter { it.isNotEmpty() }
-    // قريباً لا يدخل العشرين: نفس الشرط الذي يستخدمه الكتالوج نفسه في إخفاء
-    // الأعمال غير المنشورة، وهو علم على الكارت ونص الحالة معاً
+    // قريباً لا يدخل العشرين. العمل في نموذج التطبيق لا يحمل نص الحالة: علامته
+    // isUpcoming، والمجدول isScheduled، ونص الحالة موجود على الكارت وعلى المواسم
+    // فقط، ولهذا يُفحص هنا ما يحمله العمل نفسه
     fun isComingSoon(c: Content): Boolean =
-        c.isUpcoming || c.status == "قريباً" || c.status == "soon"
+        c.isUpcoming || c.isScheduled == true || c.isScheduled == "true"
     val pool = catalogue.filter { c ->
         val t = c.type.lowercase()
         !isComingSoon(c) &&
