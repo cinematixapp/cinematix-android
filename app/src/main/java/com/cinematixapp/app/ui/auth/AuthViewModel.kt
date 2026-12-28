@@ -207,11 +207,18 @@ class AuthViewModel : ViewModel() {
             } catch (e: Exception) {
                 android.util.Log.w("AuthViewModel", "Firebase sign-out failed: ${e.message}")
             }
-            AccountSession.clear()
             _currentUser.value = null
             _authState.value = AuthState.Idle
-            val ctx = context ?: return@launch
-            try {
+            // The device is cleaned FIRST and the screens are told LAST.
+            //
+            // AccountSession is what every screen reads. Clearing it first told the account page
+            // "there is no account" while the device still held the old profile, so the page
+            // re-read that profile and rendered the signed-in layout with «مستخدم» on it - and
+            // leaving the tab was the only way to see the login form, because that rebuilt the
+            // screen from preferences that were by then empty. The clear itself was never the
+            // problem: it happens below and always did. The order was.
+            val ctx = context
+            if (ctx != null) try {
                 // الجهاز يفكّ ارتباطه بالإشعارات: بلا هذا تصل إشعارات الحساب
                 // السابق إلى من يستخدم الجهاز بعده
                 if (!previousUid.isNullOrEmpty()) {
@@ -242,6 +249,9 @@ class AuthViewModel : ViewModel() {
             } catch (e: Exception) {
                 android.util.Log.e("AuthViewModel", "Clearing local account state failed: ${e.message}")
             }
+            // Told last, and unconditionally: a device with no context to clean is still a
+            // device with no session, and a screen left believing otherwise is the bug above.
+            AccountSession.clear()
         }
     }
 
