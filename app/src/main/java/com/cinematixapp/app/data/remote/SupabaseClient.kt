@@ -2,7 +2,7 @@ package com.cinematixapp.app.data.remote
 
 import com.cinematixapp.app.BuildConfig
 import io.github.jan.supabase.auth.Auth
-import io.github.jan.supabase.auth.currentSessionOrNull
+import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.realtime.Realtime
