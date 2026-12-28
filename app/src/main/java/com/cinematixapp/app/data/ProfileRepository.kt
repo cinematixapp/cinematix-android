@@ -314,9 +314,24 @@ class ProfileRepository private constructor(private val remote: ProfilesDataSour
             val edited = profile.copy(name = trimmed)
 
             if (!uid.isNullOrEmpty()) {
-                remote.updateProfile(uid, edited).getOrElse {
+                remote.updateProfile(uid, edited).getOrElse { e ->
+                    // الرسالة العامة كانت تُخفي السبب: رفض صلاحيات، أو مهلة كتابة، أو
+                    // انقطاع شبكة تبدو كلها «تحقق من الاتصال». كل واحد له رسالة الآن،
+                    // ومعه الكود، حتى يُشخَّص العطل من الشاشة نفسها
+                    val code = (e as? com.google.firebase.firestore.FirebaseFirestoreException)?.code
+                    val detail = when {
+                        code == com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED ->
+                            "صلاحية الكتابة مرفوضة لهذا الحساب"
+                        code == com.google.firebase.firestore.FirebaseFirestoreException.Code.UNAVAILABLE ->
+                            "لا يوجد اتصال بالخدمة"
+                        code == com.google.firebase.firestore.FirebaseFirestoreException.Code.NOT_FOUND ->
+                            "الملف غير موجود على الخادم"
+                        e.message?.contains("timed out") == true ->
+                            "انتهت مهلة الكتابة قبل أن تُقبل"
+                        else -> "السبب: ${code ?: e.message ?: e::class.java.simpleName}"
+                    }
                     return@withContext Result.failure(
-                        ProfileException("تعذّر حفظ التعديل. تحقق من الاتصال وحاول مرة أخرى")
+                        ProfileException("تعذّر حفظ التعديل — $detail")
                     )
                 }
             }

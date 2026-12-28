@@ -596,7 +596,9 @@ fun ProfileCreationFlow(
                         // الشاشة تتيح المتابعة بعد أول اختيار، كما في اللقطات
                         CreationStep.Demographics ->
                             gender != null || ageRange != null || hasChildren != null
-                        CreationStep.Categories -> series.isNotEmpty()
+                        // خطوة الفئة صارت تشمل فئات الأفلام أيضاً بعد إرجاع الشبكة
+                        // الكاملة، فشرط التفعيل هو مجموعهما لا series وحدها
+                        CreationStep.Categories -> series.isNotEmpty() || films.isNotEmpty()
                         CreationStep.Films -> films.isNotEmpty()
                     }
 
