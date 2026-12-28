@@ -58,7 +58,7 @@ class CinematixApplication : Application() {
                 try {
                     com.cinematixapp.app.data.ProfileRepository.getInstance().bootstrap(
                         this@CinematixApplication,
-                        com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid
+                        com.cinematixapp.app.data.AccountSession.cachedUid()
                     )
                 } catch (e: Exception) {
                     Log.w("CinematixApp", "Profile bootstrap skipped: ${e.message}")

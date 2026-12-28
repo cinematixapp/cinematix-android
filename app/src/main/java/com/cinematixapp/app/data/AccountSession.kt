@@ -71,6 +71,28 @@ object AccountSession {
         return identity
     }
 
+    /**
+     * نفس الجواب لكن بلا suspend، للمواضع التي لا تستطيع الانتظار: يُقرأ
+     * المخزون أولاً (جلسة Supabase المحمّلة، ثم آخر جواب)، ثم Firebase إن لم
+     * يكن هناك شيء. هذا هو الترتيب نفسه الذي في [resolve]، لا ترتيب ثانٍ.
+     */
+    fun cachedUid(): String? =
+        SupabaseClient.cachedUserIdOrNull()
+            ?: _identity.value?.uid
+            ?: firebaseUser()?.uid
+
+    /** بريد المستخدم من الجلسة المحمّلة أو من Firebase، بلا suspend. */
+    fun cachedEmail(): String? =
+        SupabaseClient.cachedUserEmailOrNull()
+            ?: _identity.value?.email
+            ?: firebaseUser()?.email
+
+    private fun firebaseUser(): com.google.firebase.auth.FirebaseUser? = try {
+        FirebaseAuth.getInstance().currentUser
+    } catch (e: Exception) {
+        null
+    }
+
     /** يُنادى بعد الخروج: لا جلسة على أي من المصدرين. */
     fun clear() {
         _identity.value = null

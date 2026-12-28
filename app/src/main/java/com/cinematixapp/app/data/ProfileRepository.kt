@@ -37,7 +37,7 @@ class ProfileRepository private constructor(private val remote: ProfilesDataSour
 
         fun getInstance(): ProfileRepository =
             instance ?: synchronized(this) {
-                instance ?: ProfileRepository(FirestoreProfilesDataSource()).also { instance = it }
+                instance ?: ProfileRepository(GatewayProfilesDataSource()).also { instance = it }
             }
     }
 
@@ -172,8 +172,24 @@ class ProfileRepository private constructor(private val remote: ProfilesDataSour
             // الرمز مربوط بالحساب: يُسجَّل قبل أي قراءة له
             prefs.setAccountId(uid)
 
-            val fetched = remote.listProfiles(uid).getOrElse {
+            val raw = remote.listProfiles(uid).getOrElse {
                 return@withContext Result.success(prefs.getProfiles())
+            }
+            // الخادم يحمل الاسم والصورة وكون الملف للأطفال. الجنس وسنة الميلاد
+            // والتفضيلات لا يقبلها save_profile بعد، فتبقى من النسخة المحلية
+            // بدل أن تُمحى في كل تحديث. هذا نقص مؤقت ومكتوب، لا سلوك مقصود
+            val cachedById = prefs.getProfiles().associateBy { it.id }
+            val fetched = raw.map { server ->
+                val local = cachedById[server.id] ?: return@map server
+                server.copy(
+                    gender = server.gender.ifEmpty { local.gender },
+                    birthYear = server.birthYear.ifEmpty { local.birthYear },
+                    birthMonth = server.birthMonth.ifEmpty { local.birthMonth },
+                    ageRange = server.ageRange.ifEmpty { local.ageRange },
+                    seriesGenres = server.seriesGenres.ifEmpty { local.seriesGenres },
+                    filmGenres = server.filmGenres.ifEmpty { local.filmGenres },
+                    favouriteWorks = server.favouriteWorks.ifEmpty { local.favouriteWorks }
+                )
             }
 
             // الموقع يكتب ملفاته في مخزن آخر: مصفوفة `profiles` داخل وثيقة

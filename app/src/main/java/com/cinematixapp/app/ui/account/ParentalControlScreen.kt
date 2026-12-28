@@ -132,7 +132,7 @@ fun ParentalControlScreen(
                             // الاستعادة بحذف ملف الأطفال من الحساب: أرخص من
                             // مسح بيانات التطبيق، ولا يمسّ بقية ملفات البيت
                             val active = ProfileRepository.getInstance().activeProfile(prefs)
-                            val uid = FirebaseAuth.getInstance().currentUser?.uid
+                            val uid = com.cinematixapp.app.data.AccountSession.cachedUid()
                             if (active != null) {
                                 scope.launch {
                                     ProfileRepository.getInstance().delete(context, uid, active.id)

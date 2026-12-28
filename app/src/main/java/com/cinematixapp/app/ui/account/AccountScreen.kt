@@ -91,34 +91,20 @@ fun AccountScreen(
     val isInitialLoading by viewModel.isInitialLoading.collectAsState()
     val setupCompleted by viewModel.setupCompleted.collectAsState()
 
-    // حساب Firebase هو مصدر الحالة الحقيقية، لا ملف الضيف المحلي.
-    // نستمع لا نقرأ مرة: الدخول والخروج يغيّرانها من شاشة أخرى
-    val auth = remember { com.google.firebase.auth.FirebaseAuth.getInstance() }
-    var accountEmail by remember {
-        mutableStateOf(auth.currentUser?.let { it.email ?: it.displayName })
-    }
-    // التأكيد من Firebase وحدها، والغياب ليس تأكيداً: `?: true` كان يجعل
-    // الزائر وحساباً بلا بريد «مؤكَّدين»، فتُعرض شارة تأكيد على حساب غير مؤكَّد
-    var emailVerified by remember { mutableStateOf(auth.currentUser?.isEmailVerified == true) }
-    DisposableEffect(Unit) {
-        val listener = com.google.firebase.auth.FirebaseAuth.AuthStateListener { firebaseAuth ->
-            accountEmail = firebaseAuth.currentUser?.let { it.email ?: it.displayName }
-            emailVerified = firebaseAuth.currentUser?.isEmailVerified == true
-        }
-        auth.addAuthStateListener(listener)
-        onDispose { auth.removeAuthStateListener(listener) }
-    }
-
-    // Firebase لا تنادي AuthStateListener عند تأكيد البريد: فتح اللينك يوثّق
-    // الحساب في الخادم وحده، والنسخة المحلية تبقى قديمة حتى تُقرأ من جديد،
-    // فيظل البادج على حاله بعد الرجوع من المتصفح. نعيد القراءة عند كل عودة
-    // إلى الواجهة وعند أول ظهور، والباقي يتبع الحالة وحدها
+    // الجلسة هي مصدر الحالة الحقيقية، لا ملف الضيف المحلي. تُقرأ من
+    // AccountSession: جلسة Supabase إن وُجدت، وإلا Firebase لمن ما زال عليها.
+    // لا قراءة مباشرة من Firebase هنا، فلا معنى للحساب يتغيّر بتغيّر الموضع
+    val sessionIdentity by com.cinematixapp.app.data.AccountSession.identity.collectAsState()
+    val accountEmail = sessionIdentity?.email
+    val emailVerified = sessionIdentity?.emailVerified == true
+    val sessionScope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
-    LaunchedEffect(Unit) { reloadEmailVerification(auth) { emailVerified = it } }
+    // الجلسة قد تُحمَّل بعد أول رسم، والدخول والخروج يغيّرانها من شاشة أخرى
+    LaunchedEffect(Unit) { com.cinematixapp.app.data.AccountSession.resolve() }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                reloadEmailVerification(auth) { emailVerified = it }
+                sessionScope.launch { com.cinematixapp.app.data.AccountSession.resolve() }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -152,7 +138,7 @@ fun AccountScreen(
         profilesLoaded = false
         ProfileRepository.getInstance().bootstrap(
             context,
-            com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid
+            com.cinematixapp.app.data.AccountSession.cachedUid()
         )
         activeProfile = ProfileRepository.getInstance()
             .activeProfile(PreferencesManager.getInstance(context))
@@ -1447,23 +1433,6 @@ private fun SignOutRow(onSignOut: () -> Unit) {
             fontWeight = FontWeight.Bold
         )
     }
-}
-
-/**
- * تأكيد البريد لا يمرّ على AuthStateListener: فتح اللينك يوثّق الحساب في
- * الخادم فقط، ونسخة الحساب المحلية تبقى كما هي حتى تُقرأ من جديد. هذه
- * إعادة قراءة واحدة، بلا أي أثر على الدخول أو على أي شرط آخر.
- */
-private fun reloadEmailVerification(
-    auth: com.google.firebase.auth.FirebaseAuth,
-    onResult: (Boolean) -> Unit
-) {
-    val user = auth.currentUser ?: return
-    user.reload()
-        .addOnSuccessListener { onResult(auth.currentUser?.isEmailVerified == true) }
-        .addOnFailureListener { e ->
-            android.util.Log.w("AccountScreen", "Verification reload failed: ${e.message}")
-        }
 }
 
 /**

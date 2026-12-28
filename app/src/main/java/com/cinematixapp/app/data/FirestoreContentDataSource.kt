@@ -79,7 +79,7 @@ class FirestoreContentDataSource(
 
     override fun getCommentsFlow(contentId: String): Flow<List<Comment>> = repo.getCommentsFlow(contentId)
 
-    override suspend fun addComment(comment: NewComment): Result<Unit> = repo.addComment(comment)
+    override suspend fun addComment(comment: NewComment, contentTitle: String): Result<Unit> = repo.addComment(comment, contentTitle)
 
     override suspend fun sendNotification(notification: NewNotification): Result<Unit> = repo.sendNotification(notification)
 

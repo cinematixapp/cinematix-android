@@ -55,4 +55,22 @@ object SupabaseClient {
     } catch (e: Exception) {
         null
     }
+
+    /**
+     * نفس القراءة السابقة لكن بلا suspend: الجلسة المحمّلة تُقرأ كما هي.
+     * تُستخدم في المواضع غير التفاعلية (الإقلاع، المزامنة) التي لا تستطيع
+     * الانتظار، و`null` فيها يعني «لا جلسة بعد» لا «لا حساب».
+     */
+    fun cachedUserIdOrNull(): String? = try {
+        client.auth.currentSessionOrNull()?.user?.id
+    } catch (e: Exception) {
+        null
+    }
+
+    /** بريد الجلسة المحمّلة، بلا suspend. */
+    fun cachedUserEmailOrNull(): String? = try {
+        client.auth.currentSessionOrNull()?.user?.email
+    } catch (e: Exception) {
+        null
+    }
 }

@@ -11,6 +11,20 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 
 /**
+ * رفض من البوابة، بكوده وحالته.
+ *
+ * الكود هو ما تقرأه الشاشة: `invalid_email` أو `weak_password` أو
+ * `already_registered` تُعرض كما هي، ولا تُترجم إلى «كلمة المرور غير صحيحة».
+ * الحالة (403 مثلاً) ليست دليلاً على باسورد غلط، ولا يُبنى عليها شيء.
+ */
+class GatewayException(
+    val op: String,
+    val status: Int,
+    val code: String,
+    val serverMessage: String
+) : Exception("gateway $op: HTTP $status $code $serverMessage")
+
+/**
  * البوابة: المدخل الوحيد للكتابة التي تحمل هوية حساب.
  *
  * القاعدة التي بُنيت عليها: التطبيق لا يرسل uid ولا بريداً ولا اسماً. يرسل رمز
@@ -21,8 +35,8 @@ import org.json.JSONObject
  * خلال الانتقال، فمن ما زال على جلسة Firebase يعمل كما هو حتى يسجّل الدخول مرة
  * أخرى بـ Supabase.
  *
- * كل عملية هنا اسمها وpayload محددان في عقد البوابة؛ لا يُبنى الجسم يدوياً في
- * الشاشات، حتى لا يختلف نداء عن آخر في الحقول التي يرسلها.
+ * عمليتان تعملان بلا رمز، لأن صاحبهما لم يدخل بعد: إنشاء حساب، وبلاغ عن رابط
+ * لا يعمل. وما عداهما لا يُرسل بلا رمز.
  */
 object GatewayClient {
 
@@ -43,31 +57,79 @@ object GatewayClient {
     suspend fun hasSession(): Boolean = sessionToken() != null
 
     /**
-     * نداء واحد إلى البوابة. يرمي استثناءً بالكود والنص عند الرفض، فلا تُقرأ
-     * نتيجة فاشلة كأنها نجاح.
+     * نداء واحد إلى البوابة. يرمي [GatewayException] بالكود والحالة عند الرفض،
+     * فلا تُقرأ نتيجة فاشلة كأنها نجاح.
      */
-    suspend fun call(op: String, payload: Map<String, Any?> = emptyMap()): JSONObject =
-        withContext(Dispatchers.IO) {
-            val token = sessionToken() ?: throw IllegalStateException("no-session")
-            val body = JSONObject().apply {
-                put("op", op)
-                for ((key, value) in payload) {
-                    if (value != null) put(key, value)
-                }
-            }
-            val request = Request.Builder()
-                .url(BASE_URL)
-                .addHeader("Authorization", "Bearer $token")
-                .post(body.toString().toRequestBody(mediaType))
-                .build()
-            http.newCall(request).execute().use { response ->
-                val text = response.body?.string().orEmpty()
-                if (!response.isSuccessful) {
-                    throw IllegalStateException("gateway $op: HTTP ${response.code} ${text.take(300)}")
-                }
-                if (text.isBlank()) JSONObject() else JSONObject(text)
+    suspend fun call(op: String, payload: Map<String, Any?> = emptyMap()): JSONObject {
+        val token = sessionToken() ?: throw GatewayException(op, 0, "no-session", "لا توجد جلسة")
+        return execute(op, payload, token)
+    }
+
+    /** نداء بلا رمز، للعمليتين اللتين تسبقان الدخول: create_account و add_report. */
+    suspend fun callAnon(op: String, payload: Map<String, Any?> = emptyMap()): JSONObject =
+        execute(op, payload, null)
+
+    private suspend fun execute(
+        op: String,
+        payload: Map<String, Any?>,
+        token: String?
+    ): JSONObject = withContext(Dispatchers.IO) {
+        val body = JSONObject().apply {
+            put("op", op)
+            for ((key, value) in payload) {
+                if (value != null) put(key, value)
             }
         }
+        val request = Request.Builder()
+            .url(BASE_URL)
+            .apply { if (!token.isNullOrBlank()) addHeader("Authorization", "Bearer $token") }
+            .post(body.toString().toRequestBody(mediaType))
+            .build()
+        http.newCall(request).execute().use { response ->
+            val text = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val json = try {
+                    JSONObject(text)
+                } catch (e: Exception) {
+                    null
+                }
+                val error = json?.optJSONObject("error")
+                throw GatewayException(
+                    op = op,
+                    status = response.code,
+                    code = error?.optString("code").orEmpty(),
+                    serverMessage = error?.optString("message").orEmpty().ifBlank { text.take(300) }
+                )
+            }
+            if (text.isBlank()) JSONObject() else JSONObject(text)
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // الحساب: إنشاء قبل الدخول
+    // ------------------------------------------------------------------
+
+    /**
+     * إنشاء حساب. تسجيل الحسابات مغلق في Supabase، فالحساب يُنشأ هنا بمفتاح
+     * الخدمة على الخادم، ثم يدخل صاحبه بنفس البريد وكلمة المرور.
+     *
+     * `ageBand` يصلح لأن يُبنى به الهاندل وقت الإنشاء وحده: الهاندل لا يتغيّر
+     * بعدها. `displayName` يصبح اسم الحساب وأول ملف.
+     */
+    suspend fun createAccount(
+        email: String,
+        password: String,
+        displayName: String? = null,
+        ageBand: String? = null
+    ): JSONObject = callAnon(
+        "create_account",
+        buildMap {
+            put("email", email.trim().lowercase())
+            put("password", password)
+            if (!displayName.isNullOrBlank()) put("displayName", displayName)
+            if (!ageBand.isNullOrBlank()) put("ageBand", ageBand)
+        }
+    )
 
     // ------------------------------------------------------------------
     // الملفات: ثلاث عمليات، وكلها تُرجع ما يقرأه مخزن الملفات على الجهاز
@@ -80,11 +142,18 @@ object GatewayClient {
         return (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
     }
 
+    /**
+     * إنشاء ملف أو تعديله. `profileId` فارغ يعني ملفاً جديداً.
+     *
+     * الخادم يقبل الاسم والصورة وكونه ملف أطفال، وشريط العمر لبناء الهاندل.
+     * الجنس وسنة الميلاد والتفضيلات تُحفظ على الجهاز حتى يقبلها الخادم.
+     */
     suspend fun saveProfile(
         profileId: String?,
         name: String,
         avatarUrl: String? = null,
-        isKid: Boolean? = null
+        isKid: Boolean? = null,
+        ageBand: String? = null
     ): JSONObject = call(
         "save_profile",
         buildMap {
@@ -92,6 +161,7 @@ object GatewayClient {
             put("name", name)
             if (!avatarUrl.isNullOrBlank()) put("avatarUrl", avatarUrl)
             if (isKid != null) put("isKid", isKid)
+            if (!ageBand.isNullOrBlank()) put("ageBand", ageBand)
         }
     )
 
@@ -139,7 +209,8 @@ object GatewayClient {
 
     /**
      * بلاغ رابط لا يعمل. لا يُرسل userId ولا anonymous: البوابة تقرأ الهوية من
-     * الرمز إن وُجد، وتترك البلاغ مجهولاً إن لم يوجد.
+     * الرمز إن وُجد، وتترك البلاغ مجهولاً إن لم يوجد. لذلك يعمل هذا النداء
+     * للزائر أيضاً، وهو الشيء الوحيد الذي يُكتب بلا حساب.
      */
     suspend fun addReport(
         contentId: String,
@@ -148,10 +219,10 @@ object GatewayClient {
         reportType: String,
         description: String,
         seasonNumber: Int? = null,
-        episodeNumber: Int? = null
-    ) = call(
-        "add_report",
-        buildMap {
+        episodeNumber: Int? = null,
+        profileId: String? = null
+    ): JSONObject {
+        val payload = buildMap<String, Any?> {
             put("contentId", contentId)
             put("contentTitle", contentTitle)
             put("contentType", contentType)
@@ -159,6 +230,9 @@ object GatewayClient {
             put("description", description)
             if (seasonNumber != null) put("seasonNumber", seasonNumber)
             if (episodeNumber != null) put("episodeNumber", episodeNumber)
+            if (!profileId.isNullOrBlank()) put("profileId", profileId)
         }
-    )
+        val token = sessionToken()
+        return if (token == null) callAnon("add_report", payload) else execute("add_report", payload, token)
+    }
 }

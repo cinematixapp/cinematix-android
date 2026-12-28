@@ -123,7 +123,7 @@ fun ProfilePickerScreen(
     val canAdd = profiles.size < ProfileRepository.MAX_PROFILES
 
     LaunchedEffect(Unit) {
-        val uid = FirebaseAuth.getInstance().currentUser?.uid
+        val uid = com.cinematixapp.app.data.AccountSession.cachedUid()
         repository.refresh(context, uid)
         profiles = repository.cachedProfiles(prefs)
         activeId = repository.activeProfileId(prefs)
@@ -139,7 +139,7 @@ fun ProfilePickerScreen(
                 errorMessage = "لا يمكن حذف الملف الوحيد في الحساب"
                 return@launch
             }
-            val uid = FirebaseAuth.getInstance().currentUser?.uid
+            val uid = com.cinematixapp.app.data.AccountSession.cachedUid()
             repository.delete(context, uid, profile.id).fold(
                 onSuccess = {
                     profiles = repository.cachedProfiles(prefs)

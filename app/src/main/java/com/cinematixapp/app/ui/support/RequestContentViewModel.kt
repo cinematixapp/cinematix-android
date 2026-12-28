@@ -54,15 +54,15 @@ class RequestContentViewModel(application: Application) : AndroidViewModel(appli
             val localName = prefs.userNameFlow.first()
 
             try {
-                val user = auth.currentUser
+                val uid = com.cinematixapp.app.data.AccountSession.cachedUid()
                 val result = repository.submitContentRequest(
                     com.cinematixapp.app.data.ContentRequest(
                         title = contentName,
                         type = contentType,
                         notes = notes,
                         userName = localName ?: "مستخدم",
-                        userId = user?.uid,
-                        userEmail = user?.email
+                        userId = uid,
+                        userEmail = com.cinematixapp.app.data.AccountSession.cachedEmail()
                     )
                 )
                 _submissionState.value = if (result.isSuccess) {

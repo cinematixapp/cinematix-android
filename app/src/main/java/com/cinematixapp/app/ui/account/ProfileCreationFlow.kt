@@ -281,7 +281,7 @@ fun ProfileCreationFlow(
             errorMessage = ""
             var saved = false
             try {
-            val uid = FirebaseAuth.getInstance().currentUser?.uid
+            val uid = com.cinematixapp.app.data.AccountSession.cachedUid()
             val chosenAvatar = avatarUrl.ifBlank { ProfileAvatars.default }
             val chosenGender = gender.orEmpty()
             val chosenAge = ageRange.orEmpty()

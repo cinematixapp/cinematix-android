@@ -5,6 +5,8 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import com.cinematixapp.app.data.local.HomeCatalogCache
 import com.cinematixapp.app.ErrorReporter
+import com.cinematixapp.app.PreferencesManager
+import com.cinematixapp.app.data.remote.GatewayClient
 import com.cinematixapp.app.data.remote.SupabaseClient
 import com.cinematixapp.app.utils.SearchUtils
 import com.google.firebase.firestore.DocumentSnapshot
@@ -1312,7 +1314,21 @@ class ContentRepository private constructor() {
      * والقراءة القرصية والمستمع يستخدمان نفس الاستعلام، ثم يأتي العدّاد
      * في الخلفية ويعدّل القرار إن تغيّر.
      */
+    /**
+     * سياق التطبيق، يُحفظ مرة واحدة في [warmUp]. تحتاجه الكتابات التي صارت
+     * تمرّ بالبوابة لأنها ترسل معرّف الملف النشط من التفضيلات لا من الشاشة.
+     */
+    private var appContext: android.content.Context? = null
+
+    /** الملف النشط: هوية الكتابة عند البوابة. فارغ يعني لا كتابة عن بُعد. */
+    private fun activeProfileId(): String = try {
+        appContext?.let { PreferencesManager.getInstance(it).activeProfileId() }.orEmpty()
+    } catch (e: Exception) {
+        ""
+    }
+
     fun warmUp(context: android.content.Context) {
+        appContext = context.applicationContext
         catalogPrefs = context.applicationContext
             .getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE)
         // نسخة الجهاز تُقرأ للطوارئ فقط: لا تُعرض قبل محاولة الشبكة
@@ -2316,7 +2332,27 @@ class ContentRepository private constructor() {
     @OptIn(io.github.jan.supabase.annotations.SupabaseExperimental::class)
     fun getCommentsFlow(contentId: String): Flow<List<Comment>> = SupabaseClient.client.from("comments").selectAsFlow<Comment, String>(primaryKey = Comment::id, filter = FilterOperation("content_id", FilterOperator.EQ, contentId)).map { it.sortedByDescending { c -> c.safeTimestamp } }
 
-    suspend fun addComment(comment: NewComment): Result<Unit> = try { SupabaseClient.client.from("comments").insert(comment); Result.success(Unit) } catch (e: Exception) { Result.failure(e) }
+    suspend fun addComment(comment: NewComment, contentTitle: String = ""): Result<Unit> {
+        val profileId = activeProfileId()
+        if (profileId.isBlank()) {
+            return Result.failure(IllegalStateException("لا يوجد ملف نشط"))
+        }
+        return try {
+            // الكتابة صارت من البوابة: جدول التعليقات في Supabase لم يبقَ له
+            // منح كتابة للمفتاح العام، فالإدراج المباشر كان سيُرفض
+            GatewayClient.addComment(
+                contentId = comment.contentId,
+                text = comment.text,
+                profileId = profileId,
+                contentTitle = contentTitle,
+                parentId = comment.parentId
+            )
+            Result.success(Unit)
+        } catch (e: Exception) {
+            android.util.Log.e("ContentRepository", "addComment failed: ${e.message}")
+            Result.failure(e)
+        }
+    } catch (e: Exception) { Result.failure(e) }
 
     suspend fun sendNotification(notification: NewNotification): Result<Unit> = try { SupabaseClient.client.from("notifications").insert(notification); Result.success(Unit) } catch (e: Exception) { Result.failure(e) }
 
@@ -2641,62 +2677,44 @@ class ContentRepository private constructor() {
         }
     }
 
-    suspend fun submitContentRequest(request: ContentRequest): Result<Unit> = try {
-        val data = hashMapOf<String, Any>(
-            "title" to request.title,
-            "movieName" to request.title,
-            "type" to request.type,
-            "notes" to request.notes,
-            "userName" to request.userName,
-            "profileName" to request.userName,
-            "platform" to "android",
-            "source" to "android",
-            "status" to "pending",
-            "timestamp" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
-            "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
-        )
-        request.userId?.let { data["userId"] = it }
-        request.userEmail?.let { data["userEmail"] = it }
-        withTimeoutOrNull(WRITE_TIMEOUT_MS) { firestore.collection("requests").add(data).await() }
-            ?: throw Exception("request write timed out")
-        Result.success(Unit)
+    suspend fun submitContentRequest(request: ContentRequest): Result<Unit> {
+        val profileId = activeProfileId()
+        if (profileId.isBlank()) {
+            return Result.failure(IllegalStateException("لا يوجد ملف نشط"))
+        }
+        return try {
+            GatewayClient.addRequest(
+                title = request.title,
+                profileId = profileId,
+                note = request.notes.takeIf { it.isNotBlank() }
+            )
+            Result.success(Unit)
+        } catch (e: Exception) {
+            android.util.Log.e("ContentRepository", "submitContentRequest failed: ${e.message}")
+            Result.failure(e)
+        }
     } catch (e: Exception) {
         android.util.Log.e("ContentRepository", "submitContentRequest failed: ${e.message}")
         Result.failure(e)
     }
 
     suspend fun submitContentReport(report: ContentReport): Result<Unit> = try {
-        val data = hashMapOf<String, Any>(
-            "contentId" to report.contentId,
-            "contentTitle" to report.contentTitle,
-            "contentType" to report.contentType,
-            "reportType" to report.reportType,
-            "reason" to report.reportType,
-            "description" to report.description,
-            "status" to "pending",
-            "platform" to "android",
-            "source" to "android",
-            "timestamp" to com.google.firebase.Timestamp.now(),
-            "createdAt" to com.google.firebase.Timestamp.now()
+        // بلاغ الرابط الوحيد الذي يُقبل بلا حساب: البوابة تتركه مجهولاً إن لم
+        // يكن هناك رمز، وتنسبه لصاحبه إن كان. لا يُرسل uid من التطبيق أبداً
+        GatewayClient.addReport(
+            contentId = report.contentId,
+            contentTitle = report.contentTitle,
+            contentType = report.contentType,
+            reportType = report.reportType,
+            description = report.description,
+            seasonNumber = report.seasonNumber,
+            episodeNumber = report.episodeNumber,
+            profileId = activeProfileId().ifBlank { null }
         )
-        report.userId?.let { data["userId"] = it }
-        report.userEmail?.let { data["userEmail"] = it }
-        val season = report.seasonNumber
-        val episode = report.episodeNumber
-        if (season != null && episode != null) {
-            val formattedSeason = if (season < 10) "0$season" else season.toString()
-            val formattedEpisode = if (episode < 10) "0$episode" else episode.toString()
-            val readableFormat = "S$formattedSeason E$formattedEpisode"
-            data["episodeId"] = readableFormat
-            data["episodeTitle"] = report.episodeTitle ?: ""
-            data["episodeNumber"] = episode.toString()
-            data["seasonNumber"] = season.toString()
-            data["readableEpisode"] = readableFormat
-            data["fullReportTitle"] = "${report.contentTitle} - $readableFormat"
-        }
-        withTimeoutOrNull(WRITE_TIMEOUT_MS) { firestore.collection("reports").add(data).await() }
-            ?: throw Exception("report write timed out")
         Result.success(Unit)
+    } catch (e: Exception) {
+        android.util.Log.e("ContentRepository", "submitContentReport failed: ${e.message}")
+        Result.failure(e)
     } catch (e: Exception) {
         android.util.Log.e("ContentRepository", "submitContentReport failed: ${e.message}")
         Result.failure(e)

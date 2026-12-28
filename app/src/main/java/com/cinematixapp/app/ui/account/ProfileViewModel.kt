@@ -89,7 +89,7 @@ class ProfileViewModel : ViewModel() {
             _isInitialLoading.value = false
 
             // Sync Admin Status asynchronously
-            val userId = FirebaseAuth.getInstance().currentUser?.uid
+            val userId = com.cinematixapp.app.data.AccountSession.cachedUid()
             if (userId != null) {
                 try {
                     val profile = repository.fetchUserProfile(userId)
@@ -164,7 +164,7 @@ class ProfileViewModel : ViewModel() {
         transform: (ViewingProfile) -> ViewingProfile
     ) {
         val active = ProfileRepository.getInstance().activeProfile(prefs) ?: return
-        val uid = FirebaseAuth.getInstance().currentUser?.uid
+        val uid = com.cinematixapp.app.data.AccountSession.cachedUid()
         appWriteScope.launch {
             ProfileRepository.getInstance().update(
                 context = prefs.getContext(),
@@ -209,7 +209,7 @@ class ProfileViewModel : ViewModel() {
 
             // الحفظ يمر من واجهة البيانات، في نطاق يعيش مع العملية: الخروج من
             // الشاشة كان يلغي الكتابة قبل أن تصل
-            val userId = FirebaseAuth.getInstance().currentUser?.uid
+            val userId = com.cinematixapp.app.data.AccountSession.cachedUid()
             if (userId != null) {
                 appWriteScope.launch {
                     val saved = repository.updateUserProfile(

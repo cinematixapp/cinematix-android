@@ -29,7 +29,7 @@ object WatchlistSync {
     val syncAvailable: kotlinx.coroutines.flow.StateFlow<Boolean> = _syncAvailable
 
     fun authUid(): String? = try {
-        val uid = FirebaseAuth.getInstance().currentUser?.uid
+        val uid = com.cinematixapp.app.data.AccountSession.cachedUid()
         _syncAvailable.value = true
         uid
     } catch (e: Exception) {

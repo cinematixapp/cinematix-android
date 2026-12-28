@@ -4,10 +4,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
-import com.google.firebase.auth.UserProfileChangeRequest
 import com.cinematixapp.app.PreferencesManager
+import com.cinematixapp.app.data.AccountSession
 import com.cinematixapp.app.data.ProfileRepository
 import com.cinematixapp.app.data.ViewingProfile
+import com.cinematixapp.app.data.remote.GatewayClient
+import com.cinematixapp.app.data.remote.GatewayException
+import com.cinematixapp.app.data.remote.SupabaseAuth
 import com.cinematixapp.app.ui.account.ProfileAvatars
 import com.google.firebase.messaging.FirebaseMessaging
 import kotlinx.coroutines.CancellationException
@@ -15,7 +18,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.tasks.await
 
 sealed class AuthState {
     object Idle : AuthState()
@@ -24,6 +26,18 @@ sealed class AuthState {
     data class Error(val message: String) : AuthState()
 }
 
+/**
+ * الدخول والتسجيل، على Supabase.
+ *
+ * باب واحد: بريد وكلمة مرور، على Supabase وحدها. لا يُجرَّب الباسورد نفسه على
+ * Firebase بعد رفض Supabase — من كان يدخل بكلمة مرور قديمة يعرف جملة واحدة
+ * تقول له إنها قديمة وتدله على إعادة التعيين.
+ *
+ * التسجيل لا يستدعي signUp في Supabase: تسجيل الحسابات مغلق في المشروع،
+ * فالحساب يُنشأ عبر البوابة (create_account) بمفتاح الخدمة، ثم يدخل صاحبه
+ * بنفس البريد وكلمة المرور من الباب نفسه. والحساب يُنشأ مؤكداً، فلا خطوة
+ * تأكيد بريد تحجب أحداً.
+ */
 class AuthViewModel : ViewModel() {
     private val auth = FirebaseAuth.getInstance()
     private val repository: com.cinematixapp.app.data.ContentDataSource =
@@ -52,73 +66,40 @@ class AuthViewModel : ViewModel() {
         viewModelScope.launch {
             _authState.value = AuthState.Loading
             try {
-                val result = auth.signInWithEmailAndPassword(email, pass).await()
-                val user = result.user
+                SupabaseAuth.signIn(email, pass)
+                val identity = AccountSession.resolve()
                     ?: throw IllegalStateException("auth-user-missing")
+                val uid = identity.uid
 
-                // ثلاث حالات لا تُخلط: وثيقة موجودة، غائبة فعلاً، أو فشل قراءة.
-                // الإصلاح يعمل في حالة الغياب وحدها، فلا يكتب فوق وثيقة قائمة
-                // لأن القراءة فشلت بصلاحيات أو بنوع حقل
-                var profile: com.cinematixapp.app.data.UserProfile? = null
-                var profileAbsent = false
-                try {
-                    profile = repository.fetchUserProfile(user.uid)
-                    profileAbsent = profile == null
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    android.util.Log.e("AuthViewModel", "Profile read failed: ${e.message}")
-                }
-                if (profileAbsent) {
-                    // حساب سُجّل ووثيقته لم تُكتب (انقطاع أثناء التسجيل): تُنشأ هنا
-                    repository.createUserProfile(
-                        user.uid,
-                        user.displayName ?: "",
-                        user.email ?: ""
-                    )
-                }
                 val prefs = PreferencesManager.getInstance(context)
-                // ملف معلَّم بأنه لم يصل الخادم: يُعاد عند الدخول لا يُفترض أنه
-                // وصل. القراءة قد تكون مرفوضة فلا يظهر الغياب، والعلم وحده يكفي
-                if (prefs.isProfilePending(user.uid)) {
-                    val written = repository.createUserProfile(
-                        user.uid,
-                        user.displayName ?: "",
-                        user.email ?: ""
-                    )
-                    prefs.setProfilePending(user.uid, !written)
-                }
-                if (profile != null) {
-                    prefs.saveAdminStatus(profile.isAdmin)
-                } else if (profileAbsent) {
-                    prefs.saveAdminStatus(false)
-                }
                 // أساس قاعدة الاستحواذ: جهاز دخل بحسابين لا يُنسب سجل مشاهدة
                 // واحد منهما لأول ملف أُنشئ عليه
-                prefs.markAccountSeen(user.uid)
+                prefs.markAccountSeen(uid)
 
-                // ملفات الحساب تُجلب عند الدخول: الشاشات تقرأ اسم الملف من
-                // الجهاز، وبلا هذا يبقى الاسم فارغاً على جهاز جديد فيظهر
-                // الحساب كأنه زائر
-                ProfileRepository.getInstance().refresh(context, user.uid)
+                // ملفات الحساب من الجدول الذي يكتب فيه الموقع. وثيقة الحساب في
+                // Firestore لم تُقرأ هنا: صفّ الحساب والملف الأول يكتبهما
+                // trigger عند إنشاء الحساب، ومسار «إصلاح وثيقة ناقصة» كان لا
+                // يعمل أصلاً حين تُرفض القراءة، وقد حُذف
+                ProfileRepository.getInstance().refresh(context, uid)
 
-                _currentUser.value = user
-                _authState.value = AuthState.Success(user)
+                _currentUser.value = auth.currentUser
+                _authState.value = AuthState.Success(auth.currentUser)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _authState.value = AuthState.Error(mapFirebaseError(e))
+                android.util.Log.e("AuthViewModel", "sign-in failed: ${e.message}")
+                _authState.value = AuthState.Error(mapAuthError(e))
             }
         }
     }
 
     /**
-     * التسجيل: اسم أول واسم عائلة منفصلان (كما في شاهد)، والاسم الكامل يُحفظ
-     * اسم عرض للحساب، وأول ملف يأخذ الاسم الأول وحده.
+     * التسجيل: اسم أول واسم عائلة منفصلان، والاسم الكامل اسم عرض للحساب.
      *
-     * الملف الأول يُنشأ هنا لا في الشاشة التالية: من يسجّل ولا يمرّ على خطوات
-     * الإعداد يجب أن يجد ملفاً باسمه حين يفتح «من يشاهد؟». وإن كان للحساب
-     * ملف على الموقع فذاك ملفه، ولا يُنشأ ثانٍ بجانبه.
+     * الحساب يُنشأ على الخادم ثم يدخل صاحبه فوراً بنفس البيانات، فلا يمرّ على
+     * شاشة دخول ثانية. والملف الأول يكتبه الـ trigger باسم الحساب؛ وإن لم يصل
+     * (شبكة، أو نسخة قديمة من الـ trigger) يُنشأ هنا حتى لا يدخل الحساب على
+     * «لا يوجد ملف بعد».
      */
     fun signupUser(
         context: android.content.Context,
@@ -133,8 +114,6 @@ class AuthViewModel : ViewModel() {
             _authState.value = AuthState.Error("يرجى ملء جميع الحقول")
             return
         }
-        // نفس شرط اسم الملف، وقبل إنشاء الحساب: التحقق في المستودع وحده كان
-        // يترك حساباً أُنشئ فعلاً بلا ملف أساسي
         if (first.length < com.cinematixapp.app.data.ProfileRepository.MIN_NAME) {
             _authState.value = AuthState.Error("الاسم الأول يجب أن يكون حرفين على الأقل")
             return
@@ -144,79 +123,43 @@ class AuthViewModel : ViewModel() {
         viewModelScope.launch {
             _authState.value = AuthState.Loading
             try {
-                val result = auth.createUserWithEmailAndPassword(email, pass).await()
-
-                // Update display name
-                val profileUpdates = UserProfileChangeRequest.Builder()
-                    .setDisplayName(fullName)
-                    .build()
-                result.user?.updateProfile(profileUpdates)?.await()
-
-                val newUser = result.user
+                GatewayClient.createAccount(
+                    email = email,
+                    password = pass,
+                    displayName = fullName
+                )
+                SupabaseAuth.signIn(email, pass)
+                val identity = AccountSession.resolve()
                     ?: throw IllegalStateException("auth-user-missing")
-                // لا نعلن نجاح التسجيل ووثيقة المستخدم لم تُكتب: الحساب سيبقى بلا
-                // users/{uid} وبلا حالة أدمن، وهذا أسوأ من رسالة خطأ. محاولة ثانية
-                // سريعة، وإن فشلت يُصلَح النقص عند أول تسجيل دخول
-                // وثيقة الحساب تُكتب في الخلفية ولا تُفشل التسجيل. الحساب أُنشئ
-                // فعلاً والملف على الجهاز؛ وكتابة الخادم قد تبقى في طابور الـ SDK
-                // حتى يعود الاتصال، وهذا يُعلَّم ليُتأكد منه لاحقاً لا ليُخفى.
+                val uid = identity.uid
+
                 val prefs = PreferencesManager.getInstance(context)
-                prefs.setProfilePending(newUser.uid, true)
-                viewModelScope.launch {
-                    val written = repository.createUserProfile(newUser.uid, fullName, email)
-                    prefs.setProfilePending(newUser.uid, !written)
-                }
                 prefs.saveAdminStatus(false)
-                prefs.markAccountSeen(newUser.uid)
+                prefs.markAccountSeen(uid)
 
-                // ترتيب الموقع: الحساب أولاً، ثم ملف واحد افتراضي غير مخصص
-                // للأطفال مع الحساب. وإن كان على الجهاز ملف جهازي فهو يُرقّى
-                // إلى الملف الأول بدل إنشاء ملف ثانٍ يحمل اسمه
                 val profiles = ProfileRepository.getInstance()
-                val localProfileId = prefs.activeProfileId().takeIf { it.startsWith("local_") }
+                val listed = profiles.refresh(context, uid).getOrDefault(emptyList())
 
-                if (profiles.siteProfiles(context, newUser.uid).isNotEmpty()) {
-                    // للحساب ملف على الموقع: يُقرأ ويُستوعب في مخزن التطبيق
-                    // بدل إنشاء ملف جديد بجانبه
-                    profiles.refresh(context, newUser.uid)
-                } else {
-                    val promoted = profiles.promoteLocalProfile(context, newUser.uid, localProfileId)
-                    if (promoted == null) {
-                        val profileName = first.take(ViewingProfile.MAX_NAME)
-                        val primary = profiles.create(
-                            context = context,
-                            uid = newUser.uid,
-                            name = profileName,
-                            avatarUrl = ProfileAvatars.default,
-                            gender = "",
-                            birthYear = "",
-                            birthMonth = "",
-                            isKids = false
+                // ترتيب شاهد: الأساسي باسم الاسم الأول، ثم «أطفال» بمحتواه
+                // المخصص وحده. وإن كان للحساب ملف أطفال أصلاً لا يُضاف ثانٍ
+                if (listed.isEmpty()) {
+                    val primary = profiles.create(
+                        context = context,
+                        uid = uid,
+                        name = first.take(ViewingProfile.MAX_NAME),
+                        avatarUrl = ProfileAvatars.default,
+                        gender = "",
+                        birthYear = "",
+                        birthMonth = "",
+                        isKids = false
+                    )
+                    if (primary.isFailure) {
+                        android.util.Log.w(
+                            "AuthViewModel",
+                            "Primary profile not created: ${primary.exceptionOrNull()?.message}"
                         )
-                        if (primary.isFailure) {
-                            // بلا شبكة أو برفض من القاعدة: ملف محلي بالاسم نفسه
-                            // حتى لا يدخل الحساب على شاشة «لا يوجد ملف بعد»
-                            android.util.Log.w(
-                                "AuthViewModel",
-                                "Primary profile not created: ${primary.exceptionOrNull()?.message}"
-                            )
-                            profiles.create(
-                                context = context,
-                                uid = null,
-                                name = profileName,
-                                avatarUrl = ProfileAvatars.default,
-                                gender = "",
-                                birthYear = "",
-                                birthMonth = "",
-                                isKids = false
-                            )
-                        }
                     }
                 }
-
-                // شكل شاهد: الحساب الجديد يحمل ملفين لا ملفاً — الأساسي باسم
-                // الاسم الأول، و«أطفال» بمحتواه المخصص وحده. وإن كان للحساب
-                // ملف أطفال أصلاً (حساب موقع مثلاً) لا يُضاف ثانٍ
                 val afterSignup = profiles.cachedProfiles(prefs)
                 if (afterSignup.isNotEmpty() && afterSignup.none { it.isKids } &&
                     profiles.canAddMore(prefs)
@@ -224,7 +167,7 @@ class AuthViewModel : ViewModel() {
                     val primaryId = prefs.activeProfileId()
                     val kids = profiles.create(
                         context = context,
-                        uid = newUser.uid,
+                        uid = uid,
                         name = "أطفال",
                         avatarUrl = ProfileAvatars.default,
                         gender = "",
@@ -236,19 +179,7 @@ class AuthViewModel : ViewModel() {
                         // create() يجعل الجديد نشطاً. الأساسي يعود نشطاً قبل
                         // خطوات التفضيل، وإلا عدّلها المستخدم على ملف الأطفال
                         profiles.switchTo(context, primaryId)
-                    } else {
-                        android.util.Log.w(
-                            "AuthViewModel",
-                            "Kids profile not created: ${kids.exceptionOrNull()?.message}"
-                        )
                     }
-                }
-
-                // تحقق البريد يُرسل ولا يحجب: حساب ببريد غير مؤكد يعمل كاملاً
-                try {
-                    newUser.sendEmailVerification()
-                } catch (e: Exception) {
-                    android.util.Log.w("AuthViewModel", "Verification email not sent: ${e.message}")
                 }
 
                 _currentUser.value = auth.currentUser
@@ -256,27 +187,33 @@ class AuthViewModel : ViewModel() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _authState.value = AuthState.Error(mapFirebaseError(e))
+                android.util.Log.e("AuthViewModel", "sign-up failed: ${e.message}")
+                _authState.value = AuthState.Error(mapAuthError(e))
             }
         }
     }
 
     /**
-     * خروج كامل: جلسة Firebase أولاً، ثم الحالة المحلية التي كانت تُترك خلفها
-     * (معرّف الضيف، صفة الأدمن، نسخة قائمة المشاهدة). بلا هذا يظهر حساب سابق
-     * على الجهاز بعد الخروج.
+     * خروج كامل: جلسة Supabase ثم جلسة Firebase (لمن ما زال عليها)، ثم الحالة
+     * المحلية التي كانت تُترك خلفها (معرّف الضيف، صفة الأدمن، نسخة قائمة
+     * المشاهدة). بلا هذا يظهر حساب سابق على الجهاز بعد الخروج.
      */
     fun logoutUser(context: android.content.Context? = null) {
-        val previousUid = auth.currentUser?.uid
-        auth.signOut()
-        _currentUser.value = null
-        _authState.value = AuthState.Idle
-        val ctx = context ?: return
+        val previousUid = AccountSession.cachedUid()
         viewModelScope.launch {
+            SupabaseAuth.signOut()
+            try {
+                auth.signOut()
+            } catch (e: Exception) {
+                android.util.Log.w("AuthViewModel", "Firebase sign-out failed: ${e.message}")
+            }
+            AccountSession.clear()
+            _currentUser.value = null
+            _authState.value = AuthState.Idle
+            val ctx = context ?: return@launch
             try {
                 // الجهاز يفكّ ارتباطه بالإشعارات: بلا هذا تصل إشعارات الحساب
-                // السابق إلى من يستخدم الجهاز بعده. الجهاز الآخر للحساب نفسه
-                // يعيد تسجيل رمزه عند أول إقلاع، لأن الرمز يُزامن عند الإقلاع
+                // السابق إلى من يستخدم الجهاز بعده
                 if (!previousUid.isNullOrEmpty()) {
                     try {
                         repository.syncFcmToken(previousUid, "")
@@ -304,26 +241,46 @@ class AuthViewModel : ViewModel() {
     }
 
     /**
-     * الرموز لا الرسائل. `errorCode` يعيد ERROR_* بأحرف كبيرة وشرطات سفلية،
-     * وما كان يُفحص هنا نصّ الرسالة الإنجليزي، فلا يتحقق شرط أبداً ويسقط كل
-     * خطأ إلى جملة Firebase الإنجليزية. النص المطبَّع يقبل الشكلين: القديم
-     * بشرطات (wrong-password) والجديد (ERROR_WRONG_PASSWORD).
+     * الخطأ إلى جملة واحدة مفهومة.
+     *
+     * الترتيب مهم: كود البوابة أولاً (لأنه يصل داخل استثناء واحد يحمل كوده)،
+     * ثم كود Supabase، ثم الشبكة. وحالة HTTP وحدها لا تعني شيئاً: 403 من
+     * البوابة ليس باسورداً غلطاً أبداً.
      */
-    private fun mapFirebaseError(e: Exception): String {
-        val code = (e as? com.google.firebase.auth.FirebaseAuthException)?.errorCode
-            ?.uppercase()?.replace('-', '_') ?: ""
+    private fun mapAuthError(e: Throwable): String {
+        if (e is GatewayException) {
+            return when (e.code) {
+                "invalid_email" -> "البريد الإلكتروني غير صالح"
+                "weak_password" -> "كلمة المرور ضعيفة: ٦ أحرف على الأقل"
+                "already_registered" -> "هذا البريد مسجّل بالفعل، سجّل الدخول به"
+                "too_many" -> "محاولات كثيرة من هذا الجهاز، حاول بعد قليل"
+                "not_available" -> "تعذّر إنشاء الحساب الآن، حاول بعد قليل"
+                "not_created" -> "تعذّر إنشاء الحساب. تحقّق من الاتصال وحاول مرة أخرى"
+                "no-session", "unauthenticated" -> "انتهت الجلسة، سجّل الدخول من جديد"
+                "not_owner" -> "هذا الملف لا يخصّ حسابك"
+                else -> {
+                    android.util.Log.e("AuthViewModel", "Unmapped gateway error: ${e.code} ${e.serverMessage}")
+                    "تعذّر إتمام العملية. تحقّق من الاتصال وحاول مرة أخرى"
+                }
+            }
+        }
+        val code = SupabaseAuth.errorCode(e)
         return when {
-            code.contains("NETWORK_REQUEST_FAILED") -> "خطأ في الاتصال بالإنترنت"
-            code.contains("USER_NOT_FOUND") -> "المستخدم غير موجود"
-            code.contains("WRONG_PASSWORD") || code.contains("INVALID_CREDENTIAL") ||
-                code.contains("INVALID_LOGIN_CREDENTIALS") -> "كلمة المرور غير صحيحة"
-            code.contains("EMAIL_ALREADY_IN_USE") -> "البريد الإلكتروني مستخدم بالفعل"
-            code.contains("INVALID_EMAIL") -> "بريد إلكتروني غير صالح"
-            code.contains("WEAK_PASSWORD") -> "كلمة المرور ضعيفة جداً"
-            code.contains("TOO_MANY_REQUESTS") -> "محاولات كثيرة، حاول بعد قليل"
+            code == "invalid_credentials" ->
+                "الباسورد غلط، جرّب الباسورد اللي كنت بتدخل بيه التطبيق قبل كده"
+            // البريد غير المؤكد يُعامل كبيانات غلط: لا شاشة تأكيد تحجب الدخول
+            code == "email_not_confirmed" || code == "user_not_found" ->
+                "البريد الإلكتروني أو كلمة المرور غير صحيحة"
+            code == "email_address_invalid" || code == "validation_failed" ->
+                "بريد إلكتروني غير صالح"
+            code == "weak_password" -> "كلمة المرور ضعيفة: ٦ أحرف على الأقل"
+            code == "user_already_exists" || code == "email_exists" ->
+                "البريد الإلكتروني مستخدم بالفعل"
+            code == "over_request_rate_limit" || code == "over_email_send_rate_limit" ->
+                "محاولات كثيرة، حاول بعد قليل"
+            e is java.io.IOException -> "خطأ في الاتصال بالإنترنت"
             else -> {
-                // لا يُلحق نص Firebase الإنجليزي برسالة عربية: كان يظهر
-                // للمستخدم في كل خطأ غير مصنّف
+                // لا يُلحق نص الخادم الإنجليزي برسالة عربية
                 android.util.Log.e("AuthViewModel", "Unmapped auth error: ${e.localizedMessage}")
                 "تعذّر إتمام العملية. تحقّق من الاتصال وحاول مرة أخرى"
             }
@@ -339,37 +296,22 @@ class AuthViewModel : ViewModel() {
         }
         viewModelScope.launch {
             try {
-                auth.sendPasswordResetEmail(address).await()
+                SupabaseAuth.requestPasswordReset(address)
                 _resetMessage.value = "أرسلنا رابط إعادة التعيين إلى $address"
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _resetMessage.value = mapFirebaseError(e)
+                _resetMessage.value = mapAuthError(e)
             }
         }
     }
 
     /**
-     * إعادة إرسال رابط التحقق. لا يحجب شيئاً، ولا يغيّر حالة الدخول، ولا
-     * يُرسل لحساب مؤكَّد أصلاً: الرسالة نفسها تقول ذلك بدل إرسال بلا معنى.
+     * لا تحقق بريد يحجب أحداً: الحساب يُنشأ مؤكداً على الخادم، فالرسالة تقول
+     * ذلك بدل إرسال رابط لا معنى له.
      */
     fun sendVerificationEmail() {
-        val user = auth.currentUser ?: return
-        if (user.isEmailVerified) {
-            _verificationMessage.value = "بريدك مؤكَّد بالفعل"
-            return
-        }
-        viewModelScope.launch {
-            try {
-                user.sendEmailVerification()
-                _verificationMessage.value =
-                    "بعتنالك لينك التوثيق على ${user.email ?: "بريدك"}"
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _verificationMessage.value = mapFirebaseError(e)
-            }
-        }
+        _verificationMessage.value = "بريدك مؤكَّد بالفعل"
     }
 
     fun clearVerificationMessage() {

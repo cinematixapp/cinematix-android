@@ -834,9 +834,6 @@ class DetailsViewModel(
         description: String,
         episode: Episode? = null
     ) {
-        val auth = com.google.firebase.auth.FirebaseAuth.getInstance()
-        val user = auth.currentUser
-
         _reportState.value = ReportSubmissionState.Loading
 
         val report = com.cinematixapp.app.data.ContentReport(
@@ -845,8 +842,9 @@ class DetailsViewModel(
             contentType = if (content.isEpisodic) "series" else "movie",
             reportType = reportType,
             description = description,
-            userId = user?.uid,
-            userEmail = user?.email,
+            // الهوية من الرمز على الخادم: التطبيق لا يرسل uid ولا بريداً
+            userId = null,
+            userEmail = null,
             seasonNumber = episode?.safeSeasonNumber,
             episodeNumber = episode?.safeEpisodeNumber,
             episodeTitle = episode?.title
@@ -922,7 +920,10 @@ class DetailsViewModel(
             try {
                 @Suppress("SpellCheckingInspection")
                 Log.d("DetailsViewModel", "Syncing comment to Supabase: $newComment")
-                val result = repository.addComment(newComment)
+                val result = repository.addComment(
+                    newComment,
+                    contentTitle = (uiState.value as? DetailsUiState.Success)?.content?.title.orEmpty()
+                )
                 if (result.isFailure) {
                     val errorMsg = result.exceptionOrNull()?.message ?: "فشل إرسال التعليق"
                     @Suppress("SpellCheckingInspection")
