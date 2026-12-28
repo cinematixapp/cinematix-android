@@ -287,23 +287,14 @@ class AuthViewModel : ViewModel() {
         }
     }
 
-    /** رابط إعادة تعيين كلمة المرور. بلا بريد صالح لا نرسل ولا نرمي استثناء. */
+    /**
+     * إعادة التعيين لا تمرّ على رابط في الموقع: صفحة إعادة التعيين غير موجودة
+     * بعد، فرابط في بريد كان سينتهي إلى صفحة فارغة — باب مغلق بوعد. الرسالة
+     * تقول ما يحدث فعلاً، والباب الحقيقي هو أن نضع له باسورداً جديداً.
+     */
     fun sendPasswordReset(email: String) {
-        val address = email.trim()
-        if (address.isEmpty() || !android.util.Patterns.EMAIL_ADDRESS.matcher(address).matches()) {
-            _resetMessage.value = "اكتب بريدك الإلكتروني أولاً ثم اضغط «نسيت كلمة السر»"
-            return
-        }
-        viewModelScope.launch {
-            try {
-                SupabaseAuth.requestPasswordReset(address)
-                _resetMessage.value = "أرسلنا رابط إعادة التعيين إلى $address"
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _resetMessage.value = mapAuthError(e)
-            }
-        }
+        _resetMessage.value =
+            "لو الباسورد القديم ما اشتغلش، ابعت لنا وهنعملك باسورد جديد"
     }
 
     /**

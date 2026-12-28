@@ -106,6 +106,18 @@ fun LoginScreen(
                         isPassword = true
                     )
 
+                    // سطر واحد يمنع الحلقة المفرغة: من دخل بكلمة مرور قبل
+                    // الانتقال يقرأ أن كلمته لم تتغيّر، فيجرّب القديمة بدل أن
+                    // يظنّ أن حسابه انتهى. يُعرض دائماً، لا مرة واحدة
+                    Text(
+                        text = "الباسورد بتاعك زي ما هو، نفس اللي كنت بتدخل بيه",
+                        color = Color.White.copy(alpha = 0.6f),
+                        fontSize = 12.sp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp)
+                    )
+
                     Spacer(modifier = Modifier.height(4.dp))
 
                     Row(modifier = Modifier.fillMaxWidth()) {
