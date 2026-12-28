@@ -179,6 +179,7 @@ dependencies {
     implementation(libs.lottie.compose)
     implementation(libs.supabase.postgrest)
     implementation(libs.supabase.realtime)
+    implementation(libs.supabase.auth)
     implementation(libs.ktor.client.okhttp)
     implementation(libs.okhttp.urlconnection)
     implementation(libs.kotlinx.serialization.json)

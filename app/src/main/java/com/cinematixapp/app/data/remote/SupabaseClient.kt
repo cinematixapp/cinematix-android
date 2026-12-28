@@ -1,6 +1,8 @@
 package com.cinematixapp.app.data.remote
 
 import com.cinematixapp.app.BuildConfig
+import io.github.jan.supabase.auth.Auth
+import io.github.jan.supabase.auth.currentSessionOrNull
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.realtime.Realtime
@@ -23,5 +25,20 @@ object SupabaseClient {
         httpEngine = OkHttp.create()
         install(Postgrest)
         install(Realtime)
+        // الجلسة على Supabase هي ما يحمل هوية الحساب بعد الانتقال. لا تُستخدم
+        // بعدُ في الدخول: الدخول ما زال على Firebase حتى تُنقل الشاشات
+        install(Auth)
+    }
+
+    /**
+     * رمز الجلسة الحالية على Supabase، أو null إن لم يكن هناك جلسة بعد.
+     *
+     * كل نداء إلى البوابة يرسل هذا الرمز إن وُجد؛ وإن لم يوجد يرسل رمز
+     * Firebase، لأن البوابة تقبل النوعين خلال الانتقال.
+     */
+    suspend fun accessTokenOrNull(): String? = try {
+        client.auth.currentSessionOrNull()?.accessToken
+    } catch (e: Exception) {
+        null
     }
 }
