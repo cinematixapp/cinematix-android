@@ -109,11 +109,10 @@ private enum class CreationStep { Identity, Demographics, Categories, Films }
 
 private data class GenreOption(val name: String, val imageUrl: String)
 
-// ٦ سقف اختيار فئات المسلسلات، و١٢ سقف البرامج والأفلام بقراره ("يكون أكتر من ٦").
-// والنص تحت كل شاشة يُشتق من رقمها فلا يمكن أن يتناقض معه، كما حدث حين كان
+// سقف واحد للمجموعتين معاً في الخطوتين: ٦. والنص تحت كل شاشة يُشتق من هذا
+// الرقم ومن طول القائمة المعروضة، فلا يمكن أن يتناقض معهما كما حدث حين كان
 // مكتوباً بيد في اللقطة القديمة (٥ فقط وأمامها ست بطاقات).
 private const val MAX_GENRES = 6
-private const val MAX_FILMS = 6
 
 // ---------------------------------------------------------------------------
 // الألوان والقياسات مأخوذة من لقطات شاهد التي أرسلها صاحب الحساب، بالبكسل:
@@ -498,9 +497,8 @@ fun ProfileCreationFlow(
                             seriesOptions = seriesGenres,
                             filmOptions = filmGenres,
                             selected = series + films,
-                            onToggle = { name ->
+                            onToggle = { name, inSeries ->
                                 val chosen = series + films
-                                val inSeries = seriesGenres.any { it.name == name }
                                 when {
                                     chosen.contains(name) ->
                                         if (inSeries) series = series - name else films = films - name
@@ -509,18 +507,21 @@ fun ProfileCreationFlow(
                                 }
                             }
                         )
-                        // خطوة البرامج والأفلام: ملصقات بلا نص تحتها، السقف ٦ من ١٨ معروضة
+                        // خطوة البرامج والأفلام: ملصقات بلا نص تحتها. السقف واحد
+                        // للمجموعتين معاً كما في الخطوة السابقة، فلا يمكن أن يحمل
+                        // الملف ٦ + ٦ والنص يقول ٦
                         CreationStep.Films -> GenreStep(
                             title = "اختر البرامج والأفلام المفضلة لديك",
                             options = filmGenres,
                             selected = films,
                             circular = false,
-                            max = MAX_FILMS,
+                            max = MAX_GENRES,
                             showLabels = false,
                             onToggle = { name ->
+                                val chosen = series + films
                                 films = when {
                                     films.contains(name) -> films - name
-                                    films.size < MAX_FILMS -> films + name
+                                    chosen.size < MAX_GENRES -> films + name
                                     else -> films
                                 }
                             }
@@ -599,7 +600,9 @@ fun ProfileCreationFlow(
                         // خطوة الفئة صارت تشمل فئات الأفلام أيضاً بعد إرجاع الشبكة
                         // الكاملة، فشرط التفعيل هو مجموعهما لا series وحدها
                         CreationStep.Categories -> series.isNotEmpty() || films.isNotEmpty()
-                        CreationStep.Films -> films.isNotEmpty()
+                        // من اختار مسلسلات فقط في الخطوة السابقة لا يُحبَس هنا:
+                        // البوابة على المجموع، والخطوة اختيارية بعد أول اختيار
+                        CreationStep.Films -> series.isNotEmpty() || films.isNotEmpty()
                     }
 
                     FlowButton(
@@ -1491,7 +1494,11 @@ private fun CategoriesGrid(
     seriesOptions: List<GenreOption>,
     filmOptions: List<GenreOption>,
     selected: Set<String>,
-    onToggle: (String) -> Unit
+    // الحاوية تُمرَّر مع الاسم: كان المستدعي يخمّنها بمقارنة الاسم بقائمة
+    // المسلسلات، وذلك يظل صحيحاً فقط ما دام لا يوجد اسم في القائمتين. يوم
+    // يتكرر اسم، تصبح بطاقته غير قابلة للاختيار كفيلم. الفتحة نفسها تعرف
+    // من أي قائمة جاءت
+    onToggle: (String, Boolean) -> Unit
 ) {
     val options = seriesOptions + filmOptions
     Column(
@@ -1526,11 +1533,12 @@ private fun CategoriesGrid(
         ) {
             items(options.size) { index ->
                 val option = options[index]
+                val fromSeries = index < seriesOptions.size
                 GenreItem(
                     option = option,
                     isSelected = selected.contains(option.name),
                     circular = true,
-                    onClick = { onToggle(option.name) },
+                    onClick = { onToggle(option.name, fromSeries) },
                     modifier = Modifier.fillMaxWidth()
                 )
             }
