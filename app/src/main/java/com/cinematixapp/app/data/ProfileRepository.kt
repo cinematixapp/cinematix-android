@@ -272,6 +272,14 @@ class ProfileRepository private constructor(private val remote: ProfilesDataSour
         filmGenres: List<String> = emptyList(),
         favouriteWorks: List<String> = emptyList()
     ): Result<ViewingProfile> = withContext(Dispatchers.IO) {
+        // A profile belongs to an account, and this is the one place that decides it. Removing
+        // the guest button was the visible half: uid was taken from whatever the session
+        // happened to hold, and a null uid here is the local-profile path - reachable right
+        // after sign-up if the identity had not resolved yet, and from the legacy materialiser.
+        // Refused here rather than at each caller, so no future caller can reopen it.
+        if (uid.isNullOrBlank()) {
+            return@withContext Result.failure(IllegalStateException("لا يمكن إنشاء ملف بدون حساب"))
+        }
         val prefs = PreferencesManager.getInstance(context)
         val trimmed = name.trim()
 

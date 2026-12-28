@@ -201,7 +201,15 @@ class AuthViewModel : ViewModel() {
     fun logoutUser(context: android.content.Context? = null) {
         val previousUid = AccountSession.cachedUid()
         viewModelScope.launch {
-            SupabaseAuth.signOut()
+            // Every step is wrapped, including the first. SupabaseAuth.signOut() used to be the
+            // one unwrapped call and it is the first: offline it throws, and the throw left the
+            // rest of the block unrun - no Firebase sign-out, no FCM detach, no local wipe - so
+            // tapping sign out did nothing at all while the screen said it had.
+            try {
+                SupabaseAuth.signOut()
+            } catch (e: Exception) {
+                android.util.Log.w("AuthViewModel", "Supabase sign-out failed: ${e.message}")
+            }
             try {
                 auth.signOut()
             } catch (e: Exception) {
@@ -218,6 +226,7 @@ class AuthViewModel : ViewModel() {
             // screen from preferences that were by then empty. The clear itself was never the
             // problem: it happens below and always did. The order was.
             val ctx = context
+            var wiped = ctx == null
             if (ctx != null) try {
                 // الجهاز يفكّ ارتباطه بالإشعارات: بلا هذا تصل إشعارات الحساب
                 // السابق إلى من يستخدم الجهاز بعده
@@ -244,14 +253,21 @@ class AuthViewModel : ViewModel() {
                 }
                 PreferencesManager.getInstance(ctx).saveFcmToken("")
                 PreferencesManager.getInstance(ctx).clearAccountState()
+                wiped = true
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 android.util.Log.e("AuthViewModel", "Clearing local account state failed: ${e.message}")
             }
-            // Told last, and unconditionally: a device with no context to clean is still a
-            // device with no session, and a screen left believing otherwise is the bug above.
-            AccountSession.clear()
+            // Told last, and only once the device is actually clean. If the wipe threw, the
+            // session stays and the screen says the sign-out failed: a device that looks signed
+            // out while the previous account's profiles are still in preferences is worse than
+            // one that admits it did not finish, especially on a shared phone.
+            if (wiped) {
+                AccountSession.clear()
+            } else {
+                _authState.value = AuthState.Error("تعذر إنهاء الجلسة على الجهاز. حاول مرة أخرى.")
+            }
         }
     }
 

@@ -474,7 +474,8 @@ fun CommentItemWrapper(
             showReplies = showReplies,
             onToggleReplies = { showReplies = !showReplies },
             onMoreClick = { onMoreClick(comment) },
-            onReplyClick = { onReplyClick(comment) }
+            onReplyClick = { onReplyClick(comment) },
+            canManage = comment.userId == currentUserId
         )
 
         if (showReplies && replies.isNotEmpty()) {
@@ -525,7 +526,8 @@ fun CommentItemWrapper(
                         showReplies = false,
                         onToggleReplies = {},
                         onMoreClick = { onMoreClick(reply) },
-                        onReplyClick = { onReplyClick(reply) }
+                        onReplyClick = { onReplyClick(reply) },
+                        canManage = reply.userId == currentUserId
                     )
                 }
             }
@@ -542,7 +544,13 @@ fun CommentItem(
     showReplies: Boolean = false,
     onToggleReplies: () -> Unit = {},
     onMoreClick: () -> Unit,
-    onReplyClick: () -> Unit
+    onReplyClick: () -> Unit,
+    // Whether the menu belongs on this comment at all. Reporting a comment has no server path
+    // yet - the gateway's report op takes a content id, not a comment id - so the menu is only
+    // shown where its one action is real: delete, on your own comment. It used to be shown on
+    // every comment, and for someone else's it walked through the reasons to a thank-you screen
+    // and sent nothing.
+    canManage: Boolean = false
 ) {
     val avatarSize = if (isReply) 28.dp else 40.dp
     val nameFontSize = if (isReply) 11.sp else 12.sp
@@ -603,16 +611,18 @@ fun CommentItem(
                             )
                         }
 
-                        Icon(
-                            imageVector = CupIcons.MoreVert,
-                            contentDescription = "More",
-                            tint = Color(0xFF9CA3AF),
-                            modifier = Modifier
-                                .size(20.dp)
-                                .clip(CircleShape)
-                                .clickable { onMoreClick() }
-                                .padding(2.dp)
-                        )
+                        if (canManage) {
+                            Icon(
+                                imageVector = CupIcons.MoreVert,
+                                contentDescription = "More",
+                                tint = Color(0xFF9CA3AF),
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .clip(CircleShape)
+                                    .clickable { onMoreClick() }
+                                    .padding(2.dp)
+                            )
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(4.dp))
