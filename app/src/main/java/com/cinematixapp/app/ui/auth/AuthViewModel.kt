@@ -228,6 +228,13 @@ class AuthViewModel : ViewModel() {
      * المحلية التي كانت تُترك خلفها (معرّف الضيف، صفة الأدمن، نسخة قائمة
      * المشاهدة). بلا هذا يظهر حساب سابق على الجهاز بعد الخروج.
      */
+    /**
+     * الجهاز قال «لم أستطع إغلاق الجلسة». تُقرأ في شاشة الحساب كبوابة إلزامية:
+     * جهاز لم تُغلق جلسته لا يمرّ إلى شاشة تقرأ أو تكتب باسم صاحبها السابق.
+     */
+    private val _signOutIncomplete = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val signOutIncomplete: kotlinx.coroutines.flow.StateFlow<Boolean> = _signOutIncomplete.asStateFlow()
+
     fun logoutUser(context: android.content.Context? = null) {
         val previousUid = AccountSession.cachedUid()
         viewModelScope.launch {
@@ -310,6 +317,7 @@ class AuthViewModel : ViewModel() {
                 android.util.Log.e("AuthViewModel", "could not check the local session: ${e.message}")
                 null
             }
+            _signOutIncomplete.value = sessionLeft == true
             if (sessionLeft == true) {
                 // الجلسة على هذا الجهاز لم تُمسح: يُقال بصراحة، والجهاز مقفل
                 // على الهوية حتى دخول جديد (AccountSession.clear أعلاه).

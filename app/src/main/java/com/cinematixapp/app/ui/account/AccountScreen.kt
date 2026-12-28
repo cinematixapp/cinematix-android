@@ -114,6 +114,35 @@ fun AccountScreen(
 
     // نتيجة زر إعادة الإرسال تظهر مرة واحدة ثم تُمسح، فلا تعود عند العودة
     val verificationMessage by authViewModel.verificationMessage.collectAsState()
+    val signOutIncomplete by authViewModel.signOutIncomplete.collectAsState()
+
+    // بوابة إلزامية لا تُغلق: من بقي جهازه يحمل جلسة لم تُغلق لا يمرّ إلى شاشة
+    // تقرأ أو تكتب باسم الحساب السابق، ولا خيار له غير إعادة المحاولة. الجملة
+    // تقول الشيء الحقيقي لا رمز خطأ.
+    if (signOutIncomplete) {
+        AlertDialog(
+            onDismissRequest = { },
+            containerColor = androidx.compose.ui.graphics.Color(0xFF1E2432),
+            title = {
+                Text(
+                    text = "لم تُغلق الجلسة",
+                    color = androidx.compose.ui.graphics.Color.White,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = "مش قادر أقفل الجلسة على الجهاز ده. جرّب تاني، ومتسيبش التليفون لحد غيرك قبل ما يقفل.",
+                    color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.85f)
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { authViewModel.logoutUser(context) }) {
+                    Text("حاول مرة أخرى")
+                }
+            }
+        )
+    }
     LaunchedEffect(verificationMessage) {
         val message = verificationMessage ?: return@LaunchedEffect
         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
