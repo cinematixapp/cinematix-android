@@ -2229,11 +2229,35 @@ class ContentRepository private constructor() {
         return doc.toObject(Content::class.java)?.apply { this.id = doc.id }?.takeIf { it.shouldDisplay(isAdmin) }
     }
 
-    suspend fun fetchEpisodes(seriesId: String, isAdmin: Boolean = false): List<Episode> {
-        val snap = firestore.collection("episodes").whereEqualTo("seriesId", seriesId).orderBy("episodeNumber", Query.Direction.ASCENDING).get().await()
-        return snap.documents.mapNotNull { doc ->
-            runCatching { doc.toObject(Episode::class.java)?.apply { id = doc.id } }.getOrNull()
+    /**
+     * الحلقات كما هي داخل وثيقة العمل: content/{id}.seasons[].episodes — هذا هو موضعها
+     * الحقيقي في هذا الكتالوج، ومجموعة episodes العليا فارغة لهذه المسلسلات. الاستعلام
+     * كان ينجح ويعود بلا شيء، فتظهر «الحلقات (0)» ولا تنتهي الهياكل العظمية أبداً.
+     * رقم الموسم يُنسخ على الحلقة لأن الشاشة تجمّع به، وفي الوثيقة هو على الموسم.
+     */
+    suspend fun fetchEmbeddedEpisodes(seriesId: String, isAdmin: Boolean = false): List<Episode> {
+        val doc = runCatching { firestore.collection("content").document(seriesId).get().await() }.getOrNull()
+            ?: return emptyList()
+        val content = runCatching { doc.toObject(Content::class.java)?.apply { this.id = doc.id } }.getOrNull()
+            ?: return emptyList()
+        return content.seasons.flatMap { season ->
+            season.episodes.map { ep ->
+                ep.copy(seriesId = seriesId, seasonNumber = season.safeSeasonNumber)
+            }
         }.filter { it.shouldDisplay(isAdmin) }
+    }
+
+    suspend fun fetchEpisodes(seriesId: String, isAdmin: Boolean = false): List<Episode> {
+        // المجموعة أولاً لمن ما زال عنده واحدة، ثم الوثيقة. فشل الاستعلام ليس سبباً
+        // لإرجاع لا شيء: يسقط إلى الوثيقة كذلك
+        val fromCollection = runCatching {
+            firestore.collection("episodes").whereEqualTo("seriesId", seriesId).orderBy("episodeNumber", Query.Direction.ASCENDING).get().await()
+                .documents.mapNotNull { doc ->
+                    runCatching { doc.toObject(Episode::class.java)?.apply { id = doc.id } }.getOrNull()
+                }.filter { it.shouldDisplay(isAdmin) }
+        }.getOrElse { emptyList() }
+        if (fromCollection.isNotEmpty()) return fromCollection
+        return fetchEmbeddedEpisodes(seriesId, isAdmin)
     }
 
     suspend fun fetchEpisodeById(id: String, isAdmin: Boolean = false): Episode? {
@@ -2242,6 +2266,14 @@ class ContentRepository private constructor() {
     }
 
     fun getEpisodesFlow(seriesId: String, isAdmin: Boolean = false): Flow<List<Episode>> = callbackFlow {
+        // الوثيقة أولاً لأن الحلقات فيها. وإرسالها هنا هو ما ينهي حالة التحميل بصدق:
+        // موسم بلا حلقات يرسل قائمة فارغة تقول عنها الشاشة شيئاً، بدل مستمع لا ينتج
+        // شيئاً فتبقى الهياكل العظمية إلى الأبد
+        launch {
+            val embedded = fetchEmbeddedEpisodes(seriesId, isAdmin)
+            if (embedded.isNotEmpty()) episodesMemoryCache[seriesId] = embedded
+            trySend(embedded)
+        }
         val listener = firestore.collection("episodes").whereEqualTo("seriesId", seriesId).orderBy("episodeNumber", Query.Direction.ASCENDING)
             .addSnapshotListener { snapshot, _ ->
                 // وثيقة بحقل سيئ النوع كانت تُسقط التطبيق من داخل المستمع
