@@ -2352,7 +2352,7 @@ class ContentRepository private constructor() {
             android.util.Log.e("ContentRepository", "addComment failed: ${e.message}")
             Result.failure(e)
         }
-    } catch (e: Exception) { Result.failure(e) }
+    }
 
     suspend fun sendNotification(notification: NewNotification): Result<Unit> = try { SupabaseClient.client.from("notifications").insert(notification); Result.success(Unit) } catch (e: Exception) { Result.failure(e) }
 
@@ -2693,9 +2693,6 @@ class ContentRepository private constructor() {
             android.util.Log.e("ContentRepository", "submitContentRequest failed: ${e.message}")
             Result.failure(e)
         }
-    } catch (e: Exception) {
-        android.util.Log.e("ContentRepository", "submitContentRequest failed: ${e.message}")
-        Result.failure(e)
     }
 
     suspend fun submitContentReport(report: ContentReport): Result<Unit> = try {
@@ -2712,9 +2709,6 @@ class ContentRepository private constructor() {
             profileId = activeProfileId().ifBlank { null }
         )
         Result.success(Unit)
-    } catch (e: Exception) {
-        android.util.Log.e("ContentRepository", "submitContentReport failed: ${e.message}")
-        Result.failure(e)
     } catch (e: Exception) {
         android.util.Log.e("ContentRepository", "submitContentReport failed: ${e.message}")
         Result.failure(e)
