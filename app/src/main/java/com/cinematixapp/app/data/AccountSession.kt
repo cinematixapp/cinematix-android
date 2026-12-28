@@ -113,6 +113,14 @@ object AccountSession {
         signedOutBlock = true
     }
 
+    /**
+     * يُنادى عند الإقلاع بالعلامة المخزّنة، قبل أي resolve. المستخدم الذي لم
+     * يخرج لا تكون العلامة عنده، فلا يتغيّر شيء في مساره.
+     */
+    fun restoreSignedOutBlock(marked: Boolean) {
+        if (marked) signedOutBlock = true
+    }
+
     /** يُنادى بعد دخول ناجح: الباب يُفتح من جديد. */
     fun markSignedIn() {
         signedOutBlock = false

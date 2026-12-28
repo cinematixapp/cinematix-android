@@ -54,6 +54,17 @@ class CinematixApplication : Application() {
             // مسار التهيئة الوحيد للملفات: ملف الجهاز القديم يصير ملفاً محلياً
             // مرة واحدة، ثم تُجلب ملفات الحساب إن كان هناك حساب. يسبق هجرة
             // القائمة لأنها تحتاج ملفاً نشطاً
+            // قبل أي قراءة للهوية: علامة الخروج المخزّنة تُغلق الباب، وإلا أحيت
+            // جلسة نجت من انهيار الحساب عند أول إقلاع.
+            step("session-marker") {
+                try {
+                    val marked = com.cinematixapp.app.PreferencesManager
+                        .getInstance(this@CinematixApplication).signedOutMarker()
+                    com.cinematixapp.app.data.AccountSession.restoreSignedOutBlock(marked)
+                } catch (e: Exception) {
+                    Log.w("CinematixApp", "sign-out marker unreadable: ${e.message}")
+                }
+            }
             step("profiles") {
                 try {
                     com.cinematixapp.app.data.ProfileRepository.getInstance().bootstrap(

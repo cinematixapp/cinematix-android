@@ -150,9 +150,12 @@ fun AccountScreen(
 
     LaunchedEffect(accountEmail, profilesVersion) {
         profilesLoaded = false
+        // الهوية من نفس المصدر الذي يحكم الشاشة، لا من ذاكرة مؤقتة: جهاز خارج
+        // الحساب يمرّر null بالبناء، فلا تُحدَّث ملفات الحساب السابق في
+        // الأثناء بينما المسح يعمل، ولا يُنشأ ملف محلي بدل ذلك.
         ProfileRepository.getInstance().bootstrap(
             context,
-            com.cinematixapp.app.data.AccountSession.cachedUid()
+            sessionIdentity?.uid
         )
         activeProfile = ProfileRepository.getInstance()
             .activeProfile(PreferencesManager.getInstance(context))

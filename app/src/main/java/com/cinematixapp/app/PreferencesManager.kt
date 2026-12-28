@@ -116,6 +116,10 @@ class PreferencesManager private constructor(private val context: Context) {
         private val KEY_USER_ID = stringPreferencesKey("user_id")
         private val KEY_USER_IS_ADMIN = stringPreferencesKey("user_is_admin")
         private val KEY_FCM_TOKEN = stringPreferencesKey("fcm_token")
+        // علامة الخروج: تُكتب عند الخروج وتُقرأ قبل أي resolve عند الإقلاع.
+        // بلا تخزين، الحاجز في AccountSession يعيش حياة العملية فقط، والحالة
+        // التي يعالجها — جلسة نجت من انهيار — يعقبها إقلاع بالضرورة.
+        private val KEY_SIGNED_OUT = booleanPreferencesKey("signed_out_marker")
 
         @Volatile
         private var instance: PreferencesManager? = null
@@ -878,6 +882,16 @@ class PreferencesManager private constructor(private val context: Context) {
             preferences[KEY_FAVOURITE_WORKS] = works.joinToString(",")
         }
     }
+
+    /** علامة الخروج على الجهاز. */
+    suspend fun setSignedOutMarker(signedOut: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[KEY_SIGNED_OUT] = signedOut
+        }
+    }
+
+    suspend fun signedOutMarker(): Boolean =
+        context.dataStore.data.first()[KEY_SIGNED_OUT] ?: false
 
     suspend fun saveUserBirthYear(year: String) {
         context.dataStore.edit { preferences ->

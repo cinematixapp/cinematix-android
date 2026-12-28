@@ -69,6 +69,7 @@ class AuthViewModel : ViewModel() {
                 SupabaseAuth.signIn(email, pass)
                 // الباب الذي أُغلق عند الخروج يُفتح هنا فقط: دخول ناجح واحد
                 AccountSession.markSignedIn()
+                try { PreferencesManager.getInstance(context).setSignedOutMarker(false) } catch (_: Exception) {}
                 val identity = AccountSession.resolve()
                     ?: throw IllegalStateException("auth-user-missing")
                 val uid = identity.uid
@@ -288,6 +289,13 @@ class AuthViewModel : ViewModel() {
             // الهاتف لشخص آخر. ما قد يفشل هو الإلغاء على الخادم أو مسح الملفات،
             // وكلاهما يُقال على الشاشة بدل أن يُبتلع.
             AccountSession.clear()
+            // العلامة تُخزَّن: الحاجز في الذاكرة لا يعيش إقلاعاً، وهذه الحالة
+            // يعقبها إقلاع بالضرورة.
+            if (ctx != null) try {
+                PreferencesManager.getInstance(ctx).setSignedOutMarker(true)
+            } catch (e: Exception) {
+                android.util.Log.w("AuthViewModel", "could not persist the sign-out marker: ${e.message}")
+            }
             val sessionLeft = try {
                 SupabaseAuth.hasLocalSession()
             } catch (e: Exception) {
