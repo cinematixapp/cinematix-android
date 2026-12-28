@@ -30,11 +30,31 @@ object SupabaseAuth {
      * جلسات الأجهزة الأخرى للحساب نفسه.
      */
     suspend fun signOut() {
+        var requestFailed = false
         try {
             SupabaseClient.client.auth.signOut()
         } catch (e: Exception) {
-            android.util.Log.w("SupabaseAuth", "sign-out failed: ${e.message}")
+            requestFailed = true
+            android.util.Log.w("SupabaseAuth", "sign-out request failed: ${e.message}")
         }
+        // الجلسة المحلية تُمسح مهما حدث. الخروج لا يجوز أن يعتمد على نجاح طلب
+        // شبكة: من يحتاج الخروج يحتاج أن يكون خارجاً، وأسوأ ما في هذا الملف
+        // كان جلسة تبقى حيّة بعد زرّ خروج ناجح على الشاشة.
+        try {
+            SupabaseClient.client.auth.clearSession()
+        } catch (e: Exception) {
+            android.util.Log.e("SupabaseAuth", "could not clear the local session: ${e.message}")
+        }
+        if (requestFailed) {
+            android.util.Log.w("SupabaseAuth", "signed out locally; the server-side revoke failed")
+        }
+    }
+
+    /** هل بقيت جلسة على هذا الجهاز بعد محاولة الخروج؟ يُقرأ للتحقق لا للافتراض. */
+    suspend fun hasLocalSession(): Boolean = try {
+        SupabaseClient.client.auth.currentSessionOrNull() != null
+    } catch (e: Exception) {
+        false
     }
 
     /** رابط إعادة تعيين كلمة المرور. redirectUrl فارغ: يُستخدم Site URL للمشروع. */

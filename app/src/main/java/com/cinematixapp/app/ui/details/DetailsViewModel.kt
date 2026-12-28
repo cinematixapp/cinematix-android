@@ -930,7 +930,10 @@ class DetailsViewModel(
     }
 
     fun postComment(text: String, parentId: String? = null) {
-        if (text.isBlank() || contentId == null) {
+        // تعليقٌ كل ما فيه إشارة لا يقول شيئاً، ومع parentId يُرسل إشعاراً لصاحبه.
+        // من ضغط «ردّ» ثم أرسل بلا كتابة كان يرسل ذلك؛ يُرفض هنا لا في الزر.
+        val mentionOnly = text.trim().matches(Regex("^(\\s*@\\S+:\\s*)+$"))
+        if (text.isBlank() || mentionOnly || contentId == null) {
             Log.w("DetailsViewModel", "Cannot post comment: text is blank or contentId is null")
             return
         }

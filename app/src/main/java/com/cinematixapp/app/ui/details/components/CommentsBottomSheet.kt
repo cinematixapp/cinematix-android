@@ -107,9 +107,14 @@ fun CommentsBottomSheet(
         // الصفوف الموجودة، وهذا أفضل من أن يرفض الخادم كتابة كان يمكن عرضها.
         val byId = remember(comments) { comments.associateBy { it.id } }
         val rootOf: (Comment) -> Comment = { start ->
+            // حلقة من صفّين (أب كلٍّ منهما الآخر) كانت تمرّ من فحص «أب هو نفسه»
+            // وتستهلك الـ32 خطوة وتعود بصفّ ليس جذراً، فيُسقطه الفلتر مع صاحبه:
+            // تعليقان يختفيان. مجموعة المزارة تُغلق ذلك: صفّ داخل حلقة جذر نفسه.
+            val seen = HashSet<String>()
             var cur = start
             var hops = 0
             while (hops++ < 32) {
+                if (!seen.add(cur.id)) break
                 val parent = cur.parentId?.let { byId[it] } ?: break
                 if (parent.id == cur.id) break
                 cur = parent
@@ -254,7 +259,11 @@ fun CommentsBottomSheet(
                                             // «ردّ» يمحو المسودة كلها بلا رجعة، وصار المحو
                                             // يعيش الدوران أيضاً بعد أن صارت المسودة محفوظة.
                                             val mention = "@$mentionName: "
-                                            commentText = if (commentText.isBlank()) mention
+                                            // حقل فيه إشارات فقط يُستبدل لا يُكدَّس:
+                                            // «@أ: @ب: » لا يقول شيئاً لأحد.
+                                            val onlyMentions = commentText.isBlank() ||
+                                                commentText.trim().matches(Regex("^(\\s*@\\S+:\\s*)+$"))
+                                            commentText = if (onlyMentions) mention
                                             else commentText.trimEnd() + " " + mention
                                             focusRequester.requestFocus()
                                             keyboardController?.show()
@@ -693,18 +702,21 @@ fun CommentItem(
                             )
                         }
 
-                        if (canManage) {
-                            Icon(
-                                imageVector = CupIcons.MoreVert,
-                                contentDescription = "More",
-                                tint = Color(0xFF9CA3AF),
-                                modifier = Modifier
-                                    .size(20.dp)
-                                    .clip(CircleShape)
-                                    .clickable { onMoreClick() }
-                                    .padding(2.dp)
-                            )
-                        }
+                        // الزرّ على كل تعليق لا على تعليقي وحده. كان مشروطاً بـ
+                        // canManage، وورقة الخيارات تعرض «الإبلاغ» في الفرع الآخر
+                        // فقط — شرطان متعاكسان، فلم يكن ممكناً الوصول إلى الإبلاغ
+                        // إطلاقاً، وبقي مسار البلاغ في الخادم بلا مستدعٍ. الورقة
+                        // نفسها تقرّر الحذف من الإبلاغ عبر isMyComment.
+                        Icon(
+                            imageVector = CupIcons.MoreVert,
+                            contentDescription = "More",
+                            tint = Color(0xFF9CA3AF),
+                            modifier = Modifier
+                                .size(20.dp)
+                                .clip(CircleShape)
+                                .clickable { onMoreClick() }
+                                .padding(2.dp)
+                        )
                     }
 
                     Spacer(modifier = Modifier.height(4.dp))

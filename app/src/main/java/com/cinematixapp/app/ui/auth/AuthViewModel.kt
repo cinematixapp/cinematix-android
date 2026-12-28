@@ -67,6 +67,8 @@ class AuthViewModel : ViewModel() {
             _authState.value = AuthState.Loading
             try {
                 SupabaseAuth.signIn(email, pass)
+                // الباب الذي أُغلق عند الخروج يُفتح هنا فقط: دخول ناجح واحد
+                AccountSession.markSignedIn()
                 val identity = AccountSession.resolve()
                     ?: throw IllegalStateException("auth-user-missing")
                 val uid = identity.uid
@@ -281,13 +283,22 @@ class AuthViewModel : ViewModel() {
             } catch (e: Exception) {
                 android.util.Log.e("AuthViewModel", "Clearing local account state failed: ${e.message}")
             }
-            // Told last, and only once the device is actually clean. If the wipe threw, the
-            // session stays and the screen says the sign-out failed: a device that looks signed
-            // out while the previous account's profiles are still in preferences is worse than
-            // one that admits it did not finish, especially on a shared phone.
-            if (wiped) {
-                AccountSession.clear()
-            } else {
+            // الجلسة المحلية تُغلق دائماً، والقفل يُرفع على الهوية في كل الحالات: من
+            // يحتاج الخروج يحتاج أن يكون خارجاً، ولحظة الحاجة إليه هي لحظة تسليم
+            // الهاتف لشخص آخر. ما قد يفشل هو الإلغاء على الخادم أو مسح الملفات،
+            // وكلاهما يُقال على الشاشة بدل أن يُبتلع.
+            AccountSession.clear()
+            val sessionLeft = try {
+                SupabaseAuth.hasLocalSession()
+            } catch (e: Exception) {
+                false
+            }
+            if (sessionLeft) {
+                // الجلسة على هذا الجهاز لم تُمسح: يُقال بصراحة، والجهاز مقفل
+                // على الهوية حتى دخول جديد (AccountSession.clear أعلاه).
+                android.util.Log.e("AuthViewModel", "sign-out left a local session behind")
+                _authState.value = AuthState.Error("لم تُغلق الجلسة على الجهاز. أعد المحاولة قبل أن تسلّم الهاتف.")
+            } else if (!wiped) {
                 _authState.value = AuthState.Error("تعذر إنهاء الجلسة على الجهاز. حاول مرة أخرى.")
             }
         }

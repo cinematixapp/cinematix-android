@@ -28,6 +28,17 @@ object AccountSession {
     )
 
     private val _identity = MutableStateFlow<Identity?>(null)
+
+    /**
+     * بابه مغلق بعد الخروج حتى نجاح دخول جديد.
+     *
+     * resolve() كان يثق بأي جلسة يجدها، فجلسة نجت من انهيار أو من خروج فاشل
+     * كانت تُحيي الهوية عند أول ON_RESUME أو إقلاع، بلا رسالة وبلا علم أحد.
+     * فحص الخروج على شاشة الحساب يعالج الأمر ما دامت الشاشة معروضة فقط؛
+     * هذه العلامة تعالج الباقي. تُرفع في clear() ولا تُخفض إلا بدخول ناجح.
+     */
+    @Volatile
+    private var signedOutBlock = false
     val identity: StateFlow<Identity?> = _identity.asStateFlow()
 
     /** يُقرأ في المسارات غير التفاعلية: uid أو null. */
@@ -40,6 +51,7 @@ object AccountSession {
      * لا تُخزَّن النتيجة في حقل ثابت: الجلستان تتغيّران، والقراءة رخيصة.
      */
     suspend fun resolve(): Identity? {
+        if (signedOutBlock) return null
         val supabaseUid = SupabaseClient.currentUserIdOrNull()
         if (!supabaseUid.isNullOrBlank()) {
             val identity = Identity(
@@ -77,13 +89,15 @@ object AccountSession {
      * يكن هناك شيء. هذا هو الترتيب نفسه الذي في [resolve]، لا ترتيب ثانٍ.
      */
     fun cachedUid(): String? =
-        SupabaseClient.cachedUserIdOrNull()
+        if (signedOutBlock) null
+        else SupabaseClient.cachedUserIdOrNull()
             ?: _identity.value?.uid
             ?: firebaseUser()?.uid
 
     /** بريد المستخدم من الجلسة المحمّلة أو من Firebase، بلا suspend. */
     fun cachedEmail(): String? =
-        SupabaseClient.cachedUserEmailOrNull()
+        if (signedOutBlock) null
+        else SupabaseClient.cachedUserEmailOrNull()
             ?: _identity.value?.email
             ?: firebaseUser()?.email
 
@@ -93,8 +107,14 @@ object AccountSession {
         null
     }
 
-    /** يُنادى بعد الخروج: لا جلسة على أي من المصدرين. */
+    /** يُنادى بعد الخروج: لا جلسة على أي من المصدرين، والباب مغلق حتى دخول جديد. */
     fun clear() {
         _identity.value = null
+        signedOutBlock = true
+    }
+
+    /** يُنادى بعد دخول ناجح: الباب يُفتح من جديد. */
+    fun markSignedIn() {
+        signedOutBlock = false
     }
 }
