@@ -109,7 +109,9 @@ private enum class CreationStep { Identity, Demographics, Series, Films }
 
 private data class GenreOption(val name: String, val imageUrl: String)
 
-private const val MAX_GENRES = 5
+// ١٢ = عدد الفئات الموجود فعلاً، فالسقف يتوقف عن كونه قيداً بلا أن يُحذف.
+// النص تحته يُشتق منه فلا يمكن أن يتناقضا كما حدث حين كان مكتوباً بيد
+private const val MAX_GENRES = 12
 
 // ---------------------------------------------------------------------------
 // الألوان والقياسات مأخوذة من لقطات شاهد التي أرسلها صاحب الحساب، بالبكسل:
@@ -1403,7 +1405,7 @@ private fun GenreStep(
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
-            text = "الحد الأقصى 5 فقط",
+            text = "الحد الأقصى $MAX_GENRES فقط",
             color = SubtitleText,
             fontSize = 13.sp,
             textAlign = TextAlign.Center,
