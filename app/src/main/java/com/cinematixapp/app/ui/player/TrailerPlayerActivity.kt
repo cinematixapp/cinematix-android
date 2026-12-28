@@ -72,13 +72,19 @@ class TrailerPlayerActivity : Activity() {
             "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 " +
                 "(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 
-        /** Sent as the Referer. Use your own site/app domain, or youtube.com itself. */
-        private const val REFERER = "https://www.youtube.com/"
+        /**
+         * نطاق التطبيق الحقيقي. الصفحة التي نحمّلها بـ loadDataWithBaseURL تحمل هذا
+         * العنوان، فيشتقّ منها المشغّل الـ Referer والـ Origin لكل طلب. لا يصحّ أن
+         * يكون youtube.com: يوتيوب يرى إطاراً يستضيف نفسه ويرفض بالخطأ 152/153.
+         */
+        private const val SITE = "https://cinematixnow.vercel.app"
 
         private const val CHROME_HIDE_MS = 2_000L   // our back chip fades after 2 s
         private const val POSTER_DELAY_MS = 160L    // no poster flash on fast loads
-        private const val POSTER_CAP_MS = 8_000L    // poster can never stick
+        private const val POSTER_CAP_MS = 8_000L    // poster can never stick (direct path)
         private const val WATCHDOG_MS = 22_000L     // page never loaded -> fail
+        private const val WRAPPER_WATCHDOG_MS = 14_000L  // our own page never reported ready
+        private const val STALL_MS = 12_000L        // ready but never started playing
         private const val FADE_MS = 320L
 
         /** Open the player. trailer = YouTube id / YouTube URL / direct video URL. */
@@ -164,6 +170,8 @@ class TrailerPlayerActivity : Activity() {
     private var pageLoading = true
     private var failed = false
     private var lastLog = ""
+    private var firstCode = ""
+    private val chainLog = StringBuilder()
     private var posterShown = false
     private var chromeVisible = true
 
@@ -313,8 +321,12 @@ class TrailerPlayerActivity : Activity() {
         posterShown = true
         posterLayer.visibility = View.VISIBLE
         posterLayer.animate().alpha(1f).setDuration(FADE_MS).start()
-        ui.removeCallbacks(posterCap)
-        ui.postDelayed(posterCap, POSTER_CAP_MS)
+        // في مسار يوتيوب يبقى الملصق حتى "playing"، لا مؤقتاً — وإلا ظهر المشغّل
+        // فارغاً أو سوداء في المنتصف أثناء التحميل
+        if (src.youtubeId == null) {
+            ui.removeCallbacks(posterCap)
+            ui.postDelayed(posterCap, POSTER_CAP_MS)
+        }
 
         val primary = if (src.youtubeId != null)
             "https://i.ytimg.com/vi/${src.youtubeId}/maxresdefault.jpg" else posterUrl
@@ -391,8 +403,10 @@ class TrailerPlayerActivity : Activity() {
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
-                view?.evaluateJavascript(FIT_JS, null)
-                ui.postDelayed({ inspect() }, 2000)
+                if (attempt > 0) {
+                    view?.evaluateJavascript(FIT_JS, null)
+                    ui.postDelayed({ inspect() }, 2000)
+                }
             }
 
             override fun onReceivedError(
@@ -415,7 +429,14 @@ class TrailerPlayerActivity : Activity() {
         ui.postDelayed(posterShow, POSTER_DELAY_MS)
     }
 
-    /** Attempt 0 = youtube.com, attempt 1 = youtube-nocookie.com (no cookies, no consent). */
+    /**
+     * المحاولات بالترتيب الذي جاء في دليل التصحيح:
+     *   0) صفحة نكتبها نحن على نطاق التطبيق، وداخلها iframe المشغّل الرسمي — هذه هي الحلّ
+     *   1) رابط الـ embed مباشرة كصفحة رئيسية
+     *   2) نفس الرابط على youtube-nocookie (بلا كوكيز ولا موافقة)
+     *   3) شاشة الخطأ، وفيها «فتح في يوتيوب»
+     * كل محاولة تُسجّل بالكود الذي رجع منها، والكود الأول هو الذي يُعرض للمستخدم.
+     */
     private fun openAttempt(n: Int) {
         val w = web ?: return
         attempt = n
@@ -423,35 +444,85 @@ class TrailerPlayerActivity : Activity() {
         failed = false
         lastLog = ""
         ui.removeCallbacks(watchdog)
-        w.loadUrl(embedUrl(n), mapOf("Referer" to REFERER))
-        ui.postDelayed(watchdog, WATCHDOG_MS)
+        when (n) {
+            0 -> w.loadDataWithBaseURL(
+                "$SITE/", wrapperHtml(src.youtubeId.orEmpty()), "text/html", "utf-8", null
+            )
+            1 -> w.loadUrl(embedUrl("www.youtube.com"))
+            else -> w.loadUrl(embedUrl("www.youtube-nocookie.com"))
+        }
+        ui.postDelayed(watchdog, if (n == 0) WRAPPER_WATCHDOG_MS else WATCHDOG_MS)
         showChrome()
     }
 
-    private fun embedUrl(n: Int): String {
-        val host = if (n == 0) "www.youtube.com" else "www.youtube-nocookie.com"
-        return "https://$host/embed/${src.youtubeId}" +
+    /** المشغّل الرسمي مُخاطَباً مباشرةً — للمحاولتين ١ و٢ فقط. */
+    private fun embedUrl(host: String): String =
+        "https://$host/embed/${src.youtubeId}" +
             "?autoplay=1&playsinline=1&rel=0&modestbranding=1&fs=0" +
             "&iv_load_policy=3&cc_load_policy=0&enablejsapi=1" +
-            // enablejsapi بلا origin لا يُنشئ واجهة المشغل، فلا تصل رسالة "playing"
-            // ويبقى السبينر، وقد يرفض المشغل التشغيل أصلاً (خطأ 152)
-            "&origin=https%3A%2F%2Fwww.youtube.com"
-    }
+            "&origin=" + Uri.encode(SITE)
 
-    /** JS -> Kotlin. Called from the injected script. */
+    /**
+     * صفحتنا نحن: iframe المشغّل الرسمي وحده. عنوان الصفحة نطاق التطبيق، فكل طلب
+     * يخرج من الإطار يحمل Referer و Origin صالحين — وهذا ما يمنع 152/153. هيدر
+     * Referer على loadUrl لا يُصلح شيئاً لأن المشغّل يشتقّه من عنوان الصفحة.
+     */
+    private fun wrapperHtml(id: String): String = """
+        <!DOCTYPE html><html><head>
+        <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+        <style>html,body{margin:0;padding:0;height:100%;background:#000;overflow:hidden}
+        #p,#p iframe{position:absolute;top:0;left:0;width:100%;height:100%;border:0}</style>
+        </head><body><div id="p"></div>
+        <script>
+         function post(m){ try { KWN.postMessage(m); } catch(e) {} }
+         var tag = document.createElement('script');
+         tag.src = "https://www.youtube.com/iframe_api";
+         tag.onerror = function(){ post('api_error'); };
+         document.head.appendChild(tag);
+         function onYouTubeIframeAPIReady(){
+           new YT.Player('p', {
+             videoId: "$id",
+             playerVars: { autoplay:1, playsinline:1, rel:0, modestbranding:1, fs:0,
+                           iv_load_policy:3, cc_load_policy:0, origin:"$SITE" },
+             events: {
+               onReady: function(e){ post('ready'); try { e.target.playVideo(); } catch(_){} },
+               onStateChange: function(e){ if (e.data === 1) post('playing'); },
+               onError: function(e){ post('error:' + e.data); }
+             }
+           });
+         }
+         document.addEventListener('click', function(){ post('tap'); }, true);
+        </script></body></html>
+    """.trimIndent()
+
+    /** JS -> Kotlin. Called from the wrapper page and from the injected script. */
     private val bridge = object {
         @JavascriptInterface
         fun postMessage(msg: String) {
-            runOnUiThread {
-                when (msg) {
-                    "tap" -> showChrome()
-                    "playing" -> { hidePoster(); pageLoading = false; showChrome() }
-                }
-            }
+            runOnUiThread { onPlayerEvent(msg) }
         }
     }
 
-    /** Injected on every page finish: no zoom, no scroll, tap + real playback state. */
+    private fun onPlayerEvent(msg: String) {
+        when {
+            msg == "tap" -> showChrome()
+            msg == "playing" -> {
+                ui.removeCallbacks(watchdog)
+                pageLoading = false
+                hidePoster()
+                showChrome()
+            }
+            // المشغّل جاهز: نُبقي الملصق والسبينر حتى تصل "playing"
+            msg == "ready" -> {
+                ui.removeCallbacks(watchdog)
+                ui.postDelayed(watchdog, STALL_MS)
+            }
+            msg == "api_error" -> fail("api")
+            msg.startsWith("error:") -> fail("yt" + msg.removePrefix("error:").trim())
+        }
+    }
+
+    /** Injected on the direct-embed attempts: no zoom, no scroll, tap + playback state. */
     private val FIT_JS = """
         (function(){
           var c='width=device-width,initial-scale=1,maximum-scale=1,minimum-scale=1,user-scalable=no';
@@ -479,12 +550,14 @@ class TrailerPlayerActivity : Activity() {
         })();
     """.trimIndent()
 
-    /** Reads the page text: YouTube puts its refusal messages there in plain text. */
+    /** Reads the page text on the direct attempts: YouTube prints its refusal code there. */
     private fun inspect() {
         val w = web ?: return
-        if (failed) return
+        if (failed || attempt == 0) return
         w.evaluateJavascript("document.body?document.body.innerText:''") { raw ->
             val txt = unquote(raw).lowercase()
+            val code = Regex("error\\s*([0-9]{2,3}(?:-[0-9]+)?)").find(txt)?.groupValues?.get(1)
+            if (code != null) { fail("yt$code"); return@evaluateJavascript }
             val blocked = listOf(
                 "playback on other websites",
                 "video unavailable",
@@ -498,19 +571,27 @@ class TrailerPlayerActivity : Activity() {
         }
     }
 
-    /** One retry on the no-cookie host, then the error screen. */
+    /** المحاولات ٠ ← ١ ← ٢، ثم شاشة الخطأ بالكود الحقيقي بدل رسالة عامة. */
     private fun fail(why: String) {
         ui.removeCallbacks(watchdog)
         if (failed) return
-        if (attempt == 0) { openAttempt(1); return }
+        lastLog = why
+        if (firstCode.isEmpty()) firstCode = why
+        chainLog.append("a$attempt:$why ")
+        android.util.Log.d("TrailerPlayer", "attempt $attempt -> $why")
+        if (attempt < 2) { openAttempt(attempt + 1); return }
         failed = true
         pageLoading = false
         hidePoster()
-        if (why.isNotEmpty() && why != "blocked") lastLog = why
-        showError(
-            if (why == "blocked") "This video cannot be embedded" else "Could not load the video",
-            lastLog.ifEmpty { null }
-        )
+        val code = firstCode.ifEmpty { lastLog.ifEmpty { "timeout" } }
+        android.util.Log.d("TrailerPlayer", "all attempts failed: $chainLog")
+        val friendly = when {
+            code.startsWith("yt101") || code.startsWith("yt150") -> "This video cannot be embedded"
+            code == "blocked" -> "This video cannot be embedded"
+            code.startsWith("yt100") -> "This video is not available"
+            else -> "Could not load the video"
+        }
+        showError(friendly, "embed:$code")
     }
 
     // ===== [S7] direct video path: Media3 / ExoPlayer, no WebView =====
@@ -614,6 +695,8 @@ class TrailerPlayerActivity : Activity() {
         errorView?.let { root.removeView(it) }
         errorView = null
         failed = false
+        firstCode = ""
+        chainLog.setLength(0)
         posterShown = false
         posterLayer.visibility = View.GONE
         posterLayer.alpha = 0f
