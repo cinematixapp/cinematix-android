@@ -57,13 +57,17 @@ fun CommentsBottomSheet(
     isLoading: Boolean = false, // تمت إضافة حالة التحميل لعرض التخطيط الوهمي
     isSubmitting: Boolean,
     initialParentCommentId: String? = null,
+    error: String? = null,
+    onRetry: () -> Unit = {},
     onDismiss: () -> Unit,
     onPostComment: (String, String?) -> Unit,
     onDeleteComment: (String) -> Unit
 ) {
-    var commentText by remember { mutableStateOf("") }
-    var replyingToRootId by remember { mutableStateOf<String?>(null) }
-    var replyingToUserName by remember { mutableStateOf<String?>(null) }
+    // حالة الشاشة تعيش دوران الشاشة: كانت remember فتضيع المسودة والرد والورقة
+    // كلها عند الدوران — يكتب تعليقاً فيدور الهاتف فيجده فارغاً.
+    var commentText by rememberSaveable { mutableStateOf("") }
+    var replyingToRootId by rememberSaveable { mutableStateOf<String?>(null) }
+    var replyingToUserName by rememberSaveable { mutableStateOf<String?>(null) }
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val listState = rememberLazyListState()
@@ -71,9 +75,22 @@ fun CommentsBottomSheet(
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
 
-    var reportStep by remember { mutableStateOf(ReportStep.NONE) }
-    var selectedComment by remember { mutableStateOf<Comment?>(null) }
-    var isMyComment by remember { mutableStateOf(false) }
+    // الخطوة تُحفظ باسمها لا بكائنها: الاسم نصّ فيُحفظ دائماً، والقيمة المجهولة
+    // تُقرأ كـ NONE فلا تُفتح ورقة على لا شيء.
+    var reportStepName by rememberSaveable { mutableStateOf(ReportStep.NONE.name) }
+    val reportStep = ReportStep.values().firstOrNull { it.name == reportStepName } ?: ReportStep.NONE
+    // التعليق المختار يُحفظ بمعرّفه لا بكائنـه: الكائن ليس قابلاً للحفظ،
+    // والمعرّف يُعاد إيجاده من القائمة بعد الدوران. ومعرّف لا صف له يُغلق الورقة.
+    var selectedCommentId by rememberSaveable { mutableStateOf<String?>(null) }
+    val selectedComment = selectedCommentId?.let { id -> comments.firstOrNull { it.id == id } }
+    val isMyComment = selectedComment?.userId == currentUserId && currentUserId.isNotEmpty()
+
+    LaunchedEffect(reportStep, selectedCommentId, comments) {
+        if (reportStep != ReportStep.NONE && selectedComment == null) {
+            reportStepName = ReportStep.NONE.name
+            selectedCommentId = null
+        }
+    }
 
     val sheetBackgroundColor = Color(0xFF141B29)
     val cardBackgroundColor = Color(0xFF232A37)
@@ -81,7 +98,13 @@ fun CommentsBottomSheet(
     // إجبار تطبيق اتجاه اليمين لليسار RTL في النافذة
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         // تنظيم التعليقات بشكل شجري
-        val rootComments = remember(comments) { comments.filter { it.parentId == null } }
+        // ردٌّ حُذف أصله لا يختفي: القائمة كانت تبني الردود تحت الجذور فقط، وصفٌّ
+        // بـ parent_id يشير إلى تعليق لم يبق لا أب له في القائمة فيسقط إلى الأبد.
+        // صار يُعامل جذراً، فيبقى كلام الناس على الشاشة بعد حذف صاحبه تعليقه.
+        val rootComments = remember(comments) {
+            val presentIds = comments.mapTo(HashSet(comments.size)) { it.id }
+            comments.filter { it.parentId == null || it.parentId !in presentIds }
+        }
 
         LaunchedEffect(initialParentCommentId, rootComments) {
             if (initialParentCommentId != null && rootComments.isNotEmpty()) {
@@ -142,11 +165,15 @@ fun CommentsBottomSheet(
                 // 2. منطقة عرض التعليقات أو التخطيط الوهمي (Skeleton) أو الحالة الفارغة
                 Box(modifier = Modifier.weight(1f)) {
                     when {
-                        // الحالة الأولى: جلب البيانات (عرض تأثير التحميل الهيكلي)
+                        // الحالة الأولى: خطأ حقيقي (انقطع الاتصال أو فشل الطلب) وفي الشاشة لا شيء
+                        error != null && comments.isEmpty() -> {
+                            CommentsErrorState(message = error, onRetry = onRetry)
+                        }
+                        // الحالة الثانية: جلب البيانات (عرض تأثير التحميل الهيكلي)
                         isLoading -> {
                             CommentsSkeletonList(cardColor = cardBackgroundColor)
                         }
-                        // الحالة الثانية: القائمة فارغة برمجياً بعد التحميل أو بعد حذف التعليق الوحيد
+                        // الحالة الثالثة: القائمة فارغة برمجياً بعد التحميل أو بعد حذف التعليق الوحيد
                         rootComments.isEmpty() -> {
                             EmptyCommentsState()
                         }
@@ -167,9 +194,8 @@ fun CommentsBottomSheet(
                                         currentUserId = currentUserId,
                                         cardColor = cardBackgroundColor,
                                         onMoreClick = { commentClicked ->
-                                            selectedComment = commentClicked
-                                            isMyComment = commentClicked.userId == currentUserId
-                                            reportStep = ReportStep.INITIAL
+                                            selectedCommentId = commentClicked.id
+                                            reportStepName = ReportStep.INITIAL.name
                                         },
                                         onReplyClick = { targetComment ->
                                             replyingToRootId = targetComment.parentId ?: targetComment.id
@@ -322,13 +348,12 @@ fun CommentsBottomSheet(
                 ReportBottomSheet(
                     step = reportStep,
                     isMyComment = isMyComment,
-                    onStepChange = { reportStep = it },
-                    onDismiss = { reportStep = ReportStep.NONE },
+                    onStepChange = { reportStepName = it.name },
+                    onDismiss = { reportStepName = ReportStep.NONE.name },
                     onDeleteConfirm = {
-                        selectedComment?.let { commentToDelete ->
-                            onDeleteComment(commentToDelete.id)
-                        }
-                        reportStep = ReportStep.NONE
+                        selectedCommentId?.let { id -> onDeleteComment(id) }
+                        reportStepName = ReportStep.NONE.name
+                        selectedCommentId = null
                     }
                 )
             }
@@ -1003,6 +1028,58 @@ fun EmptyCommentsState() {
             textAlign = TextAlign.Center,
             fontFamily = CairoFontFamily
         )
+    }
+}
+
+/**
+ * حالة الخطأ: تُقال كما هي، ومعها طريق للخروج.
+ * الحالة الفارغة كانت تُستخدم للخطأ أيضاً، فيقرأ المستخدم «لا توجد تعليقات» ويظنّ
+ * أن أحداً لم يعلّق، والحقيقة أن الطلب لم يصل.
+ */
+@Composable
+fun CommentsErrorState(message: String, onRetry: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(40.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(
+            imageVector = CupIcons.ModeComment,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.2f),
+            modifier = Modifier.size(64.dp)
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+        Text(
+            text = "تعذّر تحميل التعليقات",
+            color = Color.White,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = CairoFontFamily,
+            textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = message,
+            color = Color.Gray,
+            fontSize = 13.sp,
+            textAlign = TextAlign.Center,
+            fontFamily = CairoFontFamily
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+        TextButton(
+            onClick = onRetry,
+            colors = ButtonDefaults.textButtonColors(contentColor = CinematixCyan)
+        ) {
+            Text(
+                text = "إعادة المحاولة",
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = CairoFontFamily
+            )
+        }
     }
 }
 

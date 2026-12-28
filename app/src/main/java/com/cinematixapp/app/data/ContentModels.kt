@@ -5,8 +5,16 @@ import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.Exclude
 import com.google.firebase.firestore.IgnoreExtraProperties
 import com.google.firebase.firestore.PropertyName
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.JsonEncoder
+import kotlinx.serialization.json.JsonPrimitive
 import androidx.compose.ui.graphics.Color
 
 val DEFAULT_EXCLUDED_DISPLAY_CATEGORIES = listOf(
@@ -30,6 +38,33 @@ object DisplayCategories {
 }
 
 
+/**
+ * زمن التعليق، من عمود كتب أرقاماً وكتب نصوصاً رقمية أيضاً (صفوف قديمة، وصفوف كتبها
+ * عميل آخر). كان النوع Long مباشرة، فصف واحد فيه "1700000000000" كنص يُفشل فك ترميز
+ * الصفحة كلها: لا تعليق واحد يظهر، ولا رسالة تقول لماذا. القيمة غير المقروءة تصير صفراً
+ * فتُرتَّب في آخر القائمة، وهي النتيجة الوحيدة التي تُبقي بقية التعليقات على الشاشة.
+ */
+object EpochMillisSerializer : KSerializer<Long> {
+    override val descriptor = PrimitiveSerialDescriptor("EpochMillis", PrimitiveKind.LONG)
+
+    override fun deserialize(decoder: Decoder): Long {
+        val json = decoder as? JsonDecoder ?: return decoder.decodeLong()
+        return when (val element = json.decodeJsonElement()) {
+            // content هو النصّ في الحالتين: الرقم 1700000000000 والنصّ "1700000000000"
+            // يعطيان النصّ نفسه، فيُقرأ مرة واحدة. "1700000000000.0" يُقرأ كعدد ثم يُقطع.
+            is JsonPrimitive -> element.content.trim().toLongOrNull()
+                ?: element.content.trim().toDoubleOrNull()?.toLong()
+                ?: 0L
+            else -> 0L
+        }
+    }
+
+    override fun serialize(encoder: Encoder, value: Long) {
+        if (encoder is JsonEncoder) encoder.encodeJsonElement(JsonPrimitive(value))
+        else encoder.encodeLong(value)
+    }
+}
+
 @Serializable
 @IgnoreExtraProperties
 data class Comment(
@@ -39,7 +74,7 @@ data class Comment(
     @SerialName("user_name") val userName: String = "مستخدم",
     @SerialName("user_image") val userImage: String = "",
     @SerialName("comment_text") val text: String = "",
-    @SerialName("timestamp") val safeTimestamp: Long = System.currentTimeMillis(),
+    @SerialName("timestamp") @Serializable(with = EpochMillisSerializer::class) val safeTimestamp: Long = System.currentTimeMillis(),
     @SerialName("parent_id") val parentId: String? = null
 )
 

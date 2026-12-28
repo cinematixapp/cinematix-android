@@ -89,7 +89,8 @@ fun DetailsScreen(
     var showSeasonSelection by remember { mutableStateOf(false) }
     var showTdmDialog by remember { mutableStateOf(false) }
 
-    var showCommentsSheet by remember { mutableStateOf(false) }
+    // الورقة تعود بعد دوران الشاشة: كانت remember فتختفي الورقة والمسودة معاً
+    var showCommentsSheet by rememberSaveable { mutableStateOf(false) }
 
     var showReportDialog by remember { mutableStateOf(false) }
     var reportType by remember { mutableStateOf(ReportType.MOVIE) }
@@ -578,6 +579,7 @@ fun DetailsScreen(
                     val currentUserId by viewModel.currentUserId.collectAsStateWithLifecycle()
                     val isLoadingComments by viewModel.isLoadingComments.collectAsStateWithLifecycle()
                     val commentError by viewModel.commentError.collectAsStateWithLifecycle()
+                    val commentsLoadError by viewModel.commentsLoadError.collectAsStateWithLifecycle()
                     val showProfilePrompt by viewModel.showProfilePrompt.collectAsStateWithLifecycle()
 
                     LaunchedEffect(commentError) {
@@ -605,6 +607,8 @@ fun DetailsScreen(
                         isLoading = isLoadingComments,
                         isSubmitting = isSubmittingComment,
                         initialParentCommentId = initialParentCommentId,
+                        error = commentsLoadError,
+                        onRetry = { viewModel.retryComments() },
                         onDismiss = {
                             showCommentsSheet = false
                             viewModel.clearInitialParentCommentId()

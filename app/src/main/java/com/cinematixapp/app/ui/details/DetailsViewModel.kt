@@ -109,6 +109,12 @@ class DetailsViewModel(
     private val _commentError = MutableStateFlow<String?>(null)
     val commentError: StateFlow<String?> = _commentError.asStateFlow()
 
+    // خطأ التحميل منفصل عن خطأ النشر: الأول يُعرض في الورقة ومعه زر إعادة محاولة،
+    // والثاني يُنبَّه به ثم يُمحى. جمعهما في حالة واحدة كان يجعل التنبيه يمحو
+    // رسالة الخطأ قبل أن تُرى.
+    private val _commentsLoadError = MutableStateFlow<String?>(null)
+    val commentsLoadError: StateFlow<String?> = _commentsLoadError.asStateFlow()
+
     private val _showProfilePrompt = MutableStateFlow(false)
     val showProfilePrompt: StateFlow<Boolean> = _showProfilePrompt.asStateFlow()
 
@@ -688,8 +694,14 @@ class DetailsViewModel(
             viewModelScope.launch {
                 delay(8.seconds)
                 if (_isLoadingComments.value) {
-                    Log.w("DetailsViewModel", "Comments loading timed out, forcing skeleton off")
+                    // لا شيء وصل في ثماني ثوانٍ. إطفاء الهيكل وحده كان يعرض «لا توجد
+                    // تعليقات» — وهي كذبة: الاتصال انقطع ولم يقل أحد ذلك. الشاشة
+                    // تعرض خطأً بزر إعادة محاولة بدلاً من ذلك.
+                    Log.w("DetailsViewModel", "Comments loading timed out")
                     _isLoadingComments.value = false
+                    if (_comments.value.isEmpty()) {
+                        _commentsLoadError.value = "تعذّر تحميل التعليقات. تحقق من الاتصال وحاول مرة أخرى."
+                    }
                 }
             }
 
@@ -704,9 +716,13 @@ class DetailsViewModel(
                     .catch { e ->
                         Log.e("DetailsViewModel", "Error in comments stream: ${e.message}")
                         _isLoadingComments.value = false
+                        if (_comments.value.isEmpty()) {
+                            _commentsLoadError.value = "تعذّر تحميل التعليقات. تحقق من الاتصال وحاول مرة أخرى."
+                        }
                     }
                     .collect { fetchedComments ->
                         if (fetchedComments == null) return@collect
+                        _commentsLoadError.value = null
 
                         if (fetchedComments.isEmpty()) {
                             val currentOptimistic = _comments.value.filter { it.id.startsWith("temp_") }
@@ -766,9 +782,23 @@ class DetailsViewModel(
 
                         _comments.value = (uniqueOptimistic + enrichedComments).sortedByDescending { it.safeTimestamp }
                         _isLoadingComments.value = false
+                        _commentsLoadError.value = null
                     }
             }
         }
+    }
+
+    /**
+     * إعادة المحاولة من الشاشة: يُلغى الجامع القديم ويُبنى من جديد، فيمرّ الطلب من
+     * أوله بدل انتظار تحديث جدول لا يأتي. تُستدعى من زرّ في حالة الخطأ فقط.
+     */
+    fun retryComments() {
+        val content = (uiState.value as? DetailsUiState.Success)?.content ?: return
+        commentsJob?.cancel()
+        commentsJob = null
+        _commentsLoadError.value = null
+        _comments.value = emptyList()
+        startCommentsEnrichment(content)
     }
 
     fun selectSeason(season: Season) {
@@ -893,7 +923,7 @@ class DetailsViewModel(
             val userName = _currentUserName.value.ifEmpty { "مستخدم سينماتيك" }
             val userImage = _userAvatar.value ?: ""
 
-            val optimisticId = java.util.UUID.randomUUID().toString()
+            val optimisticId = "temp_" + java.util.UUID.randomUUID().toString()
             val optimisticComment = Comment(
                 id = optimisticId,
                 contentId = contentId,
