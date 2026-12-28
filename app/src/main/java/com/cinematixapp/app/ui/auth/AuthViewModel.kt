@@ -88,7 +88,19 @@ class AuthViewModel : ViewModel() {
                 throw e
             } catch (e: Exception) {
                 android.util.Log.e("AuthViewModel", "sign-in failed: ${e.message}")
+                // A failure AFTER the credentials were accepted leaves a live session behind.
+                // The screen said the sign-in failed and the app was signed in; the next
+                // resolve would find an identity and go straight to the signed-in state without
+                // the user doing anything. Whatever went wrong, the session does not outlive it.
+                try { SupabaseAuth.signOut() } catch (signOutError: Exception) {
+                    android.util.Log.w("AuthViewModel", "could not revoke the half session: ${signOutError.message}")
+                }
+                AccountSession.clear()
                 _authState.value = AuthState.Error(mapAuthError(e))
+            } finally {
+                // A cancelled coroutine used to leave the screen on Loading for ever, because
+                // the rethrow skipped the only line that would have moved it.
+                if (_authState.value == AuthState.Loading) _authState.value = AuthState.Idle
             }
         }
     }
@@ -128,7 +140,17 @@ class AuthViewModel : ViewModel() {
                     password = pass,
                     displayName = fullName
                 )
-                SupabaseAuth.signIn(email, pass)
+                // The account exists from here on. If anything below throws, the message must
+                // not say the sign-up failed: the user would retry and be told the address is
+                // already registered, which reads as a broken app and is the second half of
+                // the same lie as a report that thanks you for nothing.
+                try {
+                    SupabaseAuth.signIn(email, pass)
+                } catch (signInError: Exception) {
+                    android.util.Log.w("AuthViewModel", "account created, sign-in failed: ${signInError.message}")
+                    _authState.value = AuthState.Error("تم إنشاء حسابك. تعذر الدخول تلقائياً، سجّل الدخول بنفس البريد وكلمة المرور.")
+                    return@launch
+                }
                 val identity = AccountSession.resolve()
                     ?: throw IllegalStateException("auth-user-missing")
                 val uid = identity.uid

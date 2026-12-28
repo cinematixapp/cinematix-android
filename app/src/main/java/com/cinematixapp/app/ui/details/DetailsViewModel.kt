@@ -673,6 +673,14 @@ class DetailsViewModel(
 
     @OptIn(io.github.jan.supabase.annotations.SupabaseExperimental::class)
     private fun startCommentsEnrichment(content: Content) {
+        // If the collector is already running, this call has nothing to do. It is called twice
+        // on the same load - once when the cached content is shown and once when the network
+        // copy arrives - and it used to empty the list and raise the skeleton before that
+        // check, while the job was alive and would not emit again until the table changed or
+        // the screen changed. That is the bug he reported as "the title has no comments": the
+        // eight-second watchdog then turned the skeleton into the empty state.
+        if (commentsJob?.isActive == true) return
+
         _comments.value = emptyList()
         _isLoadingComments.value = true
 
