@@ -105,6 +105,7 @@ class PreferencesManager private constructor(private val context: Context) {
         private val KEY_USER_AGE_RANGE = stringPreferencesKey("user_age_range")
         private val KEY_SERIES_GENRES = stringPreferencesKey("user_series_genres")
         private val KEY_FILM_GENRES = stringPreferencesKey("user_film_genres")
+        private val KEY_FAVOURITE_WORKS = stringPreferencesKey("user_favourite_works")
         private val KEY_SITE_PROFILES_UNREADABLE = booleanPreferencesKey("site_profiles_unreadable")
         private val KEY_HAS_CHILDREN = stringPreferencesKey("user_has_children")
         private val KEY_USER_BIRTH_YEAR = stringPreferencesKey("user_birth_year")
@@ -839,6 +840,17 @@ class PreferencesManager private constructor(private val context: Context) {
     suspend fun saveFilmGenres(genres: List<String>) {
         context.dataStore.edit { preferences ->
             preferences[KEY_FILM_GENRES] = genres.joinToString(",")
+        }
+    }
+
+    /**
+     * الأعمال المختارة في الخطوة الرابعة. تُحفظ على الجهاز دائماً، لا اعتماداً
+     * على وثيقة الملف: كتابة التفضيلات في Firestore قد تُرفض، والاختيار يجب
+     * ألا يضيع لأن قاعدة رفضت مفتاحاً.
+     */
+    suspend fun saveFavouriteWorks(works: List<String>) {
+        context.dataStore.edit { preferences ->
+            preferences[KEY_FAVOURITE_WORKS] = works.joinToString(",")
         }
     }
 

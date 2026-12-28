@@ -120,8 +120,17 @@ class FirestoreProfilesDataSource(
         // على الجهاز في كل الأحوال
         val preferences = preferencesDocument(profile)
         if (preferences.isNotEmpty()) {
-            withTimeoutOrNull(WRITE_TIMEOUT_MS) {
-                reference.update(preferences).await()
+            // لا تُفشل هذه الكتابة حفظ الملف أبداً. التعليق كان يقول ذلك والكود لم
+            // يفعله: withTimeoutOrNull لا يمسك الاستثناء، فرفضُ مفتاح واحد — مثل
+            // favouriteWorks حين تضيّق القاعدة المفاتيح المسموحة — كان يُسقط الحفظ
+            // كله ويظهر سطراً أحمر على الشاشة. الفشل هنا يُبتلع ويبقى الاختيار
+            // محفوظاً على الجهاز.
+            try {
+                withTimeoutOrNull(WRITE_TIMEOUT_MS) {
+                    reference.update(preferences).await()
+                }
+            } catch (e: Exception) {
+                // مقصود: التفضيلات ليست شرطاً لحفظ الملف
             }
         }
         Result.success(Unit)

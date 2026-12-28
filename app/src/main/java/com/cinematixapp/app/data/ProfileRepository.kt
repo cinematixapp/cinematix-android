@@ -402,5 +402,6 @@ class ProfileRepository private constructor(private val remote: ProfilesDataSour
         prefs.saveUserAgeRange(profile.ageRange)
         prefs.saveSeriesGenres(profile.seriesGenres)
         prefs.saveFilmGenres(profile.filmGenres)
+        prefs.saveFavouriteWorks(profile.favouriteWorks)
     }
 }
