@@ -1695,7 +1695,7 @@ private fun pickTwentyWorks(catalogue: List<Content>, picks: Set<String>): List<
         .sortedWith(compareByDescending<Pair<Content, Int>> { it.second }.thenByDescending { workViewsOf(it.first) })
         .map { it.first }
     val rest = scored.filter { it.second == 0 }
-        .sortedByDescending { workViewsOf(it) }
+        .sortedByDescending { workViewsOf(it.first) }
         .map { it.first }
     return (matched + rest).distinctBy { workIdOf(it) }.take(FILM_GRID_SHOWN)
 }
