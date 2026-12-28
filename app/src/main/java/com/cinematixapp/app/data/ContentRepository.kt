@@ -2333,6 +2333,10 @@ class ContentRepository private constructor() {
     fun getCommentsFlow(contentId: String): Flow<List<Comment>> = SupabaseClient.client.from("comments").selectAsFlow<Comment, String>(primaryKey = Comment::id, filter = FilterOperation("content_id", FilterOperator.EQ, contentId)).map { it.sortedByDescending { c -> c.safeTimestamp } }
 
     suspend fun addComment(comment: NewComment, contentTitle: String = ""): Result<Unit> {
+        // جهاز أُغلق عليه الحساب لكن جلسته نجت لا يكتب باسم صاحبه السابق.
+        if (AccountSession.isBlocked()) {
+            return Result.failure(IllegalStateException("signed-out"))
+        }
         val profileId = activeProfileId()
         if (profileId.isBlank()) {
             return Result.failure(IllegalStateException("لا يوجد ملف نشط"))
@@ -2719,6 +2723,7 @@ class ContentRepository private constructor() {
      * فيصل إلى الشاشة كفشل، ولا تُعرض شاشة الشكر على بلاغ لم يُكتب.
      */
     suspend fun reportComment(commentId: String, reason: String): Result<Unit> = try {
+        if (AccountSession.isBlocked()) return Result.failure(IllegalStateException("signed-out"))
         GatewayClient.reportComment(commentId = commentId, reason = reason)
         Result.success(Unit)
     } catch (e: Exception) {

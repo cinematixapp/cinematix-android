@@ -74,6 +74,12 @@ object GatewayClient {
         payload: Map<String, Any?>,
         token: String?
     ): JSONObject = withContext(Dispatchers.IO) {
+        // كل نداء إلى البوابة يمرّ من هنا. جهاز أُغلق عليه الحساب وجلسته نجت
+        // كان يرسل رمزها ويكتب باسم صاحبها السابق؛ يُرفض هنا بدل ذلك.
+        if (com.cinematixapp.app.data.AccountSession.isBlocked()) {
+            throw GatewayException(op = op, status = 401, code = "signed_out",
+                serverMessage = "the device is signed out")
+        }
         val body = JSONObject().apply {
             put("op", op)
             for ((key, value) in payload) {
