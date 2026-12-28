@@ -221,6 +221,15 @@ class AuthViewModel : ViewModel() {
                         android.util.Log.w("AuthViewModel", "FCM detach failed: ${e.message}")
                     }
                 }
+                // The topic subscription outlives the token: deleteToken() below fails on a
+                // device with no network, and a device that signed out must not keep receiving
+                // the previous account's broadcasts until the next launch re-subscribes. Both
+                // are attempted, and neither failure stops the sign-out.
+                try {
+                    FirebaseMessaging.getInstance().unsubscribeFromTopic("all_users")
+                } catch (e: Exception) {
+                    android.util.Log.w("AuthViewModel", "FCM topic unsubscribe failed: ${e.message}")
+                }
                 try {
                     FirebaseMessaging.getInstance().deleteToken()
                 } catch (e: Exception) {
