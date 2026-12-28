@@ -356,7 +356,10 @@ class TrailerPlayerActivity : Activity() {
     // ===== [S6] YouTube path: official embed page as the WebView's main URL =====
     @SuppressLint("SetJavaScriptEnabled")
     private fun startYoutube() {
-        val box = AspectBox(this, 16f / 9f)
+        // ملء الشاشة لا صندوق ١٦:٩: على شاشة ٢٠:٩ كان الصندوق ١٦:٩ يُقاس بالارتفاع
+        // فيضيق عن العرض وتظهر صورة الملصق على الجانبين. مشغل يوتيوب نفسه يضع
+        // الأشرطة السوداء داخل الإطار الممتلئ، فلا يُقصّ شيء
+        val box = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         root.addView(box, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.CENTER))
 
         val w = WebView(this)
@@ -429,7 +432,10 @@ class TrailerPlayerActivity : Activity() {
         val host = if (n == 0) "www.youtube.com" else "www.youtube-nocookie.com"
         return "https://$host/embed/${src.youtubeId}" +
             "?autoplay=1&playsinline=1&rel=0&modestbranding=1&fs=0" +
-            "&iv_load_policy=3&cc_load_policy=0&enablejsapi=1"
+            "&iv_load_policy=3&cc_load_policy=0&enablejsapi=1" +
+            // enablejsapi بلا origin لا يُنشئ واجهة المشغل، فلا تصل رسالة "playing"
+            // ويبقى السبينر، وقد يرفض المشغل التشغيل أصلاً (خطأ 152)
+            "&origin=https%3A%2F%2Fwww.youtube.com"
     }
 
     /** JS -> Kotlin. Called from the injected script. */

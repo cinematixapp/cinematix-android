@@ -10,6 +10,7 @@ on:
   push:
     branches:
       - main
+      - fix/trailer-youtube
       - feat/all-in-one
 
 permissions:
