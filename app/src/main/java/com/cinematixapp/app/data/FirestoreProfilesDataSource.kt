@@ -107,10 +107,21 @@ class FirestoreProfilesDataSource(
 
     override suspend fun updateProfile(uid: String, profile: ViewingProfile): Result<Unit> = try {
         if (profile.id.isEmpty()) throw IllegalArgumentException("profile-id-missing")
-        // كتابة كاملة بلا merge: القاعدة ترفض أي تعديل ينقصه أحد الحقول الثلاثة
+        val reference = profilesCollection(uid).document(profile.id)
+        // كتابة كاملة بلا merge: القاعدة ترفض أي تعديل ينقصه أحد الحقول الثلاثة.
+        // الشكل هنا سبعة حقول كما كان قبل التفضيلات، فلا تُسقط فئةٌ جديدة حفظ
+        // الملف كله إن كانت القاعدة تضيّق الحقول المسموحة
         withTimeoutOrNull(WRITE_TIMEOUT_MS) {
-            profilesCollection(uid).document(profile.id).set(toDocument(profile)).await()
+            reference.set(toDocument(profile)).await()
         } ?: throw IllegalStateException("profile update timed out")
+        // التفضيلات كتابة ثانية منفصلة: فشلها لا يُفشل حفظ الملف، وهي محفوظة
+        // على الجهاز في كل الأحوال
+        val preferences = preferencesDocument(profile)
+        if (preferences.isNotEmpty()) {
+            withTimeoutOrNull(WRITE_TIMEOUT_MS) {
+                reference.update(preferences).await()
+            }
+        }
         Result.success(Unit)
     } catch (e: Exception) {
         Result.failure(e)
@@ -138,11 +149,15 @@ class FirestoreProfilesDataSource(
             "isKids" to profile.isKids,
             "createdAt" to Timestamp(Date(created))
         )
-        // التفضيلات تُكتب فقط إن كانت لها قيمة: ملف بلا تفضيلات يبقى بنفس
-        // شكل الوثيقة القديم بالحروف السبعة، فلا تتغيّر أي كتابة قائمة
-        if (profile.ageRange.isNotBlank()) document["ageRange"] = profile.ageRange
-        if (profile.seriesGenres.isNotEmpty()) document["seriesGenres"] = profile.seriesGenres
-        if (profile.filmGenres.isNotEmpty()) document["filmGenres"] = profile.filmGenres
         return document
+    }
+
+    /** حقول التفضيلات وحدها، تُكتب في كتابة منفصلة بعد الشكل الأساسي. */
+    private fun preferencesDocument(profile: ViewingProfile): Map<String, Any> {
+        val preferences = mutableMapOf<String, Any>()
+        if (profile.ageRange.isNotBlank()) preferences["ageRange"] = profile.ageRange
+        if (profile.seriesGenres.isNotEmpty()) preferences["seriesGenres"] = profile.seriesGenres
+        if (profile.filmGenres.isNotEmpty()) preferences["filmGenres"] = profile.filmGenres
+        return preferences
     }
 }

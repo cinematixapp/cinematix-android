@@ -109,9 +109,10 @@ private enum class CreationStep { Identity, Demographics, Categories }
 
 private data class GenreOption(val name: String, val imageUrl: String)
 
-// ١٢ = عدد الفئات الموجود فعلاً، فالسقف يتوقف عن كونه قيداً بلا أن يُحذف.
-// النص تحته يُشتق منه فلا يمكن أن يتناقضا كما حدث حين كان مكتوباً بيد
-private const val MAX_GENRES = 12
+// ٦ سقف الاختيار بقراره. والنص تحته يُشتق من هذا الرقم فلا يمكن أن يتناقضا
+// كما حدث حين كان مكتوباً بيد. السقف يُحسب على المجموعتين معاً لأن ما يراه
+// المستخدم مجموعة واحدة في شاشة واحدة
+private const val MAX_GENRES = 6
 
 // ---------------------------------------------------------------------------
 // الألوان والقياسات مأخوذة من لقطات شاهد التي أرسلها صاحب الحساب، بالبكسل:
@@ -495,9 +496,19 @@ fun ProfileCreationFlow(
                             seriesOptions = seriesGenres,
                             filmOptions = filmGenres,
                             selected = series + films,
+                            // السقف على المجموعتين معاً: seriesGenres و filmGenres
+                            // يبقيان منفصلين في الحفظ، لكن ما يراه المستخدم سقفاً
+                            // واحداً هو مجموعهما. لو حُسب لكل مجموعة وحده لأمكنه
+                            // اختيار ٦ + ٦ والنص يقول ٦، وهو الخطأ الوحيد الذي يهم
                             onToggle = { name ->
-                                if (seriesGenres.any { it.name == name }) series = toggle(series, name)
-                                else films = toggle(films, name)
+                                val chosen = series + films
+                                val inSeries = seriesGenres.any { it.name == name }
+                                when {
+                                    chosen.contains(name) ->
+                                        if (inSeries) series = series - name else films = films - name
+                                    chosen.size < MAX_GENRES ->
+                                        if (inSeries) series = series + name else films = films + name
+                                }
                             }
                         )
                     }
@@ -947,13 +958,6 @@ private fun FlowButton(
     }
 }
 
-private fun toggle(current: Set<String>, value: String): Set<String> =
-    when {
-        current.contains(value) -> current - value
-        current.size < MAX_GENRES -> current + value
-        else -> current
-    }
-
 private val ageOptions = listOf("23 وأصغر", "24-34", "35-44", "45-55", "55 وأكبر")
 
 private val genderOptions = listOf("ذكر", "أنثى", "أفضل عدم القول")
@@ -972,21 +976,28 @@ private fun genre(name: String, bundled: String) = GenreOption(
  * محتواها قليل (أفلام تركية ٩، أفلام هوليود ١٠) تبقى لأن المحتوى موجود فعلاً.
  */
 private val seriesGenres = listOf(
-    genre("مسلسلات تركية", "pick_series_turkish"),
-    genre("مسلسلات مصرية", "pick_series_egyptian"),
-    genre("مسلسلات أجنبية", "pick_series_foreign"),
-    genre("مسلسلات عربية", "pick_series_arabic"),
-    genre("مسلسلات خليجية", "pick_series_gulf"),
-    genre("مسلسلات آسيوية", "pick_series_asian")
+    genre("مسلسلات تركية", "cat_series_turkish"),
+    genre("مسلسلات مصرية", "cat_series_egyptian"),
+    genre("مسلسلات أجنبية", "cat_series_foreign"),
+    genre("مسلسلات عربية", "cat_series_arabic"),
+    genre("مسلسلات خليجية", "cat_series_gulf"),
+    genre("مسلسلات آسيوية", "cat_series_asian"),
+    genre("مسلسلات أكشن", "cat_series_action"),
+    genre("مسلسلات أنيميشن", "cat_series_animation")
 )
 
+// البرامج والأنواع العامة تُحفظ مع الأفلام لأن الحقل الثاني كان دائماً
+// «الأفلام والبرامج»، ولا حقل ثالث في وثيقة الملف
 private val filmGenres = listOf(
-    genre("أفلام عربية", "pick_films_arabic"),
-    genre("أفلام أجنبية", "pick_films_foreign"),
-    genre("أفلام هوليود", "pick_films_hollywood"),
-    genre("افلام تركية", "pick_films_turkish"),
-    genre("أفلام أنيميشن", "pick_films_animation"),
-    genre("أفلام آسيوية", "pick_films_asian")
+    genre("أفلام عربية", "cat_films_arabic"),
+    genre("أفلام أجنبية", "cat_films_foreign"),
+    genre("أفلام هوليود", "cat_films_hollywood"),
+    genre("افلام تركية", "cat_films_turkish"),
+    genre("أفلام أنيميشن", "cat_films_animation"),
+    genre("أفلام آسيوية", "cat_films_asian"),
+    genre("كوميدي", "cat_comedy"),
+    genre("جرائم", "cat_crime"),
+    genre("برامج", "cat_programs")
 )
 
 /** الشعار: نفس كلمة العلامة المستخدمة في شاشة الحساب. */

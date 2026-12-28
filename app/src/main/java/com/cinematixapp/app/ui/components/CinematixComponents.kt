@@ -689,16 +689,21 @@ fun CinematixBottomNavigation(
     val pad = 6.dp
     // كان المؤشر النشط أصغر من الشريط نفسه (74 - 12 = 62) فيجلس داخله ولا يرتفع عنه.
     // المطلوب أن يكون أكبر من الشريط قليلاً فيطفو فوق حافته
-    // السكون كنسخة ٩٨: دائرة داخل الشريط لا بارزة عنه. قياس صورة المرجع
-    // (image-e3cdb95e) يعطي ٠٫٩١ إلى ١٫٠ من ارتفاع الشريط، فاخترنا ٠٫٩٥:
-    // محتواة، وبفارق بسيط عن الشريط. الضغط والسحب يظلان ١٫٤ (مرجع الكروان ١٫٣٩)
-    val restLensH = h * 0.95f
+    // السكون: قياس صورة المرجع image-e3cdb95e (١٠٨٠×٢٤٦) بالبكسل، على الحلقة
+    // الخارجية لا على التعبئة. الشريط ٢٧..٢٣٥ أي ٢٠٩، والمؤشر الساكن ٤٤..٢١٨
+    // أي ١٧٥ = ٠٫٨٤ من ارتفاع الشريط. وعرضه ٢٢٢ أي ١٫٢٧ من ارتفاعه: بيضاوي
+    // يلفّ الأيقونة والملصق معاً، وليس دائرة. والفراغ فوقه وتحته ١٧px متساوٍ
+    val restLensH = h * 0.84f
+    val restLensW = restLensH * 1.27f
+    // الضغط والسحب ١٫٤ (مرجع الكروان ١٫٣٩): يخرج عن الشريط من الجهتين بالتساوي
     val pressedSize = h * 1.4f
     val capsuleRadius = h / 2
-    // هامش زائد فوق الشريط وتحته: يترك للمؤشر المرتفع بلا قصّ
-    // ١٨ لا ١٢: الفقاقة عند أقصى ضغط يبلغ قطرها 103.6 والارتفاع الزائد عن الشريط
-    // (103.6 - 74) / 2 = 14.8 لكل جهة، فكانت ١٢ تقصّها من الأسفل فتظهر بارزة من فوق فقط
-    val rise = 18.dp
+    // هامش فوق الشريط وتحته، مشتق من أكبر مقاس يُرسم لا مكتوب بيد: الفقاعة عند
+    // أقصى ضغط قطرها pressedSize، والفائض عن الشريط من كل جهة (pressedSize - h) / 2
+    // = 14.8. أي تغيير في معامل 1.4 يتبعه هذا تلقائياً فلا يعود القصّ
+    val lensOverflow = (pressedSize - h) / 2
+    // + 2 حتى لا يلامس الحدّ تماماً عند أقصى ضغط
+    val rise = lensOverflow + 2.dp
 
     // nav.dart:204-206 — 10 + (bottom > 0 ? bottom * .6 : 6)
     val systemBottom = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
@@ -819,7 +824,10 @@ fun CinematixBottomNavigation(
                 .systemGestureExclusion()
                 // مساحة فوق الشريط وتحته للمؤشر المرتفع: الشريط نفسه يبقى 74 في الوسط،
                 // وبلاها يقصّه حدّ الشاشة عند الحافة
-                .padding(start = 10.dp, end = 10.dp, bottom = (bottomPad - rise).coerceAtLeast(0.dp))
+                // الحشو السفلي bottomPad كاملاً بلا خصم: خصم rise منه كان ينزل
+                // بالشريط بمقدار المساحة التي يحتاجها فتصير الفقاعة عند الضغط
+                // بارزة من فوق فقط ومقطوعة من تحت عند حدّ إيماءة النظام
+                .padding(start = 10.dp, end = 10.dp, bottom = bottomPad)
                 .height(h + rise * 2)
                 .padding(vertical = rise)
                 .pointerInput(count) {
@@ -1044,8 +1052,8 @@ fun CinematixBottomNavigation(
             val stretchVel = if (dragging) dragVel else posAnim.velocity
             val st = (kotlin.math.abs(stretchVel) * 0.05f).coerceIn(0f, 0.28f) *
                 press.coerceIn(0f, 1f)
-            // راحة: العرض slotW + 8 والارتفاع 62. ضغط: كلاهما 103.6
-            val lensW = ((slotW + 8.dp) + (pressedSize - (slotW + 8.dp)) * p) * (1f + st)
+            // راحة: بيضاوي ٠٫٨٤×١٫٢٧ من الشريط. ضغط: دائرة قطرها pressedSize
+            val lensW = (restLensW + (pressedSize - restLensW) * p) * (1f + st)
             val lensH = (restLensH + (pressedSize - restLensH) * p) / (1f + st * 0.7f)
             val lensRadius = lensH / 2
             // left = _pad + pos × slotW + (slotW − lensW)/2، مقصوصة عند الراحة

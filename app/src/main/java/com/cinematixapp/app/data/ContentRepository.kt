@@ -1459,15 +1459,22 @@ class ContentRepository private constructor() {
         )
     )
 
+    // آخر أقسام قرأها المستمع وآخر صفوف رُسمت، لكل صفحة: مصدر الانبعاث الأول
+    // عند العودة إلى الشاشة، فلا يبدأ التنقّل بقائمة فارغة
+    private val lastSectionsByPage = java.util.concurrent.ConcurrentHashMap<String, List<HomeSection>>()
+    private val lastResolvedByPage = java.util.concurrent.ConcurrentHashMap<String, List<ResolvedCarousel>>()
+
     fun getHomeSectionsFlow(pageLocation: String, isAdmin: Boolean = false): Flow<DataWithMetadata<List<ResolvedCarousel>>> {
         val pageKey = pageLocation.trim().lowercase()
         val firestoreSectionsFlow = firestore.collection("home_sections")
             .whereEqualTo("pageLocation", pageLocation)
             .addSnapshotListenerFlow<HomeSection>()
-            // انبعاث أولي فوري: الصفوف تُبنى من الكتالوج قبل أن يجيب فايربيز،
-            // فلا تنتظر الشاشة مستمعاً قد يتأخر أو يفشل
-            .onStart { emit(DataWithMetadata(emptyList<HomeSection>(), true)) }
+            // انبعاث أولي فوري من آخر ما عُرف لا من فراغ: الفراغ كان يُسقط كل
+            // قسم من لوحة التحكم (الأكثر مشاهدة وغيره) لأول إطار من كل تنقّل،
+            // فيختفي القسم ثم يعود. آخر قائمة تُحفظ هنا فتبقى معروضة أثناء الجلب
+            .onStart { emit(DataWithMetadata(lastSectionsByPage[pageKey].orEmpty(), true)) }
             .onEach { w ->
+                if (w.data.isNotEmpty()) lastSectionsByPage[pageKey] = w.data
                 ErrorReporter.noteData(
                     "sections[$pageLocation] n=${w.data.size} cache=${w.isFromCache}"
                 )
@@ -1505,7 +1512,11 @@ class ContentRepository private constructor() {
                 fetchMissingContent(manualKeys, allContent, isAdmin)
             } ?: emptyMap()
             val resolved = resolveCarouselsLocally(pageKey, ordered, allContent, extras)
-            DataWithMetadata(resolved, isFromCache)
+            // لا تُفرغ الشاشة أبداً أثناء تحديث: كتالوج لم يصل بعد أو أقسام لم
+            // تُقرأ تُبقي آخر ما رُسم معروضاً، والجديد يحلّ مكانه عند وصوله
+            val shown = if (resolved.isEmpty()) lastResolvedByPage[pageKey].orEmpty() else resolved
+            if (shown.isNotEmpty()) lastResolvedByPage[pageKey] = shown
+            DataWithMetadata(shown, isFromCache)
         }.distinctUntilChanged()
     }
 

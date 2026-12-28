@@ -84,6 +84,26 @@ object BundledImages {
         "pick_films_turkish" to R.drawable.pick_films_turkish,
         "pick_films_animation" to R.drawable.pick_films_animation,
         "pick_films_asian" to R.drawable.pick_films_asian,
+
+        // فئات شاشة الاختيار: اسم الملف يدل على الفئة لا على العمل الذي بداخلها،
+        // فتبديل صورةٍ لاحقاً ملفٌ مكان ملف بلا أي تغيير في المنطق
+        "cat_series_turkish" to R.drawable.cat_series_turkish,
+        "cat_series_egyptian" to R.drawable.cat_series_egyptian,
+        "cat_series_foreign" to R.drawable.cat_series_foreign,
+        "cat_series_arabic" to R.drawable.cat_series_arabic,
+        "cat_series_gulf" to R.drawable.cat_series_gulf,
+        "cat_series_asian" to R.drawable.cat_series_asian,
+        "cat_series_action" to R.drawable.cat_series_action,
+        "cat_series_animation" to R.drawable.cat_series_animation,
+        "cat_films_arabic" to R.drawable.cat_films_arabic,
+        "cat_films_foreign" to R.drawable.cat_films_foreign,
+        "cat_films_hollywood" to R.drawable.cat_films_hollywood,
+        "cat_films_turkish" to R.drawable.cat_films_turkish,
+        "cat_films_animation" to R.drawable.cat_films_animation,
+        "cat_films_asian" to R.drawable.cat_films_asian,
+        "cat_comedy" to R.drawable.cat_comedy,
+        "cat_crime" to R.drawable.cat_crime,
+        "cat_programs" to R.drawable.cat_programs,
     )
 
     /**
