@@ -356,6 +356,11 @@ fun ProfileCreationFlow(
     }
 
     // الشريط يبقى لحظة ثم تُغلق الشاشة: نجاح الكتابة لا يختفي في ومضة
+    // رسالة الخطأ تخصّ الخطوة التي حدثت فيها. كانت rememberSaveable وتُعرض في
+    // تذييل كل خطوة، فتبقى بعد الانتقال وتُقرأ كأنها فشل جديد في خطوة لم تُكتب
+    // فيها أي كتابة — وهو ما جعل الخطأ يظهر «في الخطوة التي بعد الاسم»
+    LaunchedEffect(stepIndex) { errorMessage = "" }
+
     LaunchedEffect(successMessage) {
         if (successMessage.isNotEmpty()) {
             delay(1100)
