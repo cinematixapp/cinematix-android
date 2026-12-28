@@ -1706,7 +1706,14 @@ private fun FilmPicksStep(
     selected: Set<String>,
     onToggle: (String) -> Unit
 ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
+    // نفس جذر بقية الخطوات: يملأ مساحة الخطوة ويتمرّر. بدونه كان العشرون ملصقاً
+    // يرسمون خارج صندوقهم فوق الزر السفلي، ويُقطع آخر صف عند حافة الشاشة.
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(bottom = 12.dp)
+    ) {
         Text(
             text = "اختر البرامج والأفلام المفضلة لديك",
             color = Color.White,
