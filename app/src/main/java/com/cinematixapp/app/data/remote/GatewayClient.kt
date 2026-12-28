@@ -153,7 +153,11 @@ object GatewayClient {
         name: String,
         avatarUrl: String? = null,
         isKid: Boolean? = null,
-        ageBand: String? = null
+        ageBand: String? = null,
+        seriesGenres: List<String>? = null,
+        filmGenres: List<String>? = null,
+        favouriteWorks: List<String>? = null,
+        ageRange: String? = null
     ): JSONObject = call(
         "save_profile",
         buildMap {
@@ -162,6 +166,13 @@ object GatewayClient {
             if (!avatarUrl.isNullOrBlank()) put("avatarUrl", avatarUrl)
             if (isKid != null) put("isKid", isKid)
             if (!ageBand.isNullOrBlank()) put("ageBand", ageBand)
+            // التفضيلات الأربعة: الخادم يقبلها الآن ويحفظها على الملف. تُرسل
+            // كقوائم فارغة أيضاً، لأن الإرسال الفارغ يعني «امسح الاختيار»
+            // بينما عدم الإرسال يعني «لا تمسّه» — والشاشة تعرف أي الحالين
+            if (seriesGenres != null) put("seriesGenres", org.json.JSONArray(seriesGenres))
+            if (filmGenres != null) put("filmGenres", org.json.JSONArray(filmGenres))
+            if (favouriteWorks != null) put("favouriteWorks", org.json.JSONArray(favouriteWorks))
+            if (ageRange != null) put("ageRange", ageRange)
         }
     )
 

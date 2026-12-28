@@ -39,7 +39,11 @@ class GatewayProfilesDataSource : ProfilesDataSource {
             name = profile.name,
             avatarUrl = profile.avatarUrl,
             isKid = profile.isKids,
-            ageBand = profile.ageRange.ifBlank { null }
+            ageBand = profile.ageRange.ifBlank { null },
+            seriesGenres = profile.seriesGenres,
+            filmGenres = profile.filmGenres,
+            favouriteWorks = profile.favouriteWorks,
+            ageRange = profile.ageRange.ifBlank { null }
         )
         val row = out.optJSONObject("profile")
         Result.success(row?.let { toProfile(it) } ?: profile)
@@ -53,7 +57,11 @@ class GatewayProfilesDataSource : ProfilesDataSource {
             name = profile.name,
             avatarUrl = profile.avatarUrl,
             isKid = profile.isKids,
-            ageBand = profile.ageRange.ifBlank { null }
+            ageBand = profile.ageRange.ifBlank { null },
+            seriesGenres = profile.seriesGenres,
+            filmGenres = profile.filmGenres,
+            favouriteWorks = profile.favouriteWorks,
+            ageRange = profile.ageRange.ifBlank { null }
         )
         Result.success(Unit)
     } catch (e: Exception) {
@@ -79,8 +87,17 @@ class GatewayProfilesDataSource : ProfilesDataSource {
             name = row.optString("name"),
             avatarUrl = row.optString("avatar_url"),
             isKids = row.optBoolean("is_kid", false),
+            ageRange = row.optString("age_range"),
+            seriesGenres = stringList(row.optJSONArray("series_genres")),
+            filmGenres = stringList(row.optJSONArray("film_genres")),
+            favouriteWorks = stringList(row.optJSONArray("favourite_works")),
             createdAt = epochMillis(row.optString("created_at"))
         )
+    }
+
+    private fun stringList(array: org.json.JSONArray?): List<String> {
+        if (array == null) return emptyList()
+        return (0 until array.length()).mapNotNull { array.optString(it).takeIf { s -> s.isNotBlank() } }
     }
 
     /** `created_at` يصل نصاً بصيغة ISO-8601، و`0` تعني «غير معروف» لا «1970». */
