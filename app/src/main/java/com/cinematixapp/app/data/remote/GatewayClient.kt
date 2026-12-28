@@ -203,6 +203,16 @@ object GatewayClient {
         }
     )
 
+    /**
+     * بلاغ عن تعليق شخص آخر. يُرسل معرّف التعليق ومعرّف السبب فقط: البوابة تقرأ
+     * صاحب التعليق والعمل الذي يقع تحته من الصفّ نفسه، فالعميل لا يستطيع أن
+     * يبلّغ عن تعليق باسم عمل آخر ولا أن يكتب كلاماً يظهر للمشرف.
+     */
+    suspend fun reportComment(commentId: String, reason: String) = call(
+        "report_comment",
+        mapOf("commentId" to commentId, "reason" to reason)
+    )
+
     suspend fun addRequest(
         title: String,
         profileId: String,

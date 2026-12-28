@@ -543,6 +543,12 @@ class DetailsViewModel(
     private var enrichmentJob: kotlinx.coroutines.Job? = null
     private var episodesJob: kotlinx.coroutines.Job? = null
     private var commentsJob: kotlinx.coroutines.Job? = null
+    // مؤقّت المهلة يُحفظ فيُلغى: كان يُطلق ولا يُمسك به أحد، فكل إعادة محاولة
+    // تضيف مؤقتاً جديداً، ومؤقت قديم كان يستطيع رفع خطأ فوق جامع يعمل.
+    private var commentsWatchdogJob: kotlinx.coroutines.Job? = null
+    // أي عنوان يخصّ الجامع الحيّ. بدونه كان الحارس «لا تفعل شيئاً» لأي متصل
+    // آخر، أي أن تعليقات عنوان قد تُعرض تحت عنوان آخر.
+    private var commentsJobContentId: String? = null
     private var hasFetchedSimilar = false
 
     private fun enrichDetails(content: Content) {
@@ -685,13 +691,21 @@ class DetailsViewModel(
         // check, while the job was alive and would not emit again until the table changed or
         // the screen changed. That is the bug he reported as "the title has no comments": the
         // eight-second watchdog then turned the skeleton into the empty state.
-        if (commentsJob?.isActive == true) return
+        if (commentsJob?.isActive == true && commentsJobContentId == content.safeId) return
+        // جامع حيّ لعنوان آخر: يُلغى قبل البدء، وإلا بقي يعمل بلا مرجع يوقفه.
+        if (commentsJob?.isActive == true) {
+            commentsJob?.cancel()
+            commentsJob = null
+            commentsWatchdogJob?.cancel()
+            commentsWatchdogJob = null
+        }
 
         _comments.value = emptyList()
         _isLoadingComments.value = true
 
         if (commentsJob == null || commentsJob?.isActive == false) {
-            viewModelScope.launch {
+            commentsWatchdogJob?.cancel()
+            commentsWatchdogJob = viewModelScope.launch {
                 delay(8.seconds)
                 if (_isLoadingComments.value) {
                     // لا شيء وصل في ثماني ثوانٍ. إطفاء الهيكل وحده كان يعرض «لا توجد
@@ -699,12 +713,11 @@ class DetailsViewModel(
                     // تعرض خطأً بزر إعادة محاولة بدلاً من ذلك.
                     Log.w("DetailsViewModel", "Comments loading timed out")
                     _isLoadingComments.value = false
-                    if (_comments.value.isEmpty()) {
-                        _commentsLoadError.value = "تعذّر تحميل التعليقات. تحقق من الاتصال وحاول مرة أخرى."
-                    }
+                    _commentsLoadError.value = "تعذّر تحميل التعليقات. تحقق من الاتصال وحاول مرة أخرى."
                 }
             }
 
+            commentsJobContentId = content.safeId
             commentsJob = viewModelScope.launch(Dispatchers.IO) {
                 combine(
                     repository.getCommentsFlow(content.safeId),
@@ -716,9 +729,7 @@ class DetailsViewModel(
                     .catch { e ->
                         Log.e("DetailsViewModel", "Error in comments stream: ${e.message}")
                         _isLoadingComments.value = false
-                        if (_comments.value.isEmpty()) {
-                            _commentsLoadError.value = "تعذّر تحميل التعليقات. تحقق من الاتصال وحاول مرة أخرى."
-                        }
+                        _commentsLoadError.value = "تعذّر تحميل التعليقات. تحقق من الاتصال وحاول مرة أخرى."
                     }
                     .collect { fetchedComments ->
                         if (fetchedComments == null) return@collect
@@ -796,6 +807,8 @@ class DetailsViewModel(
         val content = (uiState.value as? DetailsUiState.Success)?.content ?: return
         commentsJob?.cancel()
         commentsJob = null
+        commentsWatchdogJob?.cancel()
+        commentsWatchdogJob = null
         _commentsLoadError.value = null
         _comments.value = emptyList()
         startCommentsEnrichment(content)
@@ -899,6 +912,17 @@ class DetailsViewModel(
                 _reportState.value = ReportSubmissionState.Error(error?.localizedMessage ?: "فشل الإرسال")
             }
         }
+    }
+
+    /**
+     * بلاغ عن تعليق شخص آخر. تعود true فقط إذا قبلت البوابة البلاغ بـ200؛
+     * الورقة تعرض شاشة الشكر على true ورسالة خطأ على false، فلا تشكر أحداً
+     * على بلاغ لم يُكتب - وهو العيب الذي وُجد في الشاشة قبل اليوم.
+     */
+    suspend fun reportComment(commentId: String, reason: String): Boolean {
+        if (commentId.isBlank() || reason.isBlank()) return false
+        val result = repository.reportComment(commentId, reason)
+        return result.isSuccess
     }
 
     fun resetReportState() {
@@ -1039,6 +1063,8 @@ class DetailsViewModel(
         enrichmentJob?.cancel()
         episodesJob?.cancel()
         commentsJob?.cancel()
+        commentsWatchdogJob?.cancel()
+        commentsJobContentId = null
         activeImageRequests.forEach { it.dispose() }
         activeImageRequests.clear()
     }

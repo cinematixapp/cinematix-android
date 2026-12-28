@@ -39,6 +39,7 @@ import com.cinematixapp.app.data.Comment
 import com.cinematixapp.app.ui.theme.CairoFontFamily
 import com.cinematixapp.app.ui.theme.CinematixCyan
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -59,6 +60,7 @@ fun CommentsBottomSheet(
     initialParentCommentId: String? = null,
     error: String? = null,
     onRetry: () -> Unit = {},
+    onReportComment: suspend (String, String) -> Boolean = { _, _ -> false },
     onDismiss: () -> Unit,
     onPostComment: (String, String?) -> Unit,
     onDeleteComment: (String) -> Unit
@@ -98,13 +100,23 @@ fun CommentsBottomSheet(
     // إجبار تطبيق اتجاه اليمين لليسار RTL في النافذة
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         // تنظيم التعليقات بشكل شجري
-        // ردٌّ حُذف أصله لا يختفي: القائمة كانت تبني الردود تحت الجذور فقط، وصفٌّ
-        // بـ parent_id يشير إلى تعليق لم يبق لا أب له في القائمة فيسقط إلى الأبد.
-        // صار يُعامل جذراً، فيبقى كلام الناس على الشاشة بعد حذف صاحبه تعليقه.
-        val rootComments = remember(comments) {
-            val presentIds = comments.mapTo(HashSet(comments.size)) { it.id }
-            comments.filter { it.parentId == null || it.parentId !in presentIds }
+        // الجذر يُحسب بالصعود في السلسلة لا بخطوة واحدة، وهذا يُصلح حالتين معاً:
+        // ردٌّ حُذف أصله (parent_id يشير إلى صفّ لم يبق) يصير جذراً فيبقى كلام
+        // الناس على الشاشة، وردٌّ أبوه ردّ (يكتبه الموقع أو بناء أقدم، والبوابة
+        // تقبله) يُعرض تحت الجذر بدل أن يسقط من الشجرة. قاعدة واحدة تُصلح
+        // الصفوف الموجودة، وهذا أفضل من أن يرفض الخادم كتابة كان يمكن عرضها.
+        val byId = remember(comments) { comments.associateBy { it.id } }
+        val rootOf: (Comment) -> Comment = { start ->
+            var cur = start
+            var hops = 0
+            while (hops++ < 32) {
+                val parent = cur.parentId?.let { byId[it] } ?: break
+                if (parent.id == cur.id) break
+                cur = parent
+            }
+            cur
         }
+        val rootComments = comments.filter { rootOf(it).id == it.id }
 
         LaunchedEffect(initialParentCommentId, rootComments) {
             if (initialParentCommentId != null && rootComments.isNotEmpty()) {
@@ -162,6 +174,35 @@ fun CommentsBottomSheet(
 
                 HorizontalDivider(color = Color.White.copy(alpha = 0.05f))
 
+                // تحديث فشل والقائمة فيها كلام قديم: يُقال بهدوء فوق القائمة، وإلا
+                // بدت القائمة كأنها محدَّثة وتعليق واحد على اتصال مقطوع يشبه تعليقاً
+                // واحداً على اتصال سليم — نفس الكذبة بشكل آخر.
+                if (error != null && comments.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color(0xFF3A2027))
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "لم يُحدَّث هذا الآن",
+                            color = Color(0xFFFFB4B4),
+                            fontSize = 12.sp,
+                            fontFamily = CairoFontFamily
+                        )
+                        TextButton(onClick = onRetry) {
+                            Text(
+                                text = "إعادة المحاولة",
+                                color = CinematixCyan,
+                                fontSize = 12.sp,
+                                fontFamily = CairoFontFamily
+                            )
+                        }
+                    }
+                }
+
                 // 2. منطقة عرض التعليقات أو التخطيط الوهمي (Skeleton) أو الحالة الفارغة
                 Box(modifier = Modifier.weight(1f)) {
                     when {
@@ -186,7 +227,9 @@ fun CommentsBottomSheet(
                                 verticalArrangement = Arrangement.spacedBy(14.dp)
                             ) {
                                 items(rootComments, key = { it.id }) { rootComment ->
-                                    val replies = comments.filter { it.parentId == rootComment.id }
+                                    val replies = comments.filter {
+                                        it.id != rootComment.id && rootOf(it).id == rootComment.id
+                                    }
 
                                     CommentItemWrapper(
                                         comment = rootComment,
@@ -198,12 +241,21 @@ fun CommentsBottomSheet(
                                             reportStepName = ReportStep.INITIAL.name
                                         },
                                         onReplyClick = { targetComment ->
-                                            replyingToRootId = targetComment.parentId ?: targetComment.id
+                                            // الأب قد يكون محذوفاً (ردّ صار جذراً) أو ردّاً بنفسه،
+                                            // وكلاهما كان يُرسل parent_id لا صفّ له فتردّ البوابة
+                                            // 400 لا يستطيع المستخدم فعل شيء حياله. الهدف جذر
+                                            // موجود دائماً.
+                                            replyingToRootId = rootOf(targetComment).id
                                             replyingToUserName = targetComment.userName
 
                                             // تحويل المسافات إلى مسافات غير قابلة للتقسيم لضمان تلوين الاسم بالكامل باللون الأزرق
                                             val mentionName = targetComment.userName.replace(" ", "\u00A0")
-                                            commentText = "@$mentionName: "
+                                            // الإشارة تُضاف ولا تستبدل ما كُتب: كان الضغط على
+                                            // «ردّ» يمحو المسودة كلها بلا رجعة، وصار المحو
+                                            // يعيش الدوران أيضاً بعد أن صارت المسودة محفوظة.
+                                            val mention = "@$mentionName: "
+                                            commentText = if (commentText.isBlank()) mention
+                                            else commentText.trimEnd() + " " + mention
                                             focusRequester.requestFocus()
                                             keyboardController?.show()
                                         }
@@ -348,6 +400,11 @@ fun CommentsBottomSheet(
                 ReportBottomSheet(
                     step = reportStep,
                     isMyComment = isMyComment,
+                    commentId = selectedCommentId,
+                    onReport = { reason ->
+                        val id = selectedCommentId
+                        if (id == null) false else onReportComment(id, reason)
+                    },
                     onStepChange = { reportStepName = it.name },
                     onDismiss = { reportStepName = ReportStep.NONE.name },
                     onDeleteConfirm = {
@@ -722,14 +779,36 @@ fun formatMentionText(text: String) = buildAnnotatedString {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+/**
+ * أسباب البلاغ: معرّف ثابت تقبله البوابة، واسم عربي يُعرض في التطبيق.
+ * نفس المعرّفات في api/_admin-handler.js، وهي المرجع: معرّف خارج القائمة يُرفض هناك.
+ */
+val CommentReportReasons: List<Pair<String, String>> = listOf(
+    "violence_hate" to "خطاب عنف أو كراهية",
+    "harassment" to "تحرش أو تنمر",
+    "sexual" to "غير لائق أو جنسي",
+    "misleading" to "معلومات مضللة",
+    "political_religious" to "آراء سياسية أو دينية",
+    "cultural" to "حساسية ثقافية",
+    "racial" to "حساسية عرقية",
+    "other_app_promo" to "ترويج لتطبيق أو موقع آخر",
+    "external_links" to "روابط خارجية",
+    "spam" to "رسائل غير مرغوب فيها",
+)
+
 fun ReportBottomSheet(
     step: ReportStep,
     isMyComment: Boolean,
+    commentId: String?,
+    onReport: suspend (String) -> Boolean,
     onStepChange: (ReportStep) -> Unit,
     onDismiss: () -> Unit,
     onDeleteConfirm: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    var sending by remember { mutableStateOf(false) }
+    var sendError by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(step) {
         if (step == ReportStep.SUCCESS) {
@@ -859,29 +938,31 @@ fun ReportBottomSheet(
                         textAlign = TextAlign.Center
                     )
 
-                    val reasons = listOf(
-                        "خطاب عنف أو كراهية",
-                        "تحرش أو تنمر",
-                        "غير لائق أو جنسي",
-                        "معلومات مضللة",
-                        "آراء سياسية أو دينية",
-                        "حساسية ثقافية",
-                        "حساسية عرقية",
-                        "ترويج لتطبيق أو موقع آخر",
-                        "روابط خارجية",
-                        "رسائل غير مرغوب فيها"
-                    )
-
+                    // المعرّف يُرسل والاسم يُعرض: البوابة تقبل معرّفات من مجموعة
+                    // ثابتة، فلو أرسل التطبيق جملة لصارت لوحة البلاغات مكاناً
+                    // يكتب فيه أي شخص ما يقرأه المشرف.
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        reasons.forEach { reason ->
+                        CommentReportReasons.forEach { (reasonId, label) ->
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { onStepChange(ReportStep.SUCCESS) }
+                                    .clickable(enabled = !sending && commentId != null) {
+                                        val target = commentId ?: return@clickable
+                                        scope.launch {
+                                            sending = true
+                                            sendError = null
+                                            val ok = onReport(reasonId)
+                                            sending = false
+                                            // الشكر على 200 فقط. أي شيء آخر يبقى هنا
+                                            // برسالة، فلا يشكر التطبيق على بلاغ لم يُكتب.
+                                            if (ok) onStepChange(ReportStep.SUCCESS)
+                                            else sendError = "تعذّر إرسال البلاغ. تحقق من الاتصال وحاول مرة أخرى."
+                                        }
+                                    }
                             ) {
                                 Text(
-                                    text = reason,
-                                    color = Color.White.copy(alpha = 0.9f),
+                                    text = label,
+                                    color = if (sending) Color.White.copy(alpha = 0.5f) else Color.White.copy(alpha = 0.9f),
                                     fontSize = 13.sp,
                                     fontFamily = CairoFontFamily,
                                     modifier = Modifier
@@ -891,6 +972,42 @@ fun ReportBottomSheet(
                                 )
                                 HorizontalDivider(color = Color.White.copy(alpha = 0.05f))
                             }
+                        }
+
+                        if (sending) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 12.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = CinematixCyan
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "جارٍ الإرسال…",
+                                    color = Color.White.copy(alpha = 0.7f),
+                                    fontSize = 12.sp,
+                                    fontFamily = CairoFontFamily
+                                )
+                            }
+                        }
+
+                        sendError?.let { message ->
+                            Text(
+                                text = message,
+                                color = Color(0xFFFF6B6B),
+                                fontSize = 12.sp,
+                                fontFamily = CairoFontFamily,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 12.dp),
+                                textAlign = TextAlign.Center
+                            )
                         }
                     }
                 }
@@ -948,6 +1065,9 @@ fun ReportBottomSheet(
 }
 
 fun formatSmartArabicDate(timestamp: Long): String {
+    // صفر يعني «لا نعرف»: صفّ لم يُقرأ زمنه. تمريره إلى التقويم يعرض
+    // «1 يناير 1970» على جهاز في القاهرة، وهو تاريخ لم يكتبه أحد.
+    if (timestamp <= 0L) return ""
     return try {
         val now = System.currentTimeMillis()
         val diffInMillis = now - timestamp

@@ -609,6 +609,7 @@ fun DetailsScreen(
                         initialParentCommentId = initialParentCommentId,
                         error = commentsLoadError,
                         onRetry = { viewModel.retryComments() },
+                        onReportComment = { commentId, reason -> viewModel.reportComment(commentId, reason) },
                         onDismiss = {
                             showCommentsSheet = false
                             viewModel.clearInitialParentCommentId()
