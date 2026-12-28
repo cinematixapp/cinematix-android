@@ -40,6 +40,12 @@ data class ContentCard(
     val alternativeTitles: List<String> = emptyList(),
     val trailerUrl: String = "",
     val enableMobileCrop: Boolean = false,
+    /**
+     * نقطة التركيز للقص على الموبايل. كانت الوثيقة تحملها والكارت يسقطها، فيعود
+     * الهيرو إلى منتصف الصورة مهما اختار من لوحة التحكم. null يعني غير مضبوطة.
+     */
+    val mobileCropPositionX: Double? = null,
+    val mobileCropPositionY: Double? = null,
     val latestSeasonPoster: String = "",
     val latestSeasonBackdrop: String = "",
     val latestSeasonLogoUrl: String = "",
@@ -85,6 +91,8 @@ data class ContentCard(
         alternativeTitles = alternativeTitles,
         trailerUrl = trailerUrl,
         enableMobileCrop = enableMobileCrop,
+        mobileCropPositionX = mobileCropPositionX,
+        mobileCropPositionY = mobileCropPositionY,
         rating = rating,
         releaseYear = releaseYear,
         type = type,
@@ -134,6 +142,7 @@ data class ContentCard(
             fun s(key: String): String = (data[key] as? String)?.trim() ?: ""
             fun b(key: String): Boolean = data[key] as? Boolean ?: false
             fun i(key: String): Int = (data[key] as? Number)?.toInt() ?: 0
+            fun d(key: String): Double? = (data[key] as? Number)?.toDouble()
             fun names(key: String): List<String> =
                 (data[key] as? List<*>)?.mapNotNull { it as? String }?.filter { it.isNotBlank() }
                     ?: emptyList()
@@ -157,6 +166,8 @@ data class ContentCard(
                 alternativeTitles = names("alternativeTitles"),
                 trailerUrl = s("trailerUrl"),
                 enableMobileCrop = b("enableMobileCrop"),
+                mobileCropPositionX = d("mobileCropPositionX"),
+                mobileCropPositionY = d("mobileCropPositionY"),
                 latestSeasonPoster = s("latestSeasonPoster"),
                 latestSeasonBackdrop = s("latestSeasonBackdrop"),
                 latestSeasonLogoUrl = s("latestSeasonLogoUrl"),
