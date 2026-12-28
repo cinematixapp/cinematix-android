@@ -38,6 +38,19 @@ class ProfileRepository private constructor(private val remote: ProfilesDataSour
     /** فشل مقروء بالعربية جاهز للعرض؛ لا رسالة Firebase خام تصل إلى المستخدم. */
     class ProfileException(message: String) : Exception(message)
 
+    /**
+     * هل فشلت الكتابة لأن الخادم لم يجب، لا لأنه رفض؟
+     *
+     * هذه هي الحالة اللي بيحصل فيها الحفظ وقت نفاد حصة Firestore: الطلب يخرج ولا
+     * يرجع جواب، فينتهي بمهلة. تفرقة صريحة عن الرفض مهمة: الرفض خطأ حقيقي، أما
+     * عدم الجواب فيجب ألا يمنع المستخدم من إكمال الإعداد أو يضيّع اختياره.
+     */
+    private fun isUnanswered(e: Throwable?): Boolean {
+        val code = (e as? com.google.firebase.firestore.FirebaseFirestoreException)?.code
+        return code == com.google.firebase.firestore.FirebaseFirestoreException.Code.UNAVAILABLE ||
+            e?.message?.contains("timed out") == true
+    }
+
     fun cachedProfiles(prefs: PreferencesManager): List<ViewingProfile> = prefs.getProfiles()
 
     fun activeProfileId(prefs: PreferencesManager): String = prefs.activeProfileId()
@@ -274,10 +287,16 @@ class ProfileRepository private constructor(private val remote: ProfilesDataSour
         val stored = if (uid.isNullOrEmpty()) {
             draft
         } else {
-            remote.createProfile(uid, draft).getOrElse {
-                return@withContext Result.failure(
-                    ProfileException("تعذّر حفظ الملف. تحقق من الاتصال وحاول مرة أخرى")
-                )
+            val created = remote.createProfile(uid, draft)
+            created.getOrElse { e ->
+                // لا جواب من الخادم: الملف يُنشأ على الجهاز ويُكمل، بدل أن يُحبس
+                // المستخدم في خطوة لا تُحفظ. الرفض الحقيقي يبقى خطأً ظاهراً.
+                if (!isUnanswered(e)) {
+                    return@withContext Result.failure(
+                        ProfileException("تعذّر حفظ الملف. تحقق من الاتصال وحاول مرة أخرى")
+                    )
+                }
+                draft.copy(id = "local_${UUID.randomUUID().toString().take(12)}")
             }
         }
 
@@ -317,6 +336,13 @@ class ProfileRepository private constructor(private val remote: ProfilesDataSour
 
             if (!uid.isNullOrEmpty()) {
                 remote.updateProfile(uid, edited).getOrElse { e ->
+                    // مهلة أو انقطاع: يُحفظ التعديل على الجهاز ويُكمل المستخدم.
+                    // لا سطر أحمر على خطوة سليمة لأن الخادم لم يجب.
+                    if (isUnanswered(e)) return@withContext run {
+                        prefs.saveProfiles(prefs.getProfiles().map { if (it.id == edited.id) edited else it })
+                        if (prefs.activeProfileId() == edited.id) activate(prefs, edited)
+                        Result.success(edited)
+                    }
                     // الرسالة العامة كانت تُخفي السبب: رفض صلاحيات، أو مهلة كتابة، أو
                     // انقطاع شبكة تبدو كلها «تحقق من الاتصال». كل واحد له رسالة الآن،
                     // ومعه الكود، حتى يُشخَّص العطل من الشاشة نفسها
