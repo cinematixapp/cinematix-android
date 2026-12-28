@@ -107,7 +107,12 @@ enum class ProfileFlowMode {
 
 private enum class CreationStep { Identity, Demographics, Categories, Films }
 
-private data class GenreOption(val name: String, val imageUrl: String)
+private data class GenreOption(
+    val name: String,
+    val imageUrl: String,
+    /** ما يُعرض تحت الدائرة. الاسم نفسه يبقى مفتاح الاختيار المحفوظ. */
+    val label: String = name
+)
 
 // سقف واحد للمجموعتين معاً في الخطوتين: ٦. والنص تحت كل شاشة يُشتق من هذا
 // الرقم ومن طول القائمة المعروضة، فلا يمكن أن يتناقض معهما كما حدث حين كان
@@ -987,10 +992,11 @@ private val ageOptions = listOf("23 وأصغر", "24-34", "35-44", "45-55", "55 
 
 private val genderOptions = listOf("ذكر", "أنثى", "أفضل عدم القول")
 
-private fun genre(name: String, bundled: String) = GenreOption(
+private fun genre(name: String, bundled: String, label: String? = null) = GenreOption(
     name = name,
     // الصورة محزومة في التطبيق لا على خادم شاهد
-    imageUrl = BundledImages.token(bundled)
+    imageUrl = BundledImages.token(bundled),
+    label = label ?: name
 )
 
 /**
@@ -1017,9 +1023,9 @@ private val filmGenres = listOf(
     genre("أفلام عربية", "catf_arabic"),
     genre("أفلام أجنبية", "catf_foreign"),
     genre("أفلام أنيميشن", "catf_animation"),
-    // «أفلام هوليود» هي فئة الأفلام الهندية نفسها بقراره: نفس المحتوى
-    // (١٠ أعمال)، باسم هوليود. لا فئة ثانية فارغة بجانبها
-    genre("أفلام هوليود", "catf_indian"),
+    // فئة الأفلام الهندية نفسها: الاسم المعروض صار «أفلام بوليوود» بقراره،
+    // والمفتاح المحفوظ في الملف بقي «أفلام هوليود» كما هو فلا يفقد محتواه
+    genre("أفلام هوليود", "catf_indian", label = "أفلام بوليوود"),
     genre("أفلام تركية", "catf_turkish"),
     // القسم والتصنيف موجودان والمحتوى سيُضاف لاحقاً؛ البطاقة تظهر الآن
     // وشاشتها تعرض «لا يوجد محتوى متوفر» بدل صفحة فارغة أو سبينر لا ينتهي
@@ -1607,7 +1613,7 @@ private fun GenreItem(
         if (showLabels) {
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = option.name,
+                text = option.label,
                 color = TitleText,
                 fontSize = 12.sp,
                 textAlign = TextAlign.Center,
