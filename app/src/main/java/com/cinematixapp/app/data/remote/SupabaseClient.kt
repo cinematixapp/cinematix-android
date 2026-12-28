@@ -41,4 +41,18 @@ object SupabaseClient {
     } catch (e: Exception) {
         null
     }
+
+    /** معرّف الحساب في Supabase، أو null إن لم تكن هناك جلسة بعد. */
+    suspend fun currentUserIdOrNull(): String? = try {
+        client.auth.currentSessionOrNull()?.user?.id
+    } catch (e: Exception) {
+        null
+    }
+
+    /** بريد الحساب في Supabase من الجلسة نفسها. */
+    suspend fun currentUserEmailOrNull(): String? = try {
+        client.auth.currentSessionOrNull()?.user?.email
+    } catch (e: Exception) {
+        null
+    }
 }

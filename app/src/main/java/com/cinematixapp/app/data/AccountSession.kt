@@ -1,0 +1,78 @@
+package com.cinematixapp.app.data
+
+import com.cinematixapp.app.data.remote.SupabaseClient
+import com.google.firebase.auth.FirebaseAuth
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/**
+ * من هو المستخدم الآن، بسؤال واحد.
+ *
+ * بعد الانتقال إلى Supabase صار للجلسة مصدران: جلسة Supabase للحسابات التي سجّلت
+ * الدخول من جديد، وجلسة Firebase لمن ما زال على جلسته القديمة حتى تنتهي. الشاشات
+ * كانت تسأل Firebase مباشرة في أحد عشر موضعاً، فكان معنى «مَن المستخدم» يتغيّر
+ * بتغيّر الموضع.
+ *
+ * هذا الكائن هو الجواب الوحيد: uid وبريد وحالة تأكيد، من Supabase إن وُجدت جلسة،
+ * وإلا من Firebase. ولا يكتب شيئاً ولا يقرأ شبكة: يقرأ ما تحمله الجلستان فقط.
+ */
+object AccountSession {
+
+    data class Identity(
+        val uid: String,
+        val email: String?,
+        val emailVerified: Boolean,
+        /** "supabase" أو "firebase": تُقرأ في التشخيص ولا تُعرض للمستخدم. */
+        val source: String
+    )
+
+    private val _identity = MutableStateFlow<Identity?>(null)
+    val identity: StateFlow<Identity?> = _identity.asStateFlow()
+
+    /** يُقرأ في المسارات غير التفاعلية: uid أو null. */
+    suspend fun uid(): String? = resolve()?.uid
+
+    suspend fun email(): String? = resolve()?.email
+
+    /**
+     * أحدث جواب متاح. Supabase أولاً لأنها المصدر بعد الانتقال، ثم Firebase.
+     * لا تُخزَّن النتيجة في حقل ثابت: الجلستان تتغيّران، والقراءة رخيصة.
+     */
+    suspend fun resolve(): Identity? {
+        val supabaseUid = SupabaseClient.currentUserIdOrNull()
+        if (!supabaseUid.isNullOrBlank()) {
+            val identity = Identity(
+                uid = supabaseUid,
+                email = SupabaseClient.currentUserEmailOrNull(),
+                // Supabase لا يعطي هنا علماً بالتأكيد؛ الحساب المؤكد هو ما يسمح
+                // بالدخول أصلاً، فلا يُبنى على هذا الحقل قرار
+                emailVerified = true,
+                source = "supabase"
+            )
+            _identity.value = identity
+            return identity
+        }
+        val firebaseUser = try {
+            FirebaseAuth.getInstance().currentUser
+        } catch (e: Exception) {
+            null
+        } ?: run {
+            _identity.value = null
+            return null
+        }
+        val identity = Identity(
+            uid = firebaseUser.uid,
+            email = firebaseUser.email,
+            emailVerified = firebaseUser.isEmailVerified,
+            source = "firebase"
+        )
+        _identity.value = identity
+        return identity
+    }
+
+    /** يُنادى بعد الخروج: لا جلسة على أي من المصدرين. */
+    fun clear() {
+        _identity.value = null
+    }
+}
