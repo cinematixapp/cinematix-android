@@ -2578,11 +2578,11 @@ class ContentRepository private constructor() {
                 "setupCompleted" to false,
                 "createdAt" to com.google.firebase.Timestamp.now()
             )
-            withTimeoutOrNull(WRITE_TIMEOUT_MS) {
-                firestore.collection("users").document(uid)
-                    .set(data, com.google.firebase.firestore.SetOptions.merge())
-                    .await()
-            } ?: throw Exception("profile write timed out")
+            // بلا مهلة: الكتابة تُحسم حين يصل الخادم أو تبقى في طابور الـ SDK،
+            // ومهلة هنا كانت تُحوّل انتظاراً مشروعاً إلى فشل مُختلق
+            firestore.collection("users").document(uid)
+                .set(data, com.google.firebase.firestore.SetOptions.merge())
+                .await()
             true
         } catch (e: Exception) {
             android.util.Log.e("ContentRepository", "createUserProfile failed: ${e.message}")

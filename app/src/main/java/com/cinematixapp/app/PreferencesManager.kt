@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "cinematix_datastore")
@@ -106,6 +107,7 @@ class PreferencesManager private constructor(private val context: Context) {
         private val KEY_SERIES_GENRES = stringPreferencesKey("user_series_genres")
         private val KEY_FILM_GENRES = stringPreferencesKey("user_film_genres")
         private val KEY_FAVOURITE_WORKS = stringPreferencesKey("user_favourite_works")
+        private val KEY_PROFILE_PENDING = stringPreferencesKey("profile_pending_uids")
         private val KEY_SITE_PROFILES_UNREADABLE = booleanPreferencesKey("site_profiles_unreadable")
         private val KEY_HAS_CHILDREN = stringPreferencesKey("user_has_children")
         private val KEY_USER_BIRTH_YEAR = stringPreferencesKey("user_birth_year")
@@ -848,6 +850,29 @@ class PreferencesManager private constructor(private val context: Context) {
      * على وثيقة الملف: كتابة التفضيلات في Firestore قد تُرفض، والاختيار يجب
      * ألا يضيع لأن قاعدة رفضت مفتاحاً.
      */
+    /**
+     * الحسابات التي لم يُؤكَّد بعدُ أن ملفها وصل الخادم. لا يُخفي هذا شيئاً عن
+     * التطبيق: من يقرأه يعرف أن الملف موجود على الجهاز وأن الشبكة لم تُؤكده،
+     * فالإقلاع التالي يستطيع أن يتأكد بدل أن يفترض.
+     */
+    suspend fun setProfilePending(uid: String, pending: Boolean) {
+        if (uid.isEmpty()) return
+        context.dataStore.edit { preferences ->
+            val current = (preferences[KEY_PROFILE_PENDING] ?: "")
+                .split(",").map { it.trim() }.filter { it.isNotEmpty() }.toMutableSet()
+            if (pending) current.add(uid) else current.remove(uid)
+            preferences[KEY_PROFILE_PENDING] = current.joinToString(",")
+        }
+    }
+
+    suspend fun isProfilePending(uid: String): Boolean =
+        profilePendingUids().contains(uid)
+
+    suspend fun profilePendingUids(): Set<String> {
+        val raw = context.dataStore.data.first()[KEY_PROFILE_PENDING] ?: ""
+        return raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+    }
+
     suspend fun saveFavouriteWorks(works: List<String>) {
         context.dataStore.edit { preferences ->
             preferences[KEY_FAVOURITE_WORKS] = works.joinToString(",")

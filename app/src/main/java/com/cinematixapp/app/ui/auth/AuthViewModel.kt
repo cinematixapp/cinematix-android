@@ -78,6 +78,16 @@ class AuthViewModel : ViewModel() {
                     )
                 }
                 val prefs = PreferencesManager.getInstance(context)
+                // ملف معلَّم بأنه لم يصل الخادم: يُعاد عند الدخول لا يُفترض أنه
+                // وصل. القراءة قد تكون مرفوضة فلا يظهر الغياب، والعلم وحده يكفي
+                if (prefs.isProfilePending(user.uid)) {
+                    val written = repository.createUserProfile(
+                        user.uid,
+                        user.displayName ?: "",
+                        user.email ?: ""
+                    )
+                    prefs.setProfilePending(user.uid, !written)
+                }
                 if (profile != null) {
                     prefs.saveAdminStatus(profile.isAdmin)
                 } else if (profileAbsent) {
@@ -147,13 +157,15 @@ class AuthViewModel : ViewModel() {
                 // لا نعلن نجاح التسجيل ووثيقة المستخدم لم تُكتب: الحساب سيبقى بلا
                 // users/{uid} وبلا حالة أدمن، وهذا أسوأ من رسالة خطأ. محاولة ثانية
                 // سريعة، وإن فشلت يُصلَح النقص عند أول تسجيل دخول
-                val created = repository.createUserProfile(newUser.uid, fullName, email) ||
-                    repository.createUserProfile(newUser.uid, fullName, email)
-                if (!created) {
-                    throw IllegalStateException("profile-create-failed")
-                }
-
+                // وثيقة الحساب تُكتب في الخلفية ولا تُفشل التسجيل. الحساب أُنشئ
+                // فعلاً والملف على الجهاز؛ وكتابة الخادم قد تبقى في طابور الـ SDK
+                // حتى يعود الاتصال، وهذا يُعلَّم ليُتأكد منه لاحقاً لا ليُخفى.
                 val prefs = PreferencesManager.getInstance(context)
+                prefs.setProfilePending(newUser.uid, true)
+                viewModelScope.launch {
+                    val written = repository.createUserProfile(newUser.uid, fullName, email)
+                    prefs.setProfilePending(newUser.uid, !written)
+                }
                 prefs.saveAdminStatus(false)
                 prefs.markAccountSeen(newUser.uid)
 
@@ -309,8 +321,6 @@ class AuthViewModel : ViewModel() {
             code.contains("INVALID_EMAIL") -> "بريد إلكتروني غير صالح"
             code.contains("WEAK_PASSWORD") -> "كلمة المرور ضعيفة جداً"
             code.contains("TOO_MANY_REQUESTS") -> "محاولات كثيرة، حاول بعد قليل"
-            e.message?.contains("profile-create-failed") == true ->
-                "تم إنشاء الحساب لكن تعذّر حفظ ملفك الشخصي. سجّل الدخول وسيُستكمل تلقائياً"
             else -> {
                 // لا يُلحق نص Firebase الإنجليزي برسالة عربية: كان يظهر
                 // للمستخدم في كل خطأ غير مصنّف

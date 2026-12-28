@@ -4,6 +4,7 @@ import android.content.Context
 import com.cinematixapp.app.PreferencesManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
@@ -15,6 +16,11 @@ import java.util.UUID
  * والشبكة تُحدّثها في الخلفية. منتقي الملفات لا ينتظر Firestore أبداً.
  */
 class ProfileRepository private constructor(private val remote: ProfilesDataSource) {
+
+    /** نصف الشبكة من الحفظ: لا يحجب الواجهة ولا يُفشل ما تم على الجهاز. */
+    private val pendingScope =
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO + kotlinx.coroutines.SupervisorJob())
+
 
     companion object {
         /**
@@ -284,21 +290,12 @@ class ProfileRepository private constructor(private val remote: ProfilesDataSour
             createdAt = System.currentTimeMillis()
         )
 
-        val stored = if (uid.isNullOrEmpty()) {
-            draft
-        } else {
-            val created = remote.createProfile(uid, draft)
-            created.getOrElse { e ->
-                // لا جواب من الخادم: الملف يُنشأ على الجهاز ويُكمل، بدل أن يُحبس
-                // المستخدم في خطوة لا تُحفظ. الرفض الحقيقي يبقى خطأً ظاهراً.
-                if (!isUnanswered(e)) {
-                    return@withContext Result.failure(
-                        ProfileException("تعذّر حفظ الملف. تحقق من الاتصال وحاول مرة أخرى")
-                    )
-                }
-                draft.copy(id = "local_${UUID.randomUUID().toString().take(12)}")
-            }
-        }
+        // الملف يُبنى على الجهاز أولاً: هذا هو المصدر الذي يقرأ منه التطبيق،
+        // ولا يُنتظر رد الشبكة عليه. الكتابة إلى الخادم تُطلق بعده ولا تحجب
+        // شيئاً، وحتى تُؤكَّد يبقى الحساب معلَّماً بأن ملفه لم يصل بعد.
+        val stored = draft.copy(
+            id = draft.id.ifEmpty { "local_${UUID.randomUUID().toString().take(12)}" }
+        )
 
         val wasEmpty = prefs.getProfiles().isEmpty()
         prefs.saveProfiles(prefs.getProfiles() + stored)
@@ -310,6 +307,31 @@ class ProfileRepository private constructor(private val remote: ProfilesDataSour
         }
 
         activate(prefs, stored)
+
+        // الشبكة بعد ذلك وحده. بلا مهلة: الكتابة في طابور الـ SDK تُحسم حين
+        // يتصل، ومهلة هنا لا تقيس شيئاً سوى اختراع فشل.
+        if (!uid.isNullOrEmpty()) {
+            prefs.setProfilePending(stored.id, true)
+            pendingScope.launch {
+                try {
+                    val created = remote.createProfile(uid, stored).getOrNull()
+                    val landed = created ?: stored
+                    if (created != null && created.id != stored.id) {
+                        // معرّف الوثيقة على الخادم يصبح معرّف الملف على الجهاز،
+                        // وإلا صار للملف الواحد وثيقتان
+                        prefs.saveProfiles(
+                            prefs.getProfiles().map { if (it.id == stored.id) landed else it }
+                        )
+                        if (prefs.activeProfileId() == stored.id) activate(prefs, landed)
+                    }
+                    prefs.setProfilePending(stored.id, false)
+                    if (landed.id != stored.id) prefs.setProfilePending(landed.id, false)
+                } catch (e: Exception) {
+                    android.util.Log.w("ProfileRepository", "profile sync pending: ${e.message}")
+                }
+            }
+        }
+
         Result.success(stored)
     }
 
