@@ -491,17 +491,21 @@ fun ProfileCreationFlow(
                             hasChildren = hasChildren,
                             onHasChildren = { hasChildren = it }
                         )
-                        // خطوة الفئة: فئات المسلسلات وحدها. البرامج والأفلام
-                        // خطوة مستقلة بعدها، كما كانت وكما يريدها
+                        // خطوة الفئة: كل الفئات في شبكة واحدة، كما كانت قبل
+                        // إضافة خطوة البرامج والأفلام. الاختيار يبقى مقسوماً على
+                        // الحقلين series و films، والسقف على مجموعهما
                         CreationStep.Categories -> CategoriesGrid(
                             seriesOptions = seriesGenres,
-                            filmOptions = emptyList(),
-                            selected = series,
+                            filmOptions = filmGenres,
+                            selected = series + films,
                             onToggle = { name ->
-                                series = when {
-                                    series.contains(name) -> series - name
-                                    series.size < MAX_GENRES -> series + name
-                                    else -> series
+                                val chosen = series + films
+                                val inSeries = seriesGenres.any { it.name == name }
+                                when {
+                                    chosen.contains(name) ->
+                                        if (inSeries) series = series - name else films = films - name
+                                    chosen.size < MAX_GENRES ->
+                                        if (inSeries) series = series + name else films = films + name
                                 }
                             }
                         )
