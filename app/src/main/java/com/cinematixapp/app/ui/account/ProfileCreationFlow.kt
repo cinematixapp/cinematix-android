@@ -557,10 +557,17 @@ fun ProfileCreationFlow(
                 }
             }
 
+
+        }
+
             if (!pickingAvatar) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        // فوق الشبكة لا تحتها: الشبكة تمرّ خلف الزر كما في المرجع،
+                        // والخطوة الثالثة تبقى على حالها لأن التغيير في الموضع لا
+                        // في الشكل
+                        .align(Alignment.BottomCenter)
                         .padding(horizontal = 16.dp)
                         .padding(top = 4.dp, bottom = 14.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
@@ -663,7 +670,6 @@ fun ProfileCreationFlow(
                     }
                 }
             }
-        }
 
         // شريط النجاح: أخضر بعرض الشاشة في أسفلها، كما في اللقطات
         AnimatedVisibility(
@@ -1680,9 +1686,14 @@ private fun workViewsOf(content: Content): Long = when (val v = content.views) {
  */
 private fun pickTwentyWorks(catalogue: List<Content>, picks: Set<String>): List<Content> {
     val wanted = picks.map { normaliseAr(it) }.filter { it.isNotEmpty() }
+    // قريباً لا يدخل العشرين: نفس الشرط الذي يستخدمه الكتالوج نفسه في إخفاء
+    // الأعمال غير المنشورة، وهو علم على الكارت ونص الحالة معاً
+    fun isComingSoon(c: Content): Boolean =
+        c.isUpcoming || c.status == "قريباً" || c.status == "soon"
     val pool = catalogue.filter { c ->
         val t = c.type.lowercase()
-        (t == "movie" || t == "program" || t == "film") &&
+        !isComingSoon(c) &&
+            (t == "movie" || t == "program" || t == "film") &&
             c.poster.isNotBlank() && workIdOf(c).isNotEmpty()
     }
     fun score(c: Content): Int {
@@ -1706,13 +1717,13 @@ private fun FilmPicksStep(
     selected: Set<String>,
     onToggle: (String) -> Unit
 ) {
-    // نفس جذر بقية الخطوات: يملأ مساحة الخطوة ويتمرّر. بدونه كان العشرون ملصقاً
-    // يرسمون خارج صندوقهم فوق الزر السفلي، ويُقطع آخر صف عند حافة الشاشة.
+    // يملأ مساحة الخطوة ويتمرّر، والشبكة تمرّ خلف زر المتابعة الذي يطفو فوقها.
+    // الحشو السفلي داخل التمرير وحده، حتى يستطيع تمرير آخر صف إلى ما فوق الزر.
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(bottom = 12.dp)
+            .padding(bottom = 76.dp)
     ) {
         Text(
             text = "اختر البرامج والأفلام المفضلة لديك",
@@ -1730,53 +1741,54 @@ private fun FilmPicksStep(
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth()
         )
-        Spacer(modifier = Modifier.height(14.dp))
-        works.chunked(3).forEach { row ->
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                row.forEach { work ->
-                    val id = workIdOf(work)
-                    val isSelected = selected.contains(id)
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .aspectRatio(0.66f)
-                            .clip(RoundedCornerShape(10.dp))
-                            .border(
-                                width = if (isSelected) 2.dp else 1.dp,
-                                color = if (isSelected) CinematixCyan else Color.White.copy(alpha = 0.18f),
-                                shape = RoundedCornerShape(10.dp)
-                            )
-                            .clickable { onToggle(id) }
-                    ) {
-                        AsyncImage(
-                            model = work.poster,
-                            contentDescription = work.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                        if (isSelected) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(6.dp)
-                                    .size(20.dp)
-                                    .background(CinematixCyan, CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = CupIcons.Check,
-                                    contentDescription = null,
-                                    tint = Color.Black,
-                                    modifier = Modifier.size(14.dp)
+        Spacer(modifier = Modifier.height(18.dp))
+        Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+            works.chunked(3).forEach { row ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    row.forEach { work ->
+                        val id = workIdOf(work)
+                        val isSelected = selected.contains(id)
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .aspectRatio(0.66f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .border(
+                                    width = if (isSelected) 3.dp else 0.dp,
+                                    color = Color.White,
+                                    shape = RoundedCornerShape(12.dp)
                                 )
+                                .clickable { onToggle(id) }
+                        ) {
+                            AsyncImage(
+                                model = work.poster,
+                                contentDescription = work.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            if (isSelected) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.Center)
+                                        .size(34.dp)
+                                        .background(Color.White, CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = CupIcons.Star,
+                                        contentDescription = null,
+                                        tint = Color(0xFF10161F),
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
                             }
                         }
                     }
+                    repeat(3 - row.size) { Spacer(modifier = Modifier.weight(1f)) }
                 }
-                repeat(3 - row.size) { Spacer(modifier = Modifier.weight(1f)) }
             }
         }
     }
