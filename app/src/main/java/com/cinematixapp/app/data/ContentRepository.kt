@@ -2230,14 +2230,27 @@ class ContentRepository private constructor() {
     }
 
     /**
+     * وثيقة العمل من الجهاز أولاً ثم من الخادم.
+     *
+     * `get()` بلا مصدر يذهب إلى الشبكة ويرمي استثناءً حين يرفض Firestore القراءة —
+     * فكانت صفحة المسلسل تخرج بلا حلقات والحلقات موجودة في نسخة محفوظة على الجهاز.
+     * قراءة الكاش لا تلمس الشبكة أبداً، وإن لم تكن الوثيقة محفوظة نسقط إلى الخادم.
+     */
+    private suspend fun contentDocumentCachedFirst(id: String): DocumentSnapshot? {
+        runCatching { firestore.collection("content").document(id).get(Source.CACHE).await() }
+            .getOrNull()
+            ?.let { if (it.exists()) return it }
+        return runCatching { firestore.collection("content").document(id).get().await() }.getOrNull()
+    }
+
+    /**
      * الحلقات كما هي داخل وثيقة العمل: content/{id}.seasons[].episodes — هذا هو موضعها
      * الحقيقي في هذا الكتالوج، ومجموعة episodes العليا فارغة لهذه المسلسلات. الاستعلام
      * كان ينجح ويعود بلا شيء، فتظهر «الحلقات (0)» ولا تنتهي الهياكل العظمية أبداً.
      * رقم الموسم يُنسخ على الحلقة لأن الشاشة تجمّع به، وفي الوثيقة هو على الموسم.
      */
     suspend fun fetchEmbeddedEpisodes(seriesId: String, isAdmin: Boolean = false): List<Episode> {
-        val doc = runCatching { firestore.collection("content").document(seriesId).get().await() }.getOrNull()
-            ?: return emptyList()
+        val doc = contentDocumentCachedFirst(seriesId) ?: return emptyList()
         val content = runCatching { doc.toObject(Content::class.java)?.apply { this.id = doc.id } }.getOrNull()
             ?: return emptyList()
         return content.seasons.flatMap { season ->
@@ -2250,12 +2263,24 @@ class ContentRepository private constructor() {
     suspend fun fetchEpisodes(seriesId: String, isAdmin: Boolean = false): List<Episode> {
         // المجموعة أولاً لمن ما زال عنده واحدة، ثم الوثيقة. فشل الاستعلام ليس سبباً
         // لإرجاع لا شيء: يسقط إلى الوثيقة كذلك
+        val episodesQuery = firestore.collection("episodes")
+            .whereEqualTo("seriesId", seriesId)
+            .orderBy("episodeNumber", Query.Direction.ASCENDING)
+        // النسخة المحفوظة على الجهاز أولاً: قراءة الكاش لا تلمس الشبكة، فتُرجع الحلقات
+        // حتى حين يرفض Firestore القراءة (حصة يومية مستنفدة أو شبكة مقطوعة).
         val fromCollection = runCatching {
-            firestore.collection("episodes").whereEqualTo("seriesId", seriesId).orderBy("episodeNumber", Query.Direction.ASCENDING).get().await()
+            episodesQuery.get(Source.CACHE).await()
                 .documents.mapNotNull { doc ->
                     runCatching { doc.toObject(Episode::class.java)?.apply { id = doc.id } }.getOrNull()
                 }.filter { it.shouldDisplay(isAdmin) }
-        }.getOrElse { emptyList() }
+        }.getOrElse { emptyList() }.ifEmpty {
+            runCatching {
+                episodesQuery.get().await()
+                    .documents.mapNotNull { doc ->
+                        runCatching { doc.toObject(Episode::class.java)?.apply { id = doc.id } }.getOrNull()
+                    }.filter { it.shouldDisplay(isAdmin) }
+            }.getOrElse { emptyList() }
+        }
         if (fromCollection.isNotEmpty()) return fromCollection
         return fetchEmbeddedEpisodes(seriesId, isAdmin)
     }
