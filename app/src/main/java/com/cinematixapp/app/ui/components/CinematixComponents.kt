@@ -693,7 +693,9 @@ fun CinematixBottomNavigation(
     val pressedSize = h * 1.4f
     val capsuleRadius = h / 2
     // هامش زائد فوق الشريط وتحته: يترك للمؤشر المرتفع بلا قصّ
-    val rise = 12.dp
+    // ١٨ لا ١٢: الفقاقة عند أقصى ضغط يبلغ قطرها 103.6 والارتفاع الزائد عن الشريط
+    // (103.6 - 74) / 2 = 14.8 لكل جهة، فكانت ١٢ تقصّها من الأسفل فتظهر بارزة من فوق فقط
+    val rise = 18.dp
 
     // nav.dart:204-206 — 10 + (bottom > 0 ? bottom * .6 : 6)
     val systemBottom = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
