@@ -130,6 +130,20 @@ fun AccountScreen(
             ProfileRepository.getInstance().activeProfile(PreferencesManager.getInstance(context))
         )
     }
+
+    // The profile is re-read whenever the session changes, and it is dropped when there is no
+    // session at all.
+    //
+    // It used to be read once, at first composition. After a sign-out the session flow said
+    // "no account" while this value still held the profile from before, so the account page
+    // kept rendering its content with the name «مستخدم», and the sign-in screen was only
+    // reachable by leaving the tab and coming back. A value that outlives the thing it
+    // describes is the same class of bug as a cached role: it is not stale data, it is a
+    // different answer to the same question.
+    LaunchedEffect(sessionIdentity, profilesVersion) {
+        activeProfile = if (sessionIdentity == null) null
+        else ProfileRepository.getInstance().activeProfile(PreferencesManager.getInstance(context))
+    }
     // لا تُعرض شاشة «أنشئ ملفك الأول» قبل أن تُقرأ الملفات: كانت تظهر لحظة
     // بين عودة الدخول وانتهاء الجلب، فيُنشئ المستخدم ملفاً ثانياً بلا قصد
     var profilesLoaded by remember { mutableStateOf(false) }
@@ -148,7 +162,6 @@ fun AccountScreen(
     // ثلاث تبويبات كما في اللقطة المرجعية: الملف، ثم الحساب، ثم التطبيق
     var accountTab by rememberSaveable { mutableIntStateOf(0) }
     var showAvatarSheet by remember { mutableStateOf(false) }
-    var showVisitorSetup by remember { mutableStateOf(false) }
 
     var showMoreInfoSheet by remember { mutableStateOf(false) }
     var selectedContentForSheet by remember { mutableStateOf<Content?>(null) }
@@ -167,30 +180,19 @@ fun AccountScreen(
         ) {
             CircularProgressIndicator(color = CinematixCyan, strokeWidth = 2.dp)
         }
-    } else if (accountEmail == null && activeProfile == null && !showVisitorSetup) {
+    } else if (accountEmail == null) {
+        // No account, no profile, and no way to make one: the gate is the whole screen, and it
+        // is decided by the session rather than by whatever profile this device happens to
+        // remember. The guest path that used to sit here («المتابعة بدون حساب» plus a local
+        // profile with no account) is gone: a profile without an account is a list and a
+        // history nobody can keep, and it is what made the sign-out state ambiguous.
+        //
+        // A visitor who closes the sign-up sheet lands back on this screen. Browsing does not
+        // need an account - home, details and playback are the same for everyone - so what they
+        // lose is the list, the history and the comments, which is what an account is for.
         AccountGateScreen(
             onSignUp = { onNavigate("signup") },
-            onSignIn = { onNavigate("login") },
-            onContinueWithoutAccount = {
-                showVisitorSetup = true
-                onSetupToggle(true)
-            }
-        )
-    } else if (accountEmail == null && activeProfile == null && showVisitorSetup) {
-        ProfileSetupFlow(
-            onComplete = { 
-                showVisitorSetup = false
-                onSetupToggle(false)
-                viewModel.loadProfileData(context)
-                scope.launch {
-                    ProfileRepository.getInstance().createLocalFromDevice(context)
-                    profilesVersion += 1
-                }
-            },
-            onBack = {
-                showVisitorSetup = false
-                onSetupToggle(false)
-            }
+            onSignIn = { onNavigate("login") }
         )
     } else if (activeProfile == null) {
         NoProfileSignedInScreen(

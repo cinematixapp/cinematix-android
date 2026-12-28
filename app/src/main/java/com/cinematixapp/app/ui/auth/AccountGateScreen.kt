@@ -27,17 +27,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import com.cinematixapp.app.ui.components.CupIcons
 
 /**
- * البوابة: أول شاشة يراها من يفتح «حسابي» بلا حساب وبلا ملف.
+ * البوابة: أول شاشة يراها من يفتح «حسابي» بلا حساب.
  *
  * ثلاث نقاط تقول ما يقدّمه الحساب، ثم قراران واضحان: إنشاء حساب، أو دخول.
- * و«المتابعة بدون حساب» إجراء هادئ ثالث لا بديل مُخفى — الضيف يستطيع التصفح
- * كاملاً كما في الموقع، وهذا اختيار منتج لا احتياط.
+ *
+ * «المتابعة بدون حساب» كانت هنا، وتُحيط بها ثلاث مشاكل: ملف بلا حساب لا قائمة له ولا
+ * متابعة تُحفظ، ومن يخرج من الحساب كان يجد ملفه القديم أمامه فيظهر «مستخدم» في صفحة
+ * حساب لا صاحب لها، ولم يكن واضحاً هل هو داخل أم خارج. أُزيلت: لا ملف بلا حساب.
+ * التصفّح نفسه لا يحتاج حساباً — الرئيسية والتفاصيل والمشاهدة سواء للجميع — وما يفقده
+ * الزائر هو القائمة والمتابعة والتعليقات، وهي ما الحساب لأجله.
  */
 @Composable
 fun AccountGateScreen(
     onSignUp: () -> Unit,
-    onSignIn: () -> Unit,
-    onContinueWithoutAccount: () -> Unit
+    onSignIn: () -> Unit
 ) {
     AuthBackdrop {
         AuthColumn {
@@ -84,18 +87,6 @@ fun AccountGateScreen(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 AuthSecondaryButton(text = "لدي حساب — تسجيل الدخول", onClick = onSignIn)
-
-                Spacer(modifier = Modifier.height(18.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    AuthQuietAction(
-                        text = "المتابعة بدون حساب",
-                        onClick = onContinueWithoutAccount
-                    )
-                }
 
                 Spacer(modifier = Modifier.height(24.dp))
             }

@@ -117,10 +117,10 @@ private data class GenreOption(
     val label: String = name
 )
 
-// سقف واحد للمجموعتين معاً في الخطوتين: ٦. والنص تحت كل شاشة يُشتق من هذا
-// الرقم ومن طول القائمة المعروضة، فلا يمكن أن يتناقض معهما كما حدث حين كان
+// سقف واحد للفئات: ١٠، كما طلبه صاحب الحساب (كان ٦). والنص تحت الشاشة يُشتق من
+// هذا الرقم وحده — لا من طول القائمة المعروضة — فلا يتناقض معه كما حدث حين كان
 // مكتوباً بيد في اللقطة القديمة (٥ فقط وأمامها ست بطاقات).
-private const val MAX_GENRES = 6
+private const val MAX_GENRES = 10
 
 // ---------------------------------------------------------------------------
 // الألوان والقياسات مأخوذة من لقطات شاهد التي أرسلها صاحب الحساب، بالبكسل:
@@ -213,11 +213,14 @@ fun ProfileCreationFlow(
     val prefill = if (personalisation) active else editing
     val steps = remember(personalisation) {
         if (personalisation) {
+            // Order as he asked for it: the two taste steps first, then age and gender last.
+            // The age step is the one that decides what the rest of the app may show, and it
+            // reads better as the closing question than as the first gate.
             listOf(
                 CreationStep.Identity,
-                CreationStep.Demographics,
                 CreationStep.Categories,
-                CreationStep.Films
+                CreationStep.Films,
+                CreationStep.Demographics
             )
         } else {
             listOf(CreationStep.Identity)
@@ -564,12 +567,21 @@ fun ProfileCreationFlow(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        // فوق الشبكة لا تحتها: الشبكة تمرّ خلف الزر كما في المرجع،
-                        // والخطوة الثالثة تبقى على حالها لأن التغيير في الموضع لا
-                        // في الشكل
+                        // A band in the page's own colour behind the controls. The grid used to
+                        // run straight under متابعة / تخطي / the dots, and on a busy row of
+                        // posters they read as part of the artwork rather than as controls.
+                        // The gradient starts transparent so the grid still shows through above
+                        // them, and turns solid under them where it has to.
                         .align(Alignment.BottomCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                0f to Color.Transparent,
+                                0.30f to BgBottom.copy(alpha = 0.94f),
+                                1f to BgBottom
+                            )
+                        )
                         .padding(horizontal = 16.dp)
-                        .padding(top = 4.dp, bottom = 14.dp),
+                        .padding(top = 24.dp, bottom = 14.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     if (errorMessage.isNotEmpty()) {
@@ -1484,7 +1496,7 @@ private fun GenreStep(
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
-            text = "الحد الأقصى $max فقط من ${options.size} معروضة",
+            text = "الحد الأقصى $max فقط",
             color = SubtitleText,
             fontSize = 13.sp,
             textAlign = TextAlign.Center,
@@ -1736,7 +1748,7 @@ private fun FilmPicksStep(
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "الحد الأقصى $MAX_FILM_PICKS فقط من ${works.size} معروضة",
+            text = "الحد الأقصى $MAX_FILM_PICKS فقط",
             color = Color.White.copy(alpha = 0.6f),
             fontSize = 13.sp,
             textAlign = TextAlign.Center,
