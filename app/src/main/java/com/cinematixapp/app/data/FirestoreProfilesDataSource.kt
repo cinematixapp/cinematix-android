@@ -48,6 +48,8 @@ class FirestoreProfilesDataSource(
                     ?.filterIsInstance<String>() ?: emptyList(),
                 filmGenres = (document.get("filmGenres") as? List<*>)
                     ?.filterIsInstance<String>() ?: emptyList(),
+                favouriteWorks = (document.get("favouriteWorks") as? List<*>)
+                    ?.filterIsInstance<String>() ?: emptyList(),
                 createdAt = (document.get("createdAt") as? Timestamp)?.toDate()?.time ?: 0L
             )
         }.sortedBy { it.createdAt }
@@ -158,6 +160,7 @@ class FirestoreProfilesDataSource(
         if (profile.ageRange.isNotBlank()) preferences["ageRange"] = profile.ageRange
         if (profile.seriesGenres.isNotEmpty()) preferences["seriesGenres"] = profile.seriesGenres
         if (profile.filmGenres.isNotEmpty()) preferences["filmGenres"] = profile.filmGenres
+        if (profile.favouriteWorks.isNotEmpty()) preferences["favouriteWorks"] = profile.favouriteWorks
         return preferences
     }
 }

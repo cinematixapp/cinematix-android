@@ -23,6 +23,12 @@ data class ViewingProfile(
     val ageRange: String = "",
     val seriesGenres: List<String> = emptyList(),
     val filmGenres: List<String> = emptyList(),
+    /**
+     * الأعمال التي اختارها في الخطوة الرابعة (ملصقات الأفلام والبرامج).
+     * تُحفظ بمعرّفات الأعمال لا بأسماء الفئات، فتبقى صالحة لو تغيّر ترتيب
+     * الكتالوج أو أسماؤه.
+     */
+    val favouriteWorks: List<String> = emptyList(),
     val createdAt: Long = 0L
 ) {
     companion object {

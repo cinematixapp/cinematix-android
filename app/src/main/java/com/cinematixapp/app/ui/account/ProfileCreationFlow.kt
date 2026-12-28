@@ -79,6 +79,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.cinematixapp.app.PreferencesManager
+import com.cinematixapp.app.data.Content
+import com.cinematixapp.app.data.ContentRepository
+import coil.compose.AsyncImage
 import com.cinematixapp.app.data.ProfileRepository
 import com.cinematixapp.app.data.ViewingProfile
 import kotlinx.coroutines.CancellationException
@@ -242,6 +245,23 @@ fun ProfileCreationFlow(
     var films by rememberSaveable(stateSaver = StringSetSaver) {
         mutableStateOf(emptySet<String>())
     }
+    // اختيار الخطوة الرابعة: معرّفات أعمال من الكتالوج، لا أسماء فئات
+    var chosenWorks by rememberSaveable(stateSaver = StringSetSaver) {
+        mutableStateOf(emptySet<String>())
+    }
+    // الكتالوج كما يقرأه التطبيق: الملصقات العشرون تُبنى منه لا من قائمة ثابتة
+    val contentRepository = remember { ContentRepository.getInstance() }
+    var catalogue by remember { mutableStateOf<List<Content>>(emptyList()) }
+    LaunchedEffect(Unit) {
+        contentRepository.getAllActiveContentFlow().collect { result ->
+            if (result.data.isNotEmpty()) catalogue = result.data
+        }
+    }
+    // العشرون: الأعمال المطابقة لأكثر اختيارات من الخطوة الثالثة أولاً، ثم
+    // الأعلى مشاهدة، فيبقى العدد عشرين دائماً ما دام الكتالوج يحمل عشرين
+    val filmWorks20 = remember(catalogue, series, films) {
+        pickTwentyWorks(catalogue, series + films)
+    }
     var saving by remember { mutableStateOf(false) }
     var errorMessage by rememberSaveable { mutableStateOf("") }
     // شريط النجاح الأخضر في أسفل الشاشة: يظهر بعد نجاح الكتابة لا قبلها
@@ -294,7 +314,8 @@ fun ProfileCreationFlow(
                         isKids = isKids,
                         ageRange = chosenAge,
                         seriesGenres = chosenSeries,
-                        filmGenres = chosenFilms
+                        filmGenres = chosenFilms,
+                        favouriteWorks = chosenWorks.toList(),
                     )
                 ).map { Unit }
 
@@ -311,7 +332,8 @@ fun ProfileCreationFlow(
                     isKids = isKids,
                     ageRange = chosenAge,
                     seriesGenres = chosenSeries,
-                    filmGenres = chosenFilms
+                    filmGenres = chosenFilms,
+                    favouriteWorks = chosenWorks.toList(),
                 ).map { Unit }
             }
 
@@ -520,19 +542,14 @@ fun ProfileCreationFlow(
                         // خطوة البرامج والأفلام: ملصقات بلا نص تحتها. السقف واحد
                         // للمجموعتين معاً كما في الخطوة السابقة، فلا يمكن أن يحمل
                         // الملف ٦ + ٦ والنص يقول ٦
-                        CreationStep.Films -> GenreStep(
-                            title = "اختر البرامج والأفلام المفضلة لديك",
-                            options = filmGenres,
-                            selected = films,
-                            circular = false,
-                            max = MAX_GENRES,
-                            showLabels = false,
-                            onToggle = { name ->
-                                val chosen = series + films
-                                films = when {
-                                    films.contains(name) -> films - name
-                                    chosen.size < MAX_GENRES -> films + name
-                                    else -> films
+                        CreationStep.Films -> FilmPicksStep(
+                            works = filmWorks20,
+                            selected = chosenWorks,
+                            onToggle = { id ->
+                                chosenWorks = when {
+                                    chosenWorks.contains(id) -> chosenWorks - id
+                                    chosenWorks.size < MAX_FILM_PICKS -> chosenWorks + id
+                                    else -> chosenWorks
                                 }
                             }
                         )
@@ -612,7 +629,9 @@ fun ProfileCreationFlow(
                         CreationStep.Categories -> series.isNotEmpty() || films.isNotEmpty()
                         // من اختار مسلسلات فقط في الخطوة السابقة لا يُحبَس هنا:
                         // البوابة على المجموع، والخطوة اختيارية بعد أول اختيار
-                        CreationStep.Films -> series.isNotEmpty() || films.isNotEmpty()
+                        // الخطوة الرابعة اختيارية: لا شيء محدد سلفاً، ومن لا
+                        // يريد شيئاً يمرّ منها بزر المتابعة
+                        CreationStep.Films -> true
                     }
 
                     FlowButton(
@@ -1620,6 +1639,138 @@ private fun GenreItem(
                 maxLines = 2,
                 modifier = Modifier.fillMaxWidth()
             )
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// الخطوة الرابعة: عشرون ملصقاً لبرامج وأفلام حقيقية من الكتالوج
+// ---------------------------------------------------------------------------
+
+private const val MAX_FILM_PICKS = 10
+private const val FILM_GRID_SHOWN = 20
+
+/** تطبيع عربي بسيط: التشكيل والتطويل والألف والياء والتاء المربوطة. */
+private fun normaliseAr(raw: String): String {
+    val b = StringBuilder()
+    for (ch in raw) {
+        when (ch) {
+            '\u064B', '\u064C', '\u064D', '\u064E', '\u064F', '\u0650', '\u0651', '\u0652', '\u0640' -> {}
+            '\u0623', '\u0625', '\u0622' -> b.append('\u0627')
+            '\u0649' -> b.append('\u064A')
+            '\u0629' -> b.append('\u0647')
+            else -> b.append(ch)
+        }
+    }
+    return b.toString().trim().lowercase()
+}
+
+private fun workIdOf(content: Content): String = content.id?.toString().orEmpty()
+
+private fun workViewsOf(content: Content): Long = when (val v = content.views) {
+    is Number -> v.toLong()
+    is String -> v.toDoubleOrNull()?.toLong() ?: 0L
+    else -> 0L
+}
+
+/**
+ * العشرون المعروضة في الخطوة الرابعة: أفلام وبرامج حقيقية لها ملصق، مرتّبة
+ * بعدد اختيارات الخطوة الثالثة التي تنطبق عليها (اختياران قبل اختيار)، ثم
+ * بالمشاهدات. ما لا ينطبق عليه أي اختيار يُكمل العدد حتى عشرين.
+ */
+private fun pickTwentyWorks(catalogue: List<Content>, picks: Set<String>): List<Content> {
+    val wanted = picks.map { normaliseAr(it) }.filter { it.isNotEmpty() }
+    val pool = catalogue.filter { c ->
+        val t = c.type.lowercase()
+        (t == "movie" || t == "program" || t == "film") &&
+            c.poster.isNotBlank() && workIdOf(c).isNotEmpty()
+    }
+    fun score(c: Content): Int {
+        if (wanted.isEmpty()) return 0
+        val labels = (c.categories + c.genres).map { normaliseAr(it) }.filter { it.isNotEmpty() }
+        return wanted.count { w -> labels.any { l -> l == w || l.contains(w) || w.contains(l) } }
+    }
+    val scored = pool.map { it to score(it) }
+    val matched = scored.filter { it.second > 0 }
+        .sortedWith(compareByDescending<Pair<Content, Int>> { it.second }.thenByDescending { workViewsOf(it.first) })
+        .map { it.first }
+    val rest = scored.filter { it.second == 0 }
+        .sortedByDescending { workViewsOf(it) }
+        .map { it.first }
+    return (matched + rest).distinctBy { workIdOf(it) }.take(FILM_GRID_SHOWN)
+}
+
+@Composable
+private fun FilmPicksStep(
+    works: List<Content>,
+    selected: Set<String>,
+    onToggle: (String) -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = "اختر البرامج والأفلام المفضلة لديك",
+            color = Color.White,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = "الحد الأقصى $MAX_FILM_PICKS فقط من ${works.size} معروضة",
+            color = Color.White.copy(alpha = 0.6f),
+            fontSize = 13.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(modifier = Modifier.height(14.dp))
+        works.chunked(3).forEach { row ->
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                row.forEach { work ->
+                    val id = workIdOf(work)
+                    val isSelected = selected.contains(id)
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .aspectRatio(0.66f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .border(
+                                width = if (isSelected) 2.dp else 1.dp,
+                                color = if (isSelected) CinematixCyan else Color.White.copy(alpha = 0.18f),
+                                shape = RoundedCornerShape(10.dp)
+                            )
+                            .clickable { onToggle(id) }
+                    ) {
+                        AsyncImage(
+                            model = work.poster,
+                            contentDescription = work.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        if (isSelected) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(6.dp)
+                                    .size(20.dp)
+                                    .background(CinematixCyan, CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = CupIcons.Check,
+                                    contentDescription = null,
+                                    tint = Color.Black,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+                repeat(3 - row.size) { Spacer(modifier = Modifier.weight(1f)) }
+            }
         }
     }
 }

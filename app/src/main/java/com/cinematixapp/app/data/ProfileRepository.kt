@@ -234,7 +234,8 @@ class ProfileRepository private constructor(private val remote: ProfilesDataSour
         isKids: Boolean,
         ageRange: String = "",
         seriesGenres: List<String> = emptyList(),
-        filmGenres: List<String> = emptyList()
+        filmGenres: List<String> = emptyList(),
+        favouriteWorks: List<String> = emptyList()
     ): Result<ViewingProfile> = withContext(Dispatchers.IO) {
         val prefs = PreferencesManager.getInstance(context)
         val trimmed = name.trim()
@@ -266,6 +267,7 @@ class ProfileRepository private constructor(private val remote: ProfilesDataSour
             ageRange = ageRange,
             seriesGenres = seriesGenres,
             filmGenres = filmGenres,
+            favouriteWorks = favouriteWorks,
             createdAt = System.currentTimeMillis()
         )
 
