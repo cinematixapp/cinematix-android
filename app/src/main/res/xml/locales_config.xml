@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  اللغتان المدعومتان. بلا هذا لا يظهر للتطبيق اختيار لغة في إعدادات أندرويد 13
+  وما بعده، فيبقى الإنجليزي موجوداً في الموارد ولا يمكن الوصول إليه.
+-->
+<locale-config xmlns:android="http://schemas.android.com/apk/res/android">
+    <locale android:name="ar" />
+    <locale android:name="en" />
+</locale-config>
