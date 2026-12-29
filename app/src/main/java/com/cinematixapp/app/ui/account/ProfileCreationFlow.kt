@@ -115,6 +115,8 @@ private enum class CreationStep { Identity, Demographics, Categories, Films }
 private data class GenreOption(
     val name: String,
     val imageUrl: String,
+    /** معرّف النص المعروض: الاسم العربي يبقى مفتاح الاختيار المحفوظ */
+    val labelRes: Int? = null,
     /** ما يُعرض تحت الدائرة. الاسم نفسه يبقى مفتاح الاختيار المحفوظ. */
     val label: String = name
 )
@@ -1044,15 +1046,28 @@ private fun FlowButton(
     }
 }
 
-private val ageOptions = listOf("23 وأصغر", "24-34", "35-44", "45-55", "55 وأكبر")
+// القيم المحفوظة والمرسلة إلى الخادم: معرّفات لا نصوص عرض. النص يأتي من الموارد
+private const val AGE_UNDER_24 = "23 وأصغر"
+private const val AGE_OVER_55 = "55 وأكبر"
+private const val GENDER_MALE = "ذكر"
+private const val GENDER_FEMALE = "أنثى"
+private const val GENDER_UNDISCLOSED = "أفضل عدم القول"
 
-private val genderOptions = listOf("ذكر", "أنثى", "أفضل عدم القول")
+private val ageOptions = listOf(AGE_UNDER_24, "24-34", "35-44", "45-55", AGE_OVER_55)
 
-private fun genre(name: String, bundled: String, label: String? = null) = GenreOption(
+private val genderOptions = listOf(GENDER_MALE, GENDER_FEMALE, GENDER_UNDISCLOSED)
+
+private fun genre(
+    name: String,
+    bundled: String,
+    label: String? = null,
+    labelRes: Int? = null
+) = GenreOption(
     name = name,
     // الصورة محزومة في التطبيق لا على خادم شاهد
     imageUrl = BundledImages.token(bundled),
-    label = label ?: name
+    label = label ?: name,
+    labelRes = labelRes
 )
 
 /**
@@ -1063,42 +1078,42 @@ private fun genre(name: String, bundled: String, label: String? = null) = GenreO
  * محتواها قليل (أفلام تركية ٩، أفلام هوليود ١٠) تبقى لأن المحتوى موجود فعلاً.
  */
 private val seriesGenres = listOf(
-    genre("مسلسلات تركية", "cat_series_turkish"),
-    genre("مسلسلات مصرية", "cat_series_egyptian"),
-    genre("مسلسلات أجنبية", "cat_series_foreign"),
-    genre("مسلسلات عربية", "cat_series_arabic"),
-    genre("مسلسلات خليجية", "cat_series_gulf"),
-    genre("مسلسلات آسيوية", "cat_series_asian"),
-    genre("مسلسلات أكشن", "cat_series_action"),
-    genre("مسلسلات أنيميشن", "cat_series_animation")
+    genre("مسلسلات تركية", "cat_series_turkish", labelRes = R.string.genre_cat_series_turkish),
+    genre("مسلسلات مصرية", "cat_series_egyptian", labelRes = R.string.genre_cat_series_egyptian),
+    genre("مسلسلات أجنبية", "cat_series_foreign", labelRes = R.string.genre_cat_series_foreign),
+    genre("مسلسلات عربية", "cat_series_arabic", labelRes = R.string.genre_cat_series_arabic),
+    genre("مسلسلات خليجية", "cat_series_gulf", labelRes = R.string.genre_cat_series_gulf),
+    genre("مسلسلات آسيوية", "cat_series_asian", labelRes = R.string.genre_cat_series_asian),
+    genre("مسلسلات أكشن", "cat_series_action", labelRes = R.string.genre_cat_series_action),
+    genre("مسلسلات أنيميشن", "cat_series_animation", labelRes = R.string.genre_cat_series_animation)
 )
 
 // البرامج والأنواع العامة تُحفظ مع الأفلام لأن الحقل الثاني كان دائماً
 // «الأفلام والبرامج»، ولا حقل ثالث في وثيقة الملف
 private val filmGenres = listOf(
-    genre("أفلام عربية", "catf_arabic"),
-    genre("أفلام أجنبية", "catf_foreign"),
-    genre("أفلام أنيميشن", "catf_animation"),
+    genre("أفلام عربية", "catf_arabic", labelRes = R.string.genre_catf_arabic),
+    genre("أفلام أجنبية", "catf_foreign", labelRes = R.string.genre_catf_foreign),
+    genre("أفلام أنيميشن", "catf_animation", labelRes = R.string.genre_catf_animation),
     // فئة الأفلام الهندية نفسها: الاسم المعروض صار «أفلام بوليوود» بقراره،
     // والمفتاح المحفوظ في الملف بقي «أفلام هوليود» كما هو فلا يفقد محتواه
-    genre("أفلام هوليود", "catf_indian", label = "أفلام بوليوود"),
-    genre("أفلام تركية", "catf_turkish"),
+    genre("أفلام هوليود", "catf_indian", label = "أفلام بوليوود", labelRes = R.string.genre_catf_indian),
+    genre("أفلام تركية", "catf_turkish", labelRes = R.string.genre_catf_turkish),
     // القسم والتصنيف موجودان والمحتوى سيُضاف لاحقاً؛ البطاقة تظهر الآن
     // وشاشتها تعرض «لا يوجد محتوى متوفر» بدل صفحة فارغة أو سبينر لا ينتهي
-    genre("أفلام آسيوية", "cat_films_asian"),
-    genre("برامج تلفزيونية", "catf_programs"),
-    genre("دراما", "catf_drama"),
-    genre("كوميديا", "catf_comedy"),
-    genre("عائلي", "catf_family"),
-    genre("مغامرة", "catf_adventure"),
-    genre("جريمة", "catf_crime"),
-    genre("حركة", "catf_action"),
-    genre("رسوم متحركة", "catf_cartoon"),
-    genre("إثارة", "catf_thriller"),
-    genre("خيال علمي", "catf_scifi"),
-    genre("رومنسية", "catf_romance"),
-    genre("غموض", "catf_mystery"),
-    genre("فانتازيا", "catf_fantasy")
+    genre("أفلام آسيوية", "cat_films_asian", labelRes = R.string.genre_cat_films_asian),
+    genre("برامج تلفزيونية", "catf_programs", labelRes = R.string.genre_catf_programs),
+    genre("دراما", "catf_drama", labelRes = R.string.genre_catf_drama),
+    genre("كوميديا", "catf_comedy", labelRes = R.string.genre_catf_comedy),
+    genre("عائلي", "catf_family", labelRes = R.string.genre_catf_family),
+    genre("مغامرة", "catf_adventure", labelRes = R.string.genre_catf_adventure),
+    genre("جريمة", "catf_crime", labelRes = R.string.genre_catf_crime),
+    genre("حركة", "catf_action", labelRes = R.string.genre_catf_action),
+    genre("رسوم متحركة", "catf_cartoon", labelRes = R.string.genre_catf_cartoon),
+    genre("إثارة", "catf_thriller", labelRes = R.string.genre_catf_thriller),
+    genre("خيال علمي", "catf_scifi", labelRes = R.string.genre_catf_scifi),
+    genre("رومنسية", "catf_romance", labelRes = R.string.genre_catf_romance),
+    genre("غموض", "catf_mystery", labelRes = R.string.genre_catf_mystery),
+    genre("فانتازيا", "catf_fantasy", labelRes = R.string.genre_catf_fantasy)
 )
 
 /** الشعار: نفس كلمة العلامة المستخدمة في شاشة الحساب. */
@@ -1414,7 +1429,8 @@ private fun DemographicsStep(
             title = stringResource(R.string.demographics_gender),
             options = genderOptions,
             isSelected = { gender == it },
-            onSelect = onGender
+            onSelect = onGender,
+            label = { genderLabel(it) }
         )
 
         Spacer(modifier = Modifier.height(32.dp))
@@ -1423,16 +1439,21 @@ private fun DemographicsStep(
             title = stringResource(R.string.demographics_age),
             options = ageOptions,
             isSelected = { ageRange == it },
-            onSelect = onAgeRange
+            onSelect = onAgeRange,
+            label = { ageLabel(it) }
         )
 
         Spacer(modifier = Modifier.height(32.dp))
 
         ChipGroup(
             title = stringResource(R.string.demographics_children_q),
-            options = listOf("نعم", "لا"),
-            isSelected = { option -> hasChildren != null && hasChildren == (option == "نعم") },
-            onSelect = { onHasChildren(it == "نعم") }
+            // معرّفان لا كلمتان: كان الاختيار يُقارن بكلمة «نعم» المعروضة
+            options = listOf(CHILD_YES, CHILD_NO),
+            isSelected = { option -> hasChildren != null && hasChildren == (option == CHILD_YES) },
+            onSelect = { onHasChildren(it == CHILD_YES) },
+            label = {
+                stringResource(if (it == CHILD_YES) R.string.common_yes else R.string.common_no)
+            }
         )
 
         Spacer(modifier = Modifier.height(24.dp))
@@ -1441,11 +1462,32 @@ private fun DemographicsStep(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
+private const val CHILD_YES = "yes"
+private const val CHILD_NO = "no"
+
+@Composable
+private fun genderLabel(value: String): String = when (value) {
+    GENDER_MALE -> stringResource(R.string.gender_male)
+    GENDER_FEMALE -> stringResource(R.string.gender_female)
+    GENDER_UNDISCLOSED -> stringResource(R.string.gender_undisclosed)
+    else -> value
+}
+
+@Composable
+private fun ageLabel(value: String): String = when (value) {
+    AGE_UNDER_24 -> stringResource(R.string.age_under_24)
+    AGE_OVER_55 -> stringResource(R.string.age_over_55)
+    else -> value
+}
+
+@Composable
 private fun ChipGroup(
     title: String,
     options: List<String>,
     isSelected: (String) -> Boolean,
-    onSelect: (String) -> Unit
+    onSelect: (String) -> Unit,
+    // الاختيار يبقى معرّفاً (نص عربي محفوظ) والعرض يأتي من الموارد
+    label: @Composable (String) -> String = { it }
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
@@ -1476,7 +1518,7 @@ private fun ChipGroup(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = option,
+                        text = label(option),
                         color = if (selected) ChipSelectedText else ChipText,
                         fontSize = 14.sp,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
@@ -1669,7 +1711,7 @@ private fun GenreItem(
         if (showLabels) {
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = option.label,
+                text = option.labelRes?.let { stringResource(it) } ?: option.label,
                 color = TitleText,
                 fontSize = 12.sp,
                 textAlign = TextAlign.Center,
