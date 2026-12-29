@@ -1,5 +1,6 @@
 package com.cinematixapp.app.ui.details.components
 
+import androidx.compose.ui.res.stringResource
 import com.cinematixapp.app.R
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
@@ -156,7 +157,7 @@ fun CommentsBottomSheet(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "التعليقات",
+                        text = stringResource(R.string.comments_title),
                         color = Color.White,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
@@ -359,7 +360,7 @@ fun CommentsBottomSheet(
                                     Box {
                                         if (commentText.isEmpty()) {
                                             Text(
-                                                "إضافة تعليق...",
+                                                stringResource(R.string.comments_add_hint),
                                                 color = Color.Gray,
                                                 fontSize = 14.sp,
                                                 fontFamily = CairoFontFamily
@@ -1142,7 +1143,7 @@ fun EmptyCommentsState() {
         )
         Spacer(modifier = Modifier.height(16.dp))
         Text(
-            text = "لا توجد تعليقات حتى الآن",
+            text = stringResource(R.string.comments_empty),
             color = Color.White,
             fontSize = 18.sp,
             fontWeight = FontWeight.Bold,

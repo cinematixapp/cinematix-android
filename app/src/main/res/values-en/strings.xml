@@ -66,4 +66,7 @@
     <string name="settings_section_general">General</string>
     <string name="settings_dynamic_colors">Dynamic colours</string>
     <string name="settings_clear_cache">Clear cache</string>
+    <string name="comments_title">Comments</string>
+    <string name="comments_add_hint">Add a comment…</string>
+    <string name="comments_empty">No comments yet</string>
 </resources>

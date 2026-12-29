@@ -68,4 +68,7 @@
     <string name="settings_section_general">إعدادات عامة</string>
     <string name="settings_dynamic_colors">الألوان الديناميكية</string>
     <string name="settings_clear_cache">مسح ذاكرة التخزين المؤقت</string>
+    <string name="comments_title">التعليقات</string>
+    <string name="comments_add_hint">إضافة تعليق...</string>
+    <string name="comments_empty">لا توجد تعليقات حتى الآن</string>
 </resources>
