@@ -103,6 +103,8 @@ fun DownloadsScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(downloads, key = { it.id }) { item ->
+                        // النص يُحسب هنا: onPlay لامبدا وليست @Composable
+                        val copyingMsg = stringResource(R.string.downloads_copying)
                         DownloadRow(
                             item = item,
                             onPause = { DownloadsRepository.pause(item.id) },
@@ -118,7 +120,7 @@ fun DownloadsScreen(
                                     DownloadsRepository.retryExport(item.id)
                                     Toast.makeText(
                                         context,
-                                        stringResource(R.string.downloads_copying),
+                                        copyingMsg,
                                         Toast.LENGTH_SHORT
                                     ).show()
                                 } else {
