@@ -8,6 +8,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.res.stringResource
+import com.cinematixapp.app.R
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,7 +49,7 @@ fun DownloadsScreen(
         Scaffold(
             topBar = {
                 CenterAlignedTopAppBar(
-                    title = { Text("التنزيلات", color = Color.White, fontWeight = FontWeight.Bold) },
+                    title = { Text(stringResource(R.string.downloads_title), color = Color.White, fontWeight = FontWeight.Bold) },
                     navigationIcon = {
                         IconButton(
                             onClick = onBack,
@@ -56,7 +58,7 @@ fun DownloadsScreen(
                                 .clip(CircleShape)
                                 .background(Color.White.copy(0.1f))
                         ) {
-                            Icon(CupIcons.ArrowBack, contentDescription = "رجوع", tint = Color.White)
+                            Icon(CupIcons.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = Color.White)
                         }
                     },
                     colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = CinematixBackground)
@@ -80,13 +82,13 @@ fun DownloadsScreen(
                         )
                         Spacer(Modifier.height(16.dp))
                         Text(
-                            "لا توجد تنزيلات حتى الآن",
+                            stringResource(R.string.downloads_empty_title),
                             color = Color.White.copy(0.7f),
                             fontSize = 16.sp
                         )
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            "نزّل أي عمل من صفحة التفاصيل لمشاهدته بدون إنترنت.",
+                            stringResource(R.string.downloads_empty_body),
                             color = Color.Gray,
                             fontSize = 13.sp
                         )
@@ -116,7 +118,7 @@ fun DownloadsScreen(
                                     DownloadsRepository.retryExport(item.id)
                                     Toast.makeText(
                                         context,
-                                        "جارٍ نسخ الملف إلى مجلد الأفلام، جرّب التشغيل بعد لحظات",
+                                        stringResource(R.string.downloads_copying),
                                         Toast.LENGTH_SHORT
                                     ).show()
                                 } else {
@@ -171,7 +173,7 @@ private fun DownloadRow(
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                stateLabel(item),
+                stateLabel(context, item),
                 color = if (item.state == Download.STATE_FAILED) Color(0xFFFF6B6B) else Color.White.copy(0.7f),
                 fontSize = 12.sp
             )
@@ -194,43 +196,45 @@ private fun DownloadRow(
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             if (item.isComplete) {
                 IconButton(onClick = onPlay) {
-                    Icon(CupIcons.PlayArrow, contentDescription = "تشغيل", tint = CinematixCyan)
+                    Icon(CupIcons.PlayArrow, contentDescription = stringResource(R.string.downloads_play), tint = CinematixCyan)
                 }
             } else if (item.state == Download.STATE_DOWNLOADING || item.state == Download.STATE_QUEUED) {
                 IconButton(onClick = onPause) {
-                    Icon(CupIcons.Pause, contentDescription = "إيقاف مؤقت", tint = Color.White)
+                    Icon(CupIcons.Pause, contentDescription = stringResource(R.string.downloads_pause), tint = Color.White)
                 }
             } else {
                 IconButton(onClick = onResume) {
-                    Icon(CupIcons.PlayArrow, contentDescription = "استئناف", tint = Color.White)
+                    Icon(CupIcons.PlayArrow, contentDescription = stringResource(R.string.downloads_resume), tint = Color.White)
                 }
             }
             IconButton(onClick = onRemove) {
-                Icon(CupIcons.Delete, contentDescription = "إلغاء", tint = Color.White.copy(0.7f))
+                Icon(CupIcons.Delete, contentDescription = stringResource(R.string.downloads_cancel), tint = Color.White.copy(0.7f))
             }
         }
     }
 }
 
-private fun stateLabel(item: DownloadItemUi): String {
+private fun stateLabel(context: android.content.Context, item: DownloadItemUi): String {
     item.failureNote?.let { return it }
+    val res = context.resources
     return when (item.state) {
         Download.STATE_COMPLETED -> if (item.exportedUri != null) {
-            "محفوظ في مجلد الأفلام › Cinematix"
+            res.getString(R.string.downloads_saved_to_movies)
         } else {
-            "مكتمل، جاهز للمشاهدة بدون إنترنت"
+            res.getString(R.string.downloads_completed)
         }
-        Download.STATE_DOWNLOADING -> "جاري التنزيل ${item.progress.toInt()}٪"
-        Download.STATE_QUEUED -> "بانتظار التنزيل"
-        Download.STATE_STOPPED -> "متوقف مؤقتاً، اضغط استئناف للمتابعة"
-        Download.STATE_RESTARTING -> "إعادة المحاولة"
-        Download.STATE_REMOVING -> "جاري الحذف"
-        // media3 1.10.1 فيه سببان فقط: NONE و UNKNOWN. التفصيل العربي يأتي من
+        Download.STATE_DOWNLOADING ->
+            res.getString(R.string.downloads_downloading, item.progress.toInt())
+        Download.STATE_QUEUED -> res.getString(R.string.downloads_queued)
+        Download.STATE_STOPPED -> res.getString(R.string.downloads_stopped)
+        Download.STATE_RESTARTING -> res.getString(R.string.downloads_restarting)
+        Download.STATE_REMOVING -> res.getString(R.string.downloads_removing)
+        // media3 1.10.1 فيه سببان فقط: NONE و UNKNOWN. التفصيل يأتي من
         // failureNote الذي يكتبه حارس التوقف، لا من ثوابت غير موجودة
         Download.STATE_FAILED -> when (item.failureReason) {
-            Download.FAILURE_REASON_NONE -> "فشل التنزيل"
-            else -> "فشل التنزيل، أعد المحاولة"
+            Download.FAILURE_REASON_NONE -> res.getString(R.string.downloads_failed)
+            else -> res.getString(R.string.downloads_failed_retry)
         }
-        else -> "متوقف"
+        else -> res.getString(R.string.downloads_stopped_short)
     }
 }

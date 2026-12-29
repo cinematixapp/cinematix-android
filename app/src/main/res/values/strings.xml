@@ -141,4 +141,23 @@
     <string name="gate_have_account">لدي حساب — تسجيل الدخول</string>
     <string name="auth_hide_password">إخفاء كلمة المرور</string>
     <string name="auth_show_password">إظهار كلمة المرور</string>
+    <!-- شاشة التنزيلات -->
+    <string name="downloads_title">التنزيلات</string>
+    <string name="downloads_empty_title">لا توجد تنزيلات حتى الآن</string>
+    <string name="downloads_empty_body">نزّل أي عمل من صفحة التفاصيل لمشاهدته بدون إنترنت.</string>
+    <string name="downloads_copying">جارٍ نسخ الملف إلى مجلد الأفلام، جرّب التشغيل بعد لحظات</string>
+    <string name="downloads_play">تشغيل</string>
+    <string name="downloads_pause">إيقاف مؤقت</string>
+    <string name="downloads_resume">استئناف</string>
+    <string name="downloads_cancel">إلغاء</string>
+    <string name="downloads_saved_to_movies">محفوظ في مجلد الأفلام › Cinematix</string>
+    <string name="downloads_completed">مكتمل، جاهز للمشاهدة بدون إنترنت</string>
+    <string name="downloads_downloading">جاري التنزيل %1$d%%</string>
+    <string name="downloads_queued">بانتظار التنزيل</string>
+    <string name="downloads_stopped">متوقف مؤقتاً، اضغط استئناف للمتابعة</string>
+    <string name="downloads_restarting">إعادة المحاولة</string>
+    <string name="downloads_removing">جاري الحذف</string>
+    <string name="downloads_failed">فشل التنزيل</string>
+    <string name="downloads_failed_retry">فشل التنزيل، أعد المحاولة</string>
+    <string name="downloads_stopped_short">متوقف</string>
 </resources>
