@@ -356,7 +356,9 @@ class AuthViewModel : ViewModel() {
                 "not_owner" -> "هذا الملف لا يخصّ حسابك"
                 else -> {
                     android.util.Log.e("AuthViewModel", "Unmapped gateway error: ${e.code} ${e.serverMessage}")
-                    "تعذّر إتمام العملية. تحقّق من الاتصال وحاول مرة أخرى"
+                    // وصلنا ردّ، فلا يجوز أن نقول «تحقّق من الاتصال»: الشبكة عملت.
+                    // ما لا نعرفه لا نسمّيه؛ ونُبقي كلام البوابة نفسه في السجل.
+                    "حصل خطأ غير متوقع، جرّب تاني"
                 }
             }
         }
@@ -378,7 +380,7 @@ class AuthViewModel : ViewModel() {
             else -> {
                 // لا يُلحق نص الخادم الإنجليزي برسالة عربية
                 android.util.Log.e("AuthViewModel", "Unmapped auth error: ${e.localizedMessage}")
-                "تعذّر إتمام العملية. تحقّق من الاتصال وحاول مرة أخرى"
+                "حصل خطأ غير متوقع، جرّب تاني"
             }
         }
     }
