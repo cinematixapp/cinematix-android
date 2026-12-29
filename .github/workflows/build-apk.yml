@@ -98,6 +98,13 @@ jobs:
           echo "=== end ==="
         continue-on-error: true
 
+      # A Kotlin error used to cost fifteen minutes: the first thing that compiled was the
+      # release build, behind the keystore decode and R8. Four pushes in a row died there on
+      # errors a two-minute compile would have caught. This compiles the debug variant only,
+      # in front of everything slow, so a type error fails fast.
+      - name: Compile check (debug only, fails fast)
+        run: ./gradlew :app:compileDebugKotlin --no-daemon --stacktrace
+
       - name: Build debug APK
         if: inputs.build_debug
         run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
