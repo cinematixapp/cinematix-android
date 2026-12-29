@@ -43,6 +43,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -389,7 +390,7 @@ fun PlayerScreen(
                                     ) {
                                         Icon(CupIcons.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(8.dp))
-                                        Text("إعادة المحاولة", fontWeight = FontWeight.Bold)
+                                        Text(stringResource(R.string.player_retry), fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }
@@ -433,7 +434,7 @@ fun PlayerScreen(
                             Spacer(Modifier.height(24.dp))
 
                             Text(
-                                text = if (bufferingTimeLeft > 0) "جاري تجهيز المشغل..." else "جاري استكمال التحميل...",
+                                text = if (bufferingTimeLeft > 0) stringResource(R.string.player_preparing) else stringResource(R.string.player_buffering),
                                 color = Color.White.copy(alpha = 0.7f),
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
@@ -443,7 +444,7 @@ fun PlayerScreen(
                             Spacer(Modifier.height(8.dp))
 
                             Text(
-                                text = "يرجى الانتظار قليلاً لضمان أفضل جودة",
+                                text = stringResource(R.string.player_wait_quality),
                                 color = Color.White.copy(alpha = 0.4f),
                                 fontSize = 12.sp,
                                 textAlign = TextAlign.Center
@@ -526,14 +527,14 @@ fun PlayerScreen(
                             )
                             Spacer(Modifier.height(16.dp))
                             Text(
-                                text = "لا يوجد اتصال بالإنترنت",
+                                text = stringResource(R.string.player_no_internet),
                                 color = Color.White,
                                 fontSize = 22.sp,
                                 fontWeight = FontWeight.Bold
                             )
                             Spacer(Modifier.height(8.dp))
                             Text(
-                                text = "انقطع الاتصال بالشبكة تماماً. يرجى التحقق من الواي فاي أو بيانات الهاتف لإكمال المشاهدة.",
+                                text = stringResource(R.string.player_no_internet_body),
                                 color = Color.White.copy(alpha = 0.7f),
                                 fontSize = 14.sp,
                                 textAlign = TextAlign.Center,
@@ -557,7 +558,7 @@ fun PlayerScreen(
                                 ) {
                                     Icon(CupIcons.Refresh, contentDescription = null, tint = Color.Black, modifier = Modifier.size(20.dp))
                                     Spacer(Modifier.width(8.dp))
-                                    Text("إعادة المحاولة", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                    Text(stringResource(R.string.player_retry), color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                                 }
 
                                 Button(
@@ -568,7 +569,7 @@ fun PlayerScreen(
                                 ) {
                                     Icon(CupIcons.ArrowForward, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
                                     Spacer(Modifier.width(8.dp))
-                                    Text("خروج", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                    Text(stringResource(R.string.player_exit), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                                 }
                             }
                         }
@@ -594,7 +595,7 @@ fun PlayerScreen(
                             )
                             Spacer(Modifier.height(16.dp))
                             Text(
-                                text = "تعذّر تشغيل هذا الفيديو من يوتيوب",
+                                text = stringResource(R.string.player_youtube_failed),
                                 color = Color.White,
                                 fontSize = 17.sp,
                                 fontWeight = FontWeight.Bold,
@@ -603,7 +604,7 @@ fun PlayerScreen(
                             )
                             Spacer(Modifier.height(8.dp))
                             Text(
-                                text = "لم نستطع استخراج رابط بث مباشر له الآن. جرّب مرة أخرى، وإن تكرر الفشل فالفيديو محمي أو الرابط لم يعد متاحاً.",
+                                text = stringResource(R.string.player_youtube_failed_body),
                                 color = Color.White.copy(alpha = 0.6f),
                                 fontSize = 13.sp,
                                 textAlign = TextAlign.Center,
@@ -648,11 +649,11 @@ fun PlayerScreen(
                                             strokeWidth = 2.dp
                                         )
                                         Spacer(Modifier.width(8.dp))
-                                        Text("جارٍ إعادة المحاولة…", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                        Text(stringResource(R.string.player_retrying), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                                     } else {
                                         Icon(CupIcons.Refresh, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
                                         Spacer(Modifier.width(8.dp))
-                                        Text("إعادة المحاولة", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                        Text(stringResource(R.string.player_retry), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                                     }
                                 }
                                 Button(
@@ -663,7 +664,7 @@ fun PlayerScreen(
                                 ) {
                                     Icon(CupIcons.ArrowForward, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
                                     Spacer(Modifier.width(8.dp))
-                                    Text("خروج", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                    Text(stringResource(R.string.player_exit), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                                 }
                             }
                         }
@@ -978,6 +979,15 @@ fun ProfessionalPlayer(
         }
     }
 
+    // النصوص التي تُقرأ داخل مستمع المشغّل: كائن مجهول لا يمكنه نداء stringResource
+    val msgSubtitleFailed = stringResource(R.string.player_subtitle_failed)
+    val msgQualityFallback = stringResource(R.string.player_quality_fallback)
+    val msgServerRefused = stringResource(R.string.player_server_refused)
+    val msgServerUnreachable = stringResource(R.string.player_server_unreachable)
+    val msgFileNotFound = stringResource(R.string.player_error_file_not_found)
+    val msgDecoderFailed = stringResource(R.string.player_error_decoder)
+    val msgPlaybackError = stringResource(R.string.player_error_generic)
+
     val trackSelector = remember {
         androidx.media3.exoplayer.trackselection.DefaultTrackSelector(context)
     }
@@ -1076,7 +1086,7 @@ fun ProfessionalPlayer(
                             selectedSubtitleTag = null
                             android.widget.Toast.makeText(
                                 context,
-                                "تعذّر تحميل الترجمة، استمرّ التشغيل بدونها",
+                                msgSubtitleFailed,
                                 android.widget.Toast.LENGTH_LONG
                             ).show()
                             return
@@ -1091,7 +1101,7 @@ fun ProfessionalPlayer(
                             forceMuxed = true
                             android.widget.Toast.makeText(
                                 context,
-                                "تعذّر تشغيل هذه الجودة، رجعنا للجودة الافتراضية",
+                                msgQualityFallback,
                                 android.widget.Toast.LENGTH_SHORT
                             ).show()
                             return
@@ -1101,7 +1111,7 @@ fun ProfessionalPlayer(
                         if (isDeadServer) {
                             isMidBuffering = false
                             viewModel.setPlaybackError(
-                                "الخادم رفض هذا العمل. جرّب خادماً آخر من قائمة الخوادم.",
+                                msgServerRefused,
                                 describePlaybackError(error, currentResolvedSummary.value)
                             )
                             return
@@ -1110,14 +1120,14 @@ fun ProfessionalPlayer(
                         // 5) محاولات الشبكة استُنفدت
                         if (isConnectionFailure || isServerFailure) {
                             isMidBuffering = false
-                            viewModel.setPlaybackError("فشل الاتصال بالخادم. يرجى التحقق من سرعة الإنترنت والمحاولة مرة أخرى.", describePlaybackError(error, currentResolvedSummary.value))
+                            viewModel.setPlaybackError(msgServerUnreachable, describePlaybackError(error, currentResolvedSummary.value))
                             return
                         }
 
                         val message = when (error.errorCode) {
-                            PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND -> "الملف غير موجود"
-                            PlaybackException.ERROR_CODE_DECODER_INIT_FAILED -> "جهازك لا يدعم تشغيل هذا الفيديو"
-                            else -> "حدث خطأ أثناء التشغيل"
+                            PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND -> msgFileNotFound
+                            PlaybackException.ERROR_CODE_DECODER_INIT_FAILED -> msgDecoderFailed
+                            else -> msgPlaybackError
                         }
                         viewModel.setPlaybackError(message, describePlaybackError(error, currentResolvedSummary.value))
                     }
@@ -1566,7 +1576,7 @@ fun ProfessionalPlayer(
                 shape = RoundedCornerShape(8.dp)
             ) {
                 Text(
-                    text = "×2 سرعة التشغيل",
+                    text = stringResource(R.string.player_speed_2x),
                     color = Color.White,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     fontSize = 14.sp,
@@ -1595,7 +1605,7 @@ fun ProfessionalPlayer(
                     )
                     Spacer(Modifier.height(14.dp))
                     Text(
-                        text = "إعادة التشغيل من البداية",
+                        text = stringResource(R.string.player_restart),
                         color = Color.White,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold
@@ -1622,23 +1632,23 @@ fun ProfessionalPlayer(
                         shape = RoundedCornerShape(24.dp),
                         contentPadding = PaddingValues(horizontal = 22.dp, vertical = 12.dp)
                     ) {
-                        Text("الحلقة التالية", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text(stringResource(R.string.player_next_episode), color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                         Spacer(Modifier.width(8.dp))
                         Icon(CupIcons.PlayArrow, contentDescription = null, tint = Color.Black, modifier = Modifier.size(20.dp))
                     }
 
                     Column(horizontalAlignment = Alignment.End) {
                         Text(
-                            text = "الحلقة التالية تبدأ بعد $secondsLeftToNextEp ثواني",
+                            text = stringResource(R.string.player_next_episode_in, secondsLeftToNextEp),
                             color = Color.White,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Spacer(Modifier.height(4.dp))
                         val actualSeason = if (nextEpisode.safeSeasonNumber > 0) nextEpisode.safeSeasonNumber else 1
-                        val nextEpLabel = nextEpisode.title.ifEmpty { "الحلقة ${nextEpisode.safeEpisodeNumber}" }
+                        val nextEpLabel = nextEpisode.title.ifEmpty { stringResource(R.string.player_episode_number, nextEpisode.safeEpisodeNumber) }
                         Text(
-                            text = "$nextEpLabel , الموسم $actualSeason",
+                            text = stringResource(R.string.player_episode_and_season, nextEpLabel, actualSeason),
                             color = Color.White.copy(0.85f),
                             fontSize = 14.sp
                         )
@@ -1696,7 +1706,7 @@ fun ProfessionalPlayer(
                     }
                 )
 
-                val nextEpisodeName = nextEpisode?.title?.ifEmpty { "الحلقة ${nextEpisode.safeEpisodeNumber}" } ?: ""
+                val nextEpisodeName = nextEpisode?.title?.ifEmpty { stringResource(R.string.player_episode_number, nextEpisode.safeEpisodeNumber) } ?: ""
 
                 PlayerBottomBar(
                     currentPosition = currentPosition,
@@ -1776,7 +1786,7 @@ fun ProfessionalPlayer(
                     )
                     Spacer(Modifier.width(10.dp))
                     Text(
-                        text = "فتح القفل",
+                        text = stringResource(R.string.player_unlock),
                         color = Color.White,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold
@@ -1799,7 +1809,7 @@ fun ProfessionalPlayer(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = state.categories.take(3).joinToString("، "),
+                    text = state.categories.take(3).joinToString(stringResource(R.string.player_list_separator)),
                     color = Color.White,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold
@@ -1818,7 +1828,7 @@ fun ProfessionalPlayer(
             TrackSelectionDialog(
                 player = exoPlayer,
                 trackType = C.TRACK_TYPE_VIDEO,
-                title = "جودة الفيديو",
+                title = stringResource(R.string.player_video_quality),
                 onDismiss = { showQualityDialog = false },
                 onQualitySelected = { selectedHeight ->
                     onProgressUpdate(currentPosition, duration, selectedHeight)
@@ -1839,19 +1849,19 @@ fun ProfessionalPlayer(
         }
 
         if (showAudioDialog) {
-            StaticTrackSelectionDialog(title = "الصوت", selectedOption = currentAudioText) { showAudioDialog = false }
+            StaticTrackSelectionDialog(title = stringResource(R.string.player_audio), selectedOption = currentAudioText) { showAudioDialog = false }
         }
 
         if (showSubtitleDialog) {
-            StaticTrackSelectionDialog(title = "الترجمة", selectedOption = currentSubtitleText) { showSubtitleDialog = false }
+            StaticTrackSelectionDialog(title = stringResource(R.string.player_subtitles), selectedOption = currentSubtitleText) { showSubtitleDialog = false }
         }
 
         if (showYouTubeQualityDialog) {
             PlayerChoiceDialog(
-                title = "الجودة",
+                title = stringResource(R.string.player_quality),
                 options = buildList {
                     // ما يُعرض هو ما يُشغَّل فعلاً: بعد الرجوع للمدمج لا نقول 1080p
-                    add("تلقائي" + (displayedQuality?.let { " (${it.label})" } ?: "") to (selectedQuality == 0))
+                    add(stringResource(R.string.player_auto) + (displayedQuality?.let { " (${it.label})" } ?: "") to (selectedQuality == 0))
                     youtubeOptions.forEach {
                         val ticked = if (selectedQuality == 0) false else it.height == displayedQuality?.height
                         add(it.label to ticked)
@@ -1869,9 +1879,9 @@ fun ProfessionalPlayer(
 
         if (showYouTubeCaptionDialog) {
             PlayerChoiceDialog(
-                title = "الترجمة",
+                title = stringResource(R.string.player_subtitles),
                 options = buildList {
-                    add("بلا ترجمة" to (selectedSubtitleTag == null))
+                    add(stringResource(R.string.player_no_subtitles) to (selectedSubtitleTag == null))
                     subtitleTracks.forEach { add(it.label to (selectedSubtitleTag == it.languageTag)) }
                 },
                 onSelect = { index ->
@@ -1907,7 +1917,7 @@ fun ProfessionalPlayer(
                 ) {
                     Surface(shape = RoundedCornerShape(16.dp), color = SettingsDialogBg) {
                         Text(
-                            "قائمة الحلقات غير متوفرة حالياً",
+                            stringResource(R.string.player_episodes_unavailable),
                             color = Color.White,
                             modifier = Modifier.padding(24.dp),
                             fontSize = 16.sp,
@@ -2168,14 +2178,14 @@ fun PlayerBottomBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                PlayerRowButton(CupIcons.Lock, "قفل", onLock)
-                PlayerRowButton(CupIcons.Settings, "الجودة", onQuality)
-                PlayerRowButton(CupIcons.VolumeUp, "الصوت", onAudio)
+                PlayerRowButton(CupIcons.Lock, stringResource(R.string.player_lock), onLock)
+                PlayerRowButton(CupIcons.Settings, stringResource(R.string.player_quality), onQuality)
+                PlayerRowButton(CupIcons.VolumeUp, stringResource(R.string.player_audio), onAudio)
                 if (hasCaptions) {
-                    PlayerRowButton(CupIcons.Subtitles, "الترجمة", onSubtitles)
+                    PlayerRowButton(CupIcons.Subtitles, stringResource(R.string.player_subtitles), onSubtitles)
                 }
                 if (hasEpisodes) {
-                    PlayerRowButton(CupIcons.Tv, "الحلقات", onEpisodes)
+                    PlayerRowButton(CupIcons.Tv, stringResource(R.string.player_episodes), onEpisodes)
                 }
                 if (hasNextEpisode) {
                     Row(
@@ -2188,7 +2198,7 @@ fun PlayerBottomBar(
                         Icon(CupIcons.SkipNext, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = "التالي: $nextEpisodeName",
+                            text = stringResource(R.string.player_next_up, nextEpisodeName),
                             color = Color.White,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium
@@ -2332,7 +2342,7 @@ fun ServerSelectionDialog(
                 Column(modifier = Modifier.padding(bottom = 20.dp).fillMaxWidth()) {
                     DialogHandleBar()
                     Text(
-                        text = "اختيار الجودة",
+                        text = stringResource(R.string.player_choose_quality),
                         color = Color.White,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
@@ -2354,7 +2364,7 @@ fun ServerSelectionDialog(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = server.name.ifEmpty { "تلقائي" },
+                                    text = server.name.ifEmpty { stringResource(R.string.player_auto) },
                                     color = if (isSelected) PlayerAccentBlue else Color.White,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                                     modifier = Modifier.weight(1f)
@@ -2545,7 +2555,7 @@ fun TrackSelectionDialog(
                         if (groups.isEmpty()) {
                             item {
                                 Text(
-                                    text = "غير متوفر",
+                                    text = stringResource(R.string.player_not_available),
                                     color = Color.White.copy(0.6f),
                                     modifier = Modifier.padding(20.dp)
                                 )
@@ -2619,7 +2629,7 @@ fun SeasonsAndEpisodesOverlay(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "الموسم",
+                        text = stringResource(R.string.player_season),
                         color = Color.White,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold
@@ -2658,7 +2668,7 @@ fun SeasonsAndEpisodesOverlay(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "الموسم $seasonNum",
+                                text = stringResource(R.string.player_season_number, seasonNum),
                                 color = if (isSelected) Color.Black else Color.White,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp
@@ -2670,7 +2680,7 @@ fun SeasonsAndEpisodesOverlay(
                 Spacer(Modifier.height(24.dp))
 
                 Text(
-                    text = "الحلقات",
+                    text = stringResource(R.string.player_episodes),
                     color = Color.White,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
@@ -2754,9 +2764,9 @@ fun SeasonsAndEpisodesOverlay(
                             Spacer(Modifier.height(10.dp))
 
                             val actualSeason = if (ep.safeSeasonNumber > 0) ep.safeSeasonNumber else 1
-                            val epLabel = ep.title.ifEmpty { "الحلقة ${ep.safeEpisodeNumber}" }
+                            val epLabel = ep.title.ifEmpty { stringResource(R.string.player_episode_number, ep.safeEpisodeNumber) }
                             Text(
-                                text = "$epLabel، الموسم $actualSeason",
+                                text = stringResource(R.string.player_episode_and_season, epLabel, actualSeason),
                                 color = Color.White,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold
