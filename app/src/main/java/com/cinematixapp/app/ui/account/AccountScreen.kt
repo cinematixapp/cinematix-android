@@ -76,6 +76,7 @@ import com.cinematixapp.app.utils.ultraGlassMorphism
 import com.cinematixapp.app.ui.home.components.ContinueWatchingCarousel
 import com.cinematixapp.app.ui.details.components.MoreInfoBottomSheet
 import com.cinematixapp.app.ui.components.CupIcons
+import com.cinematixapp.app.R
 
 @Composable
 fun AccountScreen(
