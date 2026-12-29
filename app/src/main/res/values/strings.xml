@@ -95,4 +95,7 @@
     <string name="catalog_failed_subtitle">تحقّق من اتصالك بالإنترنت ثم أعد المحاولة</string>
     <string name="badge_new">جديد</string>
     <string name="action_see_all">عرض الكل</string>
+    <string name="common_search">بحث</string>
+    <string name="mylist_search_hint">ابحث في قائمتك...</string>
+    <string name="mylist_view_mode">نمط العرض</string>
 </resources>

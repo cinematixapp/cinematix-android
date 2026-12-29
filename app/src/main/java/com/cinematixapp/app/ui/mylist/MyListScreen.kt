@@ -17,6 +17,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.res.stringResource
+import com.cinematixapp.app.R
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -220,7 +222,7 @@ fun MyListScreen(
                             ) {
                                 Icon(
                                     CupIcons.ArrowBack,
-                                    contentDescription = "عودة",
+                                    contentDescription = stringResource(R.string.common_back),
                                     tint = Color.White
                                 )
                             }
@@ -231,7 +233,7 @@ fun MyListScreen(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Text(
-                                        text = "قائمتي",
+                                        text = stringResource(R.string.nav_my_list),
                                         color = Color.White,
                                         fontSize = 22.sp, // تم تعديل المقاس ليتناسب بدون أي نزول لسطر ثاني
                                         fontWeight = FontWeight.ExtraBold,
@@ -264,7 +266,7 @@ fun MyListScreen(
                                 value = searchQuery,
                                 onValueChange = { viewModel.setSearchQuery(it) },
                                 placeholder = {
-                                    Text("ابحث في قائمتك...", color = Color.White.copy(0.4f), fontSize = 13.sp)
+                                    Text(stringResource(R.string.mylist_search_hint), color = Color.White.copy(0.4f), fontSize = 13.sp)
                                 },
                                 singleLine = true,
                                 modifier = Modifier
@@ -308,7 +310,7 @@ fun MyListScreen(
                                 ) {
                                     Icon(
                                         if (isSearchActive) CupIcons.Close else CupIcons.Search,
-                                        contentDescription = "بحث",
+                                        contentDescription = stringResource(R.string.common_search),
                                         tint = if (isSearchActive) Color.Black else Color.White,
                                         modifier = Modifier.size(18.dp)
                                     )
@@ -404,7 +406,7 @@ fun ViewModeIconButton(currentMode: ViewMode, onModeChanged: (ViewMode) -> Unit)
     ) {
         Icon(
             icon,
-            contentDescription = "نمط العرض",
+            contentDescription = stringResource(R.string.mylist_view_mode),
             tint = Color.White,
             modifier = Modifier.size(18.dp)
         )

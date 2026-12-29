@@ -93,4 +93,7 @@
     <string name="catalog_failed_subtitle">Check your internet connection and try again</string>
     <string name="badge_new">New</string>
     <string name="action_see_all">See all</string>
+    <string name="common_search">Search</string>
+    <string name="mylist_search_hint">Search your list…</string>
+    <string name="mylist_view_mode">View mode</string>
 </resources>
