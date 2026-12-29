@@ -31,4 +31,12 @@
     <string name="details_tab_more">More info</string>
     <string name="details_tab_similar">More like this</string>
     <string name="details_tab_related">Related</string>
+    <!-- Action row and the line under the synopsis -->
+    <string name="details_action_watch_now">Watch now</string>
+    <string name="details_action_continue">Continue watching</string>
+    <string name="details_action_soon">Coming soon</string>
+    <string name="details_action_my_list">My list</string>
+    <string name="details_action_comments">Comments</string>
+    <string name="details_action_share">Share</string>
+    <string name="details_cast_prefix">Starring: %1$s</string>
 </resources>

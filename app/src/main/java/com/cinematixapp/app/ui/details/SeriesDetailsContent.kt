@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.runtime.*
+import com.cinematixapp.app.R
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -26,6 +27,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
@@ -517,7 +519,7 @@ fun SeriesDetailsContent(
                     } else {
                         // Standard Button
                         CinematixPrimaryButton(
-                            text = if (effectiveIsSoon) "قريباً" else "شاهد الآن",
+                            text = if (effectiveIsSoon) stringResource(R.string.details_action_soon) else stringResource(R.string.details_action_watch_now),
                             icon = if (effectiveIsSoon) CupIcons.CalendarMonth else CupIcons.PlayArrow,
                             onClick = {
                                 if (effectiveIsSoon) {
@@ -617,7 +619,7 @@ fun SeriesDetailsContent(
                     if (content.cast.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(DetailsSpacing.DescriptionToCast))
                         Text(
-                            text = "النجوم: ${content.cast.take(3).joinToString("، ")}",
+                            text = stringResource(R.string.details_cast_prefix, content.cast.take(3).joinToString("، ")),
                             color = Color.Gray,
                             fontSize = 13.sp,
                             textAlign = TextAlign.Start,
@@ -649,7 +651,7 @@ fun SeriesDetailsContent(
                 ) {
                     MovieActionIcon(
                         icon = CupIcons.Reply,
-                        label = "مشاركة",
+                        label = stringResource(R.string.details_action_share),
                         onClick = {
                             val shareText = """
                                 🎬 شاهد الآن ${content.title} على Cinematix
@@ -668,7 +670,7 @@ fun SeriesDetailsContent(
 
                     MovieActionIcon(
                         icon = CupIcons.Comment,
-                        label = "التعليقات",
+                        label = stringResource(R.string.details_action_comments),
                         onClick = onCommentsClick
                     )
 

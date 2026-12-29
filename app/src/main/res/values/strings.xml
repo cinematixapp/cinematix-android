@@ -27,4 +27,12 @@
     <string name="details_tab_more">المزيد من المعلومات</string>
     <string name="details_tab_similar">أعمال مشابهة</string>
     <string name="details_tab_related">ذات صلة</string>
+    <!-- صف الإجراءات والنص المصاحب -->
+    <string name="details_action_watch_now">شاهد الآن</string>
+    <string name="details_action_continue">متابعة مشاهدة</string>
+    <string name="details_action_soon">قريباً</string>
+    <string name="details_action_my_list">قائمتي</string>
+    <string name="details_action_comments">التعليقات</string>
+    <string name="details_action_share">مشاركة</string>
+    <string name="details_cast_prefix">النجوم: %1$s</string>
 </resources>
