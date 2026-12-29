@@ -103,7 +103,27 @@ jobs:
       # errors a two-minute compile would have caught. This compiles the debug variant only,
       # in front of everything slow, so a type error fails fast.
       - name: Compile check (debug only, fails fast)
-        run: ./gradlew :app:compileDebugKotlin --no-daemon --stacktrace
+        run: |
+          set -o pipefail
+          ./gradlew :app:compileDebugKotlin --no-daemon --stacktrace 2>&1 | tee "$RUNNER_TEMP/compile.log"
+
+      # A Kotlin error used to be readable only by scrolling a virtualised log page, which is
+      # how four failures in a row were diagnosed by guesswork. The first twenty error lines go
+      # into the run summary, where they can be read in one call.
+      - name: Put compile errors where they can be read
+        if: failure()
+        run: |
+          log="$RUNNER_TEMP/compile.log"
+          if [ -f "$log" ]; then
+            {
+              echo "### Kotlin errors"
+              echo '```'
+              grep -E "^e: " "$log" | head -20 || echo "no e: lines"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "no compile log was written" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Build debug APK
         if: inputs.build_debug

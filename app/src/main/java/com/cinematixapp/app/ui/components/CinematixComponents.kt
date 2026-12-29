@@ -648,6 +648,7 @@ val CinematixTopDestinations = listOf(
  * إلى نفس الـroute، وcurrentRoute هو ما يحدد المختار في الاثنين. لا حالة
  * ثانية للتنقل، فلا يمكن للشريطين أن يقولا شيئين مختلفين.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CinematixNavigationRail(
     currentRoute: String,
