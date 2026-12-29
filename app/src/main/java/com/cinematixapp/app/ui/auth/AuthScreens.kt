@@ -20,6 +20,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.res.stringResource
+import com.cinematixapp.app.R
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -71,14 +73,14 @@ fun LoginScreen(
                 Spacer(modifier = Modifier.height(28.dp))
 
                 Text(
-                    text = "أهلاً بعودتك",
+                    text = stringResource(R.string.auth_welcome_back),
                     color = Color.White,
                     fontSize = 24.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "سجّل الدخول لتكمل من حيث توقفت",
+                    text = stringResource(R.string.auth_login_subtitle),
                     color = Color.White.copy(alpha = 0.6f),
                     fontSize = 14.sp,
                     textAlign = TextAlign.Center
@@ -90,7 +92,7 @@ fun LoginScreen(
                     AuthField(
                         value = email,
                         onValueChange = { email = it.trim() },
-                        placeholder = "البريد الإلكتروني",
+                        placeholder = stringResource(R.string.auth_email),
                         keyboardType = KeyboardType.Email,
                         imeAction = ImeAction.Next
                     )
@@ -100,7 +102,7 @@ fun LoginScreen(
                     AuthField(
                         value = password,
                         onValueChange = { password = it },
-                        placeholder = "كلمة المرور",
+                        placeholder = stringResource(R.string.auth_password),
                         keyboardType = KeyboardType.Password,
                         imeAction = ImeAction.Done,
                         isPassword = true
@@ -110,7 +112,7 @@ fun LoginScreen(
                     // الانتقال يقرأ أن كلمته لم تتغيّر، فيجرّب القديمة بدل أن
                     // يظنّ أن حسابه انتهى. يُعرض دائماً، لا مرة واحدة
                     Text(
-                        text = "الباسورد بتاعك زي ما هو، نفس اللي كنت بتدخل بيه",
+                        text = stringResource(R.string.auth_password_old_hint),
                         color = Color.White.copy(alpha = 0.6f),
                         fontSize = 12.sp,
                         modifier = Modifier
@@ -122,7 +124,7 @@ fun LoginScreen(
 
                     Row(modifier = Modifier.fillMaxWidth()) {
                         AuthInlineAction(
-                            text = "نسيت كلمة المرور؟",
+                            text = stringResource(R.string.auth_forgot),
                             onClick = { viewModel.sendPasswordReset(email) }
                         )
                     }
@@ -145,7 +147,7 @@ fun LoginScreen(
                     Spacer(modifier = Modifier.height(8.dp))
 
                     AuthPrimaryButton(
-                        text = "تسجيل الدخول",
+                        text = stringResource(R.string.auth_login_button),
                         loading = authState is AuthState.Loading,
                         enabled = authState !is AuthState.Loading &&
                             email.isNotBlank() && password.isNotEmpty(),
@@ -164,11 +166,11 @@ fun LoginScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "ليس لديك حساب؟",
+                        text = stringResource(R.string.auth_no_account),
                         color = Color.White.copy(alpha = 0.55f),
                         fontSize = 14.sp
                     )
-                    AuthInlineAction(text = "أنشئ واحداً", onClick = onNavigateToSignup)
+                    AuthInlineAction(text = stringResource(R.string.auth_create_one), onClick = onNavigateToSignup)
                 }
 
                 Spacer(modifier = Modifier.height(24.dp))
@@ -226,14 +228,14 @@ fun SignupScreen(
                 Spacer(modifier = Modifier.height(20.dp))
 
                 Text(
-                    text = "أنشئ حسابك",
+                    text = stringResource(R.string.auth_signup_title),
                     color = Color.White,
                     fontSize = 24.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "خطوة واحدة، ثم نجهّز ملفك",
+                    text = stringResource(R.string.auth_signup_subtitle),
                     color = Color.White.copy(alpha = 0.6f),
                     fontSize = 14.sp,
                     textAlign = TextAlign.Center
@@ -251,7 +253,7 @@ fun SignupScreen(
                         AuthField(
                             value = firstName,
                             onValueChange = { firstName = it; localError = null },
-                            placeholder = "الاسم الأول",
+                            placeholder = stringResource(R.string.auth_first_name),
                             imeAction = ImeAction.Next,
                             followScript = true,
                             modifier = Modifier.weight(1f)
@@ -259,7 +261,7 @@ fun SignupScreen(
                         AuthField(
                             value = lastName,
                             onValueChange = { lastName = it; localError = null },
-                            placeholder = "اسم العائلة",
+                            placeholder = stringResource(R.string.auth_last_name),
                             imeAction = ImeAction.Next,
                             followScript = true,
                             modifier = Modifier.weight(1f)
@@ -271,7 +273,7 @@ fun SignupScreen(
                     AuthField(
                         value = email,
                         onValueChange = { email = it.trim(); localError = null },
-                        placeholder = "البريد الإلكتروني",
+                        placeholder = stringResource(R.string.auth_email),
                         keyboardType = KeyboardType.Email,
                         imeAction = ImeAction.Next
                     )
@@ -281,7 +283,7 @@ fun SignupScreen(
                     AuthField(
                         value = password,
                         onValueChange = { password = it; localError = null },
-                        placeholder = "كلمة المرور",
+                        placeholder = stringResource(R.string.auth_password),
                         keyboardType = KeyboardType.Password,
                         imeAction = ImeAction.Next,
                         isPassword = true
@@ -291,7 +293,7 @@ fun SignupScreen(
 
                     ChecklistRow(
                         checked = lengthOk,
-                        text = "$MIN_PASSWORD أحرف على الأقل"
+                        text = stringResource(R.string.auth_password_min, MIN_PASSWORD)
                     )
 
                     Spacer(modifier = Modifier.height(12.dp))
@@ -299,7 +301,7 @@ fun SignupScreen(
                     AuthField(
                         value = confirm,
                         onValueChange = { confirm = it; localError = null },
-                        placeholder = "تأكيد كلمة المرور",
+                        placeholder = stringResource(R.string.auth_confirm_password),
                         keyboardType = KeyboardType.Password,
                         imeAction = ImeAction.Done,
                         isPassword = true
@@ -309,7 +311,7 @@ fun SignupScreen(
 
                     ChecklistRow(
                         checked = confirmOk,
-                        text = "تأكيد كلمة المرور مطابق"
+                        text = stringResource(R.string.auth_confirm_match)
                     )
 
                     Spacer(modifier = Modifier.height(12.dp))
@@ -321,18 +323,24 @@ fun SignupScreen(
 
                     Spacer(modifier = Modifier.height(8.dp))
 
+                    // رسائل التحقق تُحسب قبل onClick: اللامبدا ليست @Composable
+                    val errFirstName = stringResource(R.string.auth_err_first_name)
+                    val errFirstNameShort = stringResource(R.string.auth_err_first_name_short)
+                    val errEmail = stringResource(R.string.auth_err_email)
+                    val errPasswordShort = stringResource(R.string.auth_err_password_short)
+                    val errConfirm = stringResource(R.string.auth_err_confirm)
                     AuthPrimaryButton(
-                        text = "إنشاء الحساب",
+                        text = stringResource(R.string.auth_signup_button),
                         loading = authState is AuthState.Loading,
                         enabled = canSubmit && authState !is AuthState.Loading,
                         onClick = {
                             localError = null
                             when {
-                                firstName.isBlank() -> localError = "اكتب اسمك الأول"
-                                !firstNameOk -> localError = "الاسم الأول يجب أن يكون حرفين على الأقل"
-                                !email.contains("@") -> localError = "بريد إلكتروني غير صالح"
-                                !lengthOk -> localError = "كلمة المرور قصيرة جداً"
-                                !confirmOk -> localError = "تأكيد كلمة المرور غير مطابق"
+                                firstName.isBlank() -> localError = errFirstName
+                                !firstNameOk -> localError = errFirstNameShort
+                                !email.contains("@") -> localError = errEmail
+                                !lengthOk -> localError = errPasswordShort
+                                !confirmOk -> localError = errConfirm
                                 else -> viewModel.signupUser(
                                     context = context,
                                     firstName = firstName,
@@ -353,11 +361,11 @@ fun SignupScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "لديك حساب؟",
+                        text = stringResource(R.string.auth_have_account),
                         color = Color.White.copy(alpha = 0.55f),
                         fontSize = 14.sp
                     )
-                    AuthInlineAction(text = "سجّل الدخول", onClick = onNavigateToLogin)
+                    AuthInlineAction(text = stringResource(R.string.auth_login_button), onClick = onNavigateToLogin)
                 }
 
                 Spacer(modifier = Modifier.height(24.dp))
@@ -378,7 +386,7 @@ private fun AuthTopBar(onBack: () -> Unit) {
         IconButton(onClick = onBack) {
             Icon(
                 imageVector = CupIcons.ArrowBack,
-                contentDescription = "رجوع",
+                contentDescription = stringResource(R.string.common_back),
                 tint = Color.White
             )
         }
@@ -406,7 +414,7 @@ private fun StepIndicator(step: Int, total: Int) {
         }
         Spacer(modifier = Modifier.size(8.dp))
         Text(
-            text = "$step من $total",
+            text = stringResource(R.string.auth_step_of, step, total),
             color = Color.White.copy(alpha = 0.55f),
             fontSize = 12.sp
         )

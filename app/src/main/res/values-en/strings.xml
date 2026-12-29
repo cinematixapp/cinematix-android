@@ -103,4 +103,29 @@
     <string name="search_history">Recent searches</string>
     <string name="search_clear_all">Clear all</string>
     <string name="search_field_hint">Search series, films and programmes</string>
+    <!-- Sign-in and sign-up -->
+    <string name="auth_welcome_back">Welcome back</string>
+    <string name="auth_login_subtitle">Sign in to pick up where you left off</string>
+    <string name="auth_email">Email</string>
+    <string name="auth_password">Password</string>
+    <string name="auth_password_old_hint">Your password is unchanged, the same one you have been using</string>
+    <string name="auth_forgot">Forgot your password?</string>
+    <string name="auth_login_button">Sign in</string>
+    <string name="auth_no_account">No account yet?</string>
+    <string name="auth_create_one">Create one</string>
+    <string name="auth_signup_title">Create your account</string>
+    <string name="auth_signup_subtitle">One step, then we set up your profile</string>
+    <string name="auth_first_name">First name</string>
+    <string name="auth_last_name">Last name</string>
+    <string name="auth_password_min">At least %1$d characters</string>
+    <string name="auth_confirm_password">Confirm password</string>
+    <string name="auth_confirm_match">Passwords match</string>
+    <string name="auth_signup_button">Create account</string>
+    <string name="auth_err_first_name">Enter your first name</string>
+    <string name="auth_err_first_name_short">Your first name needs at least two letters</string>
+    <string name="auth_err_email">That email is not valid</string>
+    <string name="auth_err_password_short">That password is too short</string>
+    <string name="auth_err_confirm">The passwords do not match</string>
+    <string name="auth_have_account">Already have an account?</string>
+    <string name="auth_step_of">%1$d of %2$d</string>
 </resources>
