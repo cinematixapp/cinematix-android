@@ -19,4 +19,12 @@
     <string name="downloads_channel_name">التنزيلات</string>
     <string name="downloads_channel_description">تقدّم تنزيل الأفلام والحلقات</string>
 
+    <!-- تبويبات صفحة التفاصيل: النص في مكان واحد لكل لغة، والهوية تبقى عربية -->
+    <string name="details_tab_episodes">الحلقات</string>
+    <string name="details_tab_watch">المشاهدة</string>
+    <string name="details_tab_trailers">إعلانات ترويجية</string>
+    <string name="details_tab_details">التفاصيل</string>
+    <string name="details_tab_more">المزيد من المعلومات</string>
+    <string name="details_tab_similar">أعمال مشابهة</string>
+    <string name="details_tab_related">ذات صلة</string>
 </resources>

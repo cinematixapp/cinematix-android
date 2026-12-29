@@ -744,7 +744,7 @@ fun SeriesDetailsContent(
                                 onClick = { onTabSelect(tab) },
                                 text = {
                                     Text(
-                                        text = tab,
+                                        text = detailsTabText(tab),
                                         fontSize = 14.sp,
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                                         color = if (isSelected) Color.White else Color.Gray

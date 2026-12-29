@@ -23,4 +23,12 @@
     <string name="downloads_channel_name">Downloads</string>
     <string name="downloads_channel_description">Download progress for films and episodes</string>
 
+    <!-- Details tabs: one place per language; the identity stays Arabic -->
+    <string name="details_tab_episodes">Episodes</string>
+    <string name="details_tab_watch">Watch</string>
+    <string name="details_tab_trailers">Trailers</string>
+    <string name="details_tab_details">Details</string>
+    <string name="details_tab_more">More info</string>
+    <string name="details_tab_similar">More like this</string>
+    <string name="details_tab_related">Related</string>
 </resources>
