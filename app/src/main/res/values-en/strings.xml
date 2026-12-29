@@ -69,4 +69,9 @@
     <string name="comments_title">Comments</string>
     <string name="comments_add_hint">Add a comment…</string>
     <string name="comments_empty">No comments yet</string>
+    <string name="settings_title">Settings</string>
+    <string name="settings_dynamic_desc">The details page takes its colours from the artwork on screen. The system applies a default and you can adjust it, and your choice is remembered.</string>
+    <string name="settings_cache_cleared">Cache cleared</string>
+    <string name="settings_cache_failed">Could not clear the cache</string>
+    <string name="common_back">Back</string>
 </resources>

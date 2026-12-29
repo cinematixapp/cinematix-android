@@ -196,7 +196,7 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.height(16.dp))
 
                     Text(
-                        text = "الإعدادات",
+                        text = stringResource(R.string.settings_title),
                         color = Color.White,
                         fontSize = 20.sp, // تكبير الخط قليلاً ليتناسب مع العناوين
                         fontWeight = FontWeight.Bold,
@@ -209,7 +209,7 @@ fun SettingsScreen(
                         SettingsToggleItem(
                             icon = CupIcons.Palette,
                             title = stringResource(R.string.settings_dynamic_colors),
-                            description = "تتكيّف ألوان صفحة التفاصيل لتتطابق مع العمل الفني المعروض. يُطبق النظام إعداداً افتراضياً، ويمكنك تعديله يدوياً ليتم حفظ اختيارك كإعداد مفضل.",
+                            description = stringResource(R.string.settings_dynamic_desc),
                             checked = isDynamicEnabled,
                             onCheckedChange = { viewModel.toggleDynamicColors(it) }
                         )
@@ -280,9 +280,9 @@ fun SettingsScreen(
                                 scope.launch {
                                     val success = viewModel.clearAppCache(context)
                                     if (success) {
-                                        Toast.makeText(context, "تم مسح ذاكرة التخزين المؤقت بنجاح", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, stringResource(R.string.settings_cache_cleared), Toast.LENGTH_SHORT).show()
                                     } else {
-                                        Toast.makeText(context, "فشل مسح ذاكرة التخزين المؤقت", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, stringResource(R.string.settings_cache_failed), Toast.LENGTH_SHORT).show()
                                     }
                                 }
                             }
@@ -330,7 +330,7 @@ fun SettingsTopBar(onBack: () -> Unit) {
         ) {
             Icon(
                 imageVector = CupIcons.ArrowBack,
-                contentDescription = "رجوع",
+                contentDescription = stringResource(R.string.common_back),
                 tint = Color.White,
                 modifier = Modifier.size(28.dp)
             )
