@@ -675,7 +675,10 @@ fun CommentItem(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        val arabicDate = formatSmartArabicDate(comment.safeTimestamp)
+                        val arabicDate = formatSmartTimestamp(
+                            androidx.compose.ui.platform.LocalContext.current,
+                            comment.safeTimestamp
+                        )
 
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -1075,22 +1078,22 @@ fun ReportBottomSheet(
     }
 }
 
-fun formatSmartArabicDate(timestamp: Long): String {
-    // صفر يعني «لا نعرف»: صفّ لم يُقرأ زمنه. تمريره إلى التقويم يعرض
-    // «1 يناير 1970» على جهاز في القاهرة، وهو تاريخ لم يكتبه أحد.
+/**
+ * التاريخ النسبي بلغة التطبيق: صيغ الجمع من الموارد (العربية فيها مثنى وفئات
+ * few/many، والإنجليزية one/other)، والتقويم بلغة الجهاز لا بالعربية دائماً.
+ * صفر يعني «لا نعرف»، ويبقى نصاً فارغاً بدل «1 يناير 1970».
+ */
+fun formatSmartTimestamp(context: android.content.Context, timestamp: Long): String {
     if (timestamp <= 0L) return ""
     return try {
         val now = System.currentTimeMillis()
-        val diffInMillis = now - timestamp
-        val diffInMinutes = diffInMillis / (1000 * 60)
-        val diffInHours = diffInMillis / (1000 * 60 * 60)
+        val diffInMinutes = ((now - timestamp) / (1000 * 60)).toInt()
+        val diffInHours = diffInMinutes / 60
 
         val calendarNow = Calendar.getInstance().apply { timeInMillis = now }
         val calendarComment = Calendar.getInstance().apply { timeInMillis = timestamp }
-
         val isToday = calendarNow.get(Calendar.YEAR) == calendarComment.get(Calendar.YEAR) &&
                 calendarNow.get(Calendar.DAY_OF_YEAR) == calendarComment.get(Calendar.DAY_OF_YEAR)
-
         val calendarYesterday = Calendar.getInstance().apply {
             timeInMillis = now
             add(Calendar.DAY_OF_YEAR, -1)
@@ -1098,30 +1101,23 @@ fun formatSmartArabicDate(timestamp: Long): String {
         val isYesterday = calendarYesterday.get(Calendar.YEAR) == calendarComment.get(Calendar.YEAR) &&
                 calendarYesterday.get(Calendar.DAY_OF_YEAR) == calendarComment.get(Calendar.DAY_OF_YEAR)
 
+        val locale = context.resources.configuration.locales.get(0)
+        val res = context.resources
         when {
-            diffInMinutes < 1 -> "الآن"
-            diffInMinutes == 1L -> "منذ دقيقة"
-            diffInMinutes == 2L -> "منذ دقيقتين"
-            diffInMinutes in 3..10 -> "منذ $diffInMinutes دقائق"
-            diffInMinutes < 60 -> "منذ $diffInMinutes دقيقة"
-            diffInHours == 1L -> "منذ ساعة"
-            diffInHours == 2L -> "منذ ساعتين"
-            diffInHours in 3..10 -> "منذ $diffInHours ساعات"
-            diffInHours < 12 -> "منذ $diffInHours ساعة"
-            isToday -> {
-                val timeFormat = SimpleDateFormat("h:mm a", Locale("ar")).format(Date(timestamp))
-                    .replace("ص", "ص")
-                    .replace("م", "م")
-                "اليوم $timeFormat"
-            }
-            isYesterday -> {
-                val timeFormat = SimpleDateFormat("h:mm a", Locale("ar")).format(Date(timestamp))
-                "أمس $timeFormat"
-            }
-            else -> {
-                val dateFormat = SimpleDateFormat("dd MMMM yyyy", Locale("ar"))
-                dateFormat.format(Date(timestamp))
-            }
+            diffInMinutes < 1 -> res.getString(R.string.comments_now)
+            diffInMinutes < 60 ->
+                res.getQuantityString(R.plurals.comments_minutes_ago, diffInMinutes, diffInMinutes)
+            diffInHours < 12 ->
+                res.getQuantityString(R.plurals.comments_hours_ago, diffInHours, diffInHours)
+            isToday -> res.getString(
+                R.string.comments_today_at,
+                SimpleDateFormat("h:mm a", locale).format(Date(timestamp))
+            )
+            isYesterday -> res.getString(
+                R.string.comments_yesterday_at,
+                SimpleDateFormat("h:mm a", locale).format(Date(timestamp))
+            )
+            else -> SimpleDateFormat("dd MMMM yyyy", locale).format(Date(timestamp))
         }
     } catch (e: Exception) {
         ""

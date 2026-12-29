@@ -46,4 +46,22 @@
     <string name="settings_language_section">اللغة</string>
     <string name="settings_language_title">لغة التطبيق</string>
     <string name="settings_language_cancel">إلغاء</string>
+    <!-- التواريخ النسبية: صيغ الجمع العربية تختلف عن الإنجليزية، فلكل لغة plurals -->
+    <plurals name="comments_minutes_ago">
+        <item quantity="one">منذ دقيقة</item>
+        <item quantity="two">منذ دقيقتين</item>
+        <item quantity="few">منذ %1$d دقائق</item>
+        <item quantity="many">منذ %1$d دقيقة</item>
+        <item quantity="other">منذ %1$d دقيقة</item>
+    </plurals>
+    <plurals name="comments_hours_ago">
+        <item quantity="one">منذ ساعة</item>
+        <item quantity="two">منذ ساعتين</item>
+        <item quantity="few">منذ %1$d ساعات</item>
+        <item quantity="many">منذ %1$d ساعة</item>
+        <item quantity="other">منذ %1$d ساعة</item>
+    </plurals>
+    <string name="comments_now">الآن</string>
+    <string name="comments_today_at">اليوم %1$s</string>
+    <string name="comments_yesterday_at">أمس %1$s</string>
 </resources>
