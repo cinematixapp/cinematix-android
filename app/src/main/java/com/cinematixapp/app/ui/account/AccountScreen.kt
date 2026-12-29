@@ -20,6 +20,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -125,20 +126,20 @@ fun AccountScreen(
             containerColor = androidx.compose.ui.graphics.Color(0xFF1E2432),
             title = {
                 Text(
-                    text = "لم تُغلق الجلسة",
+                    text = stringResource(R.string.account_signout_failed_title),
                     color = androidx.compose.ui.graphics.Color.White,
                     fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
                 )
             },
             text = {
                 Text(
-                    text = "مش قادر أقفل الجلسة على الجهاز ده. جرّب تاني، ومتسيبش التليفون لحد غيرك قبل ما يقفل.",
+                    text = stringResource(R.string.account_signout_failed_body),
                     color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.85f)
                 )
             },
             confirmButton = {
                 TextButton(onClick = { authViewModel.logoutUser(context) }) {
-                    Text("حاول مرة أخرى")
+                    Text(stringResource(R.string.account_try_again))
                 }
             }
         )
@@ -346,7 +347,7 @@ fun AccountScreen(
                     ) {
                         Icon(
                             imageVector = if (badgeVerified) CupIcons.Check else CupIcons.Edit,
-                            contentDescription = if (badgeVerified) "البريد مؤكَّد" else "تعديل الصورة",
+                            contentDescription = if (badgeVerified) stringResource(R.string.account_email_verified_cd) else stringResource(R.string.account_edit_picture_cd),
                             tint = if (badgeVerified) Color.Black else Color.White,
                             modifier = Modifier.size(16.dp)
                         )
@@ -366,7 +367,7 @@ fun AccountScreen(
                         .padding(horizontal = 10.dp, vertical = 6.dp)
                 ) {
                     Text(
-                        text = userName ?: "مستخدم",
+                        text = userName ?: stringResource(R.string.account_default_user_name),
                         color = Color.White,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold
@@ -374,7 +375,7 @@ fun AccountScreen(
                     Spacer(modifier = Modifier.width(4.dp))
                     Icon(
                         CupIcons.KeyboardArrowDown,
-                        contentDescription = "تبديل الملف",
+                        contentDescription = stringResource(R.string.account_switch_profile),
                         tint = Color.White,
                         modifier = Modifier.size(20.dp)
                     )
@@ -438,6 +439,8 @@ fun AccountScreen(
                         val encodedType = android.net.Uri.encode(sheetContent.type)
                         onNavigate("details_screen/${sheetContent.safeId}?contentType=$encodedType")
                     },
+                    // داخل لامبدا: النص يُقرأ هنا ويُستخدم هناك
+                    val cannotOpenLink = stringResource(R.string.account_cannot_open_link)
                     onTrailerClick = { trailerUrl ->
                         showMoreInfoSheet = false
                         val directVideoExtensions = listOf(".mp4", ".m3u8", ".mkv")
@@ -452,7 +455,7 @@ fun AccountScreen(
                                 val intent = Intent(Intent.ACTION_VIEW, Uri.parse(trailerUrl))
                                 context.startActivity(intent)
                             } catch (e: Exception) {
-                                android.widget.Toast.makeText(context, "لا يمكن فتح الرابط حالياً", android.widget.Toast.LENGTH_SHORT).show()
+                                android.widget.Toast.makeText(context, cannotOpenLink, android.widget.Toast.LENGTH_SHORT).show()
                             }
                         }
                     },
@@ -528,7 +531,7 @@ fun ProfileSetupFlow(
                 }
 
                 Text(
-                    text = "إعداد الحساب (${currentStep}/3)",
+                    text = stringResource(R.string.account_setup_step, currentStep),
                     color = Color.White.copy(alpha = 0.7f),
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium
@@ -576,7 +579,7 @@ fun ProfileSetupFlow(
             }
 
             CinematixPrimaryButton(
-                text = if (currentStep == 3) "ابدأ المشاهدة" else "متابعة",
+                text = if (currentStep == 3) stringResource(R.string.account_start_watching) else stringResource(R.string.profile_continue),
                 onClick = {
                     if (isButtonEnabled) {
                         if (currentStep == 3) {
@@ -603,7 +606,7 @@ fun Step1Profile(viewModel: ProfileSetupViewModel) {
 
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
-            text = "أنشئ ملفك الشخصي",
+            text = stringResource(R.string.account_create_your_profile),
             color = Color.White,
             fontSize = 26.sp,
             fontWeight = FontWeight.ExtraBold,
@@ -613,7 +616,7 @@ fun Step1Profile(viewModel: ProfileSetupViewModel) {
         Spacer(modifier = Modifier.height(8.dp))
 
         Text(
-            text = "اختر اسماً وصورة تعبر عنك",
+            text = stringResource(R.string.account_pick_name_and_picture),
             color = Color.White.copy(alpha = 0.6f),
             fontSize = 15.sp,
             textAlign = TextAlign.Center
@@ -662,7 +665,7 @@ fun Step1Profile(viewModel: ProfileSetupViewModel) {
         Spacer(modifier = Modifier.height(12.dp))
 
         TextButton(onClick = { showAvatarSheet = true }) {
-            Text("تغيير صورة الملف الشخصي", color = CinematixCyan, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.profile_change_avatar), color = CinematixCyan, fontWeight = FontWeight.Bold)
         }
 
         Spacer(modifier = Modifier.height(32.dp))
@@ -672,7 +675,7 @@ fun Step1Profile(viewModel: ProfileSetupViewModel) {
             value = name,
             onValueChange = { if (it.length <= 15) viewModel.nameInput.value = it },
             modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("أدخل اسمك هنا...", color = Color.Gray) },
+            placeholder = { Text(stringResource(R.string.account_name_hint), color = Color.Gray) },
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = CinematixCyan,
                 unfocusedBorderColor = Color.White.copy(alpha = 0.2f),
@@ -712,7 +715,7 @@ fun Step2Demographics(viewModel: ProfileSetupViewModel) {
 
     Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
         Text(
-            text = "متحمسون للتعرف عليك أكثر",
+            text = stringResource(R.string.demographics_title),
             color = Color.White,
             fontSize = 24.sp,
             fontWeight = FontWeight.ExtraBold,
@@ -723,7 +726,7 @@ fun Step2Demographics(viewModel: ProfileSetupViewModel) {
         Spacer(modifier = Modifier.height(8.dp))
 
         Text(
-            text = "ساعدنا في تحسين تجربتك واقتراح محتوى مناسب",
+            text = stringResource(R.string.account_demographics_subtitle),
             color = Color.White.copy(alpha = 0.6f),
             fontSize = 15.sp,
             textAlign = TextAlign.Center,
@@ -733,7 +736,7 @@ fun Step2Demographics(viewModel: ProfileSetupViewModel) {
         Spacer(modifier = Modifier.height(40.dp))
 
         // Gender
-        DemographicSection(title = "الجنس") {
+        DemographicSection(title = stringResource(R.string.demographics_gender)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("ذكر", "أنثى", "أفضل عدم القول").forEach { option ->
                     ChoiceChip(
@@ -748,7 +751,7 @@ fun Step2Demographics(viewModel: ProfileSetupViewModel) {
         Spacer(modifier = Modifier.height(32.dp))
 
         // Age
-        DemographicSection(title = "الفئة العمرية") {
+        DemographicSection(title = stringResource(R.string.demographics_age)) {
             androidx.compose.foundation.layout.FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -766,15 +769,15 @@ fun Step2Demographics(viewModel: ProfileSetupViewModel) {
         Spacer(modifier = Modifier.height(32.dp))
 
         // Kids
-        DemographicSection(title = "هل لديك أطفال؟") {
+        DemographicSection(title = stringResource(R.string.account_children_q)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ChoiceChip(
-                    text = "نعم",
+                    text = stringResource(R.string.common_yes),
                     isSelected = hasChildren == true,
                     onClick = { viewModel.hasChildren.value = true }
                 )
                 ChoiceChip(
-                    text = "لا",
+                    text = stringResource(R.string.common_no),
                     isSelected = hasChildren == false,
                     onClick = { viewModel.hasChildren.value = false }
                 )
@@ -798,7 +801,7 @@ fun Step3Categories(viewModel: ProfileSetupViewModel) {
 
     Column {
         Text(
-            text = "اختر فئاتك المفضلة",
+            text = stringResource(R.string.account_pick_favourite_categories),
             color = Color.White,
             fontSize = 24.sp,
             fontWeight = FontWeight.ExtraBold,
@@ -809,7 +812,7 @@ fun Step3Categories(viewModel: ProfileSetupViewModel) {
         Spacer(modifier = Modifier.height(8.dp))
 
         Text(
-            text = "اختر حتى 5 فئات تفضلها",
+            text = stringResource(R.string.account_pick_up_to_5),
             color = Color.White.copy(alpha = 0.6f),
             fontSize = 15.sp,
             textAlign = TextAlign.Center,
@@ -861,7 +864,7 @@ fun AvatarSelectionSheet(
                 .verticalScroll(rememberScrollState())
         ) {
             Text(
-                "اختر صورتك الرمزية",
+                stringResource(R.string.account_pick_avatar),
                 color = Color.White,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
@@ -871,7 +874,7 @@ fun AvatarSelectionSheet(
             Spacer(modifier = Modifier.height(24.dp))
             
             Text(
-                "ذكور",
+                stringResource(R.string.account_male_avatars),
                 color = Color.White.copy(alpha = 0.7f),
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Medium,
@@ -891,7 +894,7 @@ fun AvatarSelectionSheet(
             Spacer(modifier = Modifier.height(32.dp))
 
             Text(
-                "إناث",
+                stringResource(R.string.account_female_avatars),
                 color = Color.White.copy(alpha = 0.7f),
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Medium,
@@ -1111,13 +1114,13 @@ fun ProfileTabContent(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(text = "قائمتي", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text(text = stringResource(R.string.account_my_list), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.width(4.dp))
                 Icon(CupIcons.KeyboardArrowLeft, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
             }
 
             Text(
-                text = "عرض الكل",
+                text = stringResource(R.string.action_see_all),
                 color = CinematixCyan,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
@@ -1135,13 +1138,13 @@ fun ProfileTabContent(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "قائمتك محفوظة على هذا الجهاز فقط — تعذّر الوصول إلى حسابك.",
+                    text = stringResource(R.string.account_list_local_only),
                     color = CinematixYellow,
                     fontSize = 12.sp,
                     modifier = Modifier.weight(1f)
                 )
                 Text(
-                    text = "إعادة المحاولة",
+                    text = stringResource(R.string.common_retry),
                     color = CinematixCyan,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
@@ -1153,7 +1156,7 @@ fun ProfileTabContent(
         if (myList.isEmpty()) {
             EmptyGlassState(
                 icon = CupIcons.BookmarkBorder,
-                message = "قائمتك فارغة. أضف مسلسلاتك وأفلامك المفضلة للرجوع إليها لاحقاً.",
+                message = stringResource(R.string.account_list_empty),
                 modifier = Modifier.padding(horizontal = 16.dp),
                 height = 190.dp
             )
@@ -1225,7 +1228,7 @@ fun AccountSettingsContent(
         // الصفوف الثلاثة داخل مجموعة زجاجية واحدة بدل أسطح مسطّحة منفصلة:
         // من المسجَّل الآن، وأي ملف نشط، وحالة تأكيد البريد. كل صف يفعل ما
         // كان يفعله بالضبط، وتغيّر مكانه وشكله فقط
-        SettingsGroup(title = "حسابك") {
+        SettingsGroup(title = stringResource(R.string.account_group_account)) {
             // الهوية أولاً: من المسجَّل الآن. الخروج ليس هنا بعد اليوم
             AccountSessionRow(
                 email = email,
@@ -1247,28 +1250,28 @@ fun AccountSettingsContent(
 
         Spacer(modifier = Modifier.height(20.dp))
         // ما يغيّره المستخدم فعلاً، بعد الهوية
-        SettingsGroup(title = "الإعدادات") {
-            SettingItemRow(icon = CupIcons.Person, title = "معلومات الحساب") { onNavigate("account_management") }
+        SettingsGroup(title = stringResource(R.string.account_group_settings)) {
+            SettingItemRow(icon = CupIcons.Person, title = stringResource(R.string.account_info)) { onNavigate("account_management") }
             HorizontalDivider(color = ShahidDividerColor, thickness = 0.5.dp, modifier = Modifier.padding(start = 56.dp))
-            SettingItemRow(icon = CupIcons.Settings, title = "الإعدادات") { onNavigate("settings") }
+            SettingItemRow(icon = CupIcons.Settings, title = stringResource(R.string.account_group_settings)) { onNavigate("settings") }
             HorizontalDivider(color = ShahidDividerColor, thickness = 0.5.dp, modifier = Modifier.padding(start = 56.dp))
-            SettingItemRow(icon = CupIcons.Password, title = "الوضع الآمن للأطفال") { onNavigate("parental_control") }
+            SettingItemRow(icon = CupIcons.Password, title = stringResource(R.string.account_parental)) { onNavigate("parental_control") }
             HorizontalDivider(color = ShahidDividerColor, thickness = 0.5.dp, modifier = Modifier.padding(start = 56.dp))
-            SettingItemRow(icon = CupIcons.Download, title = "التنزيلات") { onNavigate("downloads") }
+            SettingItemRow(icon = CupIcons.Download, title = stringResource(R.string.account_downloads)) { onNavigate("downloads") }
         }
 
         Spacer(modifier = Modifier.height(20.dp))
 
-        SettingsGroup(title = "المساعدة والدعم") {
-            SettingItemRow(icon = CupIcons.SupportAgent, title = "مركز خدمة العملاء") { onNavigate("help_center") }
+        SettingsGroup(title = stringResource(R.string.account_group_help)) {
+            SettingItemRow(icon = CupIcons.SupportAgent, title = stringResource(R.string.account_help_center)) { onNavigate("help_center") }
             HorizontalDivider(color = ShahidDividerColor, thickness = 0.5.dp, modifier = Modifier.padding(start = 56.dp))
-            SettingItemRow(icon = CupIcons.Description, title = "الشروط والأحكام") { onNavigate("terms_conditions") }
+            SettingItemRow(icon = CupIcons.Description, title = stringResource(R.string.account_terms)) { onNavigate("terms_conditions") }
             HorizontalDivider(color = ShahidDividerColor, thickness = 0.5.dp, modifier = Modifier.padding(start = 56.dp))
-            SettingItemRow(icon = CupIcons.PrivacyTip, title = "سياسة الخصوصية") { onNavigate("privacy_policy") }
+            SettingItemRow(icon = CupIcons.PrivacyTip, title = stringResource(R.string.account_privacy)) { onNavigate("privacy_policy") }
             HorizontalDivider(color = ShahidDividerColor, thickness = 0.5.dp, modifier = Modifier.padding(start = 56.dp))
-            SettingItemRow(icon = CupIcons.Warning, title = "إخلاء المسؤولية") { onNavigate("disclaimer") }
+            SettingItemRow(icon = CupIcons.Warning, title = stringResource(R.string.account_disclaimer)) { onNavigate("disclaimer") }
             HorizontalDivider(color = ShahidDividerColor, thickness = 0.5.dp, modifier = Modifier.padding(start = 56.dp))
-            SettingItemRow(icon = CupIcons.Info, title = "عن التطبيق") { onNavigate("about_us") }
+            SettingItemRow(icon = CupIcons.Info, title = stringResource(R.string.account_about)) { onNavigate("about_us") }
         }
 
         // الخروج آخر الصفحة ومنفصل عن كل ما فوقه: كان في أعلى الشاشة،
@@ -1288,7 +1291,7 @@ fun AccountSettingsContent(
  */
 @Composable
 fun AccountTabRow(selected: Int, onSelect: (Int) -> Unit) {
-    val labels = listOf("الملف الشخصي", "إعدادات الحساب")
+    val labels = listOf(stringResource(R.string.account_tab_profile), stringResource(R.string.account_tab_settings))
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1369,13 +1372,13 @@ private fun AccountSessionRow(
         Spacer(modifier = Modifier.width(16.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = if (email == null) "لم تسجّل الدخول" else "مسجَّل الدخول",
+                text = if (email == null) stringResource(R.string.account_signed_out) else stringResource(R.string.account_signed_in),
                 color = Color.White.copy(alpha = 0.95f),
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Medium
             )
             Text(
-                text = email ?: "سجّل الدخول لتصلك قائمتك على كل أجهزتك",
+                text = email ?: stringResource(R.string.account_sign_in_hint),
                 color = Color.White.copy(alpha = 0.6f),
                 fontSize = 12.sp,
                 maxLines = 1,
@@ -1385,7 +1388,7 @@ private fun AccountSessionRow(
         if (email == null) {
             TextButton(onClick = onSignIn) {
                 Text(
-                    text = "تسجيل الدخول",
+                    text = stringResource(R.string.account_sign_in),
                     color = CinematixCyan,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold
@@ -1421,7 +1424,7 @@ private fun ProfileSwitchRow(name: String, isKids: Boolean, onClick: () -> Unit)
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = if (isKids) "ملف أطفال" else "تبديل الملف",
+                text = if (isKids) stringResource(R.string.profile_kids_badge) else stringResource(R.string.account_switch_profile),
                 color = Color.White.copy(alpha = 0.6f),
                 fontSize = 12.sp
             )
@@ -1461,7 +1464,7 @@ private fun SignOutRow(onSignOut: () -> Unit) {
         )
         Spacer(modifier = Modifier.width(8.dp))
         Text(
-            text = "تسجيل الخروج",
+            text = stringResource(R.string.no_profile_sign_out),
             color = Color(0xFFFF6B6B),
             fontSize = 15.sp,
             fontWeight = FontWeight.Bold
@@ -1490,13 +1493,13 @@ private fun AccountEmailNoticeRow(onVerify: () -> Unit) {
             Spacer(modifier = Modifier.width(16.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "بريدك غير مؤكَّد",
+                    text = stringResource(R.string.account_email_unverified),
                     color = Color.White.copy(alpha = 0.95f),
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Medium
                 )
                 Text(
-                    text = "أرسلنا رابطاً عند التسجيل، ويمكن إرساله مرة أخرى",
+                    text = stringResource(R.string.account_email_unverified_body),
                     color = Color.White.copy(alpha = 0.6f),
                     fontSize = 12.sp
                 )
@@ -1511,7 +1514,7 @@ private fun AccountEmailNoticeRow(onVerify: () -> Unit) {
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = "ابعتلي لينك التوثيق تاني",
+                text = stringResource(R.string.account_resend_link),
                 color = CinematixCyan,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold
@@ -1547,21 +1550,21 @@ private fun AccountNoticeRow(
         Spacer(modifier = Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = if (showCompleteSetup) "أكمل إعداد ملفك" else "بريدك غير مؤكَّد",
+                text = if (showCompleteSetup) stringResource(R.string.account_complete_setup) else stringResource(R.string.account_email_unverified),
                 color = Color.White,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = if (showCompleteSetup) "الاسم والصورة، أو تخطَّ الآن"
-                else "أرسلنا رابطاً عند التسجيل، ويمكن إرساله مرة أخرى",
+                text = if (showCompleteSetup) stringResource(R.string.account_complete_setup_body)
+                else stringResource(R.string.account_email_unverified_body),
                 color = Color.White.copy(alpha = 0.6f),
                 fontSize = 12.sp
             )
         }
         TextButton(onClick = if (showCompleteSetup) onCompleteSetup else onVerify) {
             Text(
-                text = if (showCompleteSetup) "أكمل" else "أرسل",
+                text = if (showCompleteSetup) stringResource(R.string.account_complete) else stringResource(R.string.account_send),
                 color = CinematixCyan,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold
