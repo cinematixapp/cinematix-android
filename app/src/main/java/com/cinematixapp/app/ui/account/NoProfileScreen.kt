@@ -26,9 +26,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.cinematixapp.app.R
 import com.cinematixapp.app.ui.theme.CinematixCyan
 import com.cinematixapp.app.ui.theme.CinematixGradientGreen
 import com.cinematixapp.app.utils.PremiumBackgroundGradient
@@ -71,7 +73,7 @@ fun NoProfileSignedInScreen(
             Spacer(modifier = Modifier.height(20.dp))
 
             Text(
-                text = "حسابك جاهز",
+                text = stringResource(R.string.no_profile_account_ready),
                 color = Color.White,
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold
@@ -80,7 +82,7 @@ fun NoProfileSignedInScreen(
             Spacer(modifier = Modifier.height(8.dp))
 
             Text(
-                text = "بقي ملف واحد لتبدأ المشاهدة. الملف يحمل اسمك وصورتك وقائمتك، ولكل ملف متابعته ورمز الأبوين الخاص به.",
+                text = stringResource(R.string.no_profile_hint),
                 color = Color.White.copy(alpha = 0.65f),
                 fontSize = 14.sp,
                 textAlign = TextAlign.Center
@@ -122,7 +124,7 @@ fun NoProfileSignedInScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "أنشئ ملفك الأول",
+                        text = stringResource(R.string.no_profile_create_first),
                         color = Color.Black,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold
@@ -134,7 +136,7 @@ fun NoProfileSignedInScreen(
 
             TextButton(onClick = onSignOut) {
                 Text(
-                    text = "تسجيل الخروج",
+                    text = stringResource(R.string.no_profile_sign_out),
                     color = Color.White.copy(alpha = 0.6f),
                     fontSize = 14.sp
                 )

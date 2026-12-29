@@ -160,4 +160,8 @@
     <string name="downloads_failed">فشل التنزيل</string>
     <string name="downloads_failed_retry">فشل التنزيل، أعد المحاولة</string>
     <string name="downloads_stopped_short">متوقف</string>
+    <string name="no_profile_account_ready">س</string>
+    <string name="no_profile_hint">ق</string>
+    <string name="no_profile_create_first">ن</string>
+    <string name="no_profile_sign_out">س</string>
 </resources>

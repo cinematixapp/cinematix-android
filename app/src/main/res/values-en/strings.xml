@@ -158,4 +158,8 @@
     <string name="downloads_failed">Download failed</string>
     <string name="downloads_failed_retry">Download failed, try again</string>
     <string name="downloads_stopped_short">Stopped</string>
+    <string name="no_profile_account_ready">ا</string>
+    <string name="no_profile_hint">ي</string>
+    <string name="no_profile_create_first">ش</string>
+    <string name="no_profile_sign_out">ج</string>
 </resources>
