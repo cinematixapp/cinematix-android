@@ -81,6 +81,9 @@ class FirestoreContentDataSource(
 
     override suspend fun addComment(comment: NewComment, contentTitle: String): Result<Unit> = repo.addComment(comment, contentTitle)
 
+    override suspend fun reportComment(commentId: String, reason: String): Result<Unit> =
+        repo.reportComment(commentId, reason)
+
     override suspend fun sendNotification(notification: NewNotification): Result<Unit> = repo.sendNotification(notification)
 
     override suspend fun syncFcmToken(userId: String, token: String): Result<Unit> = repo.syncFcmToken(userId, token)

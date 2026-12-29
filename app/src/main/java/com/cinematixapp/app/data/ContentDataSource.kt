@@ -214,4 +214,10 @@ interface ContentDataSource {
     suspend fun submitContentRequest(request: ContentRequest): Result<Unit>
 
     suspend fun submitContentReport(report: ContentReport): Result<Unit>
+
+    /**
+     * بلاغ عن تعليق: معرّف التعليق ومعرّف السبب فقط. البوابة تقرأ صاحب التعليق
+     * والعمل الذي يقع تحته من الصفّ، فلا يرسل العميل واحداً منهما.
+     */
+    suspend fun reportComment(commentId: String, reason: String): Result<Unit>
 }
