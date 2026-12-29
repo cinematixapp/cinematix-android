@@ -88,4 +88,9 @@
     <string name="nav_request_content">طلب محتوى</string>
     <string name="nav_notifications">الإشعارات</string>
     <string name="nav_my_list">قائمتي</string>
+    <string name="no_internet_title">لا يوجد اتصال بالإنترنت</string>
+    <string name="no_internet_body">لا يوجد اتصال بالإنترنت. يُرجى التحقق من الاتصال وإعادة المحاولة.</string>
+    <string name="common_retry">إعادة المحاولة</string>
+    <string name="catalog_failed_title">تعذّر تحميل المحتوى</string>
+    <string name="catalog_failed_subtitle">تحقّق من اتصالك بالإنترنت ثم أعد المحاولة</string>
 </resources>

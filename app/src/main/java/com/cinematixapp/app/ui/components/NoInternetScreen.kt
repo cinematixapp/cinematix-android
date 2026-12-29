@@ -7,6 +7,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import com.cinematixapp.app.R
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -33,7 +35,7 @@ fun NoInternetScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(
-                text = "لا يوجد اتصال بالإنترنت",
+                text = stringResource(R.string.no_internet_title),
                 color = Color.White,
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
@@ -43,7 +45,7 @@ fun NoInternetScreen(
             Spacer(modifier = Modifier.height(16.dp))
 
             Text(
-                text = "لا يوجد اتصال بالإنترنت. يُرجى التحقق من الاتصال وإعادة المحاولة.",
+                text = stringResource(R.string.no_internet_body),
                 color = Color.White.copy(alpha = 0.7f),
                 fontSize = 16.sp,
                 textAlign = TextAlign.Center,
@@ -64,7 +66,7 @@ fun NoInternetScreen(
                     .height(56.dp)
             ) {
                 Text(
-                    text = "إعادة المحاولة",
+                    text = stringResource(R.string.common_retry),
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold
                 )

@@ -15,6 +15,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.res.stringResource
+import com.cinematixapp.app.R
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,8 +41,10 @@ import com.cinematixapp.app.ui.theme.CinematixCyan
 @Composable
 fun CatalogLoadFailedState(
     onRetry: () -> Unit,
-    title: String = "تعذّر تحميل المحتوى",
-    subtitle: String = "تحقّق من اتصالك بالإنترنت ثم أعد المحاولة"
+    // الافتراضي null لا نصاً: قيمة المعامل الافتراضية ليست @Composable،
+    // فاستدعاء stringResource فيها لا يُصرَّف. النص يُحلّ داخل الجسم
+    title: String? = null,
+    subtitle: String? = null
 ) {
     val problem by Diagnostics.catalogProblem.collectAsState()
     Column(
@@ -52,7 +56,7 @@ fun CatalogLoadFailedState(
         verticalArrangement = Arrangement.Center
     ) {
         Text(
-            text = title,
+            text = title ?: stringResource(R.string.catalog_failed_title),
             color = Color.White,
             fontSize = 18.sp,
             fontWeight = FontWeight.Bold,
@@ -60,7 +64,7 @@ fun CatalogLoadFailedState(
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = problem.ifEmpty { subtitle },
+            text = problem.ifEmpty { subtitle ?: stringResource(R.string.catalog_failed_subtitle) },
             color = Color.White.copy(alpha = 0.65f),
             fontSize = 13.sp,
             textAlign = TextAlign.Center
@@ -74,7 +78,7 @@ fun CatalogLoadFailedState(
                 .padding(horizontal = 28.dp, vertical = 12.dp)
         ) {
             Text(
-                text = "إعادة المحاولة",
+                text = stringResource(R.string.common_retry),
                 color = Color.Black,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold
