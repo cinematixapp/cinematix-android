@@ -11,6 +11,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.res.stringResource
+import com.cinematixapp.app.R
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -212,13 +214,13 @@ fun StandardVerticalCarousel(
                             .background(Color.Red)
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
-                        Text("جديد", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.badge_new), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
 
             Text(
-                text = "عرض الكل",
+                text = stringResource(R.string.action_see_all),
                 color = CinematixCyan,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,

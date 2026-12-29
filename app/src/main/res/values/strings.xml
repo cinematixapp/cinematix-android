@@ -93,4 +93,6 @@
     <string name="common_retry">إعادة المحاولة</string>
     <string name="catalog_failed_title">تعذّر تحميل المحتوى</string>
     <string name="catalog_failed_subtitle">تحقّق من اتصالك بالإنترنت ثم أعد المحاولة</string>
+    <string name="badge_new">جديد</string>
+    <string name="action_see_all">عرض الكل</string>
 </resources>

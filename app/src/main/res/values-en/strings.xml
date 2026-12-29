@@ -91,4 +91,6 @@
     <string name="common_retry">Try again</string>
     <string name="catalog_failed_title">Could not load the catalogue</string>
     <string name="catalog_failed_subtitle">Check your internet connection and try again</string>
+    <string name="badge_new">New</string>
+    <string name="action_see_all">See all</string>
 </resources>
