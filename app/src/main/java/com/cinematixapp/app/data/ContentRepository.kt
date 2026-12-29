@@ -2722,13 +2722,16 @@ class ContentRepository private constructor() {
      * بلاغ عن تعليق. النجاح يعني 200 من البوابة ورقم بلاغ؛ أي رمز آخر يرمي استثناء
      * فيصل إلى الشاشة كفشل، ولا تُعرض شاشة الشكر على بلاغ لم يُكتب.
      */
-    suspend fun reportComment(commentId: String, reason: String): Result<Unit> = try {
+    suspend fun reportComment(commentId: String, reason: String): Result<Unit> {
+        // جهاز أُغلق عليه الحساب وجلسته نجت لا يبلّغ باسم صاحبه السابق.
         if (AccountSession.isBlocked()) return Result.failure(IllegalStateException("signed-out"))
-        GatewayClient.reportComment(commentId = commentId, reason = reason)
-        Result.success(Unit)
-    } catch (e: Exception) {
-        android.util.Log.e("ContentRepository", "reportComment failed: ${e.message}")
-        Result.failure(e)
+        return try {
+            GatewayClient.reportComment(commentId = commentId, reason = reason)
+            Result.success(Unit)
+        } catch (e: Exception) {
+            android.util.Log.e("ContentRepository", "reportComment failed: ${e.message}")
+            Result.failure(e)
+        }
     }
 
     fun isContentInWatchlistFlow(userId: String, profileId: String, contentId: String): Flow<Boolean> = callbackFlow {
