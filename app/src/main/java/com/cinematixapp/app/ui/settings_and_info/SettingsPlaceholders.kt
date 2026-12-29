@@ -12,11 +12,12 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.cinematixapp.app.ui.theme.CinematixBackground
 import com.cinematixapp.app.ui.components.CupIcons
+import com.cinematixapp.app.util.appLayoutDirection
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsPlaceholderScreen(title: String, onBack: () -> Unit) {
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+    CompositionLocalProvider(LocalLayoutDirection provides appLayoutDirection) {
         Scaffold(
             topBar = {
                 TopAppBar(

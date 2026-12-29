@@ -27,6 +27,7 @@ import com.cinematixapp.app.data.Server
 import com.cinematixapp.app.data.Season
 import com.cinematixapp.app.ui.theme.CinematixCyan
 import com.cinematixapp.app.ui.components.CupIcons
+import com.cinematixapp.app.util.appLayoutDirection
 
 /**
  * نافذة سفلية لاختيار سيرفر المشاهدة أو التحميل.
@@ -102,7 +103,7 @@ fun MoreInfoActionRow(
     onClick: () -> Unit
 ) {
     androidx.compose.runtime.CompositionLocalProvider(
-        androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl
+        androidx.compose.ui.platform.LocalLayoutDirection provides com.cinematixapp.app.util.appLayoutDirection
     ) {
         Row(
             modifier = Modifier

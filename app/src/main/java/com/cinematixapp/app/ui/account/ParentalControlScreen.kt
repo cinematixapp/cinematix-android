@@ -41,6 +41,7 @@ import com.cinematixapp.app.ui.kids.KidsViewModel
 import com.cinematixapp.app.ui.components.*
 import kotlinx.coroutines.delay
 import com.cinematixapp.app.ui.components.CupIcons
+import com.cinematixapp.app.util.appLayoutDirection
 
 enum class ParentalState {
     Intro,
@@ -69,7 +70,7 @@ fun ParentalControlScreen(
         errorMessage = ""
     }
 
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+    CompositionLocalProvider(LocalLayoutDirection provides appLayoutDirection) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -388,7 +389,7 @@ fun KidsHomeLayout(onExitRequested: () -> Unit) {
         Toast.makeText(context, "لإلغاء وضع الأطفال، يرجى إدخال رمز المرور", Toast.LENGTH_SHORT).show()
     }
 
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+    CompositionLocalProvider(LocalLayoutDirection provides appLayoutDirection) {
         Scaffold(
             bottomBar = {
                 NavigationBar(

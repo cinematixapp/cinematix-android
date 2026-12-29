@@ -23,6 +23,7 @@ import com.cinematixapp.app.data.Server
 import com.cinematixapp.app.ui.theme.CairoFontFamily
 import com.cinematixapp.app.ui.theme.CinematixCyan
 import com.cinematixapp.app.ui.components.CupIcons
+import com.cinematixapp.app.util.appLayoutDirection
 
 /**
  * نافذة سفلية لاختيار جودة المشاهدة، مصممة لتطابق التصميم الجديد بالكامل.
@@ -64,7 +65,7 @@ fun QualitySelectionBottomSheet(
         scrimColor = Color.Black.copy(alpha = 0.75f),
         dragHandle = null
     ) {
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        CompositionLocalProvider(LocalLayoutDirection provides appLayoutDirection) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -263,7 +264,7 @@ fun QualitySelectionContentPreview() {
         Server(name = "360p"),
         Server(name = "سيرفر خاص")
     )
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+    CompositionLocalProvider(LocalLayoutDirection provides appLayoutDirection) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

@@ -130,6 +130,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import com.cinematixapp.app.util.appLayoutDirection
 
 /**
  * مقطع مسار لا يكون فارغاً أبداً.
@@ -476,7 +477,7 @@ fun CinematixApp(
         }
     }
 
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+    CompositionLocalProvider(LocalLayoutDirection provides appLayoutDirection) {
         val navBackStackEntry by navController.currentBackStackEntryAsState()
         // `?: "home"` كان يجعل أي null لحظي — ومكدس بلا entry أثناء الفكّ
         // يعطي destination هو الـgraph وroute = null — يعني «الرئيسية»،

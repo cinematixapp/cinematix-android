@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.sp
 import com.cinematixapp.app.ui.theme.CinematixBackground
 import com.cinematixapp.app.ui.theme.CinematixCyan
 import com.cinematixapp.app.ui.components.CupIcons
+import com.cinematixapp.app.util.appLayoutDirection
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -43,7 +44,7 @@ fun AboutUsScreen(onBack: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SupportBaseScreen(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+    CompositionLocalProvider(LocalLayoutDirection provides appLayoutDirection) {
         Scaffold(
             topBar = {
                 CenterAlignedTopAppBar(

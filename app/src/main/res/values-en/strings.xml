@@ -270,4 +270,7 @@
     <string name="player_not_available">Not available</string>
     <string name="player_season">Season</string>
     <string name="player_season_number">Season %1$d</string>
+    <string name="player_original_audio">Original audio</string>
+    <string name="player_arabic_subtitle">Arabic subtitles</string>
+    <string name="player_switch_track">Switch track</string>
 </resources>

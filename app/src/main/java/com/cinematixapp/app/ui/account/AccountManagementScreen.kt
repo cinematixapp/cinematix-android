@@ -31,6 +31,7 @@ import com.cinematixapp.app.ui.theme.CinematixGradientGreen
 import com.cinematixapp.app.utils.PremiumBackgroundGradient
 import com.cinematixapp.app.utils.glassMorphism
 import com.cinematixapp.app.ui.components.CupIcons
+import com.cinematixapp.app.util.appLayoutDirection
 
 @Composable
 fun AccountManagementScreen(
@@ -74,7 +75,7 @@ fun AccountManagementScreen(
     val monthOptions = listOf("يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر")
     val yearOptions = (1990..2024).map { it.toString() }.reversed()
 
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+    CompositionLocalProvider(LocalLayoutDirection provides appLayoutDirection) {
         Box(
             modifier = Modifier
                 .fillMaxSize()

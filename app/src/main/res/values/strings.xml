@@ -272,4 +272,7 @@
     <string name="player_not_available">غير متوفر</string>
     <string name="player_season">الموسم</string>
     <string name="player_season_number">الموسم %1$d</string>
+    <string name="player_original_audio">الصوت الأصلي</string>
+    <string name="player_arabic_subtitle">ترجمة عربية</string>
+    <string name="player_switch_track">مسار التبديل</string>
 </resources>

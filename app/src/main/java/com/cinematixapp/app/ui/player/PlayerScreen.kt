@@ -103,6 +103,7 @@ import kotlin.math.abs
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import com.cinematixapp.app.ui.components.CupIcons
+import com.cinematixapp.app.util.appLayoutDirection
 
 private val PlayerAccentBlue = Color(0xFF00A7F8)
 private val PlayerTrackDark = Color(0xFF2C2C2C)
@@ -2338,7 +2339,7 @@ fun ServerSelectionDialog(
 ) {
     Dialog(onDismissRequest = onDismiss) {
         Surface(shape = RoundedCornerShape(20.dp), color = SettingsDialogBg) {
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            CompositionLocalProvider(LocalLayoutDirection provides appLayoutDirection) {
                 Column(modifier = Modifier.padding(bottom = 20.dp).fillMaxWidth()) {
                     DialogHandleBar()
                     Text(
@@ -2399,7 +2400,7 @@ fun PlayerChoiceDialog(
 ) {
     Dialog(onDismissRequest = onDismiss) {
         Surface(shape = RoundedCornerShape(20.dp), color = SettingsDialogBg) {
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            CompositionLocalProvider(LocalLayoutDirection provides appLayoutDirection) {
                 Column(modifier = Modifier.padding(bottom = 20.dp).fillMaxWidth()) {
                     DialogHandleBar()
                     Text(
@@ -2448,7 +2449,7 @@ fun PlayerChoiceDialog(
 fun StaticTrackSelectionDialog(title: String, selectedOption: String, onDismiss: () -> Unit) {
     Dialog(onDismissRequest = onDismiss) {
         Surface(shape = RoundedCornerShape(20.dp), color = SettingsDialogBg) {
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            CompositionLocalProvider(LocalLayoutDirection provides appLayoutDirection) {
                 Column(modifier = Modifier.padding(bottom = 20.dp).fillMaxWidth()) {
                     DialogHandleBar()
                     Text(
@@ -2500,7 +2501,7 @@ fun TrackSelectionDialog(
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(shape = RoundedCornerShape(20.dp), color = SettingsDialogBg) {
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            CompositionLocalProvider(LocalLayoutDirection provides appLayoutDirection) {
                 Column(modifier = Modifier.padding(bottom = 20.dp).fillMaxWidth()) {
                     DialogHandleBar()
                     Text(
@@ -2513,7 +2514,13 @@ fun TrackSelectionDialog(
                     LazyColumn {
                         items(groups) { group ->
                             for (i in 0 until group.length) {
-                                val trackName = getTrackName(group.getTrackFormat(i), trackType)
+                                val trackName = getTrackName(
+                                    format = group.getTrackFormat(i),
+                                    trackType = trackType,
+                                    originalAudio = stringResource(R.string.player_original_audio),
+                                    arabicSubtitle = stringResource(R.string.player_arabic_subtitle),
+                                    switchTrack = stringResource(R.string.player_switch_track)
+                                )
                                 val isSelected = group.isTrackSelected(i)
 
                                 Row(
@@ -2616,7 +2623,7 @@ fun SeasonsAndEpisodesOverlay(
                 onClick = onDismiss
             )
     ) {
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        CompositionLocalProvider(LocalLayoutDirection provides appLayoutDirection) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -2779,12 +2786,19 @@ fun SeasonsAndEpisodesOverlay(
     }
 }
 
-private fun getTrackName(format: Format, trackType: Int): String {
+// الأسماء الاحتياطية تُمرَّر من الشاشة: الدالة عادية ولا تقرأ الموارد
+private fun getTrackName(
+    format: Format,
+    trackType: Int,
+    originalAudio: String,
+    arabicSubtitle: String,
+    switchTrack: String
+): String {
     return when (trackType) {
         C.TRACK_TYPE_VIDEO -> "${format.height}p"
-        C.TRACK_TYPE_AUDIO -> format.language ?: "الصوت الأصلي"
-        C.TRACK_TYPE_TEXT -> format.label ?: format.language ?: "ترجمة عربية"
-        else -> "مسار التبديل"
+        C.TRACK_TYPE_AUDIO -> format.language ?: originalAudio
+        C.TRACK_TYPE_TEXT -> format.label ?: format.language ?: arabicSubtitle
+        else -> switchTrack
     }
 }
 

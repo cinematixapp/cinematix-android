@@ -31,6 +31,7 @@ import com.cinematixapp.app.data.Season
 import com.cinematixapp.app.ui.theme.CairoFontFamily
 import com.cinematixapp.app.ui.theme.CinematixCyan
 import com.cinematixapp.app.ui.components.CupIcons
+import com.cinematixapp.app.util.appLayoutDirection
 
 /**
  * نافذة سفلية عائمة بتصميم مضغوط ومطابق 100% لتطبيق شاهد (MBC Shahid)
@@ -60,7 +61,7 @@ fun MoreInfoBottomSheet(
         dragHandle = null, // إخفاء المؤشر الافتراضي واستبداله بمؤشر مخصص داخل الكارت
         scrimColor = Color.Black.copy(alpha = 0.55f) // تعتيم الخلفية
     ) {
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        CompositionLocalProvider(LocalLayoutDirection provides appLayoutDirection) {
             val cardBackground = if (primaryColor != null && secondaryColor != null && darkColor != null) {
                 Brush.verticalGradient(
                     colors = listOf(
@@ -383,7 +384,7 @@ fun MoreInfoBottomSheetPreview() {
             colors = CardDefaults.cardColors(containerColor = Color(0xFF1A222C)),
             elevation = CardDefaults.cardElevation(defaultElevation = 12.dp)
         ) {
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            CompositionLocalProvider(LocalLayoutDirection provides appLayoutDirection) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()

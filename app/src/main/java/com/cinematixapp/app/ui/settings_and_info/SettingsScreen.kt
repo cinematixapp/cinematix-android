@@ -54,6 +54,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
 import com.cinematixapp.app.ui.components.CupIcons
+import com.cinematixapp.app.util.appLayoutDirection
 
 class SettingsViewModel : ViewModel() {
     private val repository: ContentDataSource = DataSource.get()
@@ -173,7 +174,7 @@ fun SettingsScreen(
         viewModel.init(context)
     }
 
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+    CompositionLocalProvider(LocalLayoutDirection provides appLayoutDirection) {
         Box(
             modifier = Modifier
                 .fillMaxSize()

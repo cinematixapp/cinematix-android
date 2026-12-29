@@ -31,6 +31,7 @@ import com.cinematixapp.app.data.DownloadsRepository.DownloadItemUi
 import com.cinematixapp.app.ui.theme.CinematixBackground
 import com.cinematixapp.app.ui.theme.CinematixCyan
 import com.cinematixapp.app.ui.components.CupIcons
+import com.cinematixapp.app.util.appLayoutDirection
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -45,7 +46,7 @@ fun DownloadsScreen(
     }
     val downloads by DownloadsRepository.downloads.collectAsState()
 
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+    CompositionLocalProvider(LocalLayoutDirection provides appLayoutDirection) {
         Scaffold(
             topBar = {
                 CenterAlignedTopAppBar(

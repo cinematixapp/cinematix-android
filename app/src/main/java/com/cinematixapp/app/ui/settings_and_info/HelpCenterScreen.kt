@@ -30,13 +30,14 @@ import androidx.compose.ui.unit.sp
 import com.cinematixapp.app.ui.theme.CinematixBackground
 import com.cinematixapp.app.ui.theme.CinematixCyan
 import com.cinematixapp.app.ui.components.CupIcons
+import com.cinematixapp.app.util.appLayoutDirection
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HelpCenterScreen(
     onBack: () -> Unit
 ) {
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+    CompositionLocalProvider(LocalLayoutDirection provides appLayoutDirection) {
         Box(
             modifier = Modifier
                 .fillMaxSize()

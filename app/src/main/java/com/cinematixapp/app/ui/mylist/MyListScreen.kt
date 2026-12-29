@@ -52,6 +52,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import com.cinematixapp.app.data.WatchlistSync
 import com.cinematixapp.app.ui.components.CupIcons
+import com.cinematixapp.app.util.appLayoutDirection
 
 // أنماط العرض المتاحة في القائمة
 enum class ViewMode { GRID_3, GRID_2, LIST }
@@ -174,7 +175,7 @@ fun MyListScreen(
         }
     }
 
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+    CompositionLocalProvider(LocalLayoutDirection provides appLayoutDirection) {
         Box(
             modifier = Modifier
                 .fillMaxSize()

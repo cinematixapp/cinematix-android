@@ -37,6 +37,7 @@ import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
 import com.cinematixapp.app.data.Content
 import com.cinematixapp.app.ui.theme.CinematixTheme
+import com.cinematixapp.app.util.appLayoutDirection
 
 /**
  * مكون "أفضل 10 أعمال اليوم" بتصميم (Shahid Pro Max - Ultra Premium).
@@ -61,7 +62,7 @@ fun Top10CarouselSection(
     }
 
     // إجبار الاتجاه RTL (من اليمين لليسار) للقسم بالكامل
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+    CompositionLocalProvider(LocalLayoutDirection provides appLayoutDirection) {
         Column(
             modifier = modifier
                 .fillMaxWidth()

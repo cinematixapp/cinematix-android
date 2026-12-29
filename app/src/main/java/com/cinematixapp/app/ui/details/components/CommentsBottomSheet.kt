@@ -49,6 +49,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import com.cinematixapp.app.ui.components.CupIcons
+import com.cinematixapp.app.util.appLayoutDirection
 
 // حالات الإبلاغ عن التعليق
 enum class ReportStep { NONE, INITIAL, REASONS, SUCCESS, DELETE_CONFIRM }
@@ -102,7 +103,7 @@ fun CommentsBottomSheet(
     val cardBackgroundColor = Color(0xFF232A37)
 
     // إجبار تطبيق اتجاه اليمين لليسار RTL في النافذة
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+    CompositionLocalProvider(LocalLayoutDirection provides appLayoutDirection) {
         // تنظيم التعليقات بشكل شجري
         // الجذر يُحسب بالصعود في السلسلة لا بخطوة واحدة، وهذا يُصلح حالتين معاً:
         // ردٌّ حُذف أصله (parent_id يشير إلى صفّ لم يبق) يصير جذراً فيبقى كلام

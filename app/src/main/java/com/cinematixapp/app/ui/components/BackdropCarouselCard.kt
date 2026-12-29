@@ -26,6 +26,7 @@ import coil.request.ImageRequest
 import com.cinematixapp.app.data.Content
 import com.cinematixapp.app.ui.theme.CinematixCyan
 import com.cinematixapp.app.utils.ImageUtils
+import com.cinematixapp.app.util.appLayoutDirection
 
 @Composable
 fun BackdropCarouselCard(
@@ -51,7 +52,7 @@ fun BackdropCarouselCard(
     }
 
     // إجبار اتجاه الواجهة ليكون RTL (عربي من اليمين لليسار) لضمان تطابق الأماكن مع الصورة
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+    CompositionLocalProvider(LocalLayoutDirection provides appLayoutDirection) {
         Card(
             modifier = Modifier
                 .width(cardWidth)
