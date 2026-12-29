@@ -690,7 +690,7 @@ fun SeriesDetailsContent(
                     if (!effectiveAdLink.isNullOrEmpty()) {
                         MovieActionIcon(
                             icon = CupIcons.PlayCircleFilled,
-                            label = "الإعلان",
+                            label = stringResource(R.string.details_action_trailer),
                             onClick = {
                                 effectiveAdLink?.let { onPlayClick(it, "trailer", null) }
                             }
@@ -949,7 +949,7 @@ fun SeriesDetailsContent(
                             ) {
                                 if (safeDescriptionText.isNotEmpty()) {
                                     Text(
-                                        "قصة العمل",
+                                        stringResource(R.string.details_story),
                                         color = Color.White,
                                         fontSize = 16.sp,
                                         fontWeight = FontWeight.Bold
