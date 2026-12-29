@@ -788,8 +788,6 @@ fun formatMentionText(text: String) = buildAnnotatedString {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
 /**
  * أسباب البلاغ: معرّف ثابت تقبله البوابة، واسم عربي يُعرض في التطبيق.
  * نفس المعرّفات في api/_admin-handler.js، وهي المرجع: معرّف خارج القائمة يُرفض هناك.
@@ -807,6 +805,8 @@ val CommentReportReasons: List<Pair<String, String>> = listOf(
     "spam" to "رسائل غير مرغوب فيها",
 )
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
 fun ReportBottomSheet(
     step: ReportStep,
     isMyComment: Boolean,
