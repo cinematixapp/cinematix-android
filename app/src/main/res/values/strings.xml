@@ -98,4 +98,7 @@
     <string name="common_search">بحث</string>
     <string name="mylist_search_hint">ابحث في قائمتك...</string>
     <string name="mylist_view_mode">نمط العرض</string>
+    <string name="coming_soon_empty_title">لا يوجد محتوى منشور بعد</string>
+    <string name="coming_soon_empty_body">يُضاف المحتوى من لوحة الإدارة، ثم أعد المحاولة</string>
+    <string name="error_generic_title">عذراً، حدث خطأ</string>
 </resources>

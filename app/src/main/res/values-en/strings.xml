@@ -96,4 +96,7 @@
     <string name="common_search">Search</string>
     <string name="mylist_search_hint">Search your list…</string>
     <string name="mylist_view_mode">View mode</string>
+    <string name="coming_soon_empty_title">Nothing published yet</string>
+    <string name="coming_soon_empty_body">Content is added from the admin panel, then try again</string>
+    <string name="error_generic_title">Something went wrong</string>
 </resources>

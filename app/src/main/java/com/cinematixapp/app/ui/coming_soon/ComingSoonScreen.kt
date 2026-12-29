@@ -7,6 +7,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.res.stringResource
+import com.cinematixapp.app.R
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -78,11 +80,11 @@ fun ComingSoonScreen(
                     item(key = "load_failed") {
                         CatalogLoadFailedState(
                                 onRetry = { viewModel.retryCatalog() },
-                                title = if (catalogEmpty) "لا يوجد محتوى منشور بعد" else "تعذّر تحميل المحتوى",
+                                title = if (catalogEmpty) stringResource(R.string.coming_soon_empty_title) else stringResource(R.string.catalog_failed_title),
                                 subtitle = if (catalogEmpty) {
-                                    "يُضاف المحتوى من لوحة الإدارة، ثم أعد المحاولة"
+                                    stringResource(R.string.coming_soon_empty_body)
                                 } else {
-                                    "تحقّق من اتصالك بالإنترنت ثم أعد المحاولة"
+                                    stringResource(R.string.catalog_failed_subtitle)
                                 }
                         )
                     }
@@ -169,7 +171,7 @@ fun ErrorState(message: String, onRetry: () -> Unit) {
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        androidx.compose.material3.Text(text = "عذراً، حدث خطأ", color = Color.White, fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+        androidx.compose.material3.Text(text = stringResource(R.string.error_generic_title), color = Color.White, fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
         Spacer(modifier = Modifier.height(8.dp))
         androidx.compose.material3.Text(text = message, color = Color.Gray, fontSize = 14.sp)
         Spacer(modifier = Modifier.height(24.dp))
@@ -177,7 +179,7 @@ fun ErrorState(message: String, onRetry: () -> Unit) {
             onClick = onRetry,
             colors = ButtonDefaults.buttonColors(containerColor = CinematixCyan)
         ) {
-            androidx.compose.material3.Text(text = "إعادة المحاولة", color = Color.Black)
+            androidx.compose.material3.Text(text = stringResource(R.string.common_retry), color = Color.Black)
         }
     }
 }
