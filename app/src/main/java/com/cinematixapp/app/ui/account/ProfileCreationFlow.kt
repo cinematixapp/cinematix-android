@@ -1460,8 +1460,6 @@ private fun DemographicsStep(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
 private const val CHILD_YES = "yes"
 private const val CHILD_NO = "no"
 
@@ -1480,6 +1478,7 @@ private fun ageLabel(value: String): String = when (value) {
     else -> value
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ChipGroup(
     title: String,
