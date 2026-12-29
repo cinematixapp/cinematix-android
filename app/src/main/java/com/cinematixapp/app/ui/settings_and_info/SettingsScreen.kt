@@ -271,6 +271,10 @@ fun SettingsScreen(
 
                     Spacer(modifier = Modifier.height(24.dp))
 
+                    // النصان يُحسبان قبل onClick: اللامبدا ليست @Composable،
+                    // واستدعاء stringResource داخلها لا يُصرَّف
+                    val cacheClearedMsg = stringResource(R.string.settings_cache_cleared)
+                    val cacheFailedMsg = stringResource(R.string.settings_cache_failed)
                     SettingsSection(title = stringResource(R.string.settings_section_general)) {
                         SettingsItem(
                             icon = CupIcons.Cached,
@@ -280,9 +284,9 @@ fun SettingsScreen(
                                 scope.launch {
                                     val success = viewModel.clearAppCache(context)
                                     if (success) {
-                                        Toast.makeText(context, stringResource(R.string.settings_cache_cleared), Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, cacheClearedMsg, Toast.LENGTH_SHORT).show()
                                     } else {
-                                        Toast.makeText(context, stringResource(R.string.settings_cache_failed), Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, cacheFailedMsg, Toast.LENGTH_SHORT).show()
                                     }
                                 }
                             }
