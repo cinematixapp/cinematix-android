@@ -42,4 +42,8 @@
     <string name="details_action_report">إبلاغ</string>
     <string name="details_related_empty">لا توجد أعمال ذات صلة في الوقت الحالي</string>
     <string name="details_story">قصة العمل</string>
+    <!-- شاشة الإعدادات: مفتاح اللغة -->
+    <string name="settings_language_section">اللغة</string>
+    <string name="settings_language_title">لغة التطبيق</string>
+    <string name="settings_language_cancel">إلغاء</string>
 </resources>

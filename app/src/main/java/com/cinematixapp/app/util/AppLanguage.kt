@@ -1,0 +1,63 @@
+package com.cinematixapp.app.util
+
+import android.app.LocaleManager
+import android.content.Context
+import android.content.res.Configuration
+import android.os.Build
+import android.os.LocaleList
+import java.util.Locale
+
+/**
+ * لغة التطبيق: اختيار المستخدم أولاً، ولغة الجهاز بعده، والعربية إن لم يختر أحد.
+ *
+ * الاختيار محفوظ في SharedPreferences بلا مكتبة جديدة، ويُطبَّق بطريقتين:
+ * على أندرويد 13 وما بعده عبر LocaleManager (لغة للتطبيق وحده)، وتحته عبر
+ * تبديل إعدادات السياق في attachBaseContext ثم إعادة إنشاء النشاط.
+ */
+object AppLanguage {
+
+    const val ARABIC = "ar"
+    const val ENGLISH = "en"
+
+    private const val PREFS = "app_language"
+    private const val KEY = "tag"
+
+    /** ما اختاره المستخدم، أو null إن لم يختر بعد. */
+    fun chosen(context: Context): String? =
+        context.applicationContext
+            .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY, null)
+
+    /** اللغة الفعّالة: اختياره، ثم الجهاز إن كان مدعوماً، ثم العربية. */
+    fun effective(context: Context): String {
+        chosen(context)?.let { return it }
+        val device = Locale.getDefault().language
+        return if (device == ENGLISH) ENGLISH else ARABIC
+    }
+
+    /** يحفظ الاختيار ويطبّقه فوراً. */
+    fun set(context: Context, tag: String) {
+        context.applicationContext
+            .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putString(KEY, tag).apply()
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val manager = context.getSystemService(LocaleManager::class.java)
+            manager?.applicationLocales = LocaleList.forLanguageTags(tag)
+        }
+    }
+
+    /** يلفّ سياق النشاط بلغة التطبيق، ليقرأها كل مورد قبل أول رسم. */
+    fun wrap(base: Context): Context {
+        val locale = Locale.forLanguageTag(effective(base))
+        Locale.setDefault(locale)
+        val config = Configuration(base.resources.configuration)
+        config.setLocale(locale)
+        config.setLocales(LocaleList(locale))
+        return base.createConfigurationContext(config)
+    }
+
+    /** الاسم المعروض للغة الحالية. */
+    fun label(context: Context): String =
+        if (effective(context) == ENGLISH) "English" else "العربية"
+}

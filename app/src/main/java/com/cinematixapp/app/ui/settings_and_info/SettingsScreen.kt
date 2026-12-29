@@ -9,6 +9,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.res.stringResource
+import com.cinematixapp.app.R
+import com.cinematixapp.app.util.AppLanguage
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -159,6 +163,7 @@ fun SettingsScreen(
     viewModel: SettingsViewModel = viewModel()
 ) {
     val context = LocalContext.current
+    var showLanguagePicker by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     val isDynamicEnabled by viewModel.isDynamicColorsEnabled.collectAsState()
@@ -212,13 +217,54 @@ fun SettingsScreen(
 
                     Spacer(modifier = Modifier.height(24.dp))
 
-                    SettingsSection(title = "اللغة") {
+                    SettingsSection(title = stringResource(R.string.settings_language_section)) {
                         SettingsItem(
                             icon = CupIcons.Language,
-                            title = "لغة التطبيق",
-                            subtitle = "العربية",
-                            onClick = {
-                                Toast.makeText(context, "سيتم إضافة تغيير اللغة قريباً", Toast.LENGTH_SHORT).show()
+                            title = stringResource(R.string.settings_language_title),
+                            subtitle = AppLanguage.label(context),
+                            onClick = { showLanguagePicker = true }
+                        )
+                    }
+
+                    if (showLanguagePicker) {
+                        val current = AppLanguage.effective(context)
+                        AlertDialog(
+                            onDismissRequest = { showLanguagePicker = false },
+                            title = { Text(stringResource(R.string.settings_language_title)) },
+                            text = {
+                                Column {
+                                    listOf(
+                                        AppLanguage.ARABIC to "العربية",
+                                        AppLanguage.ENGLISH to "English"
+                                    ).forEach { (tag, name) ->
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable {
+                                                    AppLanguage.set(context, tag)
+                                                    showLanguagePicker = false
+                                                    // إعادة الإنشاء هي ما يجعل التغيير يظهر فوراً
+                                                    // على كل النسخ، لا على 13 وما بعده وحدها
+                                                    (context as? android.app.Activity)?.recreate()
+                                                }
+                                                .padding(vertical = 14.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            RadioButton(
+                                                selected = current == tag,
+                                                onClick = null
+                                            )
+                                            Spacer(modifier = Modifier.width(12.dp))
+                                            Text(text = name)
+                                        }
+                                    }
+                                }
+                            },
+                            confirmButton = {},
+                            dismissButton = {
+                                TextButton(onClick = { showLanguagePicker = false }) {
+                                    Text(stringResource(R.string.settings_language_cancel))
+                                }
                             }
                         )
                     }

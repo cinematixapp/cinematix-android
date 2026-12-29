@@ -143,6 +143,14 @@ private fun routeSegment(value: String?): String =
 
 class MainActivity : ComponentActivity() {
 
+    /**
+     * اللغة تُقرأ قبل أن يُنشأ أي مورد: اختيار المستخدم أولاً، ثم لغة الجهاز،
+     * ثم العربية. بلا هذا يظهر التطبيق بلغة الجهاز أولاً ثم يقفز.
+     */
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.cinematixapp.app.util.AppLanguage.wrap(newBase))
+    }
+
     // متغير لتتبع ما إذا كان المشغل قيد العرض حالياً
     var isPlayerScreenActive = false
 
