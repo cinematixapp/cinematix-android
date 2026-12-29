@@ -62,4 +62,8 @@
     <string name="comments_now">Just now</string>
     <string name="comments_today_at">Today %1$s</string>
     <string name="comments_yesterday_at">Yesterday %1$s</string>
+    <string name="settings_section_custom">Customisation</string>
+    <string name="settings_section_general">General</string>
+    <string name="settings_dynamic_colors">Dynamic colours</string>
+    <string name="settings_clear_cache">Clear cache</string>
 </resources>

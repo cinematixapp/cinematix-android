@@ -64,4 +64,8 @@
     <string name="comments_now">الآن</string>
     <string name="comments_today_at">اليوم %1$s</string>
     <string name="comments_yesterday_at">أمس %1$s</string>
+    <string name="settings_section_custom">التخصيص</string>
+    <string name="settings_section_general">إعدادات عامة</string>
+    <string name="settings_dynamic_colors">الألوان الديناميكية</string>
+    <string name="settings_clear_cache">مسح ذاكرة التخزين المؤقت</string>
 </resources>

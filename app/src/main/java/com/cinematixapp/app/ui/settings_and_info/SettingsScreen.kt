@@ -205,10 +205,10 @@ fun SettingsScreen(
 
                     Spacer(modifier = Modifier.height(32.dp))
 
-                    SettingsSection(title = "التخصيص") {
+                    SettingsSection(title = stringResource(R.string.settings_section_custom)) {
                         SettingsToggleItem(
                             icon = CupIcons.Palette,
-                            title = "الألوان الديناميكية",
+                            title = stringResource(R.string.settings_dynamic_colors),
                             description = "تتكيّف ألوان صفحة التفاصيل لتتطابق مع العمل الفني المعروض. يُطبق النظام إعداداً افتراضياً، ويمكنك تعديله يدوياً ليتم حفظ اختيارك كإعداد مفضل.",
                             checked = isDynamicEnabled,
                             onCheckedChange = { viewModel.toggleDynamicColors(it) }
@@ -271,10 +271,10 @@ fun SettingsScreen(
 
                     Spacer(modifier = Modifier.height(24.dp))
 
-                    SettingsSection(title = "إعدادات عامة") {
+                    SettingsSection(title = stringResource(R.string.settings_section_general)) {
                         SettingsItem(
                             icon = CupIcons.Cached,
-                            title = "مسح ذاكرة التخزين المؤقت",
+                            title = stringResource(R.string.settings_clear_cache),
                             subtitle = cacheSize,
                             onClick = {
                                 scope.launch {
