@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import com.cinematixapp.app.R
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -45,6 +46,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -209,18 +211,18 @@ fun CinematixSideMenu(
                 Spacer(Modifier.height(8.dp))
 
                 val menuItems = listOf(
-                    CinematixDrawerItemData("الرئيسية", "home", CinematixIcons.NavHouse, selectedIcon = CinematixIcons.NavHouseFill),
-                    CinematixDrawerItemData("تصفح", "search", CinematixIcons.NavMagnifier, selectedIcon = CinematixIcons.NavMagnifier),
-                    CinematixDrawerItemData("أفلام", "movies", CinematixIcons.NavFilm, selectedIcon = CinematixIcons.NavFilmFill),
-                    CinematixDrawerItemData("مسلسلات", "series", CinematixIcons.NavTv, selectedIcon = CinematixIcons.NavTvFill),
+                    CinematixDrawerItemData(stringResource(R.string.nav_home), "home", CinematixIcons.NavHouse, selectedIcon = CinematixIcons.NavHouseFill),
+                    CinematixDrawerItemData(stringResource(R.string.nav_browse), "search", CinematixIcons.NavMagnifier, selectedIcon = CinematixIcons.NavMagnifier),
+                    CinematixDrawerItemData(stringResource(R.string.nav_movies), "movies", CinematixIcons.NavFilm, selectedIcon = CinematixIcons.NavFilmFill),
+                    CinematixDrawerItemData(stringResource(R.string.nav_series), "series", CinematixIcons.NavTv, selectedIcon = CinematixIcons.NavTvFill),
                     // رمضان: هلال بنجوم من الخط نفسه (moon_stars_fill) بدل الشكل المرسوم يدوياً
-                    CinematixDrawerItemData("رمضان", "ramadan", CupIcons.MoonStars),
-                    CinematixDrawerItemData("الأطفال", "kids", CupIcons.AutoAwesome, trailingEmojiUrl = "https://fonts.gstatic.com/s/e/notoemoji/latest/1f423/512.webp"),
-                    CinematixDrawerItemData("قريباً", "coming_soon", CupIcons.CalendarMonth),
-                    CinematixDrawerItemData("حسابي", "account", CinematixIcons.NavPerson, selectedIcon = CinematixIcons.NavPersonFill),
-                    CinematixDrawerItemData("طلب محتوى", "request_content", CupIcons.PlusCircle),
-                    CinematixDrawerItemData("الإشعارات", "notifications", CupIcons.NotificationsNone),
-                    CinematixDrawerItemData("قائمتي", "my_list", CupIcons.BookmarkBorder)
+                    CinematixDrawerItemData(stringResource(R.string.nav_ramadan), "ramadan", CupIcons.MoonStars),
+                    CinematixDrawerItemData(stringResource(R.string.nav_kids), "kids", CupIcons.AutoAwesome, trailingEmojiUrl = "https://fonts.gstatic.com/s/e/notoemoji/latest/1f423/512.webp"),
+                    CinematixDrawerItemData(stringResource(R.string.nav_coming_soon), "coming_soon", CupIcons.CalendarMonth),
+                    CinematixDrawerItemData(stringResource(R.string.nav_account), "account", CinematixIcons.NavPerson, selectedIcon = CinematixIcons.NavPersonFill),
+                    CinematixDrawerItemData(stringResource(R.string.nav_request_content), "request_content", CupIcons.PlusCircle),
+                    CinematixDrawerItemData(stringResource(R.string.nav_notifications), "notifications", CupIcons.NotificationsNone),
+                    CinematixDrawerItemData(stringResource(R.string.nav_my_list), "my_list", CupIcons.BookmarkBorder)
                 )
 
                 Column(modifier = Modifier.padding(horizontal = 12.dp)) {

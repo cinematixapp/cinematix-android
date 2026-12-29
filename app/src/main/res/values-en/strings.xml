@@ -74,4 +74,16 @@
     <string name="settings_cache_cleared">Cache cleared</string>
     <string name="settings_cache_failed">Could not clear the cache</string>
     <string name="common_back">Back</string>
+    <!-- Side navigation -->
+    <string name="nav_home">Home</string>
+    <string name="nav_browse">Browse</string>
+    <string name="nav_movies">Films</string>
+    <string name="nav_series">Series</string>
+    <string name="nav_ramadan">Ramadan</string>
+    <string name="nav_kids">Kids</string>
+    <string name="nav_coming_soon">Coming soon</string>
+    <string name="nav_account">My account</string>
+    <string name="nav_request_content">Request a title</string>
+    <string name="nav_notifications">Notifications</string>
+    <string name="nav_my_list">My list</string>
 </resources>
