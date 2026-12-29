@@ -255,7 +255,7 @@
     <string name="player_episode_number">Episode %1$d</string>
     <string name="player_episode_and_season">%1$s, season %2$d</string>
     <string name="player_unlock">Unlock</string>
-    <string name="player_list_separator">، </string>
+    <string name="player_list_separator">", "</string>
     <string name="player_video_quality">Video quality</string>
     <string name="player_audio">Audio</string>
     <string name="player_subtitles">Subtitles</string>
