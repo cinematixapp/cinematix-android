@@ -118,6 +118,9 @@ fun AccountScreen(
     val verificationMessage by authViewModel.verificationMessage.collectAsState()
     val signOutIncomplete by authViewModel.signOutIncomplete.collectAsState()
 
+    // يُقرأ هنا لأن اللامبدا التي تعرضه ليست @Composable
+    val cannotOpenLink = stringResource(R.string.account_cannot_open_link)
+
     // بوابة إلزامية لا تُغلق: من بقي جهازه يحمل جلسة لم تُغلق لا يمرّ إلى شاشة
     // تقرأ أو تكتب باسم الحساب السابق، ولا خيار له غير إعادة المحاولة. الجملة
     // تقول الشيء الحقيقي لا رمز خطأ.
@@ -440,8 +443,6 @@ fun AccountScreen(
                         val encodedType = android.net.Uri.encode(sheetContent.type)
                         onNavigate("details_screen/${sheetContent.safeId}?contentType=$encodedType")
                     },
-                    // داخل لامبدا: النص يُقرأ هنا ويُستخدم هناك
-                    val cannotOpenLink = stringResource(R.string.account_cannot_open_link)
                     onTrailerClick = { trailerUrl ->
                         showMoreInfoSheet = false
                         val directVideoExtensions = listOf(".mp4", ".m3u8", ".mkv")
