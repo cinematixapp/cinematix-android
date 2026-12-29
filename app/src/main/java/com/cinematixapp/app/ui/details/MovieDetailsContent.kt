@@ -372,7 +372,7 @@ fun MovieDetailsContent(
                     Spacer(modifier = Modifier.width(16.dp))
 
                     val buttonText = when {
-                        effectiveIsSoon -> "قريباً"
+                        effectiveIsSoon -> stringResource(R.string.details_action_soon)
                         hasProgress -> stringResource(R.string.details_action_continue)
                         else -> stringResource(R.string.details_action_watch_now)
                     }
@@ -493,7 +493,7 @@ fun MovieDetailsContent(
                     if (hasDownloadServers && !content.isUpcoming) {
                         MovieActionIcon(
                             icon = CupIcons.FileDownload,
-                            label = "تحميل",
+                            label = stringResource(R.string.details_action_download),
                             onClick = { onDownloadClick("") }
                         )
                     }
@@ -504,7 +504,7 @@ fun MovieDetailsContent(
                     if (!effectiveAdLink.isNullOrEmpty()) {
                         MovieActionIcon(
                             icon = CupIcons.PlayCircleFilled,
-                            label = "الإعلان",
+                            label = stringResource(R.string.details_action_trailer),
                             onClick = {
                                 onPlayClick(effectiveAdLink, "trailer", null)
                             }
@@ -538,7 +538,7 @@ fun MovieDetailsContent(
 
                         MovieActionIcon(
                             icon = CupIcons.PriorityHigh,
-                            label = "إبلاغ",
+                            label = stringResource(R.string.details_action_report),
                             onClick = onReportClick
                         )
                     }
@@ -621,7 +621,7 @@ fun MovieDetailsContent(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = "لا توجد أعمال ذات صلة في الوقت الحالي",
+                                    text = stringResource(R.string.details_related_empty),
                                     color = Color.Gray,
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Medium
@@ -660,7 +660,7 @@ fun MovieDetailsContent(
                                 .fillMaxWidth()
                         ) {
                             Text(
-                                "قصة العمل",
+                                stringResource(R.string.details_story),
                                 color = Color.White,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold

@@ -41,4 +41,9 @@
     <string name="details_cast_prefix">Starring: %1$s</string>
     <string name="details_season">Season %1$d</string>
     <string name="details_episode_count">%1$d episodes</string>
+    <string name="details_action_download">Download</string>
+    <string name="details_action_trailer">Trailer</string>
+    <string name="details_action_report">Report</string>
+    <string name="details_related_empty">Nothing related right now</string>
+    <string name="details_story">Story</string>
 </resources>
