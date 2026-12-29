@@ -39,4 +39,6 @@
     <string name="details_action_comments">Comments</string>
     <string name="details_action_share">Share</string>
     <string name="details_cast_prefix">Starring: %1$s</string>
+    <string name="details_season">Season %1$d</string>
+    <string name="details_episode_count">%1$d episodes</string>
 </resources>

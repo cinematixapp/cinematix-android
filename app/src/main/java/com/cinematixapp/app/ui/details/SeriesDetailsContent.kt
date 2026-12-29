@@ -574,15 +574,22 @@ fun SeriesDetailsContent(
                     val yearToShow = if (seasonYear > 0) seasonYear else content.safeReleaseYear
                     val yearText = if (yearToShow > 0) yearToShow.toString() else ""
                     val episodesCount = selectedSeason?.episodes?.size ?: 0
+                    // النصان يُحسبان داخل التركيب، لأن buildString ليست @Composable
+                    val seasonLabel = stringResource(
+                        R.string.details_season, selectedSeason?.seasonNumber ?: 1
+                    )
+                    val episodeCountLabel = stringResource(
+                        R.string.details_episode_count, episodesCount
+                    )
 
                     val metadataText = buildString {
                         try {
                             append(yearText)
                             if (content.isEpisodic) {
                                 if (yearText.isNotEmpty()) append(" • ")
-                                append("الموسم ${selectedSeason?.seasonNumber ?: 1}")
+                                append(seasonLabel)
                                 if (!effectiveIsSoon && episodesCount > 0) {
-                                    append(" • $episodesCount حلقة")
+                                    append(" • $episodeCountLabel")
                                 }
                             }
 

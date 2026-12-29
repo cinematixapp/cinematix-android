@@ -35,4 +35,6 @@
     <string name="details_action_comments">التعليقات</string>
     <string name="details_action_share">مشاركة</string>
     <string name="details_cast_prefix">النجوم: %1$s</string>
+    <string name="details_season">الموسم %1$d</string>
+    <string name="details_episode_count">%1$d حلقة</string>
 </resources>
