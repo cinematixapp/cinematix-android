@@ -99,4 +99,8 @@
     <string name="coming_soon_empty_title">Nothing published yet</string>
     <string name="coming_soon_empty_body">Content is added from the admin panel, then try again</string>
     <string name="error_generic_title">Something went wrong</string>
+    <string name="search_start_hint">Search for something to watch</string>
+    <string name="search_history">Recent searches</string>
+    <string name="search_clear_all">Clear all</string>
+    <string name="search_field_hint">Search series, films and programmes</string>
 </resources>

@@ -101,4 +101,8 @@
     <string name="coming_soon_empty_title">لا يوجد محتوى منشور بعد</string>
     <string name="coming_soon_empty_body">يُضاف المحتوى من لوحة الإدارة، ثم أعد المحاولة</string>
     <string name="error_generic_title">عذراً، حدث خطأ</string>
+    <string name="search_start_hint">ابدأ البحث عن ما تود مشاهدته</string>
+    <string name="search_history">سجل البحث</string>
+    <string name="search_clear_all">مسح الكل</string>
+    <string name="search_field_hint">ابحث عن مسلسلات وافلام وبرامج</string>
 </resources>

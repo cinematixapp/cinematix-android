@@ -15,6 +15,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.res.stringResource
+import com.cinematixapp.app.R
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -185,7 +187,7 @@ fun RecentSearchesList(
     if (recentSearches.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(
-                text = "ابدأ البحث عن ما تود مشاهدته",
+                text = stringResource(R.string.search_start_hint),
                 color = Color.Gray,
                 fontSize = 14.sp
             )
@@ -206,13 +208,13 @@ fun RecentSearchesList(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "سجل البحث",
+                    text = stringResource(R.string.search_history),
                     color = Color.White,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "مسح الكل",
+                    text = stringResource(R.string.search_clear_all),
                     color = CinematixCyan,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
@@ -351,7 +353,7 @@ fun SearchHeaderExact(
                         ) {
                             if (textFieldValue.text.isEmpty()) {
                                 Text(
-                                    text = "ابحث عن مسلسلات وافلام وبرامج",
+                                    text = stringResource(R.string.search_field_hint),
                                     color = Color.Gray,
                                     fontSize = 15.sp
                                 )
