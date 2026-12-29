@@ -130,4 +130,15 @@
     <string name="auth_err_confirm">تأكيد كلمة المرور غير مطابق</string>
     <string name="auth_have_account">لديك حساب؟</string>
     <string name="auth_step_of">%1$d من %2$d</string>
+    <string name="gate_tagline">أفلام ومسلسلات، وقائمتك معك أينما ذهبت</string>
+    <string name="gate_feature_quality_title">شاهد بجودتك</string>
+    <string name="gate_feature_quality_body">اختر الجودة مرة، وتبقى لك</string>
+    <string name="gate_feature_list_title">قائمتك ومتابعتك محفوظة</string>
+    <string name="gate_feature_list_body">على كل أجهزتك، ومن حيث توقفت</string>
+    <string name="gate_feature_profiles_title">حتى خمسة ملفات لكل حساب</string>
+    <string name="gate_feature_profiles_body">لكل ملف قائمته ورمز الأبوين</string>
+    <string name="gate_create_account">إنشاء حساب</string>
+    <string name="gate_have_account">لدي حساب — تسجيل الدخول</string>
+    <string name="auth_hide_password">إخفاء كلمة المرور</string>
+    <string name="auth_show_password">إظهار كلمة المرور</string>
 </resources>

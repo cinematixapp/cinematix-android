@@ -128,4 +128,15 @@
     <string name="auth_err_confirm">The passwords do not match</string>
     <string name="auth_have_account">Already have an account?</string>
     <string name="auth_step_of">%1$d of %2$d</string>
+    <string name="gate_tagline">Films and series, and your list wherever you go</string>
+    <string name="gate_feature_quality_title">Watch at your quality</string>
+    <string name="gate_feature_quality_body">Pick your quality once and it stays</string>
+    <string name="gate_feature_list_title">Your list and your place are kept</string>
+    <string name="gate_feature_list_body">On every device, from where you stopped</string>
+    <string name="gate_feature_profiles_title">Up to five profiles per account</string>
+    <string name="gate_feature_profiles_body">Each profile has its own list and parental code</string>
+    <string name="gate_create_account">Create an account</string>
+    <string name="gate_have_account">I have an account — sign in</string>
+    <string name="auth_hide_password">Hide password</string>
+    <string name="auth_show_password">Show password</string>
 </resources>

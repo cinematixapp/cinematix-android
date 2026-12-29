@@ -14,6 +14,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import com.cinematixapp.app.R
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -52,7 +54,7 @@ fun AccountGateScreen(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 Text(
-                    text = "أفلام ومسلسلات، وقائمتك معك أينما ذهبت",
+                    text = stringResource(R.string.gate_tagline),
                     color = Color.White.copy(alpha = 0.6f),
                     fontSize = 14.sp,
                     textAlign = TextAlign.Center
@@ -63,30 +65,30 @@ fun AccountGateScreen(
                 AuthCard {
                     BenefitRow(
                         icon = { Icon(CupIcons.DownloadDone, null, tint = CinematixCyan, modifier = Modifier.size(20.dp)) },
-                        title = "شاهد بجودتك",
-                        subtitle = "اختر الجودة مرة، وتبقى لك"
+                        title = stringResource(R.string.gate_feature_quality_title),
+                        subtitle = stringResource(R.string.gate_feature_quality_body)
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                     BenefitRow(
                         icon = { Icon(CupIcons.Lock, null, tint = CinematixCyan, modifier = Modifier.size(20.dp)) },
-                        title = "قائمتك ومتابعتك محفوظة",
-                        subtitle = "على كل أجهزتك، ومن حيث توقفت"
+                        title = stringResource(R.string.gate_feature_list_title),
+                        subtitle = stringResource(R.string.gate_feature_list_body)
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                     BenefitRow(
                         icon = { Icon(CupIcons.People, null, tint = CinematixCyan, modifier = Modifier.size(20.dp)) },
-                        title = "حتى خمسة ملفات لكل حساب",
-                        subtitle = "لكل ملف قائمته ورمز الأبوين"
+                        title = stringResource(R.string.gate_feature_profiles_title),
+                        subtitle = stringResource(R.string.gate_feature_profiles_body)
                     )
                 }
 
                 Spacer(modifier = Modifier.height(22.dp))
 
-                AuthPrimaryButton(text = "إنشاء حساب", onClick = onSignUp)
+                AuthPrimaryButton(text = stringResource(R.string.gate_create_account), onClick = onSignUp)
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                AuthSecondaryButton(text = "لدي حساب — تسجيل الدخول", onClick = onSignIn)
+                AuthSecondaryButton(text = stringResource(R.string.gate_have_account), onClick = onSignIn)
 
                 Spacer(modifier = Modifier.height(24.dp))
             }

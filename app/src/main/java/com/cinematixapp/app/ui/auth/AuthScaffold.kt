@@ -42,6 +42,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
+import com.cinematixapp.app.R
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -238,7 +240,7 @@ fun AuthField(
                 IconButton(onClick = { revealed = !revealed }) {
                     Icon(
                         imageVector = if (revealed) CupIcons.VisibilityOff else CupIcons.Visibility,
-                        contentDescription = if (revealed) "إخفاء كلمة المرور" else "إظهار كلمة المرور",
+                        contentDescription = if (revealed) stringResource(R.string.auth_hide_password) else stringResource(R.string.auth_show_password),
                         tint = Color.White.copy(alpha = 0.55f)
                     )
                 }
