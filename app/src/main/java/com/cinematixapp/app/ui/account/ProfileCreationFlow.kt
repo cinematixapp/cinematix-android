@@ -49,6 +49,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import com.cinematixapp.app.R
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -60,6 +61,7 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -274,12 +276,18 @@ fun ProfileCreationFlow(
     var successMessage by remember { mutableStateOf("") }
     var confirmDelete by remember { mutableStateOf(false) }
 
+    // النصوص التي تُقرأ داخل finish(): لامبدا وليست @Composable
+    val msgNameTooShort = stringResource(R.string.profile_name_too_short)
+    val msgSaveFailed = stringResource(R.string.profile_save_failed)
+    val msgSaved = stringResource(R.string.profile_saved_toast)
+    val msgCreated = stringResource(R.string.profile_created_toast)
+
     fun finish() {
         if (saving || successMessage.isNotEmpty()) return
         val trimmed = name.trim()
         // حرف واحد اسمٌ يقبله الموقع ويرفضه التطبيق: ملف «b» كان يُنشأ بلا اعتراض
         if (trimmed.length < ProfileRepository.MIN_NAME) {
-            errorMessage = "الاسم يجب أن يكون حرفين على الأقل"
+            errorMessage = msgNameTooShort
             return
         }
         scope.launch {
@@ -352,7 +360,7 @@ fun ProfileCreationFlow(
             }
 
             if (result.isFailure) {
-                errorMessage = result.exceptionOrNull()?.message ?: "تعذّر حفظ الملف"
+                errorMessage = result.exceptionOrNull()?.message ?: msgSaveFailed
                 return@launch
             }
 
@@ -380,7 +388,7 @@ fun ProfileCreationFlow(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                errorMessage = e.message ?: "تعذّر حفظ الملف"
+                errorMessage = e.message ?: msgSaveFailed
             } finally {
                 // الزر يرجع لحالته في كل الحالات: نجاحاً وفشلاً واستثناءً.
                 // بقاؤه معلّقاً بعد نجاح العملية هو ما رآه في اللقطات
@@ -388,9 +396,9 @@ fun ProfileCreationFlow(
             }
             if (saved) {
                 successMessage = if (mode == ProfileFlowMode.EditProfile) {
-                    "تم حفظ الملف الشخصي بنجاح"
+                    msgSaved
                 } else {
-                    "تم إنشاء الملف الشخصي بنجاح"
+                    msgCreated
                 }
             }
         }
@@ -443,7 +451,7 @@ fun ProfileCreationFlow(
                         ) {
                             Icon(
                                 imageVector = CupIcons.ArrowBack,
-                                contentDescription = "رجوع",
+                                contentDescription = stringResource(R.string.common_back),
                                 tint = Color.White
                             )
                         }
@@ -462,13 +470,13 @@ fun ProfileCreationFlow(
                     IconButton(onClick = { goBack() }) {
                         Icon(
                             imageVector = CupIcons.ArrowBack,
-                            contentDescription = "رجوع",
+                            contentDescription = stringResource(R.string.common_back),
                             tint = Color.White
                         )
                     }
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = if (mode == ProfileFlowMode.EditProfile) "إدارة الملفات" else "أضف ملف",
+                        text = if (mode == ProfileFlowMode.EditProfile) stringResource(R.string.profile_manage_title) else stringResource(R.string.profile_add_title),
                         color = TitleText,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold
@@ -506,7 +514,7 @@ fun ProfileCreationFlow(
                     when (current) {
                         CreationStep.Identity -> if (personalisation) {
                             IdentityStep(
-                                title = "أنشئ ملف شخصي",
+                                title = stringResource(R.string.profile_create_title),
                                 name = name,
                                 onNameChange = { name = it; errorMessage = "" },
                                 nameTooShort = name.isNotBlank() &&
@@ -613,7 +621,7 @@ fun ProfileCreationFlow(
                     } else {
                         // زر عريض واحد وزر حذف نصّي تحته، كما في اللقطات
                         SlateWideButton(
-                            text = if (mode == ProfileFlowMode.EditProfile) "حفظ" else "إنشاء الملف",
+                            text = if (mode == ProfileFlowMode.EditProfile) stringResource(R.string.profile_save) else stringResource(R.string.profile_create_button),
                             enabled = name.trim().length >= ProfileRepository.MIN_NAME &&
                                 !saving && successMessage.isEmpty(),
                             loading = saving,
@@ -638,7 +646,7 @@ fun ProfileCreationFlow(
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = "حذف ملف",
+                                    text = stringResource(R.string.profile_delete_action),
                                     color = Color.White.copy(alpha = 0.9f),
                                     fontSize = 14.sp
                                 )
@@ -666,10 +674,10 @@ fun ProfileCreationFlow(
 
                     FlowButton(
                         text = when {
-                            mode == ProfileFlowMode.EditProfile -> "حفظ"
-                            step == CreationStep.Identity && !personalisation -> "إنشاء الملف"
-                            step == CreationStep.Demographics -> "أرسل وابدأ المشاهدة"
-                            else -> "متابعة"
+                            mode == ProfileFlowMode.EditProfile -> stringResource(R.string.profile_save)
+                            step == CreationStep.Identity && !personalisation -> stringResource(R.string.profile_create_button)
+                            step == CreationStep.Demographics -> stringResource(R.string.profile_submit_and_watch)
+                            else -> stringResource(R.string.profile_continue)
                         },
                         enabled = enabled,
                         loading = saving,
@@ -685,7 +693,7 @@ fun ProfileCreationFlow(
                             modifier = Modifier.padding(top = 2.dp)
                         ) {
                             Text(
-                                text = "تخطي وابدأ المشاهدة",
+                                text = stringResource(R.string.profile_skip_and_watch),
                                 color = SkipText,
                                 fontSize = 13.sp
                             )
@@ -749,7 +757,7 @@ fun ProfileCreationFlow(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = "حذف الملف؟",
+                        text = stringResource(R.string.profile_delete_confirm_title),
                         color = Color.White,
                         fontSize = 19.sp,
                         fontWeight = FontWeight.Bold,
@@ -757,7 +765,7 @@ fun ProfileCreationFlow(
                     )
                     Spacer(modifier = Modifier.height(14.dp))
                     Text(
-                        text = "سيتم حذف جميع أنشطة هذا الحساب ولن تتمكن من استرجاعها.",
+                        text = stringResource(R.string.profile_delete_confirm_body),
                         color = Color.White.copy(alpha = 0.8f),
                         fontSize = 14.sp,
                         textAlign = TextAlign.Center,
@@ -771,7 +779,7 @@ fun ProfileCreationFlow(
                     ) {
                         TextButton(onClick = { confirmDelete = false }) {
                             Text(
-                                text = "إلغاء",
+                                text = stringResource(R.string.common_cancel),
                                 color = Color.White,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold
@@ -783,7 +791,7 @@ fun ProfileCreationFlow(
                             onDeleteRequested?.invoke()
                         }) {
                             Text(
-                                text = "حذف",
+                                text = stringResource(R.string.common_delete),
                                 color = Color.White,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold
@@ -831,7 +839,7 @@ private fun ReferenceIdentityStep(
             ) {
                 BundledImage(
                     value = avatarUrl,
-                    contentDescription = "صورة الملف",
+                    contentDescription = stringResource(R.string.profile_avatar_cd),
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .fillMaxSize()
@@ -851,7 +859,7 @@ private fun ReferenceIdentityStep(
             ) {
                 Icon(
                     imageVector = CupIcons.Edit,
-                    contentDescription = "تغيير صورة الملف الشخصي",
+                    contentDescription = stringResource(R.string.profile_change_avatar),
                     tint = Color.White,
                     modifier = Modifier.size(16.dp)
                 )
@@ -864,7 +872,7 @@ private fun ReferenceIdentityStep(
             value = name,
             onValueChange = { if (it.length <= 30) onNameChange(it) },
             label = {
-                Text(text = "الاسم", color = RefLabelText, fontSize = 12.sp)
+                Text(text = stringResource(R.string.profile_name_label), color = RefLabelText, fontSize = 12.sp)
             },
             singleLine = true,
             // اسم الملف قد يكون عربياً أو إنجليزياً: الاتجاه يتبع ما يُكتب
@@ -895,7 +903,7 @@ private fun ReferenceIdentityStep(
         // السبب يُقال تحت الحقل: زر رمادي بلا كلمة يبدو عطلاً لا شرطاً
         if (nameTooShort) {
             Text(
-                text = "الاسم يجب أن يكون حرفين على الأقل",
+                text = stringResource(R.string.profile_name_too_short),
                 color = Color(0xFFFF6B6B),
                 fontSize = 12.sp,
                 textAlign = TextAlign.Center,
@@ -910,15 +918,15 @@ private fun ReferenceIdentityStep(
         // سطر اللغة: عرض فقط. لا لغة لكل ملف في التطبيق، والتطبيق عربي
         // بالكامل — فالسطر يُعرض بقيمة اللغة الفعلية ولا يفتح شيئاً
         ReferenceCardRow {
-            Text(text = "اللغة", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            Text(text = stringResource(R.string.profile_language_label), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
             Spacer(modifier = Modifier.weight(1f))
-            Text(text = "العربية (Ar)", color = Color.White.copy(alpha = 0.75f), fontSize = 14.sp)
+            Text(text = stringResource(R.string.profile_language_arabic), color = Color.White.copy(alpha = 0.75f), fontSize = 14.sp)
         }
 
         Spacer(modifier = Modifier.height(16.dp))
 
         ReferenceCardRow(onClick = { onKidsChange(!isKids) }) {
-            Text(text = "حساب أطفال", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            Text(text = stringResource(R.string.profile_kids_account), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
             Spacer(modifier = Modifier.weight(1f))
             Switch(
                 checked = isKids,
@@ -1174,7 +1182,7 @@ private fun IdentityStep(
         ) {
             BundledImage(
                 value = avatarUrl,
-                contentDescription = "صورة الملف",
+                contentDescription = stringResource(R.string.profile_avatar_cd),
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
@@ -1187,7 +1195,7 @@ private fun IdentityStep(
 
         TextButton(onClick = onPickAvatar) {
             Text(
-                text = "تغيير صورة الملف الشخصي",
+                text = stringResource(R.string.profile_change_avatar),
                 color = Color.White,
                 fontSize = 14.sp
             )
@@ -1200,7 +1208,7 @@ private fun IdentityStep(
             onValueChange = { if (it.length <= 30) onNameChange(it) },
             placeholder = {
                 Text(
-                    "اسم الملف الشخصي",
+                    stringResource(R.string.profile_name_field_title),
                     color = Color(0xFFA8B2BE),
                     fontSize = 15.sp
                 )
@@ -1233,7 +1241,7 @@ private fun IdentityStep(
         // يبدو عطلاً، لا شرطاً
         if (nameTooShort) {
             Text(
-                text = "الاسم يجب أن يكون حرفين على الأقل",
+                text = stringResource(R.string.profile_name_too_short),
                 color = Color(0xFFFF6B6B),
                 fontSize = 12.sp,
                 textAlign = TextAlign.Center,
@@ -1259,13 +1267,13 @@ private fun IdentityStep(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "ملف أطفال",
+                    text = stringResource(R.string.profile_kids_badge),
                     color = ChipText,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium
                 )
                 Text(
-                    text = "محتوى آمن، ويُقفل برمز ولي الأمر للخروج منه",
+                    text = stringResource(R.string.profile_kids_desc),
                     color = Color(0xFF9FA9B8),
                     fontSize = 11.sp
                 )
@@ -1303,7 +1311,7 @@ private fun AvatarPickerStep(
 ) {
     Column(modifier = modifier.fillMaxSize()) {
         Text(
-            text = "اختر صورة الملف الشخصي",
+            text = stringResource(R.string.profile_pick_avatar_title),
             color = TitleText,
             fontSize = 20.sp,
             fontWeight = FontWeight.Bold,
@@ -1384,7 +1392,7 @@ private fun DemographicsStep(
         Spacer(modifier = Modifier.height(6.dp))
 
         Text(
-            text = "متحمسون للتعرف عليك أكثر",
+            text = stringResource(R.string.demographics_title),
             color = TitleText,
             fontSize = 21.sp,
             fontWeight = FontWeight.Bold,
@@ -1393,7 +1401,7 @@ private fun DemographicsStep(
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "شاركنا بعض التفاصيل حتى نتمكن من تقديم خدمة مصممة خصيصاً لك",
+            text = stringResource(R.string.demographics_subtitle),
             color = SubtitleText,
             fontSize = 13.sp,
             textAlign = TextAlign.Center,
@@ -1403,7 +1411,7 @@ private fun DemographicsStep(
         Spacer(modifier = Modifier.height(34.dp))
 
         ChipGroup(
-            title = "الجنس",
+            title = stringResource(R.string.demographics_gender),
             options = genderOptions,
             isSelected = { gender == it },
             onSelect = onGender
@@ -1412,7 +1420,7 @@ private fun DemographicsStep(
         Spacer(modifier = Modifier.height(32.dp))
 
         ChipGroup(
-            title = "الفئة العمرية",
+            title = stringResource(R.string.demographics_age),
             options = ageOptions,
             isSelected = { ageRange == it },
             onSelect = onAgeRange
@@ -1421,7 +1429,7 @@ private fun DemographicsStep(
         Spacer(modifier = Modifier.height(32.dp))
 
         ChipGroup(
-            title = "هل لديك أطفال دون سن ال 13؟",
+            title = stringResource(R.string.demographics_children_q),
             options = listOf("نعم", "لا"),
             isSelected = { option -> hasChildren != null && hasChildren == (option == "نعم") },
             onSelect = { onHasChildren(it == "نعم") }
@@ -1507,7 +1515,7 @@ private fun GenreStep(
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
-            text = "الحد الأقصى $max فقط",
+            text = stringResource(R.string.profile_max_only, max),
             color = SubtitleText,
             fontSize = 13.sp,
             textAlign = TextAlign.Center,
@@ -1567,7 +1575,7 @@ private fun CategoriesGrid(
     ) {
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "اختر الفئة المفضلة لديك",
+            text = stringResource(R.string.categories_pick_title),
             color = TitleText,
             fontSize = 20.sp,
             fontWeight = FontWeight.Bold,
@@ -1576,7 +1584,7 @@ private fun CategoriesGrid(
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
-            text = "الحد الأقصى $MAX_GENRES فقط",
+            text = stringResource(R.string.profile_max_only, MAX_GENRES),
             color = SubtitleText,
             fontSize = 13.sp,
             textAlign = TextAlign.Center,
@@ -1750,7 +1758,7 @@ private fun FilmPicksStep(
             .padding(bottom = 76.dp)
     ) {
         Text(
-            text = "اختر البرامج والأفلام المفضلة لديك",
+            text = stringResource(R.string.films_pick_title),
             color = Color.White,
             fontSize = 20.sp,
             fontWeight = FontWeight.Bold,
@@ -1759,7 +1767,7 @@ private fun FilmPicksStep(
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "الحد الأقصى $MAX_FILM_PICKS فقط",
+            text = stringResource(R.string.profile_max_only, MAX_FILM_PICKS),
             color = Color.White.copy(alpha = 0.6f),
             fontSize = 13.sp,
             textAlign = TextAlign.Center,
