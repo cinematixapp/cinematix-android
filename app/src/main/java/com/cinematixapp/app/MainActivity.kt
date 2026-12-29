@@ -76,7 +76,6 @@ import com.cinematixapp.app.ui.auth.LoginScreen
 import com.cinematixapp.app.ui.auth.SignupScreen
 import com.cinematixapp.app.ui.coming_soon.ComingSoonScreen
 import com.cinematixapp.app.ui.components.CinematixBottomNavigation
-import com.cinematixapp.app.ui.components.CinematixNavigationRail
 import com.cinematixapp.app.ui.components.DiagnosticsOverlay
 import com.cinematixapp.app.ui.components.ErrorSurfaceHost
 import com.cinematixapp.app.ui.navigation.Routes
@@ -672,18 +671,7 @@ fun CinematixApp(
                         }
                     }
                 ) { innerPadding ->
-                    // نقطة انقطاع واحدة: 600dp هي حدّ Material بين الهاتف
-                    // والتابلت، وعندها يتوقف الشريط السفلي عن كونه الأداة
-                    // الصحيحة. تحت هذا الحد لا يتغير شيء إطلاقاً.
-                    val isWide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600
-                    Row(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
-                    if (isWide) {
-                        CinematixNavigationRail(
-                            currentRoute = currentRoute,
-                            onNavigate = onNavigateToDestination
-                        )
-                    }
-                    Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+                    Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
                         val topTabs = listOf("home", "movies", "series", "search", "account")
                         NavHost(
                             navController = navController,
@@ -1376,9 +1364,7 @@ fun CinematixApp(
                         }
 
                         AnimatedVisibility(
-                            // على الشاشة العريضة الـRail هو التنقل، والشريط السفلي
-                            // لا يبقى بجانبه: اثنان في وقت واحد يقولان شيئين
-                            visible = showBottomBar && !isWide,
+                            visible = showBottomBar,
                             modifier = Modifier.align(Alignment.BottomCenter),
                             // بلا انزلاق: الشريط كان يهبط من خارج الشاشة عند كل
                             // ظهور، وهو ما قُرئ «البقعة بتيجي من بره الشاشة».
@@ -1394,7 +1380,6 @@ fun CinematixApp(
                                 shotActive = shotActive
                             )
                         }
-                    }
                     }
                 }
             }

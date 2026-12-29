@@ -628,60 +628,6 @@ fun ErrorState(message: String, onRetry: () -> Unit) {
 }
 
 @Composable
-/**
- * الوجهات الخمس العليا: مصدر واحد للشريط السفلي والـNavigationRail.
- * قائمتان منفصلتان كانتا ستختلفان عند أول إضافة، والمستخدم يرى اختلافهما
- * كأن التطبيق فقد وجهاً عند تغيير حجم الشاشة.
- */
-val CinematixTopDestinations = listOf(
-    Triple("الرئيسية", "home", CinematixIcons.NavHouseFill to CinematixIcons.NavHouse),
-    Triple("أفلام", "movies", CinematixIcons.NavFilmFill to CinematixIcons.NavFilm),
-    Triple("مسلسلات", "series", CinematixIcons.NavTvFill to CinematixIcons.NavTv),
-    Triple("تصفح", "search", CinematixIcons.NavMagnifier to CinematixIcons.NavMagnifier),
-    Triple("حسابي", "account", CinematixIcons.NavPersonFill to CinematixIcons.NavPerson)
-)
-
-/**
- * الشريط الجانبي للشاشات العريضة (تابلت وقابل للطي مفتوح).
- *
- * نفس الوجهات ونفس الحالة المختارة كالشريط السفلي: الضغط في أحدهما ينقل
- * إلى نفس الـroute، وcurrentRoute هو ما يحدد المختار في الاثنين. لا حالة
- * ثانية للتنقل، فلا يمكن للشريطين أن يقولا شيئين مختلفين.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun CinematixNavigationRail(
-    currentRoute: String,
-    onNavigate: (String) -> Unit
-) {
-    NavigationRail(
-        containerColor = Color(0xFF0B0F16)
-    ) {
-        Spacer(modifier = Modifier.height(12.dp))
-        CinematixTopDestinations.forEach { (label, route, icons) ->
-            val selected = currentRoute == route
-            NavigationRailItem(
-                selected = selected,
-                onClick = { if (!selected) onNavigate(route) },
-                icon = {
-                    Icon(
-                        imageVector = if (selected) icons.first else icons.second,
-                        contentDescription = label,
-                        tint = if (selected) CinematixCyan else Color.White.copy(alpha = 0.7f)
-                    )
-                },
-                label = {
-                    Text(
-                        text = label,
-                        color = if (selected) CinematixCyan else Color.White.copy(alpha = 0.7f),
-                        fontSize = 11.sp
-                    )
-                }
-            )
-        }
-    }
-}
-
 fun CinematixBottomNavigation(
     currentRoute: String,
     onNavigate: (String) -> Unit,
@@ -692,7 +638,13 @@ fun CinematixBottomNavigation(
     // ترتيب منطقي: ٠ الرئيسية … ٤ حسابي. الشريط نفسه LTR دائماً كما في
     // nav.dart:211، والعربية تُدار بعكس رقم الفتحة وحده (_slot/_tabOf في
     // nav.dart:57-58)، فلا يوجد أي حساب مرآة في الهندسة
-    val items = CinematixTopDestinations
+    val items = listOf(
+        Triple("الرئيسية", "home", CinematixIcons.NavHouseFill to CinematixIcons.NavHouse),
+        Triple("أفلام", "movies", CinematixIcons.NavFilmFill to CinematixIcons.NavFilm),
+        Triple("مسلسلات", "series", CinematixIcons.NavTvFill to CinematixIcons.NavTv),
+        Triple("تصفح", "search", CinematixIcons.NavMagnifier to CinematixIcons.NavMagnifier),
+        Triple("حسابي", "account", CinematixIcons.NavPersonFill to CinematixIcons.NavPerson)
+    )
     val count = items.size
     val density = LocalDensity.current
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
