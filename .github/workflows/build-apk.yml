@@ -11,6 +11,8 @@ on:
     branches:
       - main
       - fix/trailer-youtube
+      - 'lang/**'
+      - 'tablet/**' 
       - feat/all-in-one
 
 permissions:
