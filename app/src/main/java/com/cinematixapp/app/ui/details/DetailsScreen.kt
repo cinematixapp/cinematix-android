@@ -311,7 +311,9 @@ fun DetailsScreen(
     }
 
 
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+    // الاتجاه يتبع اللغة: عربي من اليمين وإنجليزي من اليسار. فرض اليمين كان
+    // يجعل الإنجليزية تُرسم من اليمين، وهو ما لا يُقرأ
+    CompositionLocalProvider(LocalLayoutDirection provides LocalLayoutDirection.current) {
         Box(
             modifier = Modifier
                 .fillMaxSize()

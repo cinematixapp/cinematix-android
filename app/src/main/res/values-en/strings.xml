@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  English. `values/` stays Arabic, so Arabic remains the default for anyone who
+  never changes the language, and nothing he already trusts changes on his device.
+-->
+<resources>
+    <string name="app_name">Cinematix</string>
+
+    <!-- Player Strings -->
+    <string name="player_trailer_subtitle">Trailer</string>
+    <string name="player_episode_subtitle">Season %1$d: %2$s</string>
+    <string name="player_episode_default_title">Episode %1$d</string>
+    <string name="player_offline_title">Playing offline</string>
+    <string name="player_offline_subtitle">Downloaded</string>
+    <string name="player_error_loading">Could not load the video</string>
+    <string name="player_error_trailer_unavailable">Trailer unavailable</string>
+    <string name="player_error_episode_not_found">Episode not found</string>
+    <string name="player_error_content_not_found">Title not found</string>
+    <string name="player_movie_default_title">Film</string>
+    <string name="player_episode_generic_title">Episode</string>
+
+    <!-- Downloads -->
+    <string name="downloads_channel_name">Downloads</string>
+    <string name="downloads_channel_description">Download progress for films and episodes</string>
+
+</resources>

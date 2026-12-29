@@ -133,7 +133,9 @@ fun SeriesDetailsContent(
         if (!sDesc.isNullOrBlank()) sDesc.trim() else if (!cDesc.isNullOrBlank()) cDesc.trim() else ""
     }
 
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+    // الاتجاه يتبع اللغة: عربي من اليمين وإنجليزي من اليسار. فرض اليمين كان
+    // يجعل الإنجليزية تُرسم من اليمين، وهو ما لا يُقرأ
+    CompositionLocalProvider(LocalLayoutDirection provides LocalLayoutDirection.current) {
         LazyVerticalGrid(
             state = gridState,
             columns = GridCells.Fixed(3),
