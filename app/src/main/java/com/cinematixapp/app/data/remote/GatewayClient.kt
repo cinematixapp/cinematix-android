@@ -39,6 +39,12 @@ class GatewayException(
  * لا يعمل. وما عداهما لا يُرسل بلا رمز.
  */
 object GatewayClient {
+    /**
+     * الطلبات التي تُرسل قبل وجود حساب: لا رمز لها ولا صاحب سابق، فلا يغلقها
+     * حاجز الخروج. إنشاء الحساب هو الوحيد اليوم.
+     */
+    private val PRE_AUTH_OPS = setOf("create_account")
+
 
     private const val BASE_URL = "https://cinematixnow.vercel.app/api/admin"
     private val mediaType = "application/json; charset=utf-8".toMediaType()
@@ -76,7 +82,11 @@ object GatewayClient {
     ): JSONObject = withContext(Dispatchers.IO) {
         // كل نداء إلى البوابة يمرّ من هنا. جهاز أُغلق عليه الحساب وجلسته نجت
         // كان يرسل رمزها ويكتب باسم صاحبها السابق؛ يُرفض هنا بدل ذلك.
-        if (com.cinematixapp.app.data.AccountSession.isBlocked()) {
+        //
+        // إلا إنشاء الحساب: ذلك الطلب لا يحمل رمزاً ولا صاحباً سابقاً، وهو أول
+        // خطوة لمن خرج للتوّ. إغلاقه جعل «إنشاء حساب» يفشل على كل جهاز خرج منه
+        // أحد، وبرسالة تقول إن الاتصال هو المشكلة - وهو ما حدث الليلة.
+        if (op !in PRE_AUTH_OPS && com.cinematixapp.app.data.AccountSession.isBlocked()) {
             throw GatewayException(op = op, status = 401, code = "signed_out",
                 serverMessage = "the device is signed out")
         }
