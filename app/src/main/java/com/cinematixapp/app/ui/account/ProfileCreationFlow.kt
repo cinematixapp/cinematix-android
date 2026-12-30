@@ -40,6 +40,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -230,6 +231,14 @@ fun ProfileCreationFlow(
         } else {
             listOf(CreationStep.Identity)
         }
+    }
+
+    // ارتفاع شريط الأسفل يُقاس لا يُخمَّن: الشريط يطفو فوق المحتوى، فآخر صف
+    // في خطوة الفئات أو الأفلام كان يمرّ تحته ويُغطّى. يُقاس مرة ويُمرَّر
+    // حشواً سفلياً إلى حاوية التمرير، فيتوقف المحتوى فوقه.
+    var bandHeightPx by remember { mutableIntStateOf(0) }
+    val bandInset = with(androidx.compose.ui.platform.LocalDensity.current) {
+        bandHeightPx.toDp() + 12.dp
     }
 
     var stepOrdinal by rememberSaveable { mutableIntStateOf(0) }
@@ -537,6 +546,7 @@ fun ProfileCreationFlow(
                     when (current) {
                         CreationStep.Identity -> if (personalisation) {
                             IdentityStep(
+                                bottomInset = bandInset,
                                 title = stringResource(R.string.profile_create_title),
                                 name = name,
                                 onNameChange = { name = it; errorMessage = ""; errorMessageRes = null },
@@ -549,6 +559,7 @@ fun ProfileCreationFlow(
                             )
                         } else {
                             ReferenceIdentityStep(
+                                bottomInset = bandInset,
                                 name = name,
                                 onNameChange = { name = it; errorMessage = ""; errorMessageRes = null },
                                 nameTooShort = name.isNotBlank() &&
@@ -560,6 +571,7 @@ fun ProfileCreationFlow(
                             )
                         }
                         CreationStep.Demographics -> DemographicsStep(
+                            bottomInset = bandInset,
                             gender = gender,
                             onGender = { gender = it },
                             ageRange = ageRange,
@@ -571,6 +583,7 @@ fun ProfileCreationFlow(
                         // إضافة خطوة البرامج والأفلام. الاختيار يبقى مقسوماً على
                         // الحقلين series و films، والسقف على مجموعهما
                         CreationStep.Categories -> CategoriesGrid(
+                            bottomInset = bandInset,
                             seriesOptions = seriesGenres,
                             filmOptions = filmGenres,
                             selected = series + films,
@@ -588,6 +601,7 @@ fun ProfileCreationFlow(
                         // للمجموعتين معاً كما في الخطوة السابقة، فلا يمكن أن يحمل
                         // الملف ٦ + ٦ والنص يقول ٦
                         CreationStep.Films -> FilmPicksStep(
+                            bottomInset = bandInset,
                             works = filmWorks20,
                             selected = chosenWorks,
                             onToggle = { id ->
@@ -609,6 +623,7 @@ fun ProfileCreationFlow(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .onSizeChanged { bandHeightPx = it.height }
                         // A band in the page's own colour behind the controls. The grid used to
                         // run straight under متابعة / تخطي / the dots, and on a busy row of
                         // posters they read as part of the artwork rather than as controls.
@@ -842,6 +857,7 @@ fun ProfileCreationFlow(
  */
 @Composable
 private fun ReferenceIdentityStep(
+    bottomInset: androidx.compose.ui.unit.Dp = 0.dp,
     name: String,
     onNameChange: (String) -> Unit,
     nameTooShort: Boolean,
@@ -858,6 +874,7 @@ private fun ReferenceIdentityStep(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp)
+            .padding(bottom = bottomInset)
     ) {
         Spacer(modifier = Modifier.height(24.dp))
 
@@ -1187,6 +1204,7 @@ private fun StepDots(current: Int, total: Int) {
 
 @Composable
 private fun IdentityStep(
+    bottomInset: androidx.compose.ui.unit.Dp = 0.dp,
     title: String,
     name: String,
     onNameChange: (String) -> Unit,
@@ -1204,6 +1222,7 @@ private fun IdentityStep(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp)
+            .padding(bottom = bottomInset)
     ) {
         Spacer(modifier = Modifier.height(12.dp))
 
@@ -1422,6 +1441,7 @@ private fun AvatarPickerStep(
 
 @Composable
 private fun DemographicsStep(
+    bottomInset: androidx.compose.ui.unit.Dp = 0.dp,
     gender: String?,
     onGender: (String) -> Unit,
     ageRange: String?,
@@ -1434,6 +1454,7 @@ private fun DemographicsStep(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp)
+            .padding(bottom = bottomInset)
     ) {
         Spacer(modifier = Modifier.height(6.dp))
 
@@ -1630,6 +1651,7 @@ private fun GenreStep(
  */
 @Composable
 private fun CategoriesGrid(
+    bottomInset: androidx.compose.ui.unit.Dp = 0.dp,
     seriesOptions: List<GenreOption>,
     filmOptions: List<GenreOption>,
     selected: Set<String>,
@@ -1668,7 +1690,7 @@ private fun CategoriesGrid(
             modifier = Modifier.fillMaxSize(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
-            contentPadding = PaddingValues(bottom = 24.dp)
+            contentPadding = PaddingValues(bottom = 24.dp + bottomInset)
         ) {
             items(options.size) { index ->
                 val option = options[index]
@@ -1817,6 +1839,7 @@ private fun pickTwentyWorks(catalogue: List<Content>, picks: Set<String>): List<
 
 @Composable
 private fun FilmPicksStep(
+    bottomInset: androidx.compose.ui.unit.Dp = 0.dp,
     works: List<Content>,
     selected: Set<String>,
     onToggle: (String) -> Unit
@@ -1827,7 +1850,7 @@ private fun FilmPicksStep(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(bottom = 76.dp)
+            .padding(bottom = 76.dp + bottomInset)
     ) {
         Text(
             text = stringResource(R.string.films_pick_title),
