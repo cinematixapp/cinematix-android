@@ -1,5 +1,6 @@
 package com.cinematixapp.app.ui.account
 
+import com.cinematixapp.app.util.categoryLabel
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.foundation.background
@@ -1057,7 +1058,8 @@ fun CategoryGridItem(name: String, imageUrl: String, isSelected: Boolean, onClic
         Spacer(modifier = Modifier.height(8.dp))
 
         Text(
-            text = name,
+            // الاسم المخزّن يبقى عربياً (هو ما يحفظه toggleCategory)، والمعروض بلغة التطبيق
+            text = categoryLabel(name),
             color = if (isSelected) CinematixCyan else Color.White,
             fontSize = 14.sp,
             fontWeight = FontWeight.Bold,

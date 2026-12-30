@@ -53,11 +53,22 @@ object CategoryLabels {
         "مصري" to R.string.cat_word_egyptian,
         "موسيقى" to R.string.cat_word_music,
         "موسيقي" to R.string.cat_word_musical,
-        "ويسترن" to R.string.cat_word_western_alt
+        "ويسترن" to R.string.cat_word_western_alt,
+        // الإملاء بلا همزة: الكتالوج الحالي يكتبها بالهمزة، ومن يكتبها بغيرها لا يخرج بالعربية
+        "اكشن" to R.string.cat_word_action,
+        // أسماء التصنيفات الستة في شاشة الحساب (اختيار التصنيفات المفضّلة)
+        "مسلسلات تركية" to R.string.genre_cat_series_turkish,
+        "مسلسلات مصرية" to R.string.genre_cat_series_egyptian,
+        "مسلسلات أجنبية" to R.string.genre_cat_series_foreign,
+        "مسلسلات خليجية" to R.string.genre_cat_series_gulf,
+        "أفلام عربية" to R.string.genre_catf_arabic,
+        "أفلام أجنبية" to R.string.genre_catf_foreign
     )
 
     /** فواصل تُحفظ كما هي عندما تصل التصنيفات نصاً واحداً مجموعاً من الخادم. */
-    private val SEPARATORS = Regex("([|•,·/])")
+    // | • , · / والفاصلة العربية ، والشرطة الطويلة — والمتوسطة – : نص مجموع من الخادم
+    // قد يستعمل أيها، وما لا يعرفه هذا التعبير يبقى كما هو فلا تُترجم كلماته.
+    private val SEPARATORS = Regex("([|•,·/،—–])")
 
     private fun english(context: Context): Boolean =
         AppLanguage.effective(context) == AppLanguage.ENGLISH
