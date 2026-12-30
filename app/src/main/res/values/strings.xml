@@ -674,4 +674,12 @@
     <string name="coming_soon_reminder_set">سنذكّرك عند توفره</string>
     <string name="coming_soon_reminder_failed">تعذّر ضبط التذكير</string>
     <string name="coming_soon_notifications_off">فعّل الإشعارات من إعدادات التطبيق ليصلك التذكير</string>
+    <string name="report_opt_playback">رابط المشاهدة لا يعمل</string>
+    <string name="report_opt_download">رابط التحميل لا يعمل</string>
+    <string name="report_opt_wrong_episode">الحلقة خاطئة</string>
+    <string name="report_opt_other">أخرى</string>
+    <string name="report_title">إبلاغ عن مشكلة</string>
+    <string name="report_details_hint">اكتب تفاصيل المشكلة هنا...</string>
+    <string name="report_cancel">إلغاء</string>
+    <string name="report_send">إرسال</string>
 </resources>

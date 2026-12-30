@@ -672,4 +672,12 @@
     <string name="coming_soon_reminder_set">We'll remind you when it is available</string>
     <string name="coming_soon_reminder_failed">Couldn't set the reminder</string>
     <string name="coming_soon_notifications_off">Turn on notifications in the app settings to get the reminder</string>
+    <string name="report_opt_playback">The playback link doesn't work</string>
+    <string name="report_opt_download">The download link doesn't work</string>
+    <string name="report_opt_wrong_episode">Wrong episode</string>
+    <string name="report_opt_other">Other</string>
+    <string name="report_title">Report a problem</string>
+    <string name="report_details_hint">Describe the problem here...</string>
+    <string name="report_cancel">Cancel</string>
+    <string name="report_send">Send</string>
 </resources>

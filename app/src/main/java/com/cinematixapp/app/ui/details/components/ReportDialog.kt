@@ -21,6 +21,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.cinematixapp.app.ui.theme.CairoFontFamily
 import com.cinematixapp.app.ui.theme.CinematixCyan
+import androidx.compose.ui.res.stringResource
+import com.cinematixapp.app.R
 
 enum class ReportType { MOVIE, EPISODE }
 
@@ -34,12 +36,22 @@ fun ReportDialog(
     onDismiss: () -> Unit,
     onSend: (reason: String, details: String) -> Unit
 ) {
+    // القيمة المرسلة تبقى عربية (هي ما يستقبله الخادم) والتسمية من الموارد
     val options = when (type) {
-        ReportType.MOVIE -> listOf("رابط المشاهدة لا يعمل", "رابط التحميل لا يعمل", "أخرى")
-        ReportType.EPISODE -> listOf("رابط المشاهدة لا يعمل", "رابط التحميل لا يعمل", "الحلقة خاطئة", "أخرى")
+        ReportType.MOVIE -> listOf(
+            "رابط المشاهدة لا يعمل" to R.string.report_opt_playback,
+            "رابط التحميل لا يعمل" to R.string.report_opt_download,
+            "أخرى" to R.string.report_opt_other
+        )
+        ReportType.EPISODE -> listOf(
+            "رابط المشاهدة لا يعمل" to R.string.report_opt_playback,
+            "رابط التحميل لا يعمل" to R.string.report_opt_download,
+            "الحلقة خاطئة" to R.string.report_opt_wrong_episode,
+            "أخرى" to R.string.report_opt_other
+        )
     }
 
-    var selectedOption by remember { mutableStateOf(options[0]) }
+    var selectedOption by remember { mutableStateOf(options[0].first) }
     var otherDetails by remember { mutableStateOf("") }
 
     Dialog(onDismissRequest = onDismiss) {
@@ -72,7 +84,7 @@ fun ReportDialog(
         ) {
             Column(horizontalAlignment = Alignment.Start) {
                 Text(
-                    text = "إبلاغ عن مشكلة",
+                    text = stringResource(R.string.report_title),
                     color = Color.White,
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Black
@@ -81,8 +93,8 @@ fun ReportDialog(
                 Spacer(modifier = Modifier.height(20.dp))
 
                 Column(Modifier.selectableGroup()) {
-                    options.forEach { text ->
-                        val isSelected = (text == selectedOption)
+                    options.forEach { (value, labelRes) ->
+                        val isSelected = (value == selectedOption)
                         Row(
                             Modifier
                                 .fillMaxWidth()
@@ -90,7 +102,7 @@ fun ReportDialog(
                                 .clip(RoundedCornerShape(12.dp))
                                 .selectable(
                                     selected = isSelected,
-                                    onClick = { selectedOption = text },
+                                    onClick = { selectedOption = value },
                                     role = Role.RadioButton
                                 )
                                 .padding(horizontal = 4.dp),
@@ -106,7 +118,7 @@ fun ReportDialog(
                             )
                             Spacer(Modifier.width(12.dp))
                             Text(
-                                text = text,
+                                text = stringResource(labelRes),
                                 color = if (isSelected) Color.White else Color.White.copy(alpha = 0.7f),
                                 fontSize = 16.sp,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
@@ -121,7 +133,7 @@ fun ReportDialog(
                         value = otherDetails,
                         onValueChange = { otherDetails = it },
                         modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text("اكتب تفاصيل المشكلة هنا...", color = Color.White.copy(alpha = 0.3f), fontSize = 14.sp) },
+                        placeholder = { Text(stringResource(R.string.report_details_hint), color = Color.White.copy(alpha = 0.3f), fontSize = 14.sp) },
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = CinematixCyan,
                             unfocusedBorderColor = Color.White.copy(alpha = 0.1f),
@@ -149,7 +161,7 @@ fun ReportDialog(
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(14.dp)
                     ) {
-                        Text("إلغاء", color = Color.White.copy(alpha = 0.5f), fontWeight = FontWeight.Medium)
+                        Text(stringResource(R.string.report_cancel), color = Color.White.copy(alpha = 0.5f), fontWeight = FontWeight.Medium)
                     }
                     
                     Button(
@@ -159,7 +171,7 @@ fun ReportDialog(
                         shape = RoundedCornerShape(14.dp),
                         elevation = ButtonDefaults.buttonElevation(defaultElevation = 8.dp)
                     ) {
-                        Text("إرسال", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Text(stringResource(R.string.report_send), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     }
                 }
             }
