@@ -73,8 +73,25 @@ fun AccountManagementScreen(
     LaunchedEffect(storedMonth) { month = storedMonth ?: "" }
     LaunchedEffect(storedEmail) { email = storedEmail ?: "" }
 
-    val genderOptions = listOf("ذكر", "أنثى")
-    val monthOptions = listOf("يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر")
+    // القيمة المحفوظة تبقى عربية، والتسمية من الموارد
+    val genderOptions = listOf(
+        "ذكر" to stringResource(R.string.gender_male),
+        "أنثى" to stringResource(R.string.gender_female)
+    )
+    val monthOptions = listOf(
+        "يناير" to stringResource(R.string.month_january),
+        "فبراير" to stringResource(R.string.month_february),
+        "مارس" to stringResource(R.string.month_march),
+        "أبريل" to stringResource(R.string.month_april),
+        "مايو" to stringResource(R.string.month_may),
+        "يونيو" to stringResource(R.string.month_june),
+        "يوليو" to stringResource(R.string.month_july),
+        "أغسطس" to stringResource(R.string.month_august),
+        "سبتمبر" to stringResource(R.string.month_september),
+        "أكتوبر" to stringResource(R.string.month_october),
+        "نوفمبر" to stringResource(R.string.month_november),
+        "ديسمبر" to stringResource(R.string.month_december)
+    )
     val yearOptions = (1990..2024).map { it.toString() }.reversed()
 
     CompositionLocalProvider(LocalLayoutDirection provides appLayoutDirection) {
@@ -346,7 +363,7 @@ fun ReadOnlyProfileInputField(
 fun ProfileDropdownField(
     label: String,
     value: String,
-    options: List<String>,
+    options: List<Pair<String, String>>,
     onValueChange: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -354,7 +371,7 @@ fun ProfileDropdownField(
 
     Box(modifier = modifier) {
         OutlinedTextField(
-            value = value,
+            value = options.firstOrNull { it.first == value }?.second ?: value,
             onValueChange = {},
             readOnly = true,
             label = {
@@ -406,9 +423,9 @@ fun ProfileDropdownField(
                 .background(Color(0xFF1B232D))
                 .heightIn(max = 250.dp)
         ) {
-            options.forEach { option ->
+            options.forEach { (option, optionLabel) ->
                 DropdownMenuItem(
-                    text = { Text(text = option, color = Color.White) },
+                    text = { Text(text = optionLabel, color = Color.White) },
                     onClick = {
                         onValueChange(option)
                         expanded = false
