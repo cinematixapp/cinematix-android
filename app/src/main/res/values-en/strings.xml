@@ -788,4 +788,6 @@
     <string name="notif_channel_reminders_desc">A reminder when a title from the coming soon list becomes available</string>
     <string name="notif_reminder_title">The time has come!</string>
     <string name="notif_reminder_body">Now showing: %1$s</string>
+    <string name="content_type_movie">Film</string>
+    <string name="content_type_series">Series</string>
 </resources>

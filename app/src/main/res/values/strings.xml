@@ -793,4 +793,6 @@
     <string name="notif_channel_reminders_desc">تذكير عند توفّر عمل كان في قائمة قريباً</string>
     <string name="notif_reminder_title">‏حان الوقت!</string>
     <string name="notif_reminder_body">‏بدأ الآن عرض: %1$s</string>
+    <string name="content_type_movie">فيلم</string>
+    <string name="content_type_series">مسلسل</string>
 </resources>

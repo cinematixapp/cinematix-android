@@ -27,6 +27,9 @@ import com.cinematixapp.app.data.Content
 import com.cinematixapp.app.ui.theme.CinematixCyan
 import com.cinematixapp.app.utils.ImageUtils
 import com.cinematixapp.app.util.appLayoutDirection
+import androidx.compose.ui.res.stringResource
+import com.cinematixapp.app.R
+import com.cinematixapp.app.util.num
 
 @Composable
 fun BackdropCarouselCard(
@@ -156,7 +159,7 @@ fun BackdropCarouselCard(
                                 .padding(horizontal = 5.dp, vertical = 2.dp)
                         ) {
                             Text(
-                                text = if (content.type == "movie") "فيلم" else "مسلسل",
+                                text = stringResource(if (content.type == "movie") R.string.content_type_movie else R.string.content_type_series),
                                 color = Color(0xFFE0E0E0),
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold
@@ -166,7 +169,7 @@ fun BackdropCarouselCard(
                         // رقم الموسم
                         if (latestSeason != null) {
                             Text(
-                                text = "الموسم ${latestSeason.safeSeasonNumber}",
+                                text = stringResource(R.string.details_season, num(latestSeason.safeSeasonNumber)),
                                 color = Color(0xFFFFC107),
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold
