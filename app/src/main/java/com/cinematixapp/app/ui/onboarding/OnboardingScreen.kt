@@ -304,22 +304,9 @@ fun OnboardingScreen(
             }
 
             // العناصر السفلية (ثابتة مكانها بدون أي إزاحة إضافية)
-            //
-            // خلفية بلون الصفحة تحت «استكشف الآن» والنقاط الأربع: كانت تُرسم فوق
-            // صورة الشاشة مباشرة، فيضيع الزر الأبيض والنقشات حين تكون الصورة
-            // فاتحة تحتها. الشريط يبدأ شفافاً ثم يصير لون الصفحة نفسه، فلا يُرى
-            // حده ويبقى كل ما فيه مقروءاً.
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        Brush.verticalGradient(
-                            0f to Color.Transparent,
-                            0.35f to currentStory.gradientColors.last(),
-                            1f to currentStory.gradientColors.last()
-                        )
-                    )
-                    .padding(top = 20.dp, bottom = 6.dp),
+                    .fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Box(
