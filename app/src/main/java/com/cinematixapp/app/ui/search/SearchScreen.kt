@@ -69,6 +69,10 @@ fun SearchScreen(
     val focusManager = LocalFocusManager.current
     val context = LocalContext.current
 
+    // داخل لامبدا: النصوص تُقرأ هنا
+    val voicePrompt = stringResource(R.string.search_voice_prompt)
+    val voiceUnsupported = stringResource(R.string.search_voice_unsupported)
+
     // Voice Search Launcher
     val voiceSearchLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
@@ -86,12 +90,12 @@ fun SearchScreen(
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-SA")
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "تحدث للبحث...")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, voicePrompt)
         }
         try {
             voiceSearchLauncher.launch(intent)
         } catch (e: Exception) {
-            Toast.makeText(context, "البحث الصوتي غير مدعوم في هذا الجهاز", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, voiceUnsupported, Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -487,7 +491,7 @@ fun SearchContentExact(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = tab,
+                            text = searchTabText(tab),
                             color = if (isSelected) Color.Black else Color.White,
                             fontSize = 14.sp,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
@@ -505,7 +509,7 @@ fun SearchContentExact(
             }
         } else if (results.isEmpty() && query.isNotEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("لا توجد نتائج لـ \"$query\"", color = Color.White, textAlign = TextAlign.Center)
+                Text(stringResource(R.string.search_no_results, query), color = Color.White, textAlign = TextAlign.Center)
             }
         } else if (results.isNotEmpty()) {
             val filteredResults = when (selectedTab) {
@@ -560,7 +564,7 @@ fun CategorizedResultsExact(
         contentPadding = PaddingValues(bottom = 140.dp)
     ) {
         if (series.isNotEmpty()) {
-            item(key = "series_header") { ResultSectionHeaderExact("مسلسلات") }
+            item(key = "series_header") { ResultSectionHeaderExact(stringResource(R.string.mylist_plural_series)) }
             item {
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 16.dp),
@@ -583,7 +587,7 @@ fun CategorizedResultsExact(
         }
 
         if (programs.isNotEmpty()) {
-            item(key = "programs_header") { ResultSectionHeaderExact("برامج") }
+            item(key = "programs_header") { ResultSectionHeaderExact(stringResource(R.string.mylist_plural_programs)) }
             item {
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 16.dp),
@@ -606,7 +610,7 @@ fun CategorizedResultsExact(
         }
 
         if (movies.isNotEmpty()) {
-            item(key = "movies_header") { ResultSectionHeaderExact("أفلام") }
+            item(key = "movies_header") { ResultSectionHeaderExact(stringResource(R.string.mylist_plural_movies)) }
             item {
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 16.dp),
@@ -668,7 +672,7 @@ fun DiscoverGrid(onCategoryClick: (String, String?) -> Unit) {
             key = "discover_more_header"
         ) {
             Text(
-                text = "اكتشف المزيد",
+                text = stringResource(R.string.search_discover_more),
                 color = Color.White,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
@@ -702,4 +706,18 @@ fun DiscoverGrid(onCategoryClick: (String, String?) -> Unit) {
             }
         }
     }
+}
+
+/**
+ * اسم التبويب المعروض. التبويب نفسه يبقى النص العربي الذي تقارنه الشاشة،
+ * فالعرض وحده يتبع اللغة.
+ */
+@Composable
+private fun searchTabText(tab: String): String = when (tab) {
+    "الكل" -> stringResource(R.string.search_tab_all)
+    "مسلسلات" -> stringResource(R.string.mylist_plural_series)
+    "أفلام" -> stringResource(R.string.mylist_plural_movies)
+    "برامج" -> stringResource(R.string.mylist_plural_programs)
+    "أطفال" -> stringResource(R.string.search_tab_kids)
+    else -> tab
 }

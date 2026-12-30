@@ -433,12 +433,12 @@ fun FilterPillsRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         contentPadding = PaddingValues(horizontal = 2.dp)
     ) {
-        item { FilterPill("الكل ($allCount)", selectedFilter == "all") { onFilterSelected("all") } }
-        item { FilterPill("أفلام ($moviesCount)", selectedFilter == "movie") { onFilterSelected("movie") } }
-        item { FilterPill("مسلسلات ($seriesCount)", selectedFilter == "series") { onFilterSelected("series") } }
-        item { FilterPill("برامج ($programsCount)", selectedFilter == "program") { onFilterSelected("program") } }
-        item { FilterPill("مسرحيات ($playsCount)", selectedFilter == "play") { onFilterSelected("play") } }
-        item { FilterPill("حفلات ($concertsCount)", selectedFilter == "concert") { onFilterSelected("concert") } }
+        item { FilterPill(stringResource(R.string.mylist_filter_all, allCount), selectedFilter == "all") { onFilterSelected("all") } }
+        item { FilterPill(stringResource(R.string.mylist_filter_movies, moviesCount), selectedFilter == "movie") { onFilterSelected("movie") } }
+        item { FilterPill(stringResource(R.string.mylist_filter_series, seriesCount), selectedFilter == "series") { onFilterSelected("series") } }
+        item { FilterPill(stringResource(R.string.mylist_filter_programs, programsCount), selectedFilter == "program") { onFilterSelected("program") } }
+        item { FilterPill(stringResource(R.string.mylist_filter_plays, playsCount), selectedFilter == "play") { onFilterSelected("play") } }
+        item { FilterPill(stringResource(R.string.mylist_filter_concerts, concertsCount), selectedFilter == "concert") { onFilterSelected("concert") } }
     }
 }
 
@@ -473,12 +473,12 @@ fun FilterPill(text: String, isSelected: Boolean, onClick: () -> Unit) {
  */
 fun getArabicTypeName(type: String): String {
     return when (type) {
-        "movie" -> "فيلم"
-        "series" -> "مسلسل"
-        "program" -> "برنامج"
-        "play" -> "مسرحية"
-        "concert" -> "حفلة"
-        else -> "محتوى"
+        "movie" -> stringResource(R.string.mylist_type_movie)
+        "series" -> stringResource(R.string.mylist_type_series)
+        "program" -> stringResource(R.string.mylist_type_program)
+        "play" -> stringResource(R.string.mylist_type_play)
+        "concert" -> stringResource(R.string.mylist_type_concert)
+        else -> stringResource(R.string.mylist_type_other)
     }
 }
 
@@ -557,13 +557,13 @@ fun Grid3Card(content: Content, onClick: () -> Unit, onRemove: () -> Unit, modif
                 onClick = onRemove,
                 modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(26.dp).glassMorphism(CircleShape, baseAlpha = 0.4f)
             ) {
-                Icon(CupIcons.Close, contentDescription = "حذف", tint = Color.White, modifier = Modifier.size(14.dp))
+                Icon(CupIcons.Close, contentDescription = stringResource(R.string.common_delete), tint = Color.White, modifier = Modifier.size(14.dp))
             }
         }
 
         // النص عائم وحر أسفل البوستر بدون خلفية
         Column(modifier = Modifier.fillMaxWidth().padding(top = 8.dp, start = 2.dp, end = 2.dp)) {
-            Text(content.title.ifEmpty { "بدون عنوان" }, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(content.title.ifEmpty { stringResource(R.string.mylist_untitled) }, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (ratingStr.isNotEmpty() && ratingStr != "0.0" && ratingStr != "0") {
                 Spacer(modifier = Modifier.height(4.dp))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -627,7 +627,7 @@ fun Grid2Card(content: Content, onClick: () -> Unit, onRemove: () -> Unit, modif
                 onClick = onRemove,
                 modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(30.dp).glassMorphism(CircleShape, baseAlpha = 0.4f)
             ) {
-                Icon(CupIcons.Close, contentDescription = "حذف", tint = Color.White, modifier = Modifier.size(16.dp))
+                Icon(CupIcons.Close, contentDescription = stringResource(R.string.common_delete), tint = Color.White, modifier = Modifier.size(16.dp))
             }
 
             // زر تشغيل سريع في المنتصف
@@ -639,7 +639,7 @@ fun Grid2Card(content: Content, onClick: () -> Unit, onRemove: () -> Unit, modif
                     .background(Color.White.copy(0.15f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(CupIcons.PlayArrow, contentDescription = "تشغيل", tint = Color.White, modifier = Modifier.size(26.dp))
+                Icon(CupIcons.PlayArrow, contentDescription = stringResource(R.string.mylist_play_cd), tint = Color.White, modifier = Modifier.size(26.dp))
             }
 
             if (content.type.isNotEmpty()) {
@@ -654,7 +654,7 @@ fun Grid2Card(content: Content, onClick: () -> Unit, onRemove: () -> Unit, modif
         }
 
         Column(modifier = Modifier.fillMaxWidth().padding(top = 10.dp, start = 4.dp, end = 4.dp)) {
-            Text(content.title.ifEmpty { "بدون عنوان" }, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(content.title.ifEmpty { stringResource(R.string.mylist_untitled) }, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (ratingStr.isNotEmpty() && ratingStr != "0.0" && ratingStr != "0") {
                 Spacer(modifier = Modifier.height(4.dp))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -730,7 +730,7 @@ fun ListViewCard(content: Content, onClick: () -> Unit, onRemove: () -> Unit, mo
                 Spacer(modifier = Modifier.height(2.dp))
             }
             Text(
-                content.title.ifEmpty { "بدون عنوان" },
+                content.title.ifEmpty { stringResource(R.string.mylist_untitled) },
                 color = Color.White,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
@@ -751,14 +751,14 @@ fun ListViewCard(content: Content, onClick: () -> Unit, onRemove: () -> Unit, mo
                 modifier = Modifier.size(38.dp).clip(CircleShape).background(Color.White).clickable(onClick = onClick),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(CupIcons.PlayArrow, contentDescription = "تشغيل", tint = Color.Black, modifier = Modifier.size(20.dp))
+                Icon(CupIcons.PlayArrow, contentDescription = stringResource(R.string.mylist_play_cd), tint = Color.Black, modifier = Modifier.size(20.dp))
             }
 
             IconButton(
                 onClick = onRemove,
                 modifier = Modifier.size(36.dp).background(Color.White.copy(0.06f), CircleShape)
             ) {
-                Icon(CupIcons.Close, contentDescription = "حذف", tint = Color.White.copy(0.7f), modifier = Modifier.size(16.dp))
+                Icon(CupIcons.Close, contentDescription = stringResource(R.string.common_delete), tint = Color.White.copy(0.7f), modifier = Modifier.size(16.dp))
             }
         }
     }
@@ -778,9 +778,9 @@ fun EmptyListState(onExploreClick: () -> Unit) {
                 }
             }
             Spacer(modifier = Modifier.height(28.dp))
-            Text("قائمتك فارغة حالياً", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
+            Text(stringResource(R.string.mylist_empty_title), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
             Spacer(modifier = Modifier.height(10.dp))
-            Text("احفظ أفلامك ومسلسلاتك المفضلة هنا لمتابعتها في أي وقت وبضغطة زر واحدة.", color = Color.White.copy(0.6f), fontSize = 14.sp, textAlign = TextAlign.Center, lineHeight = 22.sp)
+            Text(stringResource(R.string.mylist_empty_body), color = Color.White.copy(0.6f), fontSize = 14.sp, textAlign = TextAlign.Center, lineHeight = 22.sp)
             Spacer(modifier = Modifier.height(36.dp))
             Button(
                 onClick = onExploreClick,
@@ -789,7 +789,7 @@ fun EmptyListState(onExploreClick: () -> Unit) {
                 modifier = Modifier.fillMaxWidth().height(52.dp),
                 elevation = ButtonDefaults.buttonElevation(defaultElevation = 8.dp)
             ) {
-                Text("استعرض المحتوى الآن", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.mylist_browse), fontSize = 16.sp, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -802,21 +802,21 @@ fun EmptyFilterState(filterType: String, searchQuery: String) {
             Icon(CupIcons.Search, contentDescription = null, modifier = Modifier.size(48.dp), tint = Color.White.copy(0.2f))
             Spacer(modifier = Modifier.height(16.dp))
             if (searchQuery.isNotEmpty()) {
-                Text("لا توجد نتائج مطابقة لـ \"$searchQuery\"", color = Color.White.copy(0.8f), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.mylist_no_match, searchQuery), color = Color.White.copy(0.8f), fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(6.dp))
-                Text("جرب البحث بكلمات أخرى أو تأكد من الكتابة الصحيحة", color = Color.White.copy(0.4f), fontSize = 13.sp)
+                Text(stringResource(R.string.mylist_no_match_body), color = Color.White.copy(0.4f), fontSize = 13.sp)
             } else {
                 val pluralTypeName = when(filterType) {
-                    "movie" -> "أفلام"
-                    "series" -> "مسلسلات"
-                    "program" -> "برامج"
-                    "play" -> "مسرحيات"
-                    "concert" -> "حفلات"
-                    else -> "محتويات"
+                    "movie" -> stringResource(R.string.mylist_plural_movies)
+                    "series" -> stringResource(R.string.mylist_plural_series)
+                    "program" -> stringResource(R.string.mylist_plural_programs)
+                    "play" -> stringResource(R.string.mylist_plural_plays)
+                    "concert" -> stringResource(R.string.mylist_plural_concerts)
+                    else -> stringResource(R.string.mylist_plural_other)
                 }
-                Text("لا توجد $pluralTypeName في قائمتك", color = Color.White.copy(0.7f), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.mylist_none_of_type, pluralTypeName), color = Color.White.copy(0.7f), fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(6.dp))
-                Text("قم بتبديل الفلتر لعرض باقي العناصر المحفوظة", color = Color.White.copy(0.4f), fontSize = 13.sp)
+                Text(stringResource(R.string.mylist_switch_filter), color = Color.White.copy(0.4f), fontSize = 13.sp)
             }
         }
     }
