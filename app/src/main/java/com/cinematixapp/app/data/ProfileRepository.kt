@@ -299,12 +299,20 @@ class ProfileRepository private constructor(private val remote: ProfilesDataSour
         }
         if (trimmed.length > ViewingProfile.MAX_NAME) {
             return@withContext Result.failure(
-                ProfileException("name too long", R.string.profile_err_name_long)
+                ProfileException(
+                    "name too long",
+                    R.string.profile_err_name_long,
+                    ViewingProfile.MAX_NAME.toString()
+                )
             )
         }
         if (!canAddMore(prefs)) {
             return@withContext Result.failure(
-                ProfileException("profile limit", R.string.profile_err_limit)
+                ProfileException(
+                    "profile limit",
+                    R.string.profile_err_limit,
+                    MAX_PROFILES.toString()
+                )
             )
         }
 
@@ -379,7 +387,11 @@ class ProfileRepository private constructor(private val remote: ProfilesDataSour
             }
             if (trimmed.length > ViewingProfile.MAX_NAME) {
                 return@withContext Result.failure(
-                    ProfileException("name too long", R.string.profile_err_name_long)
+                    ProfileException(
+                    "name too long",
+                    R.string.profile_err_name_long,
+                    ViewingProfile.MAX_NAME.toString()
+                )
                 )
             }
             if (profile.isSiteProfile) {

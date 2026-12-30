@@ -101,6 +101,7 @@ fun ProfilePickerScreen(
     var showCreate by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf("") }
     var errorMessageRes by remember { mutableStateOf<Int?>(null) }
+    var errorMessageArg by remember { mutableStateOf<String?>(null) }
     // رُفضت قراءة ملفات الموقع؟ يُقال في سطر، لا يُتظاهر بأن الحساب بلا ملفات
     var siteUnreadable by remember { mutableStateOf(false) }
 
@@ -158,8 +159,11 @@ fun ProfilePickerScreen(
                 },
                 onFailure = {
                     val res = (it as? ProfileRepository.ProfileException)?.messageRes
-                    if (res != null) { errorMessage = ""; errorMessageRes = res }
-                    else { errorMessage = it.message ?: deleteFailedMsg; errorMessageRes = null }
+                    if (res != null) {
+                        errorMessage = ""
+                        errorMessageRes = res
+                        errorMessageArg = (it as? ProfileRepository.ProfileException)?.messageArg
+                    } else { errorMessage = it.message ?: deleteFailedMsg; errorMessageRes = null; errorMessageArg = null }
                 }
             )
         }
@@ -176,8 +180,11 @@ fun ProfilePickerScreen(
                 },
                 onFailure = {
                     val res = (it as? ProfileRepository.ProfileException)?.messageRes
-                    if (res != null) { errorMessage = ""; errorMessageRes = res }
-                    else { errorMessage = it.message ?: switchFailedMsg; errorMessageRes = null }
+                    if (res != null) {
+                        errorMessage = ""
+                        errorMessageRes = res
+                        errorMessageArg = (it as? ProfileRepository.ProfileException)?.messageArg
+                    } else { errorMessage = it.message ?: switchFailedMsg; errorMessageRes = null; errorMessageArg = null }
                 }
             )
         }
@@ -296,7 +303,13 @@ fun ProfilePickerScreen(
             if (errorMessage.isNotEmpty() || errorMessageRes != null) {
                 Text(
                     text = errorMessage.ifBlank {
-                        errorMessageRes?.let { stringResource(it) } ?: ""
+                        val res = errorMessageRes
+                        val arg = errorMessageArg
+                        when {
+                            res == null -> ""
+                            arg == null -> stringResource(res)
+                            else -> stringResource(res, arg)
+                        }
                     },
                     color = Color(0xFFFF6B6B),
                     fontSize = 13.sp,

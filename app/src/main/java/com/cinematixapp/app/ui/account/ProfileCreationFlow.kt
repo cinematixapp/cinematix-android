@@ -276,6 +276,7 @@ fun ProfileCreationFlow(
     var errorMessage by rememberSaveable { mutableStateOf("") }
     // معرّف نص الخطأ حين يأتي من الطبقة التي لا تعرف اللغة
     var errorMessageRes by rememberSaveable { mutableStateOf<Int?>(null) }
+    var errorMessageArg by rememberSaveable { mutableStateOf<String?>(null) }
     // شريط النجاح الأخضر في أسفل الشاشة: يظهر بعد نجاح الكتابة لا قبلها
     var successMessage by remember { mutableStateOf("") }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -369,6 +370,7 @@ fun ProfileCreationFlow(
                 if (failureRes != null) {
                     errorMessage = ""
                     errorMessageRes = failureRes
+                    errorMessageArg = (failure as? ProfileRepository.ProfileException)?.messageArg
                 } else {
                     errorMessage = failure?.message ?: msgSaveFailed
                     errorMessageRes = null
@@ -404,6 +406,7 @@ fun ProfileCreationFlow(
                 if (caughtRes != null) {
                     errorMessage = ""
                     errorMessageRes = caughtRes
+                    errorMessageArg = (e as? ProfileRepository.ProfileException)?.messageArg
                 } else {
                     errorMessage = e.message ?: msgSaveFailed
                     errorMessageRes = null
@@ -625,7 +628,13 @@ fun ProfileCreationFlow(
                     if (errorMessage.isNotEmpty() || errorMessageRes != null) {
                         Text(
                             text = errorMessage.ifBlank {
-                                errorMessageRes?.let { stringResource(it) } ?: ""
+                                val res = errorMessageRes
+                                val arg = errorMessageArg
+                                when {
+                                    res == null -> ""
+                                    arg == null -> stringResource(res)
+                                    else -> stringResource(res, arg)
+                                }
                             },
                             color = Color(0xFFFF6B6B),
                             fontSize = 13.sp,
