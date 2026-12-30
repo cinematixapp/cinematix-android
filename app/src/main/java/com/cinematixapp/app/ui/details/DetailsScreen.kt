@@ -636,7 +636,7 @@ fun DetailsScreen(
                         isLoading = isLoadingComments,
                         isSubmitting = isSubmittingComment,
                         initialParentCommentId = initialParentCommentId,
-                        error = commentsLoadError,
+                        error = commentsLoadError?.let { stringResource(it) },
                         onRetry = { viewModel.retryComments() },
                         onReportComment = { commentId, reason -> viewModel.reportComment(commentId, reason) },
                         onDismiss = {

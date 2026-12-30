@@ -113,8 +113,9 @@ class DetailsViewModel(
     // خطأ التحميل منفصل عن خطأ النشر: الأول يُعرض في الورقة ومعه زر إعادة محاولة،
     // والثاني يُنبَّه به ثم يُمحى. جمعهما في حالة واحدة كان يجعل التنبيه يمحو
     // رسالة الخطأ قبل أن تُرى.
-    private val _commentsLoadError = MutableStateFlow<String?>(null)
-    val commentsLoadError: StateFlow<String?> = _commentsLoadError.asStateFlow()
+    // معرّف نص: الشاشة تحلّه عند الرسم
+    private val _commentsLoadError = MutableStateFlow<Int?>(null)
+    val commentsLoadError: StateFlow<Int?> = _commentsLoadError.asStateFlow()
 
     private val _showProfilePrompt = MutableStateFlow(false)
     val showProfilePrompt: StateFlow<Boolean> = _showProfilePrompt.asStateFlow()
@@ -714,7 +715,7 @@ class DetailsViewModel(
                     // تعرض خطأً بزر إعادة محاولة بدلاً من ذلك.
                     Log.w("DetailsViewModel", "Comments loading timed out")
                     _isLoadingComments.value = false
-                    _commentsLoadError.value = "تعذّر تحميل التعليقات. تحقق من الاتصال وحاول مرة أخرى."
+                    _commentsLoadError.value = R.string.comments_load_failed
                 }
             }
 
@@ -730,7 +731,7 @@ class DetailsViewModel(
                     .catch { e ->
                         Log.e("DetailsViewModel", "Error in comments stream: ${e.message}")
                         _isLoadingComments.value = false
-                        _commentsLoadError.value = "تعذّر تحميل التعليقات. تحقق من الاتصال وحاول مرة أخرى."
+                        _commentsLoadError.value = R.string.comments_load_failed
                     }
                     .collect { fetchedComments ->
                         if (fetchedComments == null) return@collect
@@ -910,7 +911,10 @@ class DetailsViewModel(
             } else {
                 val error = result.exceptionOrNull()
                 Log.e("DetailsViewModel", "Error submitting report: ${error?.message}")
-                _reportState.value = ReportSubmissionState.Error(error?.localizedMessage ?: "فشل الإرسال")
+                _reportState.value = ReportSubmissionState.Error(
+                    error?.localizedMessage
+                        ?: com.cinematixapp.app.util.AppLanguage.wrap(context).getString(R.string.report_send_failed)
+                )
             }
         }
     }
@@ -991,7 +995,8 @@ class DetailsViewModel(
                     contentTitle = (uiState.value as? DetailsUiState.Success)?.content?.title.orEmpty()
                 )
                 if (result.isFailure) {
-                    val errorMsg = result.exceptionOrNull()?.message ?: "فشل إرسال التعليق"
+                    val errorMsg = result.exceptionOrNull()?.message
+                        ?: com.cinematixapp.app.util.AppLanguage.wrap(context).getString(R.string.comments_send_failed)
                     @Suppress("SpellCheckingInspection")
                     Log.e("DetailsViewModel", "Supabase sync error: $errorMsg")
                     _commentError.value = errorMsg
@@ -1022,7 +1027,8 @@ class DetailsViewModel(
                     }
                 }
             } catch (e: Exception) {
-                val errorMsg = e.message ?: "حدث خطأ غير متوقع"
+                val errorMsg = e.message
+                    ?: com.cinematixapp.app.util.AppLanguage.wrap(context).getString(R.string.err_unexpected)
                 @Suppress("SpellCheckingInspection")
                 Log.e("DetailsViewModel", "Supabase exception", e)
                 _commentError.value = errorMsg
