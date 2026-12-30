@@ -170,7 +170,7 @@ private fun QualityItem(
         name.contains("720") -> Quad("HD", Color(0xFF8A2BE2), server.name, false)
         name.contains("480") -> Quad("SD", Color(0xFF00E676), server.name, false)
         name.contains("360") -> Quad("SD", Color(0xFFFFC107), server.name, false)
-        else -> Quad("", Color.Gray, server.name.ifEmpty { "سيرفر مشاهدة" }, true)
+        else -> Quad("", Color.Gray, server.name.ifEmpty { stringResource(R.string.server_watch) }, true)
     }
 
     // إذا كان العنصر محدداً يكون الإطار أزرق (مثل الصورة)، غير ذلك يكون رمادي شفاف
@@ -183,9 +183,9 @@ private fun QualityItem(
     val subtitle = when {
         name.contains("1080") -> "جودة عالية"
         name.contains("720") -> "جودة متوسطة"
-        name.contains("480") -> "جودة منخفضة"
-        name.contains("360") -> "جودة أقل"
-        else -> "مشاهدة مباشرة"
+        name.contains("480") -> stringResource(R.string.quality_low)
+        name.contains("360") -> stringResource(R.string.quality_lower)
+        else -> stringResource(R.string.quality_direct)
     }
 
     Surface(

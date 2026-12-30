@@ -797,4 +797,8 @@
     <string name="disc_p3">All copyrights, trademarks and intellectual property belong to their owners. The app carries no legal responsibility for the content shown, because we have no control over the external servers that host these files.</string>
     <string name="disc_p4">If you believe that content shown here infringes your copyright, send takedown requests (DMCA) or legal complaints directly to the external hosting platforms that actually host the file. Removing a link from our app does not remove the content from the internet.</string>
     <string name="disc_team">The Cinematix support team</string>
+    <string name="server_watch">Streaming server</string>
+    <string name="quality_direct">Direct stream</string>
+    <string name="quality_low">Low quality</string>
+    <string name="quality_lower">Lower quality</string>
 </resources>
