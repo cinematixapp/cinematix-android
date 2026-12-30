@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import com.cinematixapp.app.data.WatchlistSync
+import com.cinematixapp.app.R
 
 class KidsViewModel : ViewModel() {
     private val repository: ContentDataSource = DataSource.get()
@@ -79,7 +80,7 @@ class KidsViewModel : ViewModel() {
             launch {
                 repository.catalogFailedFlow().collect { failed ->
                     if (failed && _uiState.value is UiState.Loading) {
-                        _uiState.value = UiState.Error("تعذّر تحميل المحتوى")
+                        _uiState.value = UiState.Error("", R.string.home_load_failed_title)
                     }
                 }
             }

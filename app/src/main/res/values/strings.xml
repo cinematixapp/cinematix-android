@@ -810,4 +810,5 @@
     <string name="server_number">سيرفر %1$s</string>
     <string name="maintenance_refresh">تحديث الحالة</string>
     <string name="hero_season_suffix"> • الموسم %1$s</string>
+    <string name="load_timeout">انتهت المهلة قبل وصول النتيجة</string>
 </resources>

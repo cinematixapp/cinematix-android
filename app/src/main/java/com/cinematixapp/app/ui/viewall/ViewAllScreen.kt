@@ -247,7 +247,12 @@ fun ViewAllScreen(
                                 modifier = Modifier.align(Alignment.Center),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                Text(text = state.message, color = Color.White)
+                                Text(
+                                    text = state.message.ifBlank {
+                                        state.messageRes?.let { stringResource(it) } ?: ""
+                                    },
+                                    color = Color.White
+                                )
                                 Spacer(modifier = Modifier.height(16.dp))
                                 Button(
                                     onClick = { viewModel.loadContent() },

@@ -485,7 +485,7 @@ class HomeViewModel : ViewModel() {
                                 _isReady.value = true
                             }
                             is Load.Empty -> _heroState.value = UiState.Empty
-                            is Load.Failed -> _heroState.value = UiState.Error(load.message)
+                            is Load.Failed -> _heroState.value = UiState.Error(load.message, load.messageRes)
                             is Load.Loading -> _heroState.value = UiState.Loading
                         }
                     }

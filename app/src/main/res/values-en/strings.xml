@@ -805,4 +805,5 @@
     <string name="server_number">Server %1$s</string>
     <string name="maintenance_refresh">Refresh status</string>
     <string name="hero_season_suffix"> • Season %1$s</string>
+    <string name="load_timeout">The request timed out before any result arrived</string>
 </resources>

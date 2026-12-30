@@ -16,7 +16,7 @@ sealed class Load<out T> {
     object Loading : Load<Nothing>()
     data class Content<T>(val data: T, val stale: Boolean) : Load<T>()
     object Empty : Load<Nothing>()
-    data class Failed(val message: String) : Load<Nothing>()
+    data class Failed(val message: String, val messageRes: Int? = null) : Load<Nothing>()
 }
 
 /** أول نتيجة: سقف أوسع، فالإقلاع البارد على شبكة ضعيفة ليس فشلاً */
@@ -51,7 +51,7 @@ fun <T> Flow<DataWithMetadata<T>>.asLoad(
         delay(timeoutMs)
         if (!settled) {
             settled = true
-            send(Load.Failed("انتهت المهلة قبل وصول النتيجة"))
+            send(Load.Failed("", R.string.load_timeout))
         }
     }
     try {
@@ -78,7 +78,7 @@ fun <T> Flow<DataWithMetadata<T>>.asLoad(
     } catch (e: Exception) {
         if (!settled) {
             settled = true
-            send(Load.Failed(e.message ?: "تعذّر تحميل المحتوى"))
+            send(Load.Failed(e.message.orEmpty(), R.string.home_load_failed_title))
         }
     } finally {
         watchdog.cancel()
@@ -90,5 +90,5 @@ fun Load<List<Content>>.toUiState(): UiState = when (this) {
     is Load.Loading -> UiState.Loading
     is Load.Content -> UiState.Success(data)
     is Load.Empty -> UiState.Empty
-    is Load.Failed -> UiState.Error(message)
+    is Load.Failed -> UiState.Error(message, messageRes)
 }
