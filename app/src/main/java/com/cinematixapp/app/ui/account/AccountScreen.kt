@@ -132,6 +132,30 @@ fun AccountScreen(
 
     // ورقة اختيار اللغة: العربية أو الإنجليزية، والعربية هي الافتراضي
     var showLanguageSheet by remember { mutableStateOf(false) }
+    var showProfilesSheet by remember { mutableStateOf(false) }
+    if (showProfilesSheet) {
+        val prefs = remember { com.cinematixapp.app.PreferencesManager.getInstance(context) }
+        val profileRepo = com.cinematixapp.app.data.ProfileRepository.getInstance()
+        ProfilesSheet(
+            profiles = profileRepo.cachedProfiles(prefs),
+            activeId = profileRepo.activeProfileId(prefs),
+            onPick = { id ->
+                prefs.setActiveProfile(id)
+                showProfilesSheet = false
+                (context as? android.app.Activity)?.recreate()
+            },
+            onAdd = {
+                // المسار الوحيد للملفات هو صفحة الإدارة، وفيها زر الإضافة
+                showProfilesSheet = false
+                onNavigate("profiles")
+            },
+            onManage = {
+                showProfilesSheet = false
+                onNavigate("profiles")
+            },
+            onDismiss = { showProfilesSheet = false }
+        )
+    }
     if (showLanguageSheet) {
         LanguageSheet(
             onDismiss = { showLanguageSheet = false },
@@ -413,14 +437,14 @@ fun AccountScreen(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                // الاسم والشيفرون مدخل إلى «من يشاهد؟» ومنه الإدارة: كان
-                // الشيفرون يفتح قائمة تعديل الاسم وحدها، فلا سبيل من الشاشة
-                // إلى تبديل ملف أو إدارته
+                // الاسم والشيفرون يفتحان ورقة «اختر من يشاهد الآن»، وصفحة
+                // إدارة الملفات تُفتح من الزر داخلها فقط — كما في لقطة صاحب
+                // الحساب. كان الشيفرون ينقل إلى صفحة الإدارة مباشرة
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))
-                        .clickable { onNavigate("profiles") }
+                        .clickable { showProfilesSheet = true }
                         .padding(horizontal = 10.dp, vertical = 6.dp)
                 ) {
                     Text(
@@ -1742,5 +1766,155 @@ fun LanguageSheet(
                 )
             }
         }
+    }
+}
+
+/**
+ * ورقة «اختر من يشاهد الآن»، كما في لقطة صاحب الحساب: عنوان، ثم صفّ من الدوائر -
+ * «أضف ملف» وملف الأطفال والملفات القائمة - ثم زر عريض «إدارة الملفات» الذي
+ * وحده ينقل إلى صفحة الإدارة.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ProfilesSheet(
+    profiles: List<com.cinematixapp.app.data.ViewingProfile>,
+    activeId: String,
+    onPick: (String) -> Unit,
+    onAdd: () -> Unit,
+    onManage: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = Color(0xFF1B2027),
+        dragHandle = {
+            BottomSheetDefaults.DragHandle(color = Color.White.copy(alpha = 0.2f))
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 26.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = stringResource(R.string.account_who_is_watching),
+                color = Color.White,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(22.dp))
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(22.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                // أضف ملف
+                ProfileCircle(label = stringResource(R.string.profile_add_title), onClick = onAdd) {
+                    Box(
+                        modifier = Modifier
+                            .size(64.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            CupIcons.Add,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
+                }
+
+                profiles.take(3).forEach { profile ->
+                    ProfileCircle(
+                        label = profile.name,
+                        selected = profile.id == activeId,
+                        onClick = { onPick(profile.id) }
+                    ) {
+                        if (profile.isKids) {
+                            Box(
+                                modifier = Modifier
+                                    .size(64.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        Brush.linearGradient(
+                                            listOf(Color(0xFF00C6FF), Color(0xFF7B2FF7), Color(0xFFF107A3))
+                                        )
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "kids",
+                                    color = Color.White,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        } else {
+                            AsyncImage(
+                                model = profile.avatarUrl,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(64.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.1f))
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+            Button(
+                onClick = onManage,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color.White.copy(alpha = 0.16f),
+                    contentColor = Color.White
+                ),
+                shape = CircleShape,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.profile_manage_title),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileCircle(
+    label: String,
+    selected: Boolean = false,
+    onClick: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            modifier = Modifier
+                .clip(CircleShape)
+                .border(
+                    width = if (selected) 2.dp else 0.dp,
+                    color = if (selected) Color.White else Color.Transparent,
+                    shape = CircleShape
+                )
+                .clickable(onClick = onClick)
+        ) { content() }
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = label,
+            color = Color.White,
+            fontSize = 13.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1
+        )
     }
 }

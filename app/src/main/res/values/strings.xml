@@ -167,6 +167,7 @@
     <string name="no_profile_hint">بقي ملف واحد لتبدأ المشاهدة. الملف يحمل اسمك وصورتك وقائمتك، ولكل ملف متابعته ورمز الأبوين الخاص به.</string>
     <string name="no_profile_create_first">أنشئ ملفك الأول</string>
     <string name="no_profile_sign_out">تسجيل الخروج</string>
+    <string name="account_who_is_watching">اختر من يشاهد الآن</string>
     <string name="profile_manage_title">إدارة الملفات</string>
     <string name="profile_add_title">أضف ملف</string>
     <string name="profile_create_title">أنشئ ملف شخصي</string>
