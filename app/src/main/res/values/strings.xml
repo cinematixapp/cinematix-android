@@ -546,4 +546,6 @@
     <string name="auth_err_network">خطأ في الاتصال بالإنترنت</string>
     <string name="auth_err_old_password_hint">لو الباسورد القديم ما اشتغلش، ابعت لنا وهنعملك باسورد جديد</string>
     <string name="auth_verified_already">بريدك مؤكَّد بالفعل</string>
+    <string name="notif_reply_title">💬 رد جديد على تعليقك</string>
+    <string name="notif_reply_body">رد %1$s على تعليقك في %2$s.</string>
 </resources>

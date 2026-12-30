@@ -544,4 +544,6 @@
     <string name="auth_err_network">There is a problem with the internet connection</string>
     <string name="auth_err_old_password_hint">If the old password does not work, write to us and we will set a new one</string>
     <string name="auth_verified_already">Your email is already confirmed</string>
+    <string name="notif_reply_title">💬 New reply to your comment</string>
+    <string name="notif_reply_body">%1$s replied to your comment on %2$s.</string>
 </resources>

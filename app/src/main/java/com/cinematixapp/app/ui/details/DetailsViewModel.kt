@@ -1004,10 +1004,14 @@ class DetailsViewModel(
                         val parentComment = _comments.value.find { it.id == parentId }
                         if (parentComment != null && parentComment.userId != userId) {
                             val contentTitle = (uiState.value as? DetailsUiState.Success)?.content?.title ?: ""
+                            // الإشعار يُبنى بلغة التطبيق المختارة: نفس قاعدة الشاشات
+                            val notifContext = com.cinematixapp.app.util.AppLanguage.wrap(context)
                             val notification = NewNotification(
                                 userId = parentComment.userId,
-                                title = "💬 رد جديد على تعليقك",
-                                message = "رد $userName على تعليقك في $contentTitle.",
+                                title = notifContext.getString(R.string.notif_reply_title),
+                                message = notifContext.getString(
+                                    R.string.notif_reply_body, userName, contentTitle
+                                ),
                                 contentId = contentId,
                                 parentCommentId = parentId
                             )
