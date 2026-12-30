@@ -554,13 +554,15 @@ fun CinematixApp(
 
         // نبضة واحدة فقط، تعمل أثناء ظهور التطبيق وتتوقف في الخلفية.
         val heartbeatOwner = LocalLifecycleOwner.current
+        // يُحلّ هنا: اللامدا أدناه ليست composable
+        val guestLabel = stringResource(R.string.guest_user)
         LaunchedEffect(userId, userName, heartbeatOwner) {
             heartbeatOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
                 while (true) {
                     CinematixAnalytics.sendHeartbeat(
                         context = context,
                         userId = userId ?: "guest",
-                        userName = userName ?: stringResource(R.string.guest_user),
+                        userName = userName ?: guestLabel,
                         currentScreenName = GlobalPriorityManager.activeScreen.value ?: "home"
                     )
                     delay(30.seconds)
