@@ -46,6 +46,9 @@
     <string name="settings_language_section">اللغة</string>
     <string name="settings_language_title">لغة التطبيق</string>
     <string name="settings_language_cancel">إلغاء</string>
+    <string name="account_language">اللغة</string>
+    <string name="account_language_title">اختر اللغة</string>
+    <string name="account_language_save">حفظ</string>
     <!-- التواريخ النسبية: صيغ الجمع العربية تختلف عن الإنجليزية، فلكل لغة plurals -->
     <plurals name="comments_minutes_ago">
         <item quantity="one">منذ دقيقة</item>

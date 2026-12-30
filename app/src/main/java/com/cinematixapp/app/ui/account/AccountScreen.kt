@@ -120,6 +120,34 @@ fun AccountScreen(
 
     // نتيجة زر إعادة الإرسال تظهر مرة واحدة ثم تُمسح، فلا تعود عند العودة
     val verificationMessage by authViewModel.verificationMessage.collectAsState()
+
+    // نقطة الإشعار الجديد على الجرس: العدّاد من قاعدة الجهاز، ويُقرأ هنا لأن
+    // الشاشة هي التي ترسم الجرس
+    val unreadNotifications by produceState(0, context) {
+        runCatching {
+            com.cinematixapp.app.data.local.AppDatabase.getDatabase(context)
+                .notificationDao().getUnreadCount().collect { value = it }
+        }
+    }
+
+    // ورقة اختيار اللغة: العربية أو الإنجليزية، والعربية هي الافتراضي
+    var showLanguageSheet by remember { mutableStateOf(false) }
+    if (showLanguageSheet) {
+        LanguageSheet(
+            onDismiss = { showLanguageSheet = false },
+            onPick = { tag ->
+                com.cinematixapp.app.util.AppLanguage.set(context, tag)
+                showLanguageSheet = false
+                // اللغة تُطبَّق بإعادة إنشاء النشاط، كما يفعل مفتاح الإعدادات.
+                // السياق هنا قد يكون غلافاً لا النشاط نفسه، فيُفتح الغلاف أولاً
+                var ctx: android.content.Context? = context
+                while (ctx is android.content.ContextWrapper && ctx !is android.app.Activity) {
+                    ctx = ctx.baseContext
+                }
+                (ctx as? android.app.Activity)?.recreate()
+            }
+        )
+    }
     val signOutIncomplete by authViewModel.signOutIncomplete.collectAsState()
 
     // يُقرأ هنا لأن اللامبدا التي تعرضه ليست @Composable
@@ -282,11 +310,32 @@ fun AccountScreen(
                         fontWeight = FontWeight.Bold
                     )
 
-                    // Notification Icon (Left in RTL)
-                    IconButton(onClick = { onNavigate("notifications") }) {
+                    // الجرس ونقطة الإشعار الجديد، ثم الكوكب لاختيار اللغة
+                    Box {
+                        IconButton(onClick = { onNavigate("notifications") }) {
+                            Icon(
+                                imageVector = CupIcons.NotificationsNone,
+                                contentDescription = "Notifications",
+                                tint = Color.White,
+                                modifier = Modifier.size(26.dp)
+                            )
+                        }
+                        if (unreadNotifications > 0) {
+                            // النقطة خارج حدود الجرس كما في اللقطة، لا فوقه
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .offset(x = 6.dp, y = 6.dp)
+                                    .size(9.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFFE53935))
+                            )
+                        }
+                    }
+                    IconButton(onClick = { showLanguageSheet = true }) {
                         Icon(
-                            imageVector = CupIcons.NotificationsNone,
-                            contentDescription = "Notifications",
+                            imageVector = CupIcons.Language,
+                            contentDescription = stringResource(R.string.account_language),
                             tint = Color.White,
                             modifier = Modifier.size(26.dp)
                         )
@@ -1589,6 +1638,109 @@ private fun AccountNoticeRow(
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold
             )
+        }
+    }
+}
+
+/**
+ * ورقة اختيار اللغة، كما في لقطة صاحب الحساب: عنوان في الوسط، وصفّ لكل لغة
+ * باسمها على اليمين ودائرة اختيار على اليسار، وخط فاصل رفيع بينهما، وزر «حفظ»
+ * أبيض في الأسفل. اللغتان المطلوبتان: العربية (الافتراضي) والإنجليزية.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LanguageSheet(
+    onDismiss: () -> Unit,
+    onPick: (String) -> Unit
+) {
+    val context = LocalContext.current
+    var selected by remember {
+        mutableStateOf(com.cinematixapp.app.util.AppLanguage.effective(context))
+    }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = Color(0xFF1F2937),
+        dragHandle = {
+            BottomSheetDefaults.DragHandle(color = Color.White.copy(alpha = 0.2f))
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 28.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.account_language_title),
+                color = Color.White,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(18.dp))
+
+            listOf(
+                com.cinematixapp.app.util.AppLanguage.ARABIC to stringResource(R.string.profile_language_arabic),
+                com.cinematixapp.app.util.AppLanguage.ENGLISH to "English (En)"
+            ).forEach { (tag, label) ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { selected = tag }
+                        .padding(vertical = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = label,
+                        color = Color.White,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.weight(1f))
+                    // دائرة الاختيار: مفرغة، والمختارة بحلقة بيضاء مملوءة من الداخل
+                    Box(
+                        modifier = Modifier
+                            .size(24.dp)
+                            .clip(CircleShape)
+                            .border(
+                                width = 2.dp,
+                                color = Color.White,
+                                shape = CircleShape
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (selected == tag) {
+                            Box(
+                                modifier = Modifier
+                                    .size(13.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White)
+                            )
+                        }
+                    }
+                }
+                HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
+            }
+
+            Spacer(modifier = Modifier.height(22.dp))
+            Button(
+                onClick = { onPick(selected) },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color.White,
+                    contentColor = Color.Black
+                ),
+                shape = CircleShape,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.account_language_save),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
         }
     }
 }
