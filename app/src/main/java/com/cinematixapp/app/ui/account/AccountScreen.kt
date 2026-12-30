@@ -1279,11 +1279,10 @@ fun ProfileTabContent(
         }
 
         if (myList.isEmpty()) {
-            EmptyGlassState(
-                icon = CupIcons.BookmarkBorder,
-                message = stringResource(R.string.account_list_empty),
-                modifier = Modifier.padding(horizontal = 16.dp),
-                height = 190.dp
+            // البطاقة التي كانت في صفحة قائمتي: صورة خلفية صفحة الدخول على
+            // اليسار، والنص وزر + عليها. صفحة قائمتي نفسها صارت نصاً بلا بطاقة
+            com.cinematixapp.app.ui.mylist.MyListEmptyCollageCard(
+                onExploreClick = { onNavigate("mylist") }
             )
         } else {
             LazyRow(

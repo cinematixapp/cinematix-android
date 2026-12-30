@@ -860,8 +860,50 @@ fun MyListSkeleton(modifier: Modifier = Modifier) {
 // =========================================================================
 @Composable
 fun EmptyListState(onExploreClick: () -> Unit, posters: List<String> = emptyList()) {
-    // بطاقة واحدة كما في لقطة صاحب الحساب: نص على اليمين، وملصقات على اليسار
-    // فوقها دائرة شفافة بزر +. الضغط عليها يفتح الرئيسية.
+    // نصّ في وسط الصفحة، بلا بطاقة ولا إطار ولا خلفية: الطباعة وحدها هي
+    // التصميم. صاحب الحساب رفض صراحةً أن تُحاط الجملة بمربّع زجاجي.
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 44.dp)
+            .clickable(onClick = onExploreClick),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Icon(
+            imageVector = CupIcons.BookmarkBorder,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.26f),
+            modifier = Modifier.size(34.dp)
+        )
+        Spacer(modifier = Modifier.height(22.dp))
+        Text(
+            text = stringResource(R.string.mylist_empty_title),
+            color = Color.White,
+            fontSize = 22.sp,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            lineHeight = 32.sp
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        Text(
+            text = stringResource(R.string.mylist_empty_plain_body),
+            color = Color.White.copy(alpha = 0.55f),
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Normal,
+            textAlign = TextAlign.Center,
+            lineHeight = 22.sp
+        )
+    }
+}
+
+/**
+ * بطاقة «أضف إلى قائمتي» التي كانت في صفحة قائمتي وانتقلت إلى صفحة حسابي:
+ * نص على اليمين، وصورة على اليسار فوقها دائرة شفافة بزر +. الصورة هي نفس
+ * خلفية صفحة الدخول على الموقع، بالرابط نفسه الذي يستخدمه الموقع.
+ */
+@Composable
+fun MyListEmptyCollageCard(onExploreClick: () -> Unit) {
+    val signInBackdrop = "https://shahid.mbc.net/mediaObject/436ea116-cdae-4007-ace6-3c755df16856?width=1920&type=avif&q=80"
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -876,33 +918,19 @@ fun EmptyListState(onExploreClick: () -> Unit, posters: List<String> = emptyList
                 .height(112.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // الملصقات: عمودان مقطوعان بحجم البطاقة، لا شبكة كاملة
             Box(
                 modifier = Modifier
                     .width(132.dp)
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(topStart = 18.dp, bottomStart = 18.dp))
             ) {
-                if (posters.isNotEmpty()) {
-                    Row(modifier = Modifier.fillMaxSize()) {
-                        posters.take(6).chunked(3).forEach { column ->
-                            Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                                column.forEach { url ->
-                                    AsyncImage(
-                                        model = url,
-                                        contentDescription = null,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .fillMaxWidth()
-                                            .padding(1.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-                // غلاف خفيف حتى يبقى + مقروءاً فوق أي ملصق
+                AsyncImage(
+                    model = signInBackdrop,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+                // غلاف خفيف حتى يبقى + مقروءاً فوق الصورة
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
