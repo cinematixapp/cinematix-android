@@ -2304,11 +2304,21 @@ class ContentRepository private constructor() {
         if (s?.isTop10EnabledForPage(pageKey) != true) return emptyList()
         val ids = fetchTop10DocumentFromServer()?.getItemsForPage(pageKey)?.map { it.safeContentId } ?: emptyList()
         if (ids.isEmpty()) return emptyList()
+        // Supabase أولاً (نفس جدول البانل)، وFirestore عند أي فشل
+        val fromSupabase = com.cinematixapp.app.data.remote.SupabaseContent.fetchByIds(ids.take(30))
+        if (!fromSupabase.isNullOrEmpty()) {
+            val byId = fromSupabase.associateBy { it.safeId }
+            return ids.mapNotNull { byId[it] }.take(10)
+        }
         val snap = firestore.collection("content").whereIn(FieldPath.documentId(), ids.take(30)).get().await()
         return ids.mapNotNull { id -> snap.documents.find { it.id == id }?.toObject(Content::class.java)?.apply { this.id = id } }.take(10)
     }
 
     suspend fun fetchContentById(id: String, isAdmin: Boolean = false): Content? {
+        // Supabase أولاً: هو ما يكتبه البانل. أي فشل أو صفّ غائب يعيد المسار القديم
+        com.cinematixapp.app.data.remote.SupabaseContent.fetchById(id)
+            ?.takeIf { it.shouldDisplay(isAdmin) }
+            ?.let { return it }
         val doc = firestore.collection("content").document(id).get().await()
         return doc.toObject(Content::class.java)?.apply { this.id = doc.id }?.takeIf { it.shouldDisplay(isAdmin) }
     }
