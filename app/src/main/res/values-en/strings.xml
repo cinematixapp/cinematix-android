@@ -806,4 +806,7 @@
     <string name="maintenance_refresh">Refresh status</string>
     <string name="hero_season_suffix"> • Season %1$s</string>
     <string name="load_timeout">The request timed out before any result arrived</string>
+    <string name="subtitle_ar_auto">Arabic (auto)</string>
+    <string name="subtitle_en_auto">English (auto)</string>
+    <string name="subtitle_en">English</string>
 </resources>

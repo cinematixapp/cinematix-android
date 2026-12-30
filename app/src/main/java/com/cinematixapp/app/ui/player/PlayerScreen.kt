@@ -1876,7 +1876,8 @@ fun ProfessionalPlayer(
                     add(stringResource(R.string.player_auto) + (displayedQuality?.let { " (${it.label})" } ?: "") to (selectedQuality == 0))
                     youtubeOptions.forEach {
                         val ticked = if (selectedQuality == 0) false else it.height == displayedQuality?.height
-                        add(it.label to ticked)
+                        val qLabel = if (it.label.isBlank()) stringResource(R.string.player_auto) else it.label
+                        add(qLabel to ticked)
                     }
                 },
                 onSelect = { index ->
@@ -1894,7 +1895,13 @@ fun ProfessionalPlayer(
                 title = stringResource(R.string.player_subtitles),
                 options = buildList {
                     add(stringResource(R.string.player_no_subtitles) to (selectedSubtitleTag == null))
-                    subtitleTracks.forEach { add(it.label to (selectedSubtitleTag == it.languageTag)) }
+                    subtitleTracks.forEach {
+                        val sLabel = when {
+                            it.languageTag == "ar" -> if (it.auto) stringResource(R.string.subtitle_ar_auto) else stringResource(R.string.lang_arabic)
+                            else -> if (it.auto) stringResource(R.string.subtitle_en_auto) else stringResource(R.string.subtitle_en)
+                        }
+                        add(sLabel to (selectedSubtitleTag == it.languageTag))
+                    }
                 },
                 onSelect = { index ->
                     selectedSubtitleTag = if (index == 0) null else subtitleTracks.getOrNull(index - 1)?.languageTag

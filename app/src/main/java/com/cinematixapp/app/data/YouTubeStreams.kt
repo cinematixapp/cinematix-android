@@ -62,7 +62,8 @@ object YouTubeStreams {
         val audioUrl: String?,
         val muxedUrl: String?
     ) {
-        val label: String get() = if (height > 0) "${height}p" else "تلقائي"
+        // الفارغ يعني "تلقائي": الشاشة تقرأ نصوصها من الموارد
+        val label: String get() = if (height > 0) "${height}p" else ""
     }
 
     /** ترجمة واحدة من الترجمات التي يعرضها الفيديو نفسه. */

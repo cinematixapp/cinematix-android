@@ -811,4 +811,7 @@
     <string name="maintenance_refresh">تحديث الحالة</string>
     <string name="hero_season_suffix"> • الموسم %1$s</string>
     <string name="load_timeout">انتهت المهلة قبل وصول النتيجة</string>
+    <string name="subtitle_ar_auto">العربية (تلقائي)</string>
+    <string name="subtitle_en_auto">English (auto)</string>
+    <string name="subtitle_en">English</string>
 </resources>
