@@ -303,6 +303,8 @@ fun SettingsScreen(
 
 @Composable
 fun SettingsTopBar(onBack: () -> Unit) {
+    val brandFirst = stringResource(R.string.brand_first)
+    val brandSecond = stringResource(R.string.brand_second)
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -312,7 +314,7 @@ fun SettingsTopBar(onBack: () -> Unit) {
         Text(
             text = buildAnnotatedString {
                 withStyle(style = SpanStyle(color = Color.White)) {
-                    append("سينما")
+                    append(brandFirst)
                 }
                 withStyle(
                     style = SpanStyle(
@@ -321,7 +323,7 @@ fun SettingsTopBar(onBack: () -> Unit) {
                         )
                     )
                 ) {
-                    append("تيكس")
+                    append(brandSecond)
                 }
             },
             fontSize = 22.sp,

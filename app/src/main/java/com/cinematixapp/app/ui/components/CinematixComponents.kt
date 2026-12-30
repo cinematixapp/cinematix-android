@@ -158,6 +158,8 @@ fun CinematixSideMenu(
     onNavigate: (String) -> Unit,
     onClose: () -> Unit
 ) {
+    val brandFirst = stringResource(R.string.brand_first)
+    val brandSecond = stringResource(R.string.brand_second)
     ModalDrawerSheet(
         drawerContainerColor = Color.Transparent,
         drawerContentColor = Color.White,
@@ -182,7 +184,7 @@ fun CinematixSideMenu(
                     Text(
                         text = buildAnnotatedString {
                             withStyle(style = SpanStyle(color = Color.White)) {
-                                append("سينما")
+                                append(brandFirst)
                             }
                             withStyle(
                                 style = SpanStyle(
@@ -191,7 +193,7 @@ fun CinematixSideMenu(
                                     )
                                 )
                             ) {
-                                append("تيكس")
+                                append(brandSecond)
                             }
                         },
                         fontSize = 28.sp,
@@ -436,6 +438,8 @@ fun CinematixHeader(
     onBackClick: () -> Unit = {},
     onTitleLongPress: (() -> Unit)? = null
 ) {
+    val brandFirst = stringResource(R.string.brand_first)
+    val brandSecond = stringResource(R.string.brand_second)
     val alpha by remember(scrollState) {
         derivedStateOf {
             if (scrollState == null) 0f
@@ -479,7 +483,7 @@ fun CinematixHeader(
             Text(
                 text = buildAnnotatedString {
                     withStyle(style = SpanStyle(color = Color.White)) {
-                        append("سينما")
+                        append(brandFirst)
                     }
                     withStyle(
                         style = SpanStyle(
@@ -488,7 +492,7 @@ fun CinematixHeader(
                             )
                         )
                     ) {
-                        append("تيكس")
+                        append(brandSecond)
                     }
                 },
                 fontSize = 22.sp,

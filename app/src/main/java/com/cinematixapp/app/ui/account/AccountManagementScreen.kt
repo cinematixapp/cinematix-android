@@ -223,6 +223,8 @@ fun AccountManagementScreen(
 
 @Composable
 fun AccountManagementTopBar(onBackClick: () -> Unit) {
+    val brandFirst = stringResource(R.string.brand_first)
+    val brandSecond = stringResource(R.string.brand_second)
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -232,7 +234,7 @@ fun AccountManagementTopBar(onBackClick: () -> Unit) {
         Text(
             text = buildAnnotatedString {
                 withStyle(style = SpanStyle(color = Color.White)) {
-                    append("سينما")
+                    append(brandFirst)
                 }
                 withStyle(
                     style = SpanStyle(
@@ -241,7 +243,7 @@ fun AccountManagementTopBar(onBackClick: () -> Unit) {
                         )
                     )
                 ) {
-                    append("تيكس")
+                    append(brandSecond)
                 }
             },
             fontSize = 22.sp,

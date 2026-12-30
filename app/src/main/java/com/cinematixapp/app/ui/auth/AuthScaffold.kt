@@ -127,16 +127,18 @@ fun AuthGlow() {
 /** الشعار كما هو في التطبيق: «سينما» أبيض و«تيكس» بتدرّج العلامة. */
 @Composable
 fun AuthWordmark(modifier: Modifier = Modifier, size: TextUnit = 34.sp) {
+    val brandFirst = stringResource(R.string.brand_first)
+    val brandSecond = stringResource(R.string.brand_second)
     Text(
         text = buildAnnotatedString {
-            withStyle(style = SpanStyle(color = Color.White)) { append("سينما") }
+            withStyle(style = SpanStyle(color = Color.White)) { append(brandFirst) }
             withStyle(
                 style = SpanStyle(
                     brush = Brush.horizontalGradient(
                         listOf(CinematixCyan, CinematixGradientGreen)
                     )
                 )
-            ) { append("تيكس") }
+            ) { append(brandSecond) }
         },
         fontSize = size,
         fontWeight = FontWeight.Bold,

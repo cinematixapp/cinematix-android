@@ -86,6 +86,8 @@ fun AccountScreen(
     onSetupToggle: (Boolean) -> Unit = {},
     viewModel: ProfileViewModel = viewModel()
 ) {
+    val brandFirst = stringResource(R.string.brand_first)
+    val brandSecond = stringResource(R.string.brand_second)
     val context = LocalContext.current
     val myList by viewModel.myList.collectAsState()
     val watchHistory by viewModel.watchHistory.collectAsState()
@@ -263,7 +265,7 @@ fun AccountScreen(
                     Text(
                         text = buildAnnotatedString {
                             withStyle(style = SpanStyle(color = Color.White)) {
-                                append("سينما")
+                                append(brandFirst)
                             }
                             withStyle(
                                 style = SpanStyle(
@@ -272,7 +274,7 @@ fun AccountScreen(
                                     )
                                 )
                             ) {
-                                append("تيكس")
+                                append(brandSecond)
                             }
                         },
                         fontSize = 24.sp,

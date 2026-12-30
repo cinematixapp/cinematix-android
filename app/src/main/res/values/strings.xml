@@ -774,4 +774,6 @@
     <string name="ordinal_10">العاشر</string>
     <string name="trailer_fallback_title">%1$s - الإعلان %2$s</string>
     <string name="trailers_empty">لا توجد إعلانات ترويجية متاحة حالياً</string>
+    <string name="brand_first">سينما</string>
+    <string name="brand_second">تيكس</string>
 </resources>

@@ -1148,16 +1148,18 @@ private val filmGenres = listOf(
 /** الشعار: نفس كلمة العلامة المستخدمة في شاشة الحساب. */
 @Composable
 private fun BrandMark(modifier: Modifier = Modifier) {
+    val brandFirst = stringResource(R.string.brand_first)
+    val brandSecond = stringResource(R.string.brand_second)
     Text(
         text = buildAnnotatedString {
-            withStyle(style = SpanStyle(color = Color.White)) { append("سينما") }
+            withStyle(style = SpanStyle(color = Color.White)) { append(brandFirst) }
             withStyle(
                 style = SpanStyle(
                     brush = Brush.horizontalGradient(
                         listOf(CinematixCyan, CinematixGradientGreen)
                     )
                 )
-            ) { append("تيكس") }
+            ) { append(brandSecond) }
         },
         fontSize = 20.sp,
         fontWeight = FontWeight.Bold,
