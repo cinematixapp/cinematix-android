@@ -14,10 +14,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cinematixapp.app.ErrorReporter
+import com.cinematixapp.app.R
 import kotlinx.coroutines.delay
 
 /**
@@ -58,14 +60,14 @@ fun ErrorSurfaceHost(modifier: Modifier = Modifier) {
             Column(modifier = Modifier.padding(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = shown.line,
+                        text = shown.lineRes?.let { stringResource(it, shown.lineArg ?: "") } ?: shown.line,
                         color = Color.White,
                         fontSize = 13.sp,
                         modifier = Modifier.weight(1f)
                     )
                     TextButton(onClick = { expanded = !expanded }) {
                         Text(
-                            text = if (expanded) "إخفاء" else "التفاصيل",
+                            text = stringResource(if (expanded) R.string.error_surface_hide else R.string.error_surface_details),
                             color = Color(0xFF8AB4F8),
                             fontSize = 12.sp
                         )
@@ -75,14 +77,14 @@ fun ErrorSurfaceHost(modifier: Modifier = Modifier) {
                         copied = true
                     }) {
                         Text(
-                            text = if (copied) "تم النسخ" else "نسخ",
+                            text = stringResource(if (copied) R.string.error_surface_copied else R.string.error_surface_copy),
                             color = if (copied) Color(0xFF7EE787) else Color(0xFF8AB4F8),
                             fontSize = 12.sp
                         )
                     }
                     TextButton(onClick = { ErrorReporter.dismiss() }) {
                         Text(
-                            text = "إغلاق",
+                            text = stringResource(R.string.error_surface_close),
                             color = Color.White.copy(alpha = 0.7f),
                             fontSize = 12.sp
                         )

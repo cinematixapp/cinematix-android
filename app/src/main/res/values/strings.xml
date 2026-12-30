@@ -628,4 +628,11 @@
     <string name="profile_err_delete_from_site">هذا الملف موجود على الموقع. احذفه من هناك ليختفي من الجهازين</string>
     <string name="profile_err_delete_failed">تعذّر حذف الملف. تحقق من الاتصال وحاول مرة أخرى</string>
     <string name="profile_err_not_found">ملف غير موجود</string>
+    <string name="error_surface_details">التفاصيل</string>
+    <string name="error_surface_hide">إخفاء</string>
+    <string name="error_surface_copy">نسخ</string>
+    <string name="error_surface_copied">تم النسخ</string>
+    <string name="error_surface_close">إغلاق</string>
+    <string name="error_surface_headline">خطأ: %1$s — اضغط للتفاصيل</string>
+    <string name="error_surface_previous">خطأ في التشغيل السابق — اضغط للتفاصيل</string>
 </resources>

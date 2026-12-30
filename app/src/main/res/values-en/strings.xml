@@ -626,4 +626,11 @@
     <string name="profile_err_delete_from_site">This profile exists on the site. Delete it there so it disappears from both.</string>
     <string name="profile_err_delete_failed">Could not delete the profile. Check your connection and try again.</string>
     <string name="profile_err_not_found">Profile not found</string>
+    <string name="error_surface_details">Details</string>
+    <string name="error_surface_hide">Hide</string>
+    <string name="error_surface_copy">Copy</string>
+    <string name="error_surface_copied">Copied</string>
+    <string name="error_surface_close">Close</string>
+    <string name="error_surface_headline">Error: %1$s — tap for details</string>
+    <string name="error_surface_previous">Error in the previous run — tap for details</string>
 </resources>

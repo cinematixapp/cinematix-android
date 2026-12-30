@@ -15,7 +15,10 @@ internal data class ErrorSurfaceModel(
     val line: String,
     val details: String,
     /** النصّ الكامل للنسخ: بلا اقتطاع التتبّع */
-    val copyText: String = details
+    val copyText: String = details,
+    /** معرّف سطر العنوان: يُحلّ عند الرسم فيأخذ لغة التطبيق وقت العرض */
+    val lineRes: Int? = null,
+    val lineArg: String? = null
 )
 
 /**
@@ -173,7 +176,8 @@ internal object ErrorReporter {
         if (last.isEmpty()) return
         _current.value = ErrorSurfaceModel(
             "خطأ في التشغيل السابق — اضغط للتفاصيل",
-            last
+            last,
+            lineRes = R.string.error_surface_previous
         )
     }
 
@@ -204,7 +208,13 @@ internal object ErrorReporter {
         // النسخ يأخذ كل شيء: التتبّع كاملاً وسجل التنقّل، لا ما يعرضه السطح
         val copyText = details.substringBefore("--- أول $STACK_LINES سطراً ---") +
             "--- التتبّع كاملاً ---\n" + fullStack
-        return ErrorSurfaceModel("خطأ: $shortName — اضغط للتفاصيل", details, copyText)
+        return ErrorSurfaceModel(
+            "خطأ: $shortName — اضغط للتفاصيل",
+            details,
+            copyText,
+            lineRes = R.string.error_surface_headline,
+            lineArg = shortName
+        )
     }
 
     private fun writeLog(context: Context, model: ErrorSurfaceModel) {
