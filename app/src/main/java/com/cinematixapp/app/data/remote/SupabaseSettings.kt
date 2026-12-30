@@ -5,6 +5,7 @@ import android.util.Log
 import com.cinematixapp.app.BuildConfig
 import com.cinematixapp.app.data.AppConfig
 import com.cinematixapp.app.data.HomeSection
+import com.cinematixapp.app.data.Person
 import com.cinematixapp.app.data.PinnedDocument
 import com.cinematixapp.app.data.PinnedItem
 import com.cinematixapp.app.data.SiteSettings
@@ -111,6 +112,57 @@ object SupabaseSettings {
             }
         } catch (e: Exception) {
             Log.w(TAG, "home_sections failed: ${e.javaClass.simpleName}: ${e.message}")
+            null
+        }
+    }
+
+    /**
+     * أشخاص بأسمائهم، لصفحة التفاصيل (طاقم العمل).
+     *
+     * الجدول في Supabase أصغر من مجموعة Firestore (2342 مقابل 2406 صفاً وقت
+     * القياس)، وبعض أسماء الطاقم موجودة هناك فقط: ولاد رزق 4 مثلاً 26 من 33
+     * اسماً. لذلك لا يكفي أن نقرأ من Supabase وحدها، وإلا اختفى جزء من صور
+     * الطاقم بصمت — المستدعي يُكمل الناقص من Firestore.
+     */
+    suspend fun peopleByNames(names: List<String>): List<Person>? = withContext(Dispatchers.IO) {
+        if (!isConfigured() || names.isEmpty()) return@withContext null
+        try {
+            val filter = "in.(" + names.joinToString(",") { "\"" + it.replace("\"", "\\\"") + "\"" } + ")"
+            val url = okhttp3.HttpUrl.Builder()
+                .scheme("https").host(Uri.parse(baseUrl).host ?: return@withContext null)
+                .addPathSegments("rest/v1/people")
+                .addQueryParameter("select", "id,data")
+                .addQueryParameter("data->>name", filter)
+                .build()
+            val request = Request.Builder()
+                .url(url)
+                .header("apikey", apiKey)
+                .header("Authorization", "Bearer $apiKey")
+                .header("Accept", "application/json")
+                .get()
+                .build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    Log.w(TAG, "people http=${response.code}")
+                    return@use null
+                }
+                val rows = JSONArray(response.body?.string().orEmpty())
+                val out = ArrayList<Person>(rows.length())
+                for (i in 0 until rows.length()) {
+                    val row = rows.optJSONObject(i) ?: continue
+                    val data = row.optJSONObject("data") ?: continue
+                    out.add(
+                        Person(
+                            id = row.optString("id").ifBlank { null },
+                            name = data.optString("name"),
+                            image = data.optString("image")
+                        )
+                    )
+                }
+                out
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "people failed: ${e.javaClass.simpleName}: ${e.message}")
             null
         }
     }
