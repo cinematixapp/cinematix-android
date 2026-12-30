@@ -123,6 +123,7 @@ import com.cinematixapp.app.utils.ConnectivityObserver
 import com.cinematixapp.app.utils.GlobalPriorityManager
 import com.cinematixapp.app.utils.NetworkConnectivityObserver
 import com.google.firebase.messaging.FirebaseMessaging
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -243,6 +244,36 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
+        }
+    }
+
+
+    /**
+     * يسجّل الإشعار الذي فُتح من قائمة الإشعارات المحلية.
+     *
+     * onMessageReceived لا يعمل حين يعرض النظام الإشعار بنفسه (التطبيق في الخلفية
+     * أو مغلق)، فكانت شاشة الإشعارات تبقى فارغة بينما الدرج ممتلئ. هنا يُسجَّل ما
+     * ضغط عليه المستخدم فعلاً. التسجيل الكامل يحتاج قراراً: إما الإرسال بلا كتلة
+     * notification ليصل كل شيء إلى onMessageReceived، أو قائمة تُقرأ من الخادم.
+     */
+    private fun recordOpenedNotification(intent: Intent, contentId: String) {
+        val title = intent.getStringExtra("title") ?: intent.getStringExtra("TITLE") ?: return
+        val message = intent.getStringExtra("message") ?: intent.getStringExtra("body") ?: ""
+        val image = intent.getStringExtra("image") ?: intent.getStringExtra("picture")
+        val dao = com.cinematixapp.app.data.local.AppDatabase.getDatabase(this).notificationDao()
+        CoroutineScope(Dispatchers.IO).launch {
+            runCatching {
+                dao.insertNotification(
+                    com.cinematixapp.app.data.local.NotificationEntity(
+                        title = title,
+                        message = message,
+                        imageUrl = image,
+                        timestamp = System.currentTimeMillis(),
+                        isRead = true,
+                        contentId = contentId
+                    )
+                )
+            }.onFailure { Log.w("MainActivity", "notification record failed: ${it.message}") }
         }
     }
 
@@ -446,7 +477,7 @@ fun CinematixApp(
 
                 // إشعار يفتح التطبيق بارداً كان ينادي navigate قبل أن يمتلك
                 // الـNavController رسمه، فيرمي استثناءً ويُفقد الفتح
-                withTimeoutOrNull(3_000) {
+                withTimeoutOrNull(8_000) {
                     while (navController.currentDestination == null) delay(50)
                 }
                 if (navController.currentDestination == null) {
@@ -454,6 +485,10 @@ fun CinematixApp(
                     onDeepLinkConsumed()
                     return@LaunchedEffect
                 }
+                // إشعار النظام (خلفية أو تطبيق مغلق) لا يمرّ بـonMessageReceived، فلا
+                // يُسجَّل في القائمة. نُسجّله هنا عند فتحه، فيجد المستخدم ما ضغط عليه
+                recordOpenedNotification(intent, contentId)
+
                 navController.navigate(route) {
                     popUpTo("home") { saveState = true }
                     launchSingleTop = true
@@ -1341,6 +1376,7 @@ fun CinematixApp(
                                 val contentId = backStackEntry.arguments?.getString("contentId") ?: ""
                                 val contentType = backStackEntry.arguments?.getString("contentType")
                                 val seasonArg = backStackEntry.arguments?.getInt("season") ?: -1
+                                val episodeArg = backStackEntry.arguments?.getInt("episode") ?: -1
                                 val detailsViewModel: DetailsViewModel = viewModel(
                                     factory = DetailsViewModelFactory(context, contentId)
                                 )
@@ -1349,6 +1385,7 @@ fun CinematixApp(
                                     viewModel = detailsViewModel,
                                     contentType = contentType,
                                     initialSeasonNumber = seasonArg.takeIf { it > 0 },
+                                    initialEpisodeNumber = episodeArg.takeIf { it > 0 },
                                     onBackClick = { navController.popBackStack() },
                                     onContentClick = { id, type ->
                                         val encodedId = Uri.encode(id)

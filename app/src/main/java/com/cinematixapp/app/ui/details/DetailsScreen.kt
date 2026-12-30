@@ -70,7 +70,9 @@ fun DetailsScreen(
      * إشعار يشير إلى حلقة: تفتح الصفحة على موسمها. الرقم لا يوجد أو حُذف
      * الموسم؟ تبقى الصفحة على موسمها الافتراضي، فلا صفحة فارغة.
      */
-    initialSeasonNumber: Int? = null
+    initialSeasonNumber: Int? = null,
+    /** رقم الحلقة من الإشعار: تُبرز وتُمرَّر إليها الصفحة داخل موسمها */
+    initialEpisodeNumber: Int? = null
 ) {
     val context = LocalContext.current
 
@@ -496,6 +498,7 @@ fun DetailsScreen(
                                 },
                                 isAddedToMyList = isAddedToMyList,
                                 latestProgress = latestProgress,
+                                revealEpisodeNumber = initialEpisodeNumber,
                                 isDynamicColorsEnabled = isDynamicColorsEnabled
                             )
                         }

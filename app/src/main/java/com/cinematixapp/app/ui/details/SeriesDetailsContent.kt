@@ -13,6 +13,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.runtime.*
+import kotlinx.coroutines.delay
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import com.cinematixapp.app.R
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -89,7 +92,9 @@ fun SeriesDetailsContent(
     onCommentsClick: (() -> Unit)? = {},
     isAddedToMyList: Boolean = false,
     latestProgress: PlaybackProgress? = null,
-    isDynamicColorsEnabled: Boolean = true
+    isDynamicColorsEnabled: Boolean = true,
+    /** حلقة يشير إليها إشعار: تُمرَّر إلى العرض وتُبرز وتُمرَّر إليها الصفحة */
+    revealEpisodeNumber: Int? = null
 ) {
     val context = LocalContext.current
     val onComingSoonTap = rememberComingSoonReminder(content)
@@ -903,7 +908,21 @@ fun SeriesDetailsContent(
                                     key = { index, episode -> "${episode.safeId}_$index" },
                                     span = { _, _ -> GridItemSpan(1) }
                                 ) { _, episode ->
-                                    Box(modifier = Modifier.padding(bottom = 14.dp)) {
+                                    val isTarget = revealEpisodeNumber != null &&
+                                        episode.safeEpisodeNumber == revealEpisodeNumber
+                                    val revealRequester = remember { BringIntoViewRequester() }
+                                    LaunchedEffect(isTarget, sortedEpisodes.size) {
+                                        if (isTarget) {
+                                            // بعد إطار: الصفّ يجب أن يكون قد رُسم قبل الطلب
+                                            delay(200)
+                                            revealRequester.bringIntoView()
+                                        }
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .padding(bottom = 14.dp)
+                                            .bringIntoViewRequester(revealRequester)
+                                    ) {
                                         CompactEpisodeCard(
                                             episode = episode,
                                             fallbackImage = safeBackdropUrl,
@@ -921,6 +940,16 @@ fun SeriesDetailsContent(
                                     key = { index, episode -> "${episode.safeId}_$index" },
                                     span = { _, _ -> GridItemSpan(3) }
                                 ) { _, episode ->
+                                    val isTarget = revealEpisodeNumber != null &&
+                                        episode.safeEpisodeNumber == revealEpisodeNumber
+                                    val revealRequester = remember { BringIntoViewRequester() }
+                                    LaunchedEffect(isTarget, sortedEpisodes.size) {
+                                        if (isTarget) {
+                                            delay(200)
+                                            revealRequester.bringIntoView()
+                                        }
+                                    }
+                                    Box(modifier = Modifier.bringIntoViewRequester(revealRequester)) {
                                     ModernEpisodeCard(
                                         episode = episode,
                                         fallbackImage = safeBackdropUrl,
@@ -934,6 +963,7 @@ fun SeriesDetailsContent(
                                         },
                                         accentColor = accentColor
                                     )
+                                    }
                                 }
                             }
                         }
