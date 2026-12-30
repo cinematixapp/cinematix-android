@@ -115,3 +115,24 @@ for d in sorted(RES.glob("values*")):
         print("مفاتيح مكرّرة في %s: %s" % (d.name, ", ".join(sorted(dup))))
         sys.exit(1)
 print("check-strings: no duplicate keys")
+
+
+# --- الخامس: لا فاصلة عليا غير مهرَّبة ---
+# aapt يرفض "'" داخل قيمة ويقول "Invalid unicode escape sequence"،
+# والرسالة لا تذكر الفاصلة، فتضيع ساعة في البحث. تُكتب \' دائماً.
+APOS = __import__("re").compile(r"(?<!\\)'")
+apos = []
+for d in sorted(RES.glob("values*")):
+    f = d / "strings.xml"
+    if not f.exists():
+        continue
+    raw = f.read_text(encoding="utf-8")
+    for m in __import__("re").finditer(r'<(?:string|item)[^>]*>(.*?)</(?:string|item)>', raw, __import__("re").S):
+        if APOS.search(m.group(1)):
+            apos.append("%s/%s" % (d.name, m.group(0)[:60]))
+if apos:
+    print("فاصلة عليا غير مهرَّبة:")
+    for a in apos[:10]:
+        print("  " + a)
+    sys.exit(1)
+print("check-strings: apostrophes ok")
