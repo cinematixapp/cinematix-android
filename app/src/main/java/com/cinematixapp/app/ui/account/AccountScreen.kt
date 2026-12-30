@@ -332,7 +332,7 @@ fun AccountScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.Start,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     // Logo (Right in RTL)
@@ -355,35 +355,45 @@ fun AccountScreen(
                         fontWeight = FontWeight.Bold
                     )
 
-                    // الجرس ونقطة الإشعار الجديد، ثم الكوكب لاختيار اللغة
-                    Box {
-                        IconButton(onClick = { onNavigate("notifications") }) {
+                    Spacer(modifier = Modifier.weight(1f))
+                    // الأيقونتان في مجموعة واحدة قريبة من الحافة، والجرس أقصى
+                    // الخارج بعد أن كان الكوكب هو الخارجي: المسافة بينهما كانت
+                    // توزّعها SpaceBetween على عرض الشاشة فتبدو شاسعة. التبادل
+                    // يحدث وحده في العربية لأن الصف ينعكس مع اتجاه الواجهة.
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(onClick = { showLanguageSheet = true }) {
                             Icon(
-                                imageVector = CupIcons.NotificationsNone,
-                                contentDescription = "Notifications",
+                                imageVector = CupIcons.Language,
+                                contentDescription = stringResource(R.string.account_language),
                                 tint = Color.White,
                                 modifier = Modifier.size(26.dp)
                             )
                         }
-                        if (unreadNotifications > 0) {
-                            // النقطة خارج حدود الجرس كما في اللقطة، لا فوقه
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopStart)
-                                    .offset(x = 6.dp, y = 6.dp)
-                                    .size(9.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFFE53935))
-                            )
+                        // الجرس ونقطة الإشعار الجديد، أقصى الحافة
+                        Box {
+                            IconButton(onClick = { onNavigate("notifications") }) {
+                                Icon(
+                                    imageVector = CupIcons.NotificationsNone,
+                                    contentDescription = "Notifications",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(26.dp)
+                                )
+                            }
+                            if (unreadNotifications > 0) {
+                                // النقطة خارج حدود الجرس كما في اللقطة، لا فوقه
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopStart)
+                                        .offset(x = 6.dp, y = 6.dp)
+                                        .size(9.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFFE53935))
+                                )
+                            }
                         }
-                    }
-                    IconButton(onClick = { showLanguageSheet = true }) {
-                        Icon(
-                            imageVector = CupIcons.Language,
-                            contentDescription = stringResource(R.string.account_language),
-                            tint = Color.White,
-                            modifier = Modifier.size(26.dp)
-                        )
                     }
                 }
 
