@@ -731,4 +731,7 @@
     <string name="notif_title">الإشعارات</string>
     <string name="notif_empty">لا توجد إشعارات جديدة</string>
     <string name="notif_detail_title">تفاصيل الإشعار</string>
+    <string name="search_in_hint">بحث في %1$s...</string>
+    <string name="empty_no_content">لا يوجد محتوى متوفر</string>
+    <string name="empty_no_results">لا توجد نتائج للبحث</string>
 </resources>

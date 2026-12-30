@@ -30,6 +30,8 @@ import com.cinematixapp.app.ui.theme.CinematixCyan
 import com.cinematixapp.app.ui.theme.CinematixGradientGreen
 import com.cinematixapp.app.ui.components.CupIcons
 import com.cinematixapp.app.util.appLayoutDirection
+import androidx.compose.ui.res.stringResource
+import com.cinematixapp.app.R
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -148,7 +150,7 @@ fun ViewAllScreen(
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 8.dp)
                             .height(56.dp),
-                        placeholder = { Text("بحث في $cleanTitle...", color = Color.Gray, fontSize = 14.sp) },
+                        placeholder = { Text(stringResource(R.string.search_in_hint, cleanTitle), color = Color.Gray, fontSize = 14.sp) },
                         leadingIcon = { Icon(CupIcons.Search, contentDescription = null, tint = CinematixCyan) },
                         trailingIcon = {
                             if (searchQuery.isNotEmpty()) {
@@ -199,7 +201,7 @@ fun ViewAllScreen(
                         is UiState.Success -> {
                             if (pagedContent.isEmpty()) {
                                 Text(
-                                    text = if (searchQuery.isEmpty()) "لا يوجد محتوى متوفر" else "لا توجد نتائج للبحث",
+                                    text = if (searchQuery.isEmpty()) stringResource(R.string.empty_no_content) else stringResource(R.string.empty_no_results),
                                     color = Color.Gray,
                                     modifier = Modifier.align(Alignment.Center)
                                 )
@@ -235,7 +237,7 @@ fun ViewAllScreen(
                         }
                         is UiState.Empty -> {
                             Text(
-                                text = if (searchQuery.isEmpty()) "لا يوجد محتوى متوفر" else "لا توجد نتائج للبحث",
+                                text = if (searchQuery.isEmpty()) stringResource(R.string.empty_no_content) else stringResource(R.string.empty_no_results),
                                 color = Color.Gray,
                                 modifier = Modifier.align(Alignment.Center)
                             )
@@ -251,7 +253,7 @@ fun ViewAllScreen(
                                     onClick = { viewModel.loadContent() },
                                     colors = ButtonDefaults.buttonColors(containerColor = CinematixGradientGreen)
                                 ) {
-                                    Text("إعادة المحاولة", color = Color.Black)
+                                    Text(stringResource(R.string.common_retry), color = Color.Black)
                                 }
                             }
                         }

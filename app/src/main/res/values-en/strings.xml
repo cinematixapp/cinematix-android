@@ -726,4 +726,7 @@
     <string name="notif_title">Notifications</string>
     <string name="notif_empty">No new notifications</string>
     <string name="notif_detail_title">Notification details</string>
+    <string name="search_in_hint">Search in %1$s...</string>
+    <string name="empty_no_content">No content available</string>
+    <string name="empty_no_results">No results for that search</string>
 </resources>
