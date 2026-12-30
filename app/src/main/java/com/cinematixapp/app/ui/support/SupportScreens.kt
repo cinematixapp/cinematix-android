@@ -21,17 +21,19 @@ import com.cinematixapp.app.ui.theme.CinematixBackground
 import com.cinematixapp.app.ui.theme.CinematixCyan
 import com.cinematixapp.app.ui.components.CupIcons
 import com.cinematixapp.app.util.appLayoutDirection
+import androidx.compose.ui.res.stringResource
+import com.cinematixapp.app.R
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AboutUsScreen(onBack: () -> Unit) {
-    SupportBaseScreen(title = "عن التطبيق", onBack = onBack) {
+    SupportBaseScreen(title = stringResource(R.string.about_title), onBack = onBack) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-            Text("سينماتيكس", color = CinematixCyan, fontSize = 32.sp, fontWeight = FontWeight.Bold)
-            Text("الإصدار 1.0.0", color = Color.Gray, fontSize = 14.sp)
+            Text(stringResource(R.string.support_brand), color = CinematixCyan, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.support_version, com.cinematixapp.app.BuildConfig.VERSION_NAME), color = Color.Gray, fontSize = 14.sp)
             Spacer(modifier = Modifier.height(48.dp))
             Text(
-                "سينماتيكس هو وجهتك الأولى لمشاهدة أحدث الأفلام والمسلسلات العربية والعالمية بجودة عالية. نسعى دائماً لتقديم أفضل تجربة مشاهدة لمستخدمينا.",
+                stringResource(R.string.support_body),
                 color = Color.White,
                 fontSize = 16.sp,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,

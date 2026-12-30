@@ -40,6 +40,7 @@ import com.cinematixapp.app.ui.theme.CinematixBackground
 import com.cinematixapp.app.ui.theme.CinematixCyan
 import com.cinematixapp.app.ui.components.CupIcons
 import com.cinematixapp.app.util.appLayoutDirection
+import androidx.compose.ui.res.stringResource
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -85,7 +86,7 @@ fun AboutScreen(
                     CenterAlignedTopAppBar(
                         title = {
                             Text(
-                                "عن التطبيق",
+                                stringResource(R.string.about_title),
                                 color = Color.White,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 20.sp
@@ -152,7 +153,7 @@ fun AboutScreen(
                         )
 
                         Text(
-                            text = "الإصدار $versionName",
+                            text = stringResource(R.string.about_version, versionName),
                             color = Color.Gray,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Medium
@@ -160,9 +161,9 @@ fun AboutScreen(
                     }
 
                     // Card 1: App Description
-                    AboutGlassCard(title = "عن سينماتكس") {
+                    AboutGlassCard(title = stringResource(R.string.about_card_about)) {
                         Text(
-                            text = "سينماتكس هو وجهتك الأولى للاستمتاع بأحدث الأفلام، المسلسلات، والبرامج التلفزيونية. تم تصميم التطبيق بعناية ليوفر لك تجربة مشاهدة سينمائية فاخرة، مع واجهة مستخدم سلسة، تحديثات لحظية، وتصميم زجاجي يعطي الأولوية لراحتك وسهولة وصولك للمحتوى الذي تحبه.",
+                            text = stringResource(R.string.about_body),
                             color = Color.White.copy(alpha = 0.7f),
                             fontSize = 15.sp,
                             lineHeight = 26.sp,
@@ -174,13 +175,13 @@ fun AboutScreen(
                     AboutGlassCard {
                         AboutActionItem(
                             icon = CupIcons.Email,
-                            title = "تواصل معنا",
+                            title = stringResource(R.string.about_contact),
                             onClick = {
                                 try {
                                     val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/+S99o789SRZJmYmI0"))
                                     context.startActivity(intent)
                                 } catch (e: Exception) {
-                                    Toast.makeText(context, "لا يمكن فتح الرابط حالياً", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, context.getString(R.string.about_cannot_open_link), Toast.LENGTH_SHORT).show()
                                 }
                             }
                         )
@@ -190,9 +191,9 @@ fun AboutScreen(
                         )
                         AboutActionItem(
                             icon = CupIcons.Star,
-                            title = "تقييم التطبيق",
+                            title = stringResource(R.string.about_rate),
                             onClick = {
-                                Toast.makeText(context, "قريباً", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, context.getString(R.string.hero_coming_soon), Toast.LENGTH_SHORT).show()
                             }
                         )
                     }

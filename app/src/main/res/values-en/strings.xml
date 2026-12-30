@@ -706,4 +706,17 @@
     <string name="catalog_problem_generic">Couldn't load the catalog</string>
     <string name="catalog_problem_config">The content source is not configured in this build</string>
     <string name="catalog_problem_no_network">There is no internet connection</string>
+    <string name="about_title">About the app</string>
+    <string name="about_version">Version %1$s</string>
+    <string name="about_card_about">About Cinematix</string>
+    <string name="about_body">Cinematix is your first stop for the latest films, series and TV shows. The app is built to give you a cinema-grade viewing experience: a smooth interface, live updates, and a glass design that puts your comfort and quick access to what you love first.</string>
+    <string name="about_contact">Contact us</string>
+    <string name="about_rate">Rate the app</string>
+    <string name="about_cannot_open_link">Can't open the link right now</string>
+    <string name="support_brand">Cinematix</string>
+    <string name="support_version">Version %1$s</string>
+    <string name="support_body">Cinematix is your first stop for watching the latest Arabic and international films and series in high quality. We always aim to give our users the best viewing experience.</string>
+    <string name="settings_page_soon">The %1$s page is coming soon</string>
+    <string name="settings_devices">Device management</string>
+    <string name="settings_contact_us">Contact us</string>
 </resources>

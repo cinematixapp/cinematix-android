@@ -708,4 +708,17 @@
     <string name="catalog_problem_generic">تعذّر تحميل الكتالوج</string>
     <string name="catalog_problem_config">إعداد مصدر المحتوى ناقص في هذه النسخة</string>
     <string name="catalog_problem_no_network">لا يوجد اتصال بالإنترنت</string>
+    <string name="about_title">عن التطبيق</string>
+    <string name="about_version">الإصدار %1$s</string>
+    <string name="about_card_about">عن سينماتكس</string>
+    <string name="about_body">سينماتكس هو وجهتك الأولى للاستمتاع بأحدث الأفلام، المسلسلات، والبرامج التلفزيونية. تم تصميم التطبيق بعناية ليوفر لك تجربة مشاهدة سينمائية فاخرة، مع واجهة مستخدم سلسة، تحديثات لحظية، وتصميم زجاجي يعطي الأولوية لراحتك وسهولة وصولك للمحتوى الذي تحبه.</string>
+    <string name="about_contact">تواصل معنا</string>
+    <string name="about_rate">تقييم التطبيق</string>
+    <string name="about_cannot_open_link">لا يمكن فتح الرابط حالياً</string>
+    <string name="support_brand">سينماتيكس</string>
+    <string name="support_version">الإصدار %1$s</string>
+    <string name="support_body">سينماتيكس هو وجهتك الأولى لمشاهدة أحدث الأفلام والمسلسلات العربية والعالمية بجودة عالية. نسعى دائماً لتقديم أفضل تجربة مشاهدة لمستخدمينا.</string>
+    <string name="settings_page_soon">صفحة %1$s ستتوفر قريباً</string>
+    <string name="settings_devices">إدارة الأجهزة</string>
+    <string name="settings_contact_us">اتصل بنا</string>
 </resources>
