@@ -55,7 +55,6 @@ fun Top10CarouselSection(
     if (items.isEmpty()) return
 
     val itemWidth = calculateTop10CardWidth()
-    val untitledLabel = stringResource(R.string.top10_untitled)
     val top10Items = items.take(10) // ضمان عرض 10 أعمال فقط
 
     val title = when (pageKey) {
@@ -244,6 +243,7 @@ fun ShahidProMaxMovieCard(
                 }
 
                 // منطقة العنوان: شعار العمل (Logo) أو العنوان النصي كبديل
+                val untitledLabel = stringResource(R.string.top10_untitled)
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
