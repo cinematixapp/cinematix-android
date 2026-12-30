@@ -521,4 +521,27 @@
     <string name="details_err_timeout">Loading timed out</string>
     <string name="details_err_no_content">This content is not available</string>
     <string name="details_err_connection">Connection error: %1$s</string>
+    <string name="auth_err_credentials_required">Enter your email and password</string>
+    <string name="auth_err_fields_required">Fill in every field</string>
+    <string name="auth_err_created_signin">Your account was created. Signing in automatically did not work, so sign in with the same email and password.</string>
+    <string name="auth_err_signout_incomplete">The session was not closed on this device. Try again before you hand the phone over.</string>
+    <string name="auth_err_signout_failed">Could not end the session on this device. Try again.</string>
+    <string name="auth_err_invalid_email">That email is not valid</string>
+    <string name="auth_err_weak_password">The password is weak: at least 6 characters</string>
+    <string name="auth_err_already_registered">That email is already registered, sign in with it</string>
+    <string name="auth_err_too_many_device">Too many attempts from this device, try again shortly</string>
+    <string name="auth_err_not_available">Could not create the account now, try again shortly</string>
+    <string name="auth_err_not_created">Could not create the account. Check your connection and try again.</string>
+    <string name="auth_err_signed_out">The app closed the previous session on this device. Restart the app and try again.</string>
+    <string name="auth_err_session_expired">The session ended, sign in again</string>
+    <string name="auth_err_not_owner">That profile belongs to another account</string>
+    <string name="auth_err_unexpected">Something unexpected went wrong, try again</string>
+    <string name="auth_err_wrong_password_hint">That password is wrong, try the one you used to sign in before</string>
+    <string name="auth_err_bad_credentials">The email or the password is not correct</string>
+    <string name="auth_err_email_invalid">That email is not valid</string>
+    <string name="auth_err_email_in_use">That email is already in use</string>
+    <string name="auth_err_too_many_short">Too many attempts, try again shortly</string>
+    <string name="auth_err_network">There is a problem with the internet connection</string>
+    <string name="auth_err_old_password_hint">If the old password does not work, write to us and we will set a new one</string>
+    <string name="auth_verified_already">Your email is already confirmed</string>
 </resources>

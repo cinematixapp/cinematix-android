@@ -149,8 +149,8 @@ fun AccountScreen(
         )
     }
     LaunchedEffect(verificationMessage) {
-        val message = verificationMessage ?: return@LaunchedEffect
-        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        val messageRes = verificationMessage ?: return@LaunchedEffect
+        Toast.makeText(context, context.getString(messageRes), Toast.LENGTH_SHORT).show()
         authViewModel.clearVerificationMessage()
     }
 

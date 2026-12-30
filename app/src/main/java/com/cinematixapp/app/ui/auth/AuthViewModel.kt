@@ -18,12 +18,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import com.cinematixapp.app.R
 
 sealed class AuthState {
     object Idle : AuthState()
     object Loading : AuthState()
     data class Success(val user: FirebaseUser?) : AuthState()
-    data class Error(val message: String) : AuthState()
+    data class Error(val message: String, val messageRes: Int? = null) : AuthState()
 }
 
 /**
@@ -49,17 +50,17 @@ class AuthViewModel : ViewModel() {
     private val _currentUser = MutableStateFlow<FirebaseUser?>(auth.currentUser)
     val currentUser: StateFlow<FirebaseUser?> = _currentUser.asStateFlow()
 
-    private val _resetMessage = MutableStateFlow<String?>(null)
-    val resetMessage: StateFlow<String?> = _resetMessage.asStateFlow()
+    private val _resetMessage = MutableStateFlow<Int?>(null)
+    val resetMessage: StateFlow<Int?> = _resetMessage.asStateFlow()
 
     // رسائل التوثيق منفصلة عن رسائل الدخول: الأولى تخصّ شاشة الحساب،
     // والثانية شاشة الدخول، ولو اشتركا لظهرت رسالة في شاشة لم تطلبها
-    private val _verificationMessage = MutableStateFlow<String?>(null)
-    val verificationMessage: StateFlow<String?> = _verificationMessage.asStateFlow()
+    private val _verificationMessage = MutableStateFlow<Int?>(null)
+    val verificationMessage: StateFlow<Int?> = _verificationMessage.asStateFlow()
 
     fun loginUser(context: android.content.Context, email: String, pass: String) {
         if (email.isBlank() || pass.isEmpty()) {
-            _authState.value = AuthState.Error("يرجى إدخال البريد الإلكتروني وكلمة المرور")
+            _authState.value = AuthState.Error("", messageRes = R.string.auth_err_credentials_required)
             return
         }
 
@@ -99,7 +100,7 @@ class AuthViewModel : ViewModel() {
                     android.util.Log.w("AuthViewModel", "could not revoke the half session: ${signOutError.message}")
                 }
                 AccountSession.clear()
-                _authState.value = AuthState.Error(mapAuthError(e))
+                _authState.value = AuthState.Error("", messageRes = mapAuthError(e))
             } finally {
                 // A cancelled coroutine used to leave the screen on Loading for ever, because
                 // the rethrow skipped the only line that would have moved it.
@@ -126,11 +127,11 @@ class AuthViewModel : ViewModel() {
         val first = firstName.trim()
         val last = lastName.trim()
         if (first.isBlank() || email.isBlank() || pass.isEmpty()) {
-            _authState.value = AuthState.Error("يرجى ملء جميع الحقول")
+            _authState.value = AuthState.Error("", messageRes = R.string.auth_err_fields_required)
             return
         }
         if (first.length < com.cinematixapp.app.data.ProfileRepository.MIN_NAME) {
-            _authState.value = AuthState.Error("الاسم الأول يجب أن يكون حرفين على الأقل")
+            _authState.value = AuthState.Error("", messageRes = R.string.auth_err_first_name_short)
             return
         }
         val fullName = listOf(first, last).filter { it.isNotEmpty() }.joinToString(" ")
@@ -151,7 +152,7 @@ class AuthViewModel : ViewModel() {
                     SupabaseAuth.signIn(email, pass)
                 } catch (signInError: Exception) {
                     android.util.Log.w("AuthViewModel", "account created, sign-in failed: ${signInError.message}")
-                    _authState.value = AuthState.Error("تم إنشاء حسابك. تعذر الدخول تلقائياً، سجّل الدخول بنفس البريد وكلمة المرور.")
+                    _authState.value = AuthState.Error("", messageRes = R.string.auth_err_created_signin)
                     return@launch
                 }
                 // التسجيل ينشئ جلسة كما ينشئها الدخول، فكل مسار ينشئ جلسة يفتح
@@ -218,7 +219,7 @@ class AuthViewModel : ViewModel() {
                 throw e
             } catch (e: Exception) {
                 android.util.Log.e("AuthViewModel", "sign-up failed: ${e.message}")
-                _authState.value = AuthState.Error(mapAuthError(e))
+                _authState.value = AuthState.Error("", messageRes = mapAuthError(e))
             }
         }
     }
@@ -322,9 +323,9 @@ class AuthViewModel : ViewModel() {
                 // الجلسة على هذا الجهاز لم تُمسح: يُقال بصراحة، والجهاز مقفل
                 // على الهوية حتى دخول جديد (AccountSession.clear أعلاه).
                 android.util.Log.e("AuthViewModel", "sign-out left a local session behind")
-                _authState.value = AuthState.Error("لم تُغلق الجلسة على الجهاز. أعد المحاولة قبل أن تسلّم الهاتف.")
+                _authState.value = AuthState.Error("", messageRes = R.string.auth_err_signout_incomplete)
             } else if (!wiped) {
-                _authState.value = AuthState.Error("تعذر إنهاء الجلسة على الجهاز. حاول مرة أخرى.")
+                _authState.value = AuthState.Error("", messageRes = R.string.auth_err_signout_failed)
             }
         }
     }
@@ -340,47 +341,47 @@ class AuthViewModel : ViewModel() {
      * ثم كود Supabase، ثم الشبكة. وحالة HTTP وحدها لا تعني شيئاً: 403 من
      * البوابة ليس باسورداً غلطاً أبداً.
      */
-    private fun mapAuthError(e: Throwable): String {
+    private fun mapAuthError(e: Throwable): Int {
         if (e is GatewayException) {
             return when (e.code) {
-                "invalid_email" -> "البريد الإلكتروني غير صالح"
-                "weak_password" -> "كلمة المرور ضعيفة: ٦ أحرف على الأقل"
-                "already_registered" -> "هذا البريد مسجّل بالفعل، سجّل الدخول به"
-                "too_many" -> "محاولات كثيرة من هذا الجهاز، حاول بعد قليل"
-                "not_available" -> "تعذّر إنشاء الحساب الآن، حاول بعد قليل"
-                "not_created" -> "تعذّر إنشاء الحساب. تحقّق من الاتصال وحاول مرة أخرى"
+                "invalid_email" -> R.string.auth_err_invalid_email
+                "weak_password" -> R.string.auth_err_weak_password
+                "already_registered" -> R.string.auth_err_already_registered
+                "too_many" -> R.string.auth_err_too_many_device
+                "not_available" -> R.string.auth_err_not_available
+                "not_created" -> R.string.auth_err_not_created
                 // رمز حاجز الخروج: كان يسقط إلى الرسالة العامة التي تقول
                 // «تحقق من الاتصال»، وهي ليست السبب. يُقال السبب الحقيقي.
-                "signed_out" -> "التطبيق أقفل الجلسة السابقة على هذا الجهاز. أعد تشغيل التطبيق وحاول مرة أخرى"
-                "no-session", "unauthenticated" -> "انتهت الجلسة، سجّل الدخول من جديد"
-                "not_owner" -> "هذا الملف لا يخصّ حسابك"
+                "signed_out" -> R.string.auth_err_signed_out
+                "no-session", "unauthenticated" -> R.string.auth_err_session_expired
+                "not_owner" -> R.string.auth_err_not_owner
                 else -> {
                     android.util.Log.e("AuthViewModel", "Unmapped gateway error: ${e.code} ${e.serverMessage}")
                     // وصلنا ردّ، فلا يجوز أن نقول «تحقّق من الاتصال»: الشبكة عملت.
                     // ما لا نعرفه لا نسمّيه؛ ونُبقي كلام البوابة نفسه في السجل.
-                    "حصل خطأ غير متوقع، جرّب تاني"
+                    R.string.auth_err_unexpected
                 }
             }
         }
         val code = SupabaseAuth.errorCode(e)
         return when {
             code == "invalid_credentials" ->
-                "الباسورد غلط، جرّب الباسورد اللي كنت بتدخل بيه التطبيق قبل كده"
+                R.string.auth_err_wrong_password_hint
             // البريد غير المؤكد يُعامل كبيانات غلط: لا شاشة تأكيد تحجب الدخول
             code == "email_not_confirmed" || code == "user_not_found" ->
-                "البريد الإلكتروني أو كلمة المرور غير صحيحة"
+                R.string.auth_err_bad_credentials
             code == "email_address_invalid" || code == "validation_failed" ->
-                "بريد إلكتروني غير صالح"
-            code == "weak_password" -> "كلمة المرور ضعيفة: ٦ أحرف على الأقل"
+                R.string.auth_err_email_invalid
+            code == "weak_password" -> R.string.auth_err_weak_password
             code == "user_already_exists" || code == "email_exists" ->
-                "البريد الإلكتروني مستخدم بالفعل"
+                R.string.auth_err_email_in_use
             code == "over_request_rate_limit" || code == "over_email_send_rate_limit" ->
-                "محاولات كثيرة، حاول بعد قليل"
-            e is java.io.IOException -> "خطأ في الاتصال بالإنترنت"
+                R.string.auth_err_too_many_short
+            e is java.io.IOException -> R.string.auth_err_network
             else -> {
                 // لا يُلحق نص الخادم الإنجليزي برسالة عربية
                 android.util.Log.e("AuthViewModel", "Unmapped auth error: ${e.localizedMessage}")
-                "حصل خطأ غير متوقع، جرّب تاني"
+                R.string.auth_err_unexpected
             }
         }
     }
@@ -391,8 +392,7 @@ class AuthViewModel : ViewModel() {
      * تقول ما يحدث فعلاً، والباب الحقيقي هو أن نضع له باسورداً جديداً.
      */
     fun sendPasswordReset(email: String) {
-        _resetMessage.value =
-            "لو الباسورد القديم ما اشتغلش، ابعت لنا وهنعملك باسورد جديد"
+        _resetMessage.value = R.string.auth_err_old_password_hint
     }
 
     /**
@@ -400,7 +400,7 @@ class AuthViewModel : ViewModel() {
      * ذلك بدل إرسال رابط لا معنى له.
      */
     fun sendVerificationEmail() {
-        _verificationMessage.value = "بريدك مؤكَّد بالفعل"
+        _verificationMessage.value = R.string.auth_verified_already
     }
 
     fun clearVerificationMessage() {

@@ -131,13 +131,13 @@ fun LoginScreen(
 
                     // الخطأ أحمر، ورسالة إعادة التعيين ليست خطأً فلا تُعرض حمراء
                     AuthErrorBanner(
-                        message = (authState as? AuthState.Error)?.message
+                        message = authErrorText(authState)
                     )
 
-                    resetMessage?.let { message ->
+                    resetMessage?.let { messageRes ->
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = message,
+                            text = stringResource(messageRes),
                             color = CinematixCyan,
                             fontSize = 12.sp,
                             modifier = Modifier.fillMaxWidth()
@@ -317,8 +317,7 @@ fun SignupScreen(
                     Spacer(modifier = Modifier.height(12.dp))
 
                     AuthErrorBanner(
-                        message = localError
-                            ?: (authState as? AuthState.Error)?.message
+                        message = localError ?: authErrorText(authState)
                     )
 
                     Spacer(modifier = Modifier.height(8.dp))
@@ -443,4 +442,15 @@ private fun ChecklistRow(checked: Boolean, text: String) {
             fontSize = 12.sp
         )
     }
+}
+
+/**
+ * نص خطأ المصادقة: الرسالة التقنية كما هي إن وُجدت، وإلا النص من الموارد.
+ * الطبقة تحمل المعرّف لأنها لا تعرف لغة التطبيق.
+ */
+@Composable
+private fun authErrorText(state: AuthState?): String? {
+    val error = state as? AuthState.Error ?: return null
+    if (error.message.isNotBlank()) return error.message
+    return error.messageRes?.let { stringResource(it) } ?: ""
 }
