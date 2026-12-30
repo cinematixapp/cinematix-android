@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
@@ -139,6 +140,16 @@ fun HomeScreen(
             initialFirstVisibleItemIndex = viewModel.homeScrollIndex,
             initialFirstVisibleItemScrollOffset = viewModel.homeScrollOffset
         )
+        // مؤشر التنزيل: يبقى ظاهراً حتى تصل النسخة الجديدة أو تنتهي المهلة،
+        // فلا يدور إلى الأبد على طلب لن يصل
+        var isRefreshing by remember { mutableStateOf(false) }
+        LaunchedEffect(isRefreshing) {
+            if (isRefreshing) {
+                delay(2500)
+                isRefreshing = false
+            }
+        }
+
         LaunchedEffect(listState) {
             snapshotFlow {
                 listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
@@ -153,6 +164,17 @@ fun HomeScreen(
         Box(
             modifier = Modifier.fillMaxSize()
         ) {
+            CinematixPullToRefresh(
+                isRefreshing = isRefreshing,
+                onRefresh = {
+                    isRefreshing = true
+                    viewModel.refreshContent()
+                },
+                atTop = {
+                    listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
+                },
+                modifier = Modifier.fillMaxSize()
+            ) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
@@ -235,6 +257,7 @@ fun HomeScreen(
                 item(key = "bottom_spacer") {
                     Spacer(modifier = Modifier.height(16.dp))
                 }
+            }
             }
 
             // Floating Header - يتم عرضه دائماً للوصول للبحث والقائمة
