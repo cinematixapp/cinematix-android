@@ -24,6 +24,8 @@ import com.cinematixapp.app.ui.theme.CairoFontFamily
 import com.cinematixapp.app.ui.theme.CinematixCyan
 import com.cinematixapp.app.ui.components.CupIcons
 import com.cinematixapp.app.util.appLayoutDirection
+import androidx.compose.ui.res.stringResource
+import com.cinematixapp.app.R
 
 /**
  * نافذة سفلية لاختيار جودة المشاهدة، مصممة لتطابق التصميم الجديد بالكامل.
@@ -95,7 +97,7 @@ fun QualitySelectionBottomSheet(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = "اختر الجودة",
+                        text = stringResource(R.string.quality_title),
                         color = Color.White,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
@@ -104,7 +106,7 @@ fun QualitySelectionBottomSheet(
                     )
 
                     Text(
-                        text = "اختر الجودة المناسبة لك واستمتع بالمشاهدة",
+                        text = stringResource(R.string.quality_subtitle),
                         color = Color.Gray,
                         fontSize = 12.sp,
                         fontFamily = CairoFontFamily,
@@ -142,7 +144,7 @@ fun QualitySelectionBottomSheet(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "جميع الجودات متاحة للاستمتاع بتجربة مشاهدة سلسة",
+                            text = stringResource(R.string.quality_all_available),
                             color = Color.Gray,
                             fontSize = 11.sp,
                             fontFamily = CairoFontFamily
@@ -273,7 +275,7 @@ fun QualitySelectionContentPreview() {
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = "اختر الجودة",
+                text = stringResource(R.string.quality_title),
                 color = Color.White,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
@@ -282,7 +284,7 @@ fun QualitySelectionContentPreview() {
             )
 
             Text(
-                text = "اختر الجودة المناسبة لك واستمتع بالمشاهدة",
+                text = stringResource(R.string.quality_subtitle),
                 color = Color.Gray,
                 fontSize = 12.sp,
                 fontFamily = CairoFontFamily,
@@ -318,7 +320,7 @@ fun QualitySelectionContentPreview() {
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = "جميع الجودات متاحة للاستمتاع بتجربة مشاهدة سلسة",
+                    text = stringResource(R.string.quality_all_available),
                     color = Color.Gray,
                     fontSize = 11.sp,
                     fontFamily = CairoFontFamily

@@ -734,4 +734,7 @@
     <string name="search_in_hint">بحث في %1$s...</string>
     <string name="empty_no_content">لا يوجد محتوى متوفر</string>
     <string name="empty_no_results">لا توجد نتائج للبحث</string>
+    <string name="quality_title">اختر الجودة</string>
+    <string name="quality_subtitle">اختر الجودة المناسبة لك واستمتع بالمشاهدة</string>
+    <string name="quality_all_available">جميع الجودات متاحة للاستمتاع بتجربة مشاهدة سلسة</string>
 </resources>

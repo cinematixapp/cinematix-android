@@ -729,4 +729,7 @@
     <string name="search_in_hint">Search in %1$s...</string>
     <string name="empty_no_content">No content available</string>
     <string name="empty_no_results">No results for that search</string>
+    <string name="quality_title">Choose the quality</string>
+    <string name="quality_subtitle">Pick the quality that suits you and enjoy the show</string>
+    <string name="quality_all_available">All qualities are available for a smooth viewing experience</string>
 </resources>
