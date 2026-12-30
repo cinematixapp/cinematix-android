@@ -535,9 +535,9 @@ fun MyListGrid3(items: List<Content>, onItemClick: (String, String) -> Unit, onR
     LazyVerticalGrid(
         columns = GridCells.Fixed(3),
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 48.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 48.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(22.dp)
     ) {
         items(items, key = { it.safeId }) { content ->
             Grid3Card(
@@ -560,7 +560,7 @@ fun Grid3Card(content: Content, onClick: () -> Unit, onRemove: () -> Unit, modif
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(0.68f)
-                .clip(RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(16.dp))
                 .background(Color(0xFF1E1E1E))
         ) {
             AsyncImage(
@@ -587,18 +587,27 @@ fun Grid3Card(content: Content, onClick: () -> Unit, onRemove: () -> Unit, modif
                 }
             }
 
-            // زر الحذف في مقابل وسام النوع
+            // زر الحذف في مقابل وسام النوع: ٣٠dp بلا حشو زائد ليبقى في متناول
+            // الإصبع داخل شبكة ثلاثة أعمدة، وبعيداً عن العنوان والتقييم تحته
             IconButton(
                 onClick = onRemove,
-                modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(26.dp).glassMorphism(CircleShape, baseAlpha = 0.4f)
+                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(30.dp).glassMorphism(CircleShape, baseAlpha = 0.45f)
             ) {
-                Icon(CupIcons.Close, contentDescription = stringResource(R.string.common_delete), tint = Color.White, modifier = Modifier.size(14.dp))
+                Icon(CupIcons.Close, contentDescription = stringResource(R.string.common_delete), tint = Color.White, modifier = Modifier.size(15.dp))
             }
         }
 
         // النص عائم وحر أسفل البوستر بدون خلفية
-        Column(modifier = Modifier.fillMaxWidth().padding(top = 8.dp, start = 2.dp, end = 2.dp)) {
-            Text(content.title.ifEmpty { stringResource(R.string.mylist_untitled) }, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column(modifier = Modifier.fillMaxWidth().padding(top = 10.dp, start = 2.dp, end = 2.dp)) {
+            Text(
+                content.title.ifEmpty { stringResource(R.string.mylist_untitled) },
+                color = Color.White,
+                fontSize = 13.sp,
+                lineHeight = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
             if (ratingStr.isNotEmpty() && ratingStr != "0.0" && ratingStr != "0") {
                 Spacer(modifier = Modifier.height(4.dp))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -767,8 +776,9 @@ fun ListViewCard(content: Content, onClick: () -> Unit, onRemove: () -> Unit, mo
             Text(
                 content.title.ifEmpty { stringResource(R.string.mylist_untitled) },
                 color = Color.White,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
+                fontSize = 14.5.sp,
+                lineHeight = 19.sp,
+                fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -791,9 +801,9 @@ fun ListViewCard(content: Content, onClick: () -> Unit, onRemove: () -> Unit, mo
 
             IconButton(
                 onClick = onRemove,
-                modifier = Modifier.size(36.dp).background(Color.White.copy(0.06f), CircleShape)
+                modifier = Modifier.size(32.dp).background(Color.White.copy(0.08f), CircleShape)
             ) {
-                Icon(CupIcons.Close, contentDescription = stringResource(R.string.common_delete), tint = Color.White.copy(0.7f), modifier = Modifier.size(16.dp))
+                Icon(CupIcons.Close, contentDescription = stringResource(R.string.common_delete), tint = Color.White.copy(0.75f), modifier = Modifier.size(15.dp))
             }
         }
     }
