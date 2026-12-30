@@ -318,6 +318,15 @@ class ContentRepository private constructor() {
     private var appliedPayloadBuiltAt = 0L
 
     /**
+     * انتهى أول طلب للحمولة، نجح أو فشل.
+     *
+     * المراقب كان يعرض نسخة الجهاز بعد ست ثوانٍ والطلب ما زال حياً، فيرى
+     * المستخدم القديم ثم الجديد. لا تُعرض النسخة قبل أن ينتهي الطلب.
+     */
+    @Volatile
+    private var firstAttemptSettled = false
+
+    /**
      * محاولة الحمولة الجارية. لا يُربط مستمع المجموعة (٦٢٩ قراءة) قبل أن
      * تنتهي: بلا هذا القفل يسبق أولُ جامع للكتالوج طلبَ الحمولة، فتُدفع
      * القراءات التي جاء هذا المسار ليُلغيها.
@@ -577,11 +586,21 @@ class ContentRepository private constructor() {
         // انبعاث وبلا هيكل عظمي إلى الأبد. المراقب يُسلَّح دائماً
         catalogRetried = true
         repositoryScope.launch {
-            // مؤشر قصير لا دوّار بلا نهاية: بعد ست ثوانٍ تُعرض نسخة الجهاز
-            // إن وُجدت، ويُقال صراحةً إن المحتوى لم يُحدَّث
+            // مؤشر قصير لا دوّار بلا نهاية.
             // بلا نسخة على الجهاز لا شيء ينتظر: أربع ثوانٍ ثم رسالة صريحة.
-            // ومع نسخة، ست ثوانٍ قبل عرضها معلَّمة بأنها لم تُحدَّث
-            delay(if (cachedCatalog == null) 4000 else 6000)
+            // ومع نسخة، لا تُعرض وهي قديمة والطلب حيّ: يُنتظر انتهاء أول طلب
+            // (نجح أو فشل)، وبعدها تُعرض معلَّمة بأنها لم تُحدَّث. عرضها في
+            // منتصف الطلب هو بالضبط «القديم ثم الجديد» الذي يُشتكى منه، وسقف
+            // الانتظار عشرون ثانية حتى لا يبقى الهيكل العظمي بلا نهاية.
+            if (cachedCatalog == null) {
+                delay(4000)
+            } else {
+                var waited = 0L
+                while (!firstAttemptSettled && waited < 20_000L && catalogSnapshots == 0) {
+                    delay(250)
+                    waited += 250
+                }
+            }
             if (catalogSnapshots > 0) return@launch
             _catalogStale.value = true
             if (_catalog.value == null) {
@@ -595,7 +614,7 @@ class ContentRepository private constructor() {
             )
             android.util.Log.w(
                 "ContentRepository",
-                "No catalog snapshot within 6s; showing ${if (cachedCatalog != null) "the device copy" else "an empty catalog"}"
+                "No catalog snapshot yet; showing ${if (cachedCatalog != null) "the device copy" else "an empty catalog"}"
             )
         }
     }
@@ -1186,6 +1205,10 @@ class ContentRepository private constructor() {
                         }
                     }
                 }
+
+                // أول محاولة انتهت بنتيجة: من هنا يجوز للمراقب أن يعرض
+                // نسخة الجهاز معلَّمة بأنها لم تُحدَّث
+                firstAttemptSettled = true
 
                 if (attempt >= RETRY_MAX_ATTEMPTS) {
                     Diagnostics.error(
