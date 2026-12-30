@@ -71,7 +71,6 @@ class FirestoreContentDataSource(
 
     override suspend fun fetchContentById(id: String, isAdmin: Boolean): Content? = repo.fetchContentById(id, isAdmin)
 
-    override suspend fun fetchEpisodes(seriesId: String, isAdmin: Boolean): List<Episode> = repo.fetchEpisodes(seriesId, isAdmin)
 
     override suspend fun fetchEpisodeById(id: String, isAdmin: Boolean): Episode? = repo.fetchEpisodeById(id, isAdmin)
 
