@@ -531,7 +531,7 @@ fun CinematixApp(
 
         val userId by homeViewModel.userId.collectAsState()
         val fcmToken by homeViewModel.fcmToken.collectAsState()
-        val userName by homeViewModel.userNameFlow.collectAsState(initial = "زائر التطبيق")
+        val userName by homeViewModel.userNameFlow.collectAsState(initial = stringResource(R.string.guest_user))
 
         LaunchedEffect(maintenanceConfig) {
             maintenanceConfig?.let { config ->
@@ -560,7 +560,7 @@ fun CinematixApp(
                     CinematixAnalytics.sendHeartbeat(
                         context = context,
                         userId = userId ?: "guest",
-                        userName = userName ?: "زائر التطبيق",
+                        userName = userName ?: stringResource(R.string.guest_user),
                         currentScreenName = GlobalPriorityManager.activeScreen.value ?: "home"
                     )
                     delay(30.seconds)
@@ -1539,7 +1539,7 @@ fun SplashScreen(
                         .padding(horizontal = 32.dp)
                 ) {
                     Text(
-                        text = "لا يوجد اتصال بالإنترنت. يرجى التحقق من الاتصال وإعادة المحاولة.",
+                        text = stringResource(R.string.offline_message),
                         color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center, lineHeight = 24.sp
                     )
@@ -1550,7 +1550,7 @@ fun SplashScreen(
                         shape = RoundedCornerShape(32.dp),
                         modifier = Modifier.height(54.dp).widthIn(min = 220.dp)
                     ) {
-                        Text(text = "إعادة المحاولة", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        Text(text = stringResource(R.string.common_retry), fontSize = 18.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -1653,7 +1653,7 @@ private fun StaleCatalogBanner(onRetry: () -> Unit, onDismiss: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = "تعذّر تحديث المحتوى. ما تراه قد يكون قديماً",
+            text = stringResource(R.string.stale_content),
             color = Color.White.copy(alpha = 0.9f),
             fontSize = 12.sp,
             modifier = Modifier.weight(1f)
@@ -1668,7 +1668,7 @@ private fun StaleCatalogBanner(onRetry: () -> Unit, onDismiss: () -> Unit) {
                 .padding(start = 12.dp, top = 4.dp, bottom = 4.dp)
         )
         Text(
-            text = "إخفاء",
+            text = stringResource(R.string.error_surface_hide),
             color = CinematixCyan,
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,

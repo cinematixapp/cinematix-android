@@ -776,4 +776,15 @@
     <string name="trailers_empty">لا توجد إعلانات ترويجية متاحة حالياً</string>
     <string name="brand_first">سينما</string>
     <string name="brand_second">تيكس</string>
+    <string name="update_icon_desc">تحديث</string>
+    <string name="update_available_title">تحديث جديد بانتظارك!</string>
+    <string name="update_available_body">استمتع بتجربة مشاهدة لا مثيل لها. قمنا بتحسين الأداء وإضافة مزايا جديدة لنجعل سهرتك السينمائية أفضل.</string>
+    <string name="update_downloading">جاري التحميل...</string>
+    <string name="update_install_now">تثبيت التحديث الآن</string>
+    <string name="update_app">تحديث التطبيق</string>
+    <string name="update_problem">هل تواجه مشكلة في التحديث؟</string>
+    <string name="update_contact_telegram">تواصل معنا عبر تيلجرام</string>
+    <string name="guest_user">زائر التطبيق</string>
+    <string name="offline_message">لا يوجد اتصال بالإنترنت. يرجى التحقق من الاتصال وإعادة المحاولة.</string>
+    <string name="stale_content">تعذّر تحديث المحتوى. ما تراه قد يكون قديماً</string>
 </resources>

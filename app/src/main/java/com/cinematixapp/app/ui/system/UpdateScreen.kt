@@ -24,6 +24,8 @@ import androidx.core.net.toUri
 import com.cinematixapp.app.ui.theme.CinematixCyan
 import com.cinematixapp.app.ui.theme.CinematixGradientGreen
 import com.cinematixapp.app.ui.components.CupIcons
+import androidx.compose.ui.res.stringResource
+import com.cinematixapp.app.R
 
 @Composable
 fun UpdateScreen(
@@ -107,7 +109,7 @@ fun UpdateScreen(
             ) {
                 Icon(
                     imageVector = CupIcons.RocketLaunch,
-                    contentDescription = "تحديث",
+                    contentDescription = stringResource(R.string.update_icon_desc),
                     modifier = Modifier.size(60.dp),
                     tint = CinematixCyan
                 )
@@ -117,7 +119,7 @@ fun UpdateScreen(
 
             // النصوص (واضحة، مباشرة، جريئة)
             Text(
-                text = "تحديث جديد بانتظارك!",
+                text = stringResource(R.string.update_available_title),
                 fontSize = 28.sp,
                 fontWeight = FontWeight.Black,
                 color = Color.White,
@@ -127,7 +129,7 @@ fun UpdateScreen(
             Spacer(modifier = Modifier.height(16.dp))
 
             Text(
-                text = "استمتع بتجربة مشاهدة لا مثيل لها. قمنا بتحسين الأداء وإضافة مزايا جديدة لنجعل سهرتك السينمائية أفضل.",
+                text = stringResource(R.string.update_available_body),
                 fontSize = 15.sp,
                 color = Color.White.copy(alpha = 0.6f),
                 textAlign = TextAlign.Center,
@@ -162,7 +164,7 @@ fun UpdateScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "جاري التحميل...",
+                            text = stringResource(R.string.update_downloading),
                             color = Color.White.copy(alpha = 0.8f),
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Medium
@@ -218,7 +220,7 @@ fun UpdateScreen(
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Text(
-                            text = if (isComplete) "تثبيت التحديث الآن" else "تحديث التطبيق",
+                            text = stringResource(if (isComplete) R.string.update_install_now else R.string.update_app),
                             fontSize = 19.sp,
                             fontWeight = FontWeight.ExtraBold
                         )
@@ -230,7 +232,7 @@ fun UpdateScreen(
 
             // قسم الدعم הפשוט (بدون حواف أو تعقيد)
             Text(
-                text = "هل تواجه مشكلة في التحديث؟",
+                text = stringResource(R.string.update_problem),
                 color = Color.White.copy(alpha = 0.5f),
                 fontSize = 14.sp
             )
@@ -241,12 +243,12 @@ fun UpdateScreen(
                         val intent = Intent(Intent.ACTION_VIEW, "https://t.me/Cinematics_notices_bot".toUri())
                         context.startActivity(intent)
                     } catch (_: Exception) {
-                        Toast.makeText(context, "لا يمكن فتح الرابط حالياً", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, context.getString(R.string.about_cannot_open_link), Toast.LENGTH_SHORT).show()
                     }
                 }
             ) {
                 Text(
-                    text = "تواصل معنا عبر تيلجرام",
+                    text = stringResource(R.string.update_contact_telegram),
                     color = CinematixCyan,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold

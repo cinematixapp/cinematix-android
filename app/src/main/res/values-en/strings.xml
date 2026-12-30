@@ -771,4 +771,15 @@
     <string name="trailers_empty">No trailers available right now</string>
     <string name="brand_first">Cinema</string>
     <string name="brand_second">tix</string>
+    <string name="update_icon_desc">Update</string>
+    <string name="update_available_title">A new update is waiting</string>
+    <string name="update_available_body">Enjoy a viewing experience like no other. We improved performance and added new features to make your cinema night better.</string>
+    <string name="update_downloading">Downloading...</string>
+    <string name="update_install_now">Install the update now</string>
+    <string name="update_app">Update the app</string>
+    <string name="update_problem">Having trouble updating?</string>
+    <string name="update_contact_telegram">Contact us on Telegram</string>
+    <string name="guest_user">App guest</string>
+    <string name="offline_message">There is no internet connection. Check the connection and try again.</string>
+    <string name="stale_content">Couldn't refresh the content. What you see may be out of date</string>
 </resources>
