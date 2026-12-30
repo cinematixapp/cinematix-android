@@ -1516,30 +1516,32 @@ class ContentRepository private constructor() {
 
     fun getHomeSectionsFlow(pageLocation: String, isAdmin: Boolean = false): Flow<DataWithMetadata<List<ResolvedCarousel>>> {
         val pageKey = pageLocation.trim().lowercase()
-        val firestoreSectionsFlow = firestore.collection("home_sections")
-            .whereEqualTo("pageLocation", pageLocation)
-            .addSnapshotListenerFlow<HomeSection>()
-            // انبعاث أولي فوري من آخر ما عُرف لا من فراغ: الفراغ كان يُسقط كل
-            // قسم من لوحة التحكم (الأكثر مشاهدة وغيره) لأول إطار من كل تنقّل،
-            // فيختفي القسم ثم يعود. آخر قائمة تُحفظ هنا فتبقى معروضة أثناء الجلب
-            .onStart { emit(DataWithMetadata(lastSectionsByPage[pageKey].orEmpty(), true)) }
-            .onEach { w ->
-                if (w.data.isNotEmpty()) lastSectionsByPage[pageKey] = w.data
-                ErrorReporter.noteData(
-                    "sections[$pageLocation] n=${w.data.size} cache=${w.isFromCache}"
-                )
+        // الأقسام من سوبابيز، المصدر الذي يكتب فيه البانل، بنفس نمط الإعدادات:
+        // آخر ما عُرف يُعرض فوراً، ثم قراءة جديدة كل [SETTINGS_REFRESH_MS] ما
+        // دام أحد يستمع. كان مستمعاً على Firestore، أي على المرآة لا على المصدر
+        val firestoreSectionsFlow: Flow<DataWithMetadata<List<HomeSection>>> = flow {
+            var last: List<HomeSection> = lastSectionsByPage[pageKey].orEmpty()
+            emit(DataWithMetadata(last, true))
+            while (true) {
+                val fresh = com.cinematixapp.app.data.remote.SupabaseSettings.homeSections(pageLocation)
+                    // سوبابيز عادت بلا شيء: قراءة Firestore واحدة كما كانت،
+                    // وهي تعيد نفسها بلا أقسام إن كان الصفّان فارغين فعلاً
+                    ?: runCatching { fetchHomeSectionsFromServer(pageLocation) }.getOrNull()
+                if (!fresh.isNullOrEmpty()) {
+                    last = fresh
+                    lastSectionsByPage[pageKey] = fresh
+                    ErrorReporter.noteData("sections[$pageLocation] n=${fresh.size} source=supabase")
+                    emit(DataWithMetadata(fresh, false))
+                } else if (last.isEmpty()) {
+                    // لا شيء معروف ولا شيء جديد: الفراغ يعني «لا أقسام من
+                    // الخادم»، فيبني DEFAULT_SECTIONS_CACHE الصفوف من الكتالوج
+                    Diagnostics.error("sections", "$pageLocation: empty from both sources")
+                    emit(DataWithMetadata(emptyList<HomeSection>(), false))
+                }
+                delay(SETTINGS_REFRESH_MS)
             }
-            // فشل مستمع الأقسام كان يُسقط التمريرة كلها: combine يمرّر الخطأ
-            // فيموت التدفق، فتبقى الصفوف فارغة حتى لو كان الكتالوج كاملاً في
-            // اليد. الفراغ هنا يعني «لا أقسام من الخادم»، فيبني
-            // DEFAULT_SECTIONS_CACHE الصفوف من الكتالوج بدلاً من لا شيء
-            .catch { e ->
-                Diagnostics.error(
-                    "sections",
-                    "$pageLocation: ${e.javaClass.name}: ${e.message}"
-                )
-                emit(DataWithMetadata(emptyList<HomeSection>(), false))
-            }
+        }.flowOn(Dispatchers.IO)
+
         val allContentFlow = getAllActiveContentFlow(isAdmin)
 
         return combine(firestoreSectionsFlow, allContentFlow) { firestoreSectionsWrapper, allContentWrapper ->
