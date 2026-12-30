@@ -212,6 +212,17 @@ fun ProfileCreationFlow(
     }
     val active = remember { editing ?: repository.activeProfile(prefs) }
 
+    /**
+     * «ملف أطفال» لا يظهر في إنشاء أول ملف لحساب جديد.
+     *
+     * الرمز يفتح وضعاً مقيّداً، وهذا قرار ولي أمر لا خيار أول خطوة بعد التسجيل.
+     * الحكم بعدد الملفات المحفوظة لا بالمسار وحده: الملف الأول دائماً بلا خيار
+     * الأطفال، ومن الثاني فصاعداً يظهر — سواء أُنشئ من المنتقي أو من الإدارة.
+     */
+    val allowKidsProfile = remember(mode) {
+        mode != ProfileFlowMode.FirstRun && repository.cachedProfiles(prefs).isNotEmpty()
+    }
+
     val personalisation = mode == ProfileFlowMode.FirstRun
     // ما يُملأ به النموذج: الملف المعدَّل، أو ملف الجهاز في التوجيه الأول.
     // «إضافة ملف» يبدأ فارغاً: كان يُملأ من آخر ملف مستخدم فيظهر اسمه في
@@ -567,7 +578,8 @@ fun ProfileCreationFlow(
                                 avatarUrl = avatarUrl,
                                 onPickAvatar = { pickingAvatar = true },
                                 isKids = isKids,
-                                onKidsChange = { isKids = it }
+                                onKidsChange = { isKids = it },
+                                allowKids = allowKidsProfile
                             )
                         }
                         CreationStep.Demographics -> DemographicsStep(
@@ -864,7 +876,9 @@ private fun ReferenceIdentityStep(
     avatarUrl: String,
     onPickAvatar: () -> Unit,
     isKids: Boolean,
-    onKidsChange: (Boolean) -> Unit
+    onKidsChange: (Boolean) -> Unit,
+    /** خيار «ملف أطفال» يظهر من الملف الثاني فصاعداً فقط */
+    allowKids: Boolean = true
 ) {
     val rtl = followsRtl(name)
 
@@ -971,9 +985,10 @@ private fun ReferenceIdentityStep(
             Text(text = stringResource(R.string.profile_language_arabic), color = Color.White.copy(alpha = 0.75f), fontSize = 14.sp)
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        if (allowKids) {
+            Spacer(modifier = Modifier.height(16.dp))
 
-        ReferenceCardRow(onClick = { onKidsChange(!isKids) }) {
+            ReferenceCardRow(onClick = { onKidsChange(!isKids) }) {
             Text(text = stringResource(R.string.profile_kids_account), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
             Spacer(modifier = Modifier.weight(1f))
             Switch(
@@ -987,6 +1002,7 @@ private fun ReferenceIdentityStep(
                     uncheckedBorderColor = Color.Transparent
                 )
             )
+            }
         }
 
         Spacer(modifier = Modifier.height(24.dp))
@@ -1212,7 +1228,9 @@ private fun IdentityStep(
     avatarUrl: String,
     onPickAvatar: () -> Unit,
     isKids: Boolean,
-    onKidsChange: (Boolean) -> Unit
+    onKidsChange: (Boolean) -> Unit,
+    /** خيار «ملف أطفال» يظهر من الملف الثاني فصاعداً فقط */
+    allowKids: Boolean = true
 ) {
     val rtl = followsRtl(name)
 
