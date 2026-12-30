@@ -229,7 +229,9 @@ class DetailsViewModel(
                         val fullName = if (!firstName.isNullOrEmpty() || !lastName.isNullOrEmpty()) {
                             listOfNotNull(firstName, lastName).joinToString(" ")
                         } else {
-                            "مستخدم سينماتكس"
+                            // اسم معروض فقط، بلغة التطبيق
+                            com.cinematixapp.app.util.AppLanguage.wrap(context)
+                                .getString(R.string.user_default_cinematix)
                         }
 
                         _isAdmin.value = admin
@@ -952,6 +954,7 @@ class DetailsViewModel(
                 return@launch
             }
 
+            // الاسم الافتراضي يُخزَّن مع التعليق، فيبقى عربياً كقيمة بيانات
             val userName = _currentUserName.value.ifEmpty { "مستخدم سينماتكس" }
             val userImage = _userAvatar.value ?: ""
 

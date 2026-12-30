@@ -831,4 +831,5 @@
     <string name="age_25_34">25-34</string>
     <string name="age_35_44">35-44</string>
     <string name="age_45_plus">45+</string>
+    <string name="user_default_cinematix">مستخدم سينماتكس</string>
 </resources>

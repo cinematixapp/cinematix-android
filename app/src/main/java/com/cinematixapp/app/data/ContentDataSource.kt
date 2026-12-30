@@ -17,6 +17,7 @@ data class UserProfile(
 ) {
     // نفس سلوك الشاشة السابق: الاسم الكامل، وإلا اسم المستخدم، وإلا "مستخدم"
     val displayName: String
+        // الاسم الافتراضي يُخزَّن ويُقارن لاحقاً، فيبقى عربياً كقيمة بيانات
         get() = "$firstName $lastName".trim().ifEmpty { userName.ifEmpty { "مستخدم" } }
 }
 
