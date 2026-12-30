@@ -17,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -45,6 +46,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import com.cinematixapp.app.ui.components.CupIcons
+import com.cinematixapp.app.R
 
 /**
  * مكون عرض بطاقة الحلقة بشكل عصري (Modern Episode Card)
@@ -66,11 +68,11 @@ fun ModernEpisodeCard(
     val safeEpisodeNumber = try { episode.safeEpisodeNumber } catch (_: Exception) { 1 }
     val displayNum = if (safeEpisodeNumber <= 0) 1 else safeEpisodeNumber
 
-    val safeTitle = episode.title.ifEmpty { "الحلقة $displayNum" }
+    val safeTitle = episode.title.ifEmpty { stringResource(R.string.player_episode_number, displayNum) }
     val safeBadgeText = episode.badgeText
     val safeThumb = episode.thumbnail
     val safePoster = episode.poster
-    val safeDesc = episode.description.ifEmpty { "شاهد أحداث الحلقة $displayNum" }
+    val safeDesc = episode.description.ifEmpty { stringResource(R.string.episodes_watch_desc, displayNum) }
 
     val isLastEp = try { episode.isLastEpisode } catch (_: Exception) { false }
     val isComingSoon = try { safeBadgeText.split(",").map { it.trim() }.contains("قريباً") } catch (_: Exception) { false }
@@ -194,7 +196,7 @@ fun ModernEpisodeCard(
                     ) {
                         Icon(
                             CupIcons.Check,
-                            contentDescription = "تمت المشاهدة",
+                            contentDescription = stringResource(R.string.episodes_watched_cd),
                             tint = Color.White,
                             modifier = Modifier.size(12.dp)
                         )
@@ -295,7 +297,7 @@ fun ModernEpisodeCard(
         ) {
             if (isLastEp) {
                 CinematixBadge(
-                    text = "الأخيرة",
+                    text = stringResource(R.string.episodes_last),
                     fontSize = 9.sp
                 )
             }
@@ -307,7 +309,7 @@ fun ModernEpisodeCard(
                 ) {
                     Icon(
                         CupIcons.MoreVert,
-                        contentDescription = "خيارات",
+                        contentDescription = stringResource(R.string.episodes_options_cd),
                         tint = Color.White.copy(alpha = 0.4f),
                         modifier = Modifier.size(20.dp)
                     )
@@ -319,7 +321,7 @@ fun ModernEpisodeCard(
                     modifier = Modifier.background(Color(0xFF1F2937))
                 ) {
                     DropdownMenuItem(
-                        text = { Text("إبلاغ عن الحلقة", color = Color.White) },
+                        text = { Text(stringResource(R.string.episodes_report), color = Color.White) },
                         onClick = {
                             showMenu = false
                             onReport()
@@ -450,7 +452,7 @@ fun CompactEpisodeCard(
 
             if (isLastEp) {
                 CinematixBadge(
-                    text = "الأخيرة",
+                    text = stringResource(R.string.episodes_last),
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(4.dp),
@@ -462,7 +464,7 @@ fun CompactEpisodeCard(
         Spacer(modifier = Modifier.height(6.dp))
 
         Text(
-            text = "الحلقة $displayNum",
+            text = stringResource(R.string.player_episode_number, displayNum),
             color = if (isComingSoon) Color.White.copy(alpha = 0.5f) else Color.White,
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
@@ -602,7 +604,7 @@ fun EpisodeBottomSheet(
                     ) {
                         Icon(
                             CupIcons.MoreVert,
-                            contentDescription = "خيارات",
+                            contentDescription = stringResource(R.string.episodes_options_cd),
                             tint = Color.White.copy(alpha = 0.7f),
                             modifier = Modifier.size(20.dp)
                         )
@@ -614,7 +616,7 @@ fun EpisodeBottomSheet(
                         modifier = Modifier.background(Color(0xFF1F2937))
                     ) {
                         DropdownMenuItem(
-                            text = { Text("إبلاغ عن الحلقة", color = Color.White) },
+                            text = { Text(stringResource(R.string.episodes_report), color = Color.White) },
                             onClick = {
                                 showMenu = false
                                 onReport()
@@ -684,7 +686,7 @@ fun EpisodeBottomSheet(
                                 .padding(horizontal = 8.dp, vertical = 3.dp)
                         ) {
                             Text(
-                                text = "الأخيرة",
+                                text = stringResource(R.string.episodes_last),
                                 color = Color.Black,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold
@@ -718,8 +720,8 @@ fun EpisodeBottomSheet(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     val displayTitle = safeTitle.ifEmpty {
-                        if (currentSeasonNumber > 0) "الموسم $currentSeasonNumber - الحلقة $displayNum"
-                        else "الحلقة $displayNum"
+                        if (currentSeasonNumber > 0) stringResource(R.string.episodes_season_episode, currentSeasonNumber, displayNum)
+                        else stringResource(R.string.player_episode_number, displayNum)
                     }
 
                     Text(
@@ -744,7 +746,7 @@ fun EpisodeBottomSheet(
                             )
                             Spacer(Modifier.width(5.dp))
                             Text(
-                                text = "تم النشر في $formattedDate",
+                                text = stringResource(R.string.episodes_published_on, formattedDate),
                                 color = Color.White.copy(alpha = 0.6f),
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Medium
@@ -755,7 +757,7 @@ fun EpisodeBottomSheet(
                     Spacer(Modifier.height(8.dp))
 
                     Text(
-                        text = safeDesc.ifEmpty { "شاهد أحداث الحلقة $displayNum بجودة عالية وحصرية على سينماتيك." },
+                        text = safeDesc.ifEmpty { stringResource(R.string.episodes_watch_desc_full, displayNum) },
                         color = Color.White.copy(0.6f),
                         fontSize = 13.sp,
                         lineHeight = 18.sp,
@@ -773,7 +775,7 @@ fun EpisodeBottomSheet(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     CinematixPrimaryButton(
-                        text = "مشاهدة",
+                        text = stringResource(R.string.episodes_watch),
                         icon = CupIcons.PlayArrow,
                         onClick = onPlay,
                         modifier = Modifier
@@ -792,7 +794,7 @@ fun EpisodeBottomSheet(
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
-                                    "تحميل",
+                                    stringResource(R.string.episodes_download),
                                     color = Color.White,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 15.sp

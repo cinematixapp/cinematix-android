@@ -12,6 +12,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
@@ -36,6 +37,7 @@ import com.cinematixapp.app.ui.theme.CinematixCyan
 import com.cinematixapp.app.ui.theme.CinematixGradientGreen
 import com.cinematixapp.app.ui.components.CupIcons
 import com.cinematixapp.app.util.appLayoutDirection
+import com.cinematixapp.app.R
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -53,10 +55,14 @@ fun RequestContentScreen(
     val context = LocalContext.current
     val scrollState = rememberScrollState()
 
+    // داخل لامبدات: النصوص تُقرأ هنا
+    val sentToast = stringResource(R.string.request_sent_toast)
+    val nameRequiredToast = stringResource(R.string.request_name_required_toast)
+
     LaunchedEffect(submissionState) {
         when (submissionState) {
             is SubmissionState.Success -> {
-                Toast.makeText(context, "تم إرسال طلبك بنجاح", Toast.LENGTH_LONG).show()
+                Toast.makeText(context, sentToast, Toast.LENGTH_LONG).show()
                 onBack()
                 viewModel.resetState()
             }
@@ -119,13 +125,13 @@ fun RequestContentScreen(
 
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = "إكمال الملف الشخصي",
+                            text = stringResource(R.string.request_profile_incomplete_title),
                             color = Color.White,
                             fontSize = 22.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "يجب عليك إدخال اسمك في صفحة حسابي أولاً لتتمكن من تقديم طلب محتوى جديد ومتابعته.",
+                            text = stringResource(R.string.request_profile_incomplete_body),
                             color = Color.White.copy(alpha = 0.7f),
                             fontSize = 15.sp,
                             textAlign = TextAlign.Center,
@@ -149,7 +155,7 @@ fun RequestContentScreen(
                             colors = ButtonDefaults.buttonColors(containerColor = CinematixCyan)
                         ) {
                             Text(
-                                "الذهاب لإعداد الملف",
+                                stringResource(R.string.request_go_to_profile),
                                 color = Color.Black,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold
@@ -161,7 +167,7 @@ fun RequestContentScreen(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                "إلغاء",
+                                stringResource(R.string.common_cancel),
                                 color = Color.White.copy(alpha = 0.6f),
                                 fontSize = 15.sp
                             )
@@ -183,7 +189,7 @@ fun RequestContentScreen(
                     CenterAlignedTopAppBar(
                         title = {
                             Text(
-                                "طلب محتوى",
+                                stringResource(R.string.request_title),
                                 color = Color.White,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 18.sp
@@ -223,7 +229,7 @@ fun RequestContentScreen(
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
                             text = buildAnnotatedString {
-                                append("طلب محتوى ")
+                                append(stringResource(R.string.request_title) + " ")
                                 withStyle(
                                     style = SpanStyle(
                                         brush = Brush.linearGradient(
@@ -231,7 +237,7 @@ fun RequestContentScreen(
                                         )
                                     )
                                 ) {
-                                    append("غير متوفر")
+                                    append(stringResource(R.string.request_unavailable))
                                 }
                             },
                             color = Color.White,
@@ -240,7 +246,7 @@ fun RequestContentScreen(
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "أخبرنا بما تحب مشاهدته وسنقوم بتوفيره لك",
+                            text = stringResource(R.string.request_subtitle),
                             color = Color.White.copy(alpha = 0.5f),
                             fontSize = 13.sp
                         )
@@ -278,7 +284,7 @@ fun RequestContentScreen(
                         // Content Name Input
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
-                                "اسم الفيلم أو المسلسل",
+                                stringResource(R.string.request_name_label),
                                 color = Color.White,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold
@@ -287,7 +293,7 @@ fun RequestContentScreen(
                                 value = contentName,
                                 onValueChange = { contentName = it },
                                 modifier = Modifier.fillMaxWidth(),
-                                placeholder = { Text("اكتب اسم الفيلم أو المسلسل", color = Color.White.copy(alpha = 0.3f), fontSize = 13.sp) },
+                                placeholder = { Text(stringResource(R.string.request_name_placeholder), color = Color.White.copy(alpha = 0.3f), fontSize = 13.sp) },
                                 trailingIcon = {
                                     Icon(
                                         CupIcons.Search,
@@ -311,7 +317,7 @@ fun RequestContentScreen(
                         // Content Type Selector
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
-                                "نوع المحتوى",
+                                stringResource(R.string.request_type_label),
                                 color = Color.White,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold
@@ -321,14 +327,14 @@ fun RequestContentScreen(
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 TypeSelectButton(
-                                    text = "فيلم",
+                                    text = stringResource(R.string.request_type_movie),
                                     icon = CupIcons.Movie,
                                     isSelected = selectedType == "فيلم",
                                     onClick = { selectedType = "فيلم" },
                                     modifier = Modifier.weight(1f)
                                 )
                                 TypeSelectButton(
-                                    text = "مسلسل",
+                                    text = stringResource(R.string.request_type_series),
                                     icon = CupIcons.Tv,
                                     isSelected = selectedType == "مسلسل",
                                     onClick = { selectedType = "مسلسل" },
@@ -345,7 +351,7 @@ fun RequestContentScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    "ملاحظات إضافية (اختياري)",
+                                    stringResource(R.string.request_notes_label),
                                     color = Color.White,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold
@@ -367,7 +373,7 @@ fun RequestContentScreen(
                                 maxLines = Int.MAX_VALUE, // التمرير الداخلي عند زيادة النص
                                 placeholder = {
                                     Text(
-                                        "أي تفاصيل إضافية تساعدنا في العثور عليه...",
+                                        stringResource(R.string.request_notes_placeholder),
                                         color = Color.White.copy(alpha = 0.3f),
                                         fontSize = 13.sp
                                     )
@@ -391,7 +397,7 @@ fun RequestContentScreen(
                     Button(
                         onClick = {
                             if (contentName.isBlank()) {
-                                Toast.makeText(context, "يرجى إدخال اسم الفيلم أو المسلسل", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, nameRequiredToast, Toast.LENGTH_SHORT).show()
                             } else {
                                 viewModel.checkProfileAndSubmit(contentName, selectedType, notes)
                             }
@@ -424,7 +430,7 @@ fun RequestContentScreen(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Text(
-                                    "إرسال الطلب",
+                                    stringResource(R.string.request_submit),
                                     color = Color.Black,
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold
@@ -452,7 +458,7 @@ fun RequestContentScreen(
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
-                            text = "جميع الطلبات تُراجع بعناية ونقدر اقتراحاتك",
+                            text = stringResource(R.string.request_footer),
                             color = Color.White.copy(alpha = 0.4f),
                             fontSize = 12.sp
                         )
