@@ -2265,9 +2265,16 @@ class ContentRepository private constructor() {
     }
 
     suspend fun fetchTop10Content(pageKey: String = "home", kidsMode: Boolean = false, isAdmin: Boolean = false): List<Content> {
-        val s = firestore.collection("settings").document("site").get().await().toObject(SiteSettings::class.java)
+        // نفس القراءتين اللتين تستخدمهما الصفحة الرئيسية: Supabase أولاً ثم
+        // Firestore. كان هذا المسار يقرأ الوثيقتين مباشرة، فصار للـtop10 طريقان
+        // مختلفان: أحدهما من Supabase والآخر من Firestore
+        val s = com.cinematixapp.app.data.remote.SupabaseSettings.site()
+            ?: runCatching {
+                firestore.collection("settings").document("site").get().await()
+                    .toObject(SiteSettings::class.java)
+            }.getOrNull()
         if (s?.isTop10EnabledForPage(pageKey) != true) return emptyList()
-        val ids = firestore.collection("settings").document("top10").get().await().toObject(Top10Document::class.java)?.getItemsForPage(pageKey)?.map { it.safeContentId } ?: emptyList()
+        val ids = fetchTop10DocumentFromServer()?.getItemsForPage(pageKey)?.map { it.safeContentId } ?: emptyList()
         if (ids.isEmpty()) return emptyList()
         val snap = firestore.collection("content").whereIn(FieldPath.documentId(), ids.take(30)).get().await()
         return ids.mapNotNull { id -> snap.documents.find { it.id == id }?.toObject(Content::class.java)?.apply { this.id = id } }.take(10)
@@ -2314,31 +2321,6 @@ class ContentRepository private constructor() {
                 ep.copy(seriesId = seriesId, seasonNumber = season.safeSeasonNumber)
             }
         }.filter { it.shouldDisplay(isAdmin) }
-    }
-
-    suspend fun fetchEpisodes(seriesId: String, isAdmin: Boolean = false): List<Episode> {
-        // المجموعة أولاً لمن ما زال عنده واحدة، ثم الوثيقة. فشل الاستعلام ليس سبباً
-        // لإرجاع لا شيء: يسقط إلى الوثيقة كذلك
-        val episodesQuery = firestore.collection("episodes")
-            .whereEqualTo("seriesId", seriesId)
-            .orderBy("episodeNumber", Query.Direction.ASCENDING)
-        // النسخة المحفوظة على الجهاز أولاً: قراءة الكاش لا تلمس الشبكة، فتُرجع الحلقات
-        // حتى حين يرفض Firestore القراءة (حصة يومية مستنفدة أو شبكة مقطوعة).
-        val fromCollection = runCatching {
-            episodesQuery.get(Source.CACHE).await()
-                .documents.mapNotNull { doc ->
-                    runCatching { doc.toObject(Episode::class.java)?.apply { id = doc.id } }.getOrNull()
-                }.filter { it.shouldDisplay(isAdmin) }
-        }.getOrElse { emptyList() }.ifEmpty {
-            runCatching {
-                episodesQuery.get().await()
-                    .documents.mapNotNull { doc ->
-                        runCatching { doc.toObject(Episode::class.java)?.apply { id = doc.id } }.getOrNull()
-                    }.filter { it.shouldDisplay(isAdmin) }
-            }.getOrElse { emptyList() }
-        }
-        if (fromCollection.isNotEmpty()) return fromCollection
-        return fetchEmbeddedEpisodes(seriesId, isAdmin)
     }
 
     suspend fun fetchEpisodeById(id: String, isAdmin: Boolean = false): Episode? {

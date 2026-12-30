@@ -1580,68 +1580,6 @@ private fun ChipGroup(
     }
 }
 
-@Composable
-private fun GenreStep(
-    title: String,
-    options: List<GenreOption>,
-    selected: Set<String>,
-    circular: Boolean,
-    onToggle: (String) -> Unit,
-    max: Int = MAX_GENRES,
-    showLabels: Boolean = true
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp)
-    ) {
-        Spacer(modifier = Modifier.height(6.dp))
-
-        Text(
-            text = title,
-            color = TitleText,
-            fontSize = 20.sp,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = stringResource(R.string.profile_max_only, num(max)),
-            color = SubtitleText,
-            fontSize = 13.sp,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        Spacer(modifier = Modifier.height(18.dp))
-
-        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            options.chunked(3).forEach { row ->
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    row.forEach { option ->
-                        GenreItem(
-                            option = option,
-                            isSelected = selected.contains(option.name),
-                            circular = circular,
-                            showLabels = showLabels,
-                            onClick = { onToggle(option.name) },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    repeat(3 - row.size) { Spacer(modifier = Modifier.weight(1f)) }
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(18.dp))
-    }
-}
-
 /**
  * كل الفئات في شاشة واحدة، ثلاث دوائر في الصف، كما في شاهد.
  *

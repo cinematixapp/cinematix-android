@@ -119,7 +119,6 @@ interface ContentDataSource {
 
     suspend fun fetchContentById(id: String, isAdmin: Boolean = false): Content?
 
-    suspend fun fetchEpisodes(seriesId: String, isAdmin: Boolean = false): List<Episode>
 
     suspend fun fetchEpisodeById(id: String, isAdmin: Boolean = false): Episode?
 
