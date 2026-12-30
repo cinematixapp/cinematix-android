@@ -665,4 +665,13 @@
     <string name="startup_ad_exclusive">حصري</string>
     <string name="startup_ad_link_failed">لا يمكن فتح الرابط حالياً</string>
     <string name="hybrid_originals">أعمال أصلية</string>
+    <string name="top10_title_series">أفضل 10 مسلسلات اليوم</string>
+    <string name="top10_title_movies">أفضل 10 أفلام اليوم</string>
+    <string name="top10_title_default">أفضل 10 أعمال اليوم</string>
+    <string name="top10_subtitle">الأعمال الأكثر مشاهدة والأعلى تقييماً الآن</string>
+    <string name="top10_untitled">عنوان العمل</string>
+    <string name="coming_soon_available_toast">سيتوفر هذا العمل قريباً</string>
+    <string name="coming_soon_reminder_set">سنذكّرك عند توفره</string>
+    <string name="coming_soon_reminder_failed">تعذّر ضبط التذكير</string>
+    <string name="coming_soon_notifications_off">فعّل الإشعارات من إعدادات التطبيق ليصلك التذكير</string>
 </resources>

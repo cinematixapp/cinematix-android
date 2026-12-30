@@ -11,6 +11,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import com.cinematixapp.app.data.Content
 import com.cinematixapp.app.utils.NotificationHelper
+import com.cinematixapp.app.R
 
 /**
  * زر «قريباً» في صفحة التفاصيل: يضبط تذكيراً حقيقياً بدل رسالة Toast فقط.
@@ -25,13 +26,13 @@ fun rememberComingSoonReminder(content: Content): () -> Unit {
     fun schedule() {
         val triggerAt = NotificationHelper.reminderTimeFor(content)
         if (triggerAt <= System.currentTimeMillis()) {
-            Toast.makeText(context, "سيتوفر هذا العمل قريباً", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, context.getString(R.string.coming_soon_available_toast), Toast.LENGTH_SHORT).show()
             return
         }
         val ok = NotificationHelper.scheduleReminder(context, content)
         Toast.makeText(
             context,
-            if (ok) "سنذكّرك عند توفره" else "تعذّر ضبط التذكير",
+            if (ok) context.getString(R.string.coming_soon_reminder_set) else context.getString(R.string.coming_soon_reminder_failed),
             Toast.LENGTH_SHORT
         ).show()
     }
@@ -44,7 +45,7 @@ fun rememberComingSoonReminder(content: Content): () -> Unit {
         } else {
             Toast.makeText(
                 context,
-                "فعّل الإشعارات من إعدادات التطبيق ليصلك التذكير",
+                context.getString(R.string.coming_soon_notifications_off),
                 Toast.LENGTH_LONG
             ).show()
         }

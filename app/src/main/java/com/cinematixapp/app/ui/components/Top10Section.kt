@@ -38,6 +38,8 @@ import coil.request.ImageRequest
 import com.cinematixapp.app.data.Content
 import com.cinematixapp.app.ui.theme.CinematixTheme
 import com.cinematixapp.app.util.appLayoutDirection
+import androidx.compose.ui.res.stringResource
+import com.cinematixapp.app.R
 
 /**
  * مكون "أفضل 10 أعمال اليوم" بتصميم (Shahid Pro Max - Ultra Premium).
@@ -53,12 +55,13 @@ fun Top10CarouselSection(
     if (items.isEmpty()) return
 
     val itemWidth = calculateTop10CardWidth()
+    val untitledLabel = stringResource(R.string.top10_untitled)
     val top10Items = items.take(10) // ضمان عرض 10 أعمال فقط
 
     val title = when (pageKey) {
-        "series" -> "أفضل 10 مسلسلات اليوم"
-        "movies" -> "أفضل 10 أفلام اليوم"
-        else -> "أفضل 10 أعمال اليوم"
+        "series" -> stringResource(R.string.top10_title_series)
+        "movies" -> stringResource(R.string.top10_title_movies)
+        else -> stringResource(R.string.top10_title_default)
     }
 
     // إجبار الاتجاه RTL (من اليمين لليسار) للقسم بالكامل
@@ -95,7 +98,7 @@ fun Top10CarouselSection(
                         fontWeight = FontWeight.Black
                     )
                     Text(
-                        text = "الأعمال الأكثر مشاهدة والأعلى تقييماً الآن",
+                        text = stringResource(R.string.top10_subtitle),
                         color = Color(0xFF8C959F),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium
@@ -262,7 +265,7 @@ fun ShahidProMaxMovieCard(
                     } else {
                         // عنوان العمل يدعم سطرين بوضوح تام في حال عدم وجود شعار
                         Text(
-                            text = content.title.ifBlank { "عنوان العمل" },
+                            text = content.title.ifBlank { untitledLabel },
                             color = Color.White,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.ExtraBold,

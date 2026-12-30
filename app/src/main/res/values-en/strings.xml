@@ -663,4 +663,13 @@
     <string name="startup_ad_exclusive">Exclusive</string>
     <string name="startup_ad_link_failed">Can't open the link right now</string>
     <string name="hybrid_originals">Originals</string>
+    <string name="top10_title_series">Today's top 10 series</string>
+    <string name="top10_title_movies">Today's top 10 films</string>
+    <string name="top10_title_default">Today's top 10</string>
+    <string name="top10_subtitle">The most watched and highest rated right now</string>
+    <string name="top10_untitled">Untitled</string>
+    <string name="coming_soon_available_toast">This title will be available soon</string>
+    <string name="coming_soon_reminder_set">We'll remind you when it is available</string>
+    <string name="coming_soon_reminder_failed">Couldn't set the reminder</string>
+    <string name="coming_soon_notifications_off">Turn on notifications in the app settings to get the reminder</string>
 </resources>
