@@ -48,6 +48,7 @@ import com.cinematixapp.app.utils.ultraGlassMorphism
 import kotlinx.coroutines.delay
 import androidx.compose.ui.res.stringResource
 import com.cinematixapp.app.R
+import com.cinematixapp.app.util.num
 
 @Composable
 fun SharedHeroCarousel(
@@ -456,16 +457,17 @@ fun HeroSection(
             Spacer(modifier = Modifier.height(2.dp))
 
             // 3. Metadata Row: Year • Season X • Genres
+            // الموسم يُحسب ويُحلّ قبل buildString: اللامدا ليست composable
+            val maxSeason = if (content.cardLatestSeasonNumber > 0) {
+                content.cardLatestSeasonNumber
+            } else {
+                content.seasons.maxOfOrNull { it.safeSeasonNumber } ?: 1
+            }
+            val seasonSuffix = stringResource(R.string.hero_season_suffix, num(maxSeason))
             val metadataText = buildString {
                 append(content.safeReleaseYear)
                 if (content.isEpisodic) {
-                    // الكارت يعرف آخر موسم بلا سير على المواسم
-                    val maxSeason = if (content.cardLatestSeasonNumber > 0) {
-                        content.cardLatestSeasonNumber
-                    } else {
-                        content.seasons.maxOfOrNull { it.safeSeasonNumber } ?: 1
-                    }
-                    append(" • الموسم $maxSeason")
+                    append(seasonSuffix)
                 }
                 if (content.genres.isNotEmpty()) {
                     append(" • ${content.genres.take(3).joinToString(" | ")}")

@@ -804,4 +804,5 @@
     <string name="server_choose">Choose a server for %1$s</string>
     <string name="server_number">Server %1$s</string>
     <string name="maintenance_refresh">Refresh status</string>
+    <string name="hero_season_suffix"> • Season %1$s</string>
 </resources>
