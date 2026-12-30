@@ -133,6 +133,7 @@ fun NotificationsScreen(
 
 @Composable
 fun NotificationCard(item: NotificationEntity, onClick: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     // Live timestamp state
     var currentTime by remember { mutableLongStateOf(System.currentTimeMillis()) }
     
