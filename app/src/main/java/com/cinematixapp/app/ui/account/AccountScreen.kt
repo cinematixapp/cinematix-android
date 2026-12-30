@@ -94,6 +94,12 @@ fun AccountScreen(
     val watchHistory by viewModel.watchHistory.collectAsState()
     val userName by viewModel.userName.collectAsState()
     val userAvatar by viewModel.userAvatar.collectAsState()
+    // حقول صفحة معلوماتي الشخصية: تُقرأ هنا لعرض تنبيه الإكمال في حسابي
+    val userLastName by viewModel.userLastName.collectAsState()
+    val userGender by viewModel.userGender.collectAsState()
+    val userBirthYear by viewModel.userBirthYear.collectAsState()
+    val userBirthMonth by viewModel.userBirthMonth.collectAsState()
+    val userEmail by viewModel.userEmail.collectAsState()
     val isInitialLoading by viewModel.isInitialLoading.collectAsState()
     val setupCompleted by viewModel.setupCompleted.collectAsState()
 
@@ -103,6 +109,15 @@ fun AccountScreen(
     val sessionIdentity by com.cinematixapp.app.data.AccountSession.identity.collectAsState()
     val accountEmail = sessionIdentity?.email
     val emailVerified = sessionIdentity?.emailVerified == true
+
+    // ما ينقص صفحة معلوماتي الشخصية، بأسماء الحقول كما تظهر هناك. تُعرض كتنبيه
+    // في حسابي فقط لمن سجّل الدخول: لا ملف شخصي بلا حساب
+    val missingPersonalInfo = buildList {
+        if (userLastName.isNullOrBlank()) add(stringResource(R.string.am_last_name))
+        if (userGender.isNullOrBlank()) add(stringResource(R.string.demographics_gender))
+        if (userBirthYear.isNullOrBlank() || userBirthMonth.isNullOrBlank()) add(stringResource(R.string.am_section_birth))
+        if (userEmail.isNullOrBlank()) add(stringResource(R.string.am_email))
+    }
     val sessionScope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
     // الجلسة قد تُحمَّل بعد أول رسم، والدخول والخروج يغيّرانها من شاشة أخرى
@@ -507,7 +522,8 @@ fun AccountScreen(
                         onNavigate = onNavigate,
                         onSignIn = { onNavigate("login") },
                         onSignOut = { authViewModel.logoutUser(context) },
-                        onVerify = { authViewModel.sendVerificationEmail() }
+                        onVerify = { authViewModel.sendVerificationEmail() },
+                        missingPersonalInfo = missingPersonalInfo
                     )
                 }
 
@@ -1319,7 +1335,8 @@ fun AccountSettingsContent(
     onNavigate: (String) -> Unit,
     onSignIn: () -> Unit,
     onSignOut: () -> Unit,
-    onVerify: () -> Unit
+    onVerify: () -> Unit,
+    missingPersonalInfo: List<String> = emptyList()
 ) {
     Column(modifier = Modifier.padding(horizontal = 16.dp)) {
         val showVerify = email != null && !emailVerified
@@ -1327,6 +1344,16 @@ fun AccountSettingsContent(
         // الصفوف الثلاثة داخل مجموعة زجاجية واحدة بدل أسطح مسطّحة منفصلة:
         // من المسجَّل الآن، وأي ملف نشط، وحالة تأكيد البريد. كل صف يفعل ما
         // كان يفعله بالضبط، وتغيّر مكانه وشكله فقط
+        // تنبيه واحد فوق المجموعات، لا صف داخل قائمة الإعدادات: المستخدم يراه
+        // قبل أن يمرّ على بقية الخيارات، ويختفي حين تكتمل البيانات
+        if (email != null && missingPersonalInfo.isNotEmpty()) {
+            PersonalInfoPrompt(
+                missing = missingPersonalInfo,
+                onClick = { onNavigate("account_management") }
+            )
+            Spacer(modifier = Modifier.height(20.dp))
+        }
+
         SettingsGroup(title = stringResource(R.string.account_group_account)) {
             // الهوية أولاً: من المسجَّل الآن. الخروج ليس هنا بعد اليوم
             AccountSessionRow(
@@ -1921,6 +1948,54 @@ private fun ProfileCircle(
             fontSize = 13.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             maxLines = 1
+        )
+    }
+}
+
+/**
+ * تنبيه إكمال معلوماتي الشخصية داخل صفحة حسابي. يسمّي الحقول الناقصة بدل
+ * صيغة عامة، ويختفي من نفسه حين لا ينقص شيء.
+ */
+@Composable
+private fun PersonalInfoPrompt(missing: List<String>, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(CinematixCyan.copy(alpha = 0.10f))
+            .clickable { onClick() }
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = CupIcons.Person,
+            contentDescription = null,
+            tint = CinematixCyan,
+            modifier = Modifier.size(22.dp)
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.account_info_prompt_title),
+                color = Color.White,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(3.dp))
+            Text(
+                text = stringResource(R.string.account_info_prompt_body, missing.joinToString("، ")),
+                color = Color.White.copy(alpha = 0.65f),
+                fontSize = 12.sp,
+                lineHeight = 17.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Icon(
+            imageVector = CupIcons.KeyboardArrowLeft,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.5f),
+            modifier = Modifier.size(20.dp)
         )
     }
 }

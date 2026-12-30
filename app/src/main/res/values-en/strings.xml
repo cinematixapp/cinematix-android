@@ -861,4 +861,10 @@
     <string name="notif_today">Today</string>
     <string name="notif_yesterday">Yesterday</string>
     <string name="notif_back">Back</string>
+    <string name="am_section_basic">Basic details</string>
+    <string name="am_section_birth">Date of birth</string>
+    <string name="am_section_contact">Contact</string>
+    <string name="am_completion">%1$s of %2$s complete</string>
+    <string name="account_info_prompt_title">Complete your personal info</string>
+    <string name="account_info_prompt_body">Missing: %1$s</string>
 </resources>

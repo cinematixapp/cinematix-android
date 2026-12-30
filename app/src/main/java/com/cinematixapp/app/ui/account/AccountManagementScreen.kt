@@ -12,6 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -33,6 +34,7 @@ import com.cinematixapp.app.utils.PremiumBackgroundGradient
 import com.cinematixapp.app.utils.glassMorphism
 import com.cinematixapp.app.ui.components.CupIcons
 import com.cinematixapp.app.util.appLayoutDirection
+import com.cinematixapp.app.util.num
 import com.cinematixapp.app.R
 
 @Composable
@@ -94,6 +96,17 @@ fun AccountManagementScreen(
     )
     val yearOptions = (1990..2024).map { it.toString() }.reversed()
 
+    val hasChanges = firstName != (storedFirstName ?: "") ||
+        lastName != (storedLastName ?: "") ||
+        gender != (storedGender ?: "") ||
+        year != (storedYear ?: "") ||
+        month != (storedMonth ?: "") ||
+        email != (storedEmail ?: "")
+
+    // نسبة الاكتمال: المستخدم يرى فوراً ما ينقصه بدل أن يكتشفه بالحفظ
+    val filledFields = listOf(firstName, lastName, gender, year, month, email).count { it.isNotBlank() }
+    val totalFields = 6
+
     CompositionLocalProvider(LocalLayoutDirection provides appLayoutDirection) {
         Box(
             modifier = Modifier
@@ -103,6 +116,23 @@ fun AccountManagementScreen(
             Scaffold(
                 topBar = {
                     AccountManagementTopBar(onBackClick)
+                },
+                bottomBar = {
+                    // زر الحفظ ثابت أسفل الشاشة: كان يتحرك مع التمرير فيضيع
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(PremiumBackgroundGradient)
+                            .navigationBarsPadding()
+                            .padding(horizontal = 24.dp, vertical = 12.dp)
+                    ) {
+                        SaveProfileButton(
+                            hasChanges = hasChanges,
+                            onClick = {
+                                viewModel.saveProfileData(context, firstName, lastName, gender, year, month, email)
+                            }
+                        )
+                    }
                 },
                 containerColor = Color.Transparent
             ) { innerPadding ->
@@ -130,111 +160,147 @@ fun AccountManagementScreen(
                         text = stringResource(R.string.am_subtitle),
                         color = Color.White.copy(alpha = 0.6f),
                         fontSize = 14.sp,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(bottom = 32.dp)
+                        textAlign = TextAlign.Center
                     )
 
-                    Row(modifier = Modifier.fillMaxWidth()) {
-                        EditableProfileInputField(
-                            label = stringResource(R.string.am_first_name),
-                            value = firstName,
-                            onValueChange = { firstName = it },
-                            modifier = Modifier.weight(1f)
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        EditableProfileInputField(
-                            label = stringResource(R.string.am_last_name),
-                            value = lastName,
-                            onValueChange = { lastName = it },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
+                    Spacer(modifier = Modifier.height(14.dp))
 
-                    Spacer(modifier = Modifier.height(20.dp))
-
-                    ProfileDropdownField(
-                        label = stringResource(R.string.demographics_gender),
-                        value = gender,
-                        options = genderOptions,
-                        onValueChange = { gender = it }
+                    Text(
+                        text = stringResource(R.string.am_completion, num(filledFields), num(totalFields)),
+                        color = if (filledFields == totalFields) CinematixCyan else Color.White.copy(alpha = 0.55f),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        textAlign = TextAlign.Center
                     )
-
-                    Spacer(modifier = Modifier.height(20.dp))
-
-                    Row(modifier = Modifier.fillMaxWidth()) {
-                        EditableProfileInputField(
-                            label = stringResource(R.string.am_birth_year),
-                            value = year,
-                            onValueChange = { year = it },
-                            modifier = Modifier.weight(1f)
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        ProfileDropdownField(
-                            label = stringResource(R.string.am_birth_month),
-                            value = month,
-                            options = monthOptions,
-                            onValueChange = { month = it },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(20.dp))
-
-                    EditableProfileInputField(
-                        label = stringResource(R.string.am_email),
-                        value = email,
-                        onValueChange = { email = it }
-                    )
-
-                    Spacer(modifier = Modifier.height(48.dp))
-
-                    val hasChanges = firstName != (storedFirstName ?: "") || 
-                                     lastName != (storedLastName ?: "") || 
-                                     gender != (storedGender ?: "") || 
-                                     year != (storedYear ?: "") || 
-                                     month != (storedMonth ?: "") ||
-                                     email != (storedEmail ?: "")
-                    
-                    val saveButtonBrush = if (hasChanges) {
-                        Brush.linearGradient(
-                            colors = listOf(
-                                Color(0xFF007AFF),
-                                Color(0xFF00C7FF)
-                            )
-                        )
-                    } else {
-                        SolidColor(Color.White.copy(alpha = 0.1f))
-                    }
-
+                    Spacer(modifier = Modifier.height(6.dp))
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(52.dp)
-                            .then(
-                                if (hasChanges) {
-                                    Modifier.glassMorphism(RoundedCornerShape(26.dp), baseAlpha = 0.4f)
-                                            .background(saveButtonBrush, RoundedCornerShape(26.dp))
-                                } else {
-                                    Modifier.background(Color.White.copy(alpha = 0.1f), RoundedCornerShape(26.dp))
-                                }
-                            )
-                            .clickable(enabled = hasChanges) { 
-                                viewModel.saveProfileData(context, firstName, lastName, gender, year, month, email)
-                            },
-                        contentAlignment = Alignment.Center
+                            .width(120.dp)
+                            .height(3.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(Color.White.copy(alpha = 0.12f))
                     ) {
-                        Text(
-                            text = stringResource(R.string.am_save),
-                            color = if (hasChanges) Color.White else Color.White.copy(alpha = 0.5f),
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(filledFields.toFloat() / totalFields)
+                                .fillMaxHeight()
+                                .background(CinematixCyan)
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(40.dp))
+                    Spacer(modifier = Modifier.height(26.dp))
+
+                    AmSection(title = stringResource(R.string.am_section_basic)) {
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            EditableProfileInputField(
+                                label = stringResource(R.string.am_first_name),
+                                value = firstName,
+                                onValueChange = { firstName = it },
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            EditableProfileInputField(
+                                label = stringResource(R.string.am_last_name),
+                                value = lastName,
+                                onValueChange = { lastName = it },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(14.dp))
+                        ProfileDropdownField(
+                            label = stringResource(R.string.demographics_gender),
+                            value = gender,
+                            options = genderOptions,
+                            onValueChange = { gender = it }
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(18.dp))
+
+                    AmSection(title = stringResource(R.string.am_section_birth)) {
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            EditableProfileInputField(
+                                label = stringResource(R.string.am_birth_year),
+                                value = year,
+                                onValueChange = { year = it },
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            ProfileDropdownField(
+                                label = stringResource(R.string.am_birth_month),
+                                value = month,
+                                options = monthOptions,
+                                onValueChange = { month = it },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(18.dp))
+
+                    AmSection(title = stringResource(R.string.am_section_contact)) {
+                        EditableProfileInputField(
+                            label = stringResource(R.string.am_email),
+                            value = email,
+                            onValueChange = { email = it }
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(24.dp))
                 }
             }
         }
+    }
+}
+
+/** مجموعة حقول في بطاقة زجاجية واحدة بعنوان، مثل مجموعات صفحة حسابي. */
+@Composable
+private fun AmSection(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = title,
+            color = Color.White.copy(alpha = 0.7f),
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.padding(bottom = 10.dp, start = 4.dp)
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .glassMorphism(RoundedCornerShape(18.dp), baseAlpha = 0.15f)
+                .padding(14.dp)
+        ) { content() }
+    }
+}
+
+@Composable
+private fun SaveProfileButton(hasChanges: Boolean, onClick: () -> Unit) {
+    val saveButtonBrush = if (hasChanges) {
+        Brush.linearGradient(colors = listOf(Color(0xFF007AFF), Color(0xFF00C7FF)))
+    } else {
+        SolidColor(Color.White.copy(alpha = 0.1f))
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .then(
+                if (hasChanges) {
+                    Modifier.glassMorphism(RoundedCornerShape(26.dp), baseAlpha = 0.4f)
+                        .background(saveButtonBrush, RoundedCornerShape(26.dp))
+                } else {
+                    Modifier.background(Color.White.copy(alpha = 0.1f), RoundedCornerShape(26.dp))
+                }
+            )
+            .clickable(enabled = hasChanges) { onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = stringResource(R.string.am_save),
+            color = if (hasChanges) Color.White else Color.White.copy(alpha = 0.5f),
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold
+        )
     }
 }
 

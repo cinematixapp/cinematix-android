@@ -866,4 +866,10 @@
     <string name="notif_today">اليوم</string>
     <string name="notif_yesterday">أمس</string>
     <string name="notif_back">رجوع</string>
+    <string name="am_section_basic">البيانات الأساسية</string>
+    <string name="am_section_birth">تاريخ الميلاد</string>
+    <string name="am_section_contact">بيانات التواصل</string>
+    <string name="am_completion">%1$s من %2$s مكتملة</string>
+    <string name="account_info_prompt_title">أكمل معلوماتك الشخصية</string>
+    <string name="account_info_prompt_body">ناقص: %1$s</string>
 </resources>
