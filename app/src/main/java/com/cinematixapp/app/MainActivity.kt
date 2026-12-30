@@ -418,6 +418,9 @@ fun CinematixApp(
             // هذا الاحتياط كان الضغط على إشعار النظام يفتح التطبيق ولا يفتح العمل
             val contentId = intent.getStringExtra("CONTENT_ID")
                 ?: intent.getStringExtra("contentId")
+            // التسجيل قبل التفريع: إشعار بلا عمل مرتبط لا يتنقّل، لكنه يجب أن
+            // يظهر في قائمة الإشعارات، وكان داخل فرع المعرّف فلا يُسجَّل أبداً
+            recordOpenedNotification(context, intent, contentId.orEmpty())
             if (!contentId.isNullOrEmpty()) {
                 val openComments = intent.getBooleanExtra("OPEN_COMMENTS", false) ||
                     intent.getStringExtra("openComments") == "true"
@@ -456,10 +459,6 @@ fun CinematixApp(
                     onDeepLinkConsumed()
                     return@LaunchedEffect
                 }
-                // إشعار النظام (خلفية أو تطبيق مغلق) لا يمرّ بـonMessageReceived، فلا
-                // يُسجَّل في القائمة. نُسجّله هنا عند فتحه، فيجد المستخدم ما ضغط عليه
-                recordOpenedNotification(context, intent, contentId)
-
                 navController.navigate(route) {
                     popUpTo("home") { saveState = true }
                     launchSingleTop = true
