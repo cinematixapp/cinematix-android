@@ -105,10 +105,10 @@ object SupabaseContent {
             mobileBackdropUrl = data.optString("mobileBackdropUrl"),
             logoUrl = data.optString("logoUrl"),
             isLogoEnabled = data.optBoolean("isLogoEnabled", true),
-            // التقييم يُحوَّل إلى Double دائماً: Firestore يخزّنه Double، وtoString
-            // عليه يعطي «8.0». صفّ سوبابيز يعيد 8 صحيحاً فيصير «8» — فرق ظاهر في
-            // كل بطاقة. التحويل هنا يحفظ النص كما كان
-            rating = data.opt("rating").let { if (it is Number) it.toDouble() else it },
+            // القيمة كما هي بلا تحويل: Firestore يخزّن 4 كعدد صحيح و6.5 كعشري،
+            // وسوبابيز تعيد النوع نفسه. أي تحويل هنا يغيّر النص المعروض عن
+            // المسار القديم («4» يصبح «4.0»)، وهو فرق لا نريد إدخاله
+            rating = data.opt("rating"),
             releaseYear = data.opt("releaseYear"),
             type = data.optString("type", "movie"),
             categories = strings(data.optJSONArray("categories")),
