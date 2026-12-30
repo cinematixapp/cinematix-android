@@ -26,6 +26,8 @@ import com.cinematixapp.app.ui.theme.CinematixBackground
 import com.cinematixapp.app.ui.theme.CinematixCyan
 import com.cinematixapp.app.ui.components.CupIcons
 import com.cinematixapp.app.util.appLayoutDirection
+import androidx.compose.ui.res.stringResource
+import com.cinematixapp.app.R
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -52,7 +54,7 @@ fun DisclaimerScreen(
                     CenterAlignedTopAppBar(
                         title = {
                             Text(
-                                "إخلاء المسؤولية",
+                                stringResource(R.string.disc_title),
                                 color = Color.White,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 20.sp
@@ -115,7 +117,7 @@ fun DisclaimerScreen(
                     ) {
                         Column {
                             Text(
-                                text = "تنبيه قانوني هام",
+                                text = stringResource(R.string.disc_alert),
                                 color = CinematixCyan,
                                 fontSize = 22.sp,
                                 fontWeight = FontWeight.ExtraBold,
@@ -126,19 +128,19 @@ fun DisclaimerScreen(
                             Spacer(modifier = Modifier.height(20.dp))
                             
                             DisclaimerParagraph(
-                                text = "تطبيق Cinematix لا يقوم باستضافة، أو رفع، أو تخزين أي ملفات فيديو، أو أفلام، أو مسلسلات، أو أي وسائط إعلامية على خوادمه الخاصة بأي شكل من الأشكال."
+                                text = stringResource(R.string.disc_p1)
                             )
                             
                             DisclaimerParagraph(
-                                text = "يعمل هذا التطبيق كمجرد دليل أو محرك بحث، حيث يقوم بجمع وفهرسة الروابط المتاحة للعموم والمرفوعة مسبقاً على مواقع وخوادم تابعة لجهات خارجية على شبكة الإنترنت."
+                                text = stringResource(R.string.disc_p2)
                             )
                             
                             DisclaimerParagraph(
-                                text = "جميع حقوق الطبع والنشر، والعلامات التجارية، والملكيات الفكرية تخص أصحابها الأصليين. التطبيق لا يتحمل أي مسؤولية قانونية عن المحتوى المعروض، حيث أننا لا نملك أي سيطرة على الخوادم الخارجية التي تستضيف هذه الملفات."
+                                text = stringResource(R.string.disc_p3)
                             )
                             
                             DisclaimerParagraph(
-                                text = "إذا كنت تعتقد أن هناك محتوى معروض ينتهك حقوق الطبع والنشر الخاصة بك، يرجى توجيه طلبات الإزالة (DMCA) أو الشكاوى القانونية مباشرة إلى منصات الاستضافة الخارجية التي تستضيف الملف الفعلية. إزالة الرابط من تطبيقنا لا يعني إزالة المحتوى من شبكة الإنترنت."
+                                text = stringResource(R.string.disc_p4)
                             )
                         }
                     }
@@ -146,7 +148,7 @@ fun DisclaimerScreen(
                     Spacer(modifier = Modifier.height(40.dp))
                     
                     Text(
-                        text = "فريق دعم سينماتكس",
+                        text = stringResource(R.string.disc_team),
                         color = Color.White.copy(alpha = 0.4f),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium

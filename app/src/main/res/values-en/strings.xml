@@ -790,4 +790,11 @@
     <string name="notif_reminder_body">Now showing: %1$s</string>
     <string name="content_type_movie">Film</string>
     <string name="content_type_series">Series</string>
+    <string name="disc_title">Disclaimer</string>
+    <string name="disc_alert">Important legal notice</string>
+    <string name="disc_p1">The Cinematix app does not host, upload or store any video files, films, series or other media on its own servers in any form.</string>
+    <string name="disc_p2">This app works only as a guide or a search engine: it collects and indexes links that are publicly available and were uploaded beforehand on third-party sites and servers on the internet.</string>
+    <string name="disc_p3">All copyrights, trademarks and intellectual property belong to their owners. The app carries no legal responsibility for the content shown, because we have no control over the external servers that host these files.</string>
+    <string name="disc_p4">If you believe that content shown here infringes your copyright, send takedown requests (DMCA) or legal complaints directly to the external hosting platforms that actually host the file. Removing a link from our app does not remove the content from the internet.</string>
+    <string name="disc_team">The Cinematix support team</string>
 </resources>
