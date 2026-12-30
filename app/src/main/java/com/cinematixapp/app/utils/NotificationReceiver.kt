@@ -22,7 +22,6 @@ class NotificationReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         // نصوص الإشعار بلغة التطبيق المختارة، لا بلغة الجهاز
-        val localized = com.cinematixapp.app.util.AppLanguage.wrap(context)
         val contentId = intent.getStringExtra(EXTRA_CONTENT_ID).orEmpty()
         val title = intent.getStringExtra(EXTRA_TITLE).orEmpty()
         val contentType = intent.getStringExtra(EXTRA_TYPE).orEmpty()
@@ -47,6 +46,7 @@ class NotificationReceiver : BroadcastReceiver() {
         title: String,
         contentType: String
     ) {
+        val localized = com.cinematixapp.app.util.AppLanguage.wrap(context)
         val notificationManager =
             context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val channelId = CHANNEL_ID
