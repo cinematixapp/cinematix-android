@@ -77,3 +77,26 @@ if unfilled:
         print("  " + u)
     sys.exit(1)
 print("check-strings: placeholders ok")
+
+
+# --- الثالث: لا %d في أي نص ---
+# %d ينسّق بلغة الجهاز: في العربية يصير ٢، فتظهر "إعداد الحساب (٢/3)" بأرقام
+# مختلطة لأن الكتالوج لاتيني. الأرقام تُمرَّر كنص %s جاهز (util.num) باللاتينية.
+import re as _re
+DIGIT = _re.compile(r"%\d*\$?d")
+digits = []
+for d in sorted(RES.glob("values*")):
+    f = d / "strings.xml"
+    if not f.exists():
+        continue
+    for e in ET.parse(f).getroot():
+        vals = [e.text or ""] if e.tag == "string" else [(i.text or "") for i in e] if e.tag == "plurals" else []
+        for v in vals:
+            if DIGIT.search(v):
+                digits.append(f"{d.name}/{e.get('name')}")
+if digits:
+    print("نصوص تستخدم %d — استخدم %s مع util.num:")
+    for x in sorted(set(digits)):
+        print("  " + x)
+    sys.exit(1)
+print("check-strings: digits ok")

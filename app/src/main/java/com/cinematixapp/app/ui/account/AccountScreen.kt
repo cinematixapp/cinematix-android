@@ -77,6 +77,7 @@ import com.cinematixapp.app.ui.home.components.ContinueWatchingCarousel
 import com.cinematixapp.app.ui.details.components.MoreInfoBottomSheet
 import com.cinematixapp.app.ui.components.CupIcons
 import com.cinematixapp.app.R
+import com.cinematixapp.app.util.num
 
 @Composable
 fun AccountScreen(
@@ -533,7 +534,7 @@ fun ProfileSetupFlow(
                 }
 
                 Text(
-                    text = stringResource(R.string.account_setup_step, currentStep),
+                    text = stringResource(R.string.account_setup_step, num(currentStep)),
                     color = Color.White.copy(alpha = 0.7f),
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium

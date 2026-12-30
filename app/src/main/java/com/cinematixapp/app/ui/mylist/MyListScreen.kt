@@ -53,6 +53,7 @@ import kotlinx.coroutines.launch
 import com.cinematixapp.app.data.WatchlistSync
 import com.cinematixapp.app.ui.components.CupIcons
 import com.cinematixapp.app.util.appLayoutDirection
+import com.cinematixapp.app.util.num
 
 // أنماط العرض المتاحة في القائمة
 enum class ViewMode { GRID_3, GRID_2, LIST }
@@ -433,12 +434,12 @@ fun FilterPillsRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         contentPadding = PaddingValues(horizontal = 2.dp)
     ) {
-        item { FilterPill(stringResource(R.string.mylist_filter_all, allCount), selectedFilter == "all") { onFilterSelected("all") } }
-        item { FilterPill(stringResource(R.string.mylist_filter_movies, moviesCount), selectedFilter == "movie") { onFilterSelected("movie") } }
-        item { FilterPill(stringResource(R.string.mylist_filter_series, seriesCount), selectedFilter == "series") { onFilterSelected("series") } }
-        item { FilterPill(stringResource(R.string.mylist_filter_programs, programsCount), selectedFilter == "program") { onFilterSelected("program") } }
-        item { FilterPill(stringResource(R.string.mylist_filter_plays, playsCount), selectedFilter == "play") { onFilterSelected("play") } }
-        item { FilterPill(stringResource(R.string.mylist_filter_concerts, concertsCount), selectedFilter == "concert") { onFilterSelected("concert") } }
+        item { FilterPill(stringResource(R.string.mylist_filter_all, num(allCount)), selectedFilter == "all") { onFilterSelected("all") } }
+        item { FilterPill(stringResource(R.string.mylist_filter_movies, num(moviesCount)), selectedFilter == "movie") { onFilterSelected("movie") } }
+        item { FilterPill(stringResource(R.string.mylist_filter_series, num(seriesCount)), selectedFilter == "series") { onFilterSelected("series") } }
+        item { FilterPill(stringResource(R.string.mylist_filter_programs, num(programsCount)), selectedFilter == "program") { onFilterSelected("program") } }
+        item { FilterPill(stringResource(R.string.mylist_filter_plays, num(playsCount)), selectedFilter == "play") { onFilterSelected("play") } }
+        item { FilterPill(stringResource(R.string.mylist_filter_concerts, num(concertsCount)), selectedFilter == "concert") { onFilterSelected("concert") } }
     }
 }
 

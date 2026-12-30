@@ -97,6 +97,7 @@ import com.cinematixapp.app.ui.theme.CinematixGradientGreen
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.launch
 import com.cinematixapp.app.ui.components.CupIcons
+import com.cinematixapp.app.util.num
 
 /** من أين جاء المستخدم إلى شاشة إنشاء الملف. */
 enum class ProfileFlowMode {
@@ -1584,7 +1585,7 @@ private fun GenreStep(
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
-            text = stringResource(R.string.profile_max_only, max),
+            text = stringResource(R.string.profile_max_only, num(max)),
             color = SubtitleText,
             fontSize = 13.sp,
             textAlign = TextAlign.Center,
@@ -1653,7 +1654,7 @@ private fun CategoriesGrid(
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
-            text = stringResource(R.string.profile_max_only, MAX_GENRES),
+            text = stringResource(R.string.profile_max_only, num(MAX_GENRES)),
             color = SubtitleText,
             fontSize = 13.sp,
             textAlign = TextAlign.Center,
@@ -1836,7 +1837,7 @@ private fun FilmPicksStep(
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = stringResource(R.string.profile_max_only, MAX_FILM_PICKS),
+            text = stringResource(R.string.profile_max_only, num(MAX_FILM_PICKS)),
             color = Color.White.copy(alpha = 0.6f),
             fontSize = 13.sp,
             textAlign = TextAlign.Center,

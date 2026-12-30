@@ -8,8 +8,8 @@
 
     <!-- Player Strings -->
     <string name="player_trailer_subtitle">Trailer</string>
-    <string name="player_episode_subtitle">Season %1$d: %2$s</string>
-    <string name="player_episode_default_title">Episode %1$d</string>
+    <string name="player_episode_subtitle">Season %1$s: %2$s</string>
+    <string name="player_episode_default_title">Episode %1$s</string>
     <string name="player_offline_title">Playing offline</string>
     <string name="player_offline_subtitle">Downloaded</string>
     <string name="player_error_loading">Could not load the video</string>
@@ -39,8 +39,8 @@
     <string name="details_action_comments">Comments</string>
     <string name="details_action_share">Share</string>
     <string name="details_cast_prefix">Starring: %1$s</string>
-    <string name="details_season">Season %1$d</string>
-    <string name="details_episode_count">%1$d episodes</string>
+    <string name="details_season">Season %1$s</string>
+    <string name="details_episode_count">%1$s episodes</string>
     <string name="details_action_download">Download</string>
     <string name="details_action_trailer">Trailer</string>
     <string name="details_action_report">Report</string>
@@ -52,12 +52,12 @@
     <string name="settings_language_cancel">Cancel</string>
     <!-- Relative dates: English has one/other, Arabic has one/two/few/many -->
     <plurals name="comments_minutes_ago">
-        <item quantity="one">%1$d minute ago</item>
-        <item quantity="other">%1$d minutes ago</item>
+        <item quantity="one">%1$s minute ago</item>
+        <item quantity="other">%1$s minutes ago</item>
     </plurals>
     <plurals name="comments_hours_ago">
-        <item quantity="one">%1$d hour ago</item>
-        <item quantity="other">%1$d hours ago</item>
+        <item quantity="one">%1$s hour ago</item>
+        <item quantity="other">%1$s hours ago</item>
     </plurals>
     <string name="comments_now">Just now</string>
     <string name="comments_today_at">Today %1$s</string>
@@ -117,7 +117,7 @@
     <string name="auth_signup_subtitle">One step, then we set up your profile</string>
     <string name="auth_first_name">First name</string>
     <string name="auth_last_name">Last name</string>
-    <string name="auth_password_min">At least %1$d characters</string>
+    <string name="auth_password_min">At least %1$s characters</string>
     <string name="auth_confirm_password">Confirm password</string>
     <string name="auth_confirm_match">Passwords match</string>
     <string name="auth_signup_button">Create account</string>
@@ -127,7 +127,7 @@
     <string name="auth_err_password_short">That password is too short</string>
     <string name="auth_err_confirm">The passwords do not match</string>
     <string name="auth_have_account">Already have an account?</string>
-    <string name="auth_step_of">%1$d of %2$d</string>
+    <string name="auth_step_of">%1$s of %2$s</string>
     <string name="gate_tagline">Films and series, and your list wherever you go</string>
     <string name="gate_feature_quality_title">Watch at your quality</string>
     <string name="gate_feature_quality_body">Pick your quality once and it stays</string>
@@ -150,7 +150,7 @@
     <string name="downloads_cancel">Cancel</string>
     <string name="downloads_saved_to_movies">Saved to your Films folder › Cinematix</string>
     <string name="downloads_completed">Complete, ready to watch without internet</string>
-    <string name="downloads_downloading">Downloading %1$d%%</string>
+    <string name="downloads_downloading">Downloading %1$s%%</string>
     <string name="downloads_queued">Waiting to download</string>
     <string name="downloads_stopped">Paused, tap resume to continue</string>
     <string name="downloads_restarting">Trying again</string>
@@ -191,7 +191,7 @@
     <string name="demographics_gender">Gender</string>
     <string name="demographics_age">Age range</string>
     <string name="demographics_children_q">Do you have children under 13?</string>
-    <string name="profile_max_only">Up to %1$d only</string>
+    <string name="profile_max_only">Up to %1$s only</string>
     <string name="categories_pick_title">Pick your favourite category</string>
     <string name="films_pick_title">Pick your favourite shows and films</string>
     <string name="profile_save_failed">Could not save the profile</string>
@@ -251,9 +251,9 @@
     <string name="player_speed_2x">Playback speed ×2</string>
     <string name="player_restart">Restart from the beginning</string>
     <string name="player_next_episode">Next episode</string>
-    <string name="player_next_episode_in">The next episode starts in %1$d seconds</string>
-    <string name="player_episode_number">Episode %1$d</string>
-    <string name="player_episode_and_season">%1$s, season %2$d</string>
+    <string name="player_next_episode_in">The next episode starts in %1$s seconds</string>
+    <string name="player_episode_number">Episode %1$s</string>
+    <string name="player_episode_and_season">%1$s, season %2$s</string>
     <string name="player_unlock">Unlock</string>
     <string name="player_list_separator">", "</string>
     <string name="player_video_quality">Video quality</string>
@@ -269,7 +269,7 @@
     <string name="player_choose_quality">Choose quality</string>
     <string name="player_not_available">Not available</string>
     <string name="player_season">Season</string>
-    <string name="player_season_number">Season %1$d</string>
+    <string name="player_season_number">Season %1$s</string>
     <string name="player_original_audio">Original audio</string>
     <string name="player_arabic_subtitle">Arabic subtitles</string>
     <string name="player_switch_track">Switch track</string>
@@ -281,7 +281,7 @@
     <string name="account_default_user_name">User</string>
     <string name="account_switch_profile">Switch profile</string>
     <string name="account_cannot_open_link">Cannot open the link right now</string>
-    <string name="account_setup_step">Account setup (%1$d/3)</string>
+    <string name="account_setup_step">Account setup (%1$s/3)</string>
     <string name="account_start_watching">Start watching</string>
     <string name="account_create_your_profile">Create your profile</string>
     <string name="account_pick_name_and_picture">Pick a name and a picture that represent you</string>
@@ -366,7 +366,7 @@
     <string name="pp_manage">Manage</string>
     <string name="pp_done">Done</string>
     <string name="pp_site_unreadable">Could not read your account profiles from the site. Tell me if it keeps happening</string>
-    <string name="pp_limit">You have reached the limit: %1$d profiles per account</string>
+    <string name="pp_limit">You have reached the limit: %1$s profiles per account</string>
     <string name="pp_delete_named">Delete "%1$s"?</string>
     <string name="pp_pin_title">Parental PIN</string>
     <string name="pp_pin_subtitle">Enter the PIN to leave the kids profile for "%1$s"</string>
@@ -411,7 +411,7 @@
     <string name="comments_replying_to">Replying to</string>
     <string name="comments_reply">Reply</string>
     <string name="comments_hide_replies">↲ Hide replies</string>
-    <string name="comments_show_replies">↲ Show replies (%1$d)</string>
+    <string name="comments_show_replies">↲ Show replies (%1$s)</string>
     <string name="comments_delete">Delete comment</string>
     <string name="comments_report">Report comment</string>
     <string name="comments_delete_confirm">Are you sure you want to delete the comment?</string>
@@ -432,14 +432,14 @@
     <string name="comments_reason_other_app_promo">Promoting another app or site</string>
     <string name="comments_reason_external_links">External links</string>
     <string name="comments_reason_spam">Spam</string>
-    <string name="episodes_watch_desc">Watch what happens in episode %1$d</string>
+    <string name="episodes_watch_desc">Watch what happens in episode %1$s</string>
     <string name="episodes_watched_cd">Watched</string>
     <string name="episodes_last">Last</string>
     <string name="episodes_options_cd">Options</string>
     <string name="episodes_report">Report this episode</string>
-    <string name="episodes_season_episode">Season %1$d - Episode %2$d</string>
+    <string name="episodes_season_episode">Season %1$s - Episode %2$s</string>
     <string name="episodes_published_on">Published on %1$s</string>
-    <string name="episodes_watch_desc_full">Watch what happens in episode %1$d in high quality, exclusive to Cinematix.</string>
+    <string name="episodes_watch_desc_full">Watch what happens in episode %1$s in high quality, exclusive to Cinematix.</string>
     <string name="episodes_watch">Watch</string>
     <string name="episodes_download">Download</string>
     <string name="request_profile_incomplete_title">Finish your profile</string>
@@ -480,12 +480,12 @@
     <string name="terms_ip_body">All trademarks, logos and copyright in the content shown belong to their rightful owners. The app claims no ownership of any of the material it indexes.</string>
     <string name="terms_disclaimer_title">Disclaimer</string>
     <string name="terms_disclaimer_body">The app is provided 'as is' without any express or implied warranty. We do not guarantee that external links stay available or stay free of errors.</string>
-    <string name="mylist_filter_all">All (%1$d)</string>
-    <string name="mylist_filter_movies">Films (%1$d)</string>
-    <string name="mylist_filter_series">Series (%1$d)</string>
-    <string name="mylist_filter_programs">Shows (%1$d)</string>
-    <string name="mylist_filter_plays">Plays (%1$d)</string>
-    <string name="mylist_filter_concerts">Concerts (%1$d)</string>
+    <string name="mylist_filter_all">All (%1$s)</string>
+    <string name="mylist_filter_movies">Films (%1$s)</string>
+    <string name="mylist_filter_series">Series (%1$s)</string>
+    <string name="mylist_filter_programs">Shows (%1$s)</string>
+    <string name="mylist_filter_plays">Plays (%1$s)</string>
+    <string name="mylist_filter_concerts">Concerts (%1$s)</string>
     <string name="mylist_type_movie">Film</string>
     <string name="mylist_type_series">Series</string>
     <string name="mylist_type_program">Show</string>
@@ -613,8 +613,8 @@
     <string name="discover_coming_soon">Coming soon</string>
     <string name="profile_err_no_account">A profile cannot be created without an account</string>
     <string name="profile_err_name_short">The name must be at least two letters</string>
-    <string name="profile_err_name_long">The name is longer than %1$d characters</string>
-    <string name="profile_err_limit">You have reached the limit: %1$d profiles per account</string>
+    <string name="profile_err_name_long">The name is longer than %1$s characters</string>
+    <string name="profile_err_limit">You have reached the limit: %1$s profiles per account</string>
     <string name="profile_err_exists_on_site">This profile exists on the site. Edit it there so the change reaches both.</string>
     <string name="profile_err_write_denied">Write permission was refused for this account</string>
     <string name="profile_err_no_service">There is no connection to the service</string>

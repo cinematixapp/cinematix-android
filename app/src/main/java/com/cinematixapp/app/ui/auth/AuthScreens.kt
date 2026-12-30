@@ -36,6 +36,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.cinematixapp.app.ui.theme.CinematixCyan
 import com.cinematixapp.app.ui.theme.CinematixGradientGreen
 import com.cinematixapp.app.ui.components.CupIcons
+import com.cinematixapp.app.util.num
 
 /**
  * شاشة الدخول. الحقول في بطاقة واحدة، والخطأ داخلها، والإجراءات الثانوية
@@ -293,7 +294,7 @@ fun SignupScreen(
 
                     ChecklistRow(
                         checked = lengthOk,
-                        text = stringResource(R.string.auth_password_min, MIN_PASSWORD)
+                        text = stringResource(R.string.auth_password_min, num(MIN_PASSWORD))
                     )
 
                     Spacer(modifier = Modifier.height(12.dp))
@@ -413,7 +414,7 @@ private fun StepIndicator(step: Int, total: Int) {
         }
         Spacer(modifier = Modifier.size(8.dp))
         Text(
-            text = stringResource(R.string.auth_step_of, step, total),
+            text = stringResource(R.string.auth_step_of, num(step), num(total)),
             color = Color.White.copy(alpha = 0.55f),
             fontSize = 12.sp
         )

@@ -30,6 +30,7 @@ import com.cinematixapp.app.ui.theme.CinematixCyan
 import java.util.Locale
 import com.cinematixapp.app.ui.components.CupIcons
 import com.cinematixapp.app.R
+import com.cinematixapp.app.util.num
 
 @Composable
 fun ContinueWatchingCarousel(
@@ -238,10 +239,10 @@ fun ContinueWatchingCard(
             val seasonSeparator = stringResource(R.string.player_list_separator)
             // الأرقام أولاً: النص المحفوظ من نسخة قديمة يبقى صالحاً كاحتياط
             val episodeText = if (progress.episodeNumber > 0) {
-                stringResource(R.string.player_episode_number, progress.episodeNumber)
+                stringResource(R.string.player_episode_number, num(progress.episodeNumber))
             } else ""
             val seasonText = if (progress.seasonNumber > 0) {
-                stringResource(R.string.player_season_number, progress.seasonNumber)
+                stringResource(R.string.player_season_number, num(progress.seasonNumber))
             } else ""
             val displayText = remember(progress.episodeInfo, progress.title, episodeText, seasonText) {
                 if (episodeText.isNotEmpty() && seasonText.isNotEmpty()) {

@@ -47,6 +47,7 @@ import java.util.Date
 import java.util.Locale
 import com.cinematixapp.app.ui.components.CupIcons
 import com.cinematixapp.app.R
+import com.cinematixapp.app.util.num
 
 /**
  * مكون عرض بطاقة الحلقة بشكل عصري (Modern Episode Card)
@@ -68,11 +69,11 @@ fun ModernEpisodeCard(
     val safeEpisodeNumber = try { episode.safeEpisodeNumber } catch (_: Exception) { 1 }
     val displayNum = if (safeEpisodeNumber <= 0) 1 else safeEpisodeNumber
 
-    val safeTitle = episode.title.ifEmpty { stringResource(R.string.player_episode_number, displayNum) }
+    val safeTitle = episode.title.ifEmpty { stringResource(R.string.player_episode_number, num(displayNum)) }
     val safeBadgeText = episode.badgeText
     val safeThumb = episode.thumbnail
     val safePoster = episode.poster
-    val safeDesc = episode.description.ifEmpty { stringResource(R.string.episodes_watch_desc, displayNum) }
+    val safeDesc = episode.description.ifEmpty { stringResource(R.string.episodes_watch_desc, num(displayNum)) }
 
     val isLastEp = try { episode.isLastEpisode } catch (_: Exception) { false }
     val isComingSoon = try { safeBadgeText.split(",").map { it.trim() }.contains("قريباً") } catch (_: Exception) { false }
@@ -464,7 +465,7 @@ fun CompactEpisodeCard(
         Spacer(modifier = Modifier.height(6.dp))
 
         Text(
-            text = stringResource(R.string.player_episode_number, displayNum),
+            text = stringResource(R.string.player_episode_number, num(displayNum)),
             color = if (isComingSoon) Color.White.copy(alpha = 0.5f) else Color.White,
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
@@ -722,8 +723,8 @@ fun EpisodeBottomSheet(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     val displayTitle = safeTitle.ifEmpty {
-                        if (currentSeasonNumber > 0) stringResource(R.string.episodes_season_episode, currentSeasonNumber, displayNum)
-                        else stringResource(R.string.player_episode_number, displayNum)
+                        if (currentSeasonNumber > 0) stringResource(R.string.episodes_season_episode, num(currentSeasonNumber), num(displayNum))
+                        else stringResource(R.string.player_episode_number, num(displayNum))
                     }
 
                     Text(
@@ -759,7 +760,7 @@ fun EpisodeBottomSheet(
                     Spacer(Modifier.height(8.dp))
 
                     Text(
-                        text = safeDesc.ifEmpty { stringResource(R.string.episodes_watch_desc_full, displayNum) },
+                        text = safeDesc.ifEmpty { stringResource(R.string.episodes_watch_desc_full, num(displayNum)) },
                         color = Color.White.copy(0.6f),
                         fontSize = 13.sp,
                         lineHeight = 18.sp,

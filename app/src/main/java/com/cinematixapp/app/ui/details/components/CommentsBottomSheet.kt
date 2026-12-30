@@ -50,6 +50,7 @@ import java.util.Date
 import java.util.Locale
 import com.cinematixapp.app.ui.components.CupIcons
 import com.cinematixapp.app.util.appLayoutDirection
+import com.cinematixapp.app.util.num
 
 // حالات الإبلاغ عن التعليق
 enum class ReportStep { NONE, INITIAL, REASONS, SUCCESS, DELETE_CONFIRM }
@@ -756,7 +757,7 @@ fun CommentItem(
 
                 if (!isReply && repliesCount > 0) {
                     Text(
-                        text = if (showReplies) stringResource(R.string.comments_hide_replies) else stringResource(R.string.comments_show_replies, repliesCount),
+                        text = if (showReplies) stringResource(R.string.comments_hide_replies) else stringResource(R.string.comments_show_replies, num(repliesCount)),
                         color = CinematixCyan,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
@@ -1111,9 +1112,9 @@ fun formatSmartTimestamp(context: android.content.Context, timestamp: Long): Str
         when {
             diffInMinutes < 1 -> res.getString(R.string.comments_now)
             diffInMinutes < 60 ->
-                res.getQuantityString(R.plurals.comments_minutes_ago, diffInMinutes, diffInMinutes)
+                res.getQuantityString(R.plurals.comments_minutes_ago, diffInMinutes, num(diffInMinutes))
             diffInHours < 12 ->
-                res.getQuantityString(R.plurals.comments_hours_ago, diffInHours, diffInHours)
+                res.getQuantityString(R.plurals.comments_hours_ago, diffInHours, num(diffInHours))
             isToday -> res.getString(
                 R.string.comments_today_at,
                 SimpleDateFormat("h:mm a", locale).format(Date(timestamp))

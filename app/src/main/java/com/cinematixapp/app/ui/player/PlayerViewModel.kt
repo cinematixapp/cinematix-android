@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import com.cinematixapp.app.util.num
 
 sealed class PlayerUiState {
     object Idle : PlayerUiState()
@@ -274,8 +275,8 @@ class PlayerViewModel : ViewModel() {
                     val epIndex = seasonEpisodes.indexOfFirst { it.safeId == id }
                     val calculatedNum = if (epIndex != -1) epIndex + 1 else correctedEp.safeEpisodeNumber
 
-                    val episodeLabel = correctedEp.title.ifEmpty { getString(R.string.player_episode_default_title, calculatedNum) }
-                    val subtitleText = getString(R.string.player_episode_subtitle, displaySeason, episodeLabel)
+                    val episodeLabel = correctedEp.title.ifEmpty { getString(R.string.player_episode_default_title, num(calculatedNum)) }
+                    val subtitleText = getString(R.string.player_episode_subtitle, num(displaySeason), episodeLabel)
 
                     _uiState.value = PlayerUiState.Success(
                         contentId = id,
@@ -299,7 +300,7 @@ class PlayerViewModel : ViewModel() {
                         episodeNumber = calculatedNum,
                         subtitle = "",
                         subtitleRes = R.string.player_episode_subtitle,
-                        subtitleArgs = listOf(displaySeason, episodeLabel),
+                        subtitleArgs = listOf(num(displaySeason), episodeLabel),
                         episodes = sharedData.episodes,
                         currentEpisode = correctedEp,
                         servers = if (correctedEp.servers.isNotEmpty()) correctedEp.servers else sharedData.selectedServers,
@@ -503,8 +504,8 @@ class PlayerViewModel : ViewModel() {
                 }
 
                 val finalUrl = if (!videoUrl.isNullOrEmpty()) videoUrl else server?.url
-                val episodeLabel = correctedEp.title.ifEmpty { getString(R.string.player_episode_default_title, calculatedNum) }
-                val subtitleText = getString(R.string.player_episode_subtitle, displaySeason, episodeLabel)
+                val episodeLabel = correctedEp.title.ifEmpty { getString(R.string.player_episode_default_title, num(calculatedNum)) }
+                val subtitleText = getString(R.string.player_episode_subtitle, num(displaySeason), episodeLabel)
 
                 if (!finalUrl.isNullOrEmpty()) {
                     _uiState.value = PlayerUiState.Success(
@@ -529,7 +530,7 @@ class PlayerViewModel : ViewModel() {
                         episodeNumber = calculatedNum,
                         subtitle = "",
                         subtitleRes = R.string.player_episode_subtitle,
-                        subtitleArgs = listOf(displaySeason, episodeLabel),
+                        subtitleArgs = listOf(num(displaySeason), episodeLabel),
                         episodes = allEpisodes,
                         currentEpisode = correctedEp,
                         servers = correctedEp.servers,

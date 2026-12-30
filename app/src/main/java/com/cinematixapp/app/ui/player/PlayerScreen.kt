@@ -104,6 +104,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import com.cinematixapp.app.ui.components.CupIcons
 import com.cinematixapp.app.util.appLayoutDirection
+import com.cinematixapp.app.util.num
 
 private val PlayerAccentBlue = Color(0xFF00A7F8)
 private val PlayerTrackDark = Color(0xFF2C2C2C)
@@ -1642,16 +1643,16 @@ fun ProfessionalPlayer(
 
                     Column(horizontalAlignment = Alignment.End) {
                         Text(
-                            text = stringResource(R.string.player_next_episode_in, secondsLeftToNextEp),
+                            text = stringResource(R.string.player_next_episode_in, num(secondsLeftToNextEp)),
                             color = Color.White,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Spacer(Modifier.height(4.dp))
                         val actualSeason = if (nextEpisode.safeSeasonNumber > 0) nextEpisode.safeSeasonNumber else 1
-                        val nextEpLabel = nextEpisode.title.ifEmpty { stringResource(R.string.player_episode_number, nextEpisode.safeEpisodeNumber) }
+                        val nextEpLabel = nextEpisode.title.ifEmpty { stringResource(R.string.player_episode_number, num(nextEpisode.safeEpisodeNumber)) }
                         Text(
-                            text = stringResource(R.string.player_episode_and_season, nextEpLabel, actualSeason),
+                            text = stringResource(R.string.player_episode_and_season, nextEpLabel, num(actualSeason)),
                             color = Color.White.copy(0.85f),
                             fontSize = 14.sp
                         )
@@ -1712,7 +1713,7 @@ fun ProfessionalPlayer(
                     }
                 )
 
-                val nextEpisodeName = nextEpisode?.title?.ifEmpty { stringResource(R.string.player_episode_number, nextEpisode.safeEpisodeNumber) } ?: ""
+                val nextEpisodeName = nextEpisode?.title?.ifEmpty { stringResource(R.string.player_episode_number, num(nextEpisode.safeEpisodeNumber)) } ?: ""
 
                 PlayerBottomBar(
                     currentPosition = currentPosition,
@@ -2680,7 +2681,7 @@ fun SeasonsAndEpisodesOverlay(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = stringResource(R.string.player_season_number, seasonNum),
+                                text = stringResource(R.string.player_season_number, num(seasonNum)),
                                 color = if (isSelected) Color.Black else Color.White,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp
@@ -2776,9 +2777,9 @@ fun SeasonsAndEpisodesOverlay(
                             Spacer(Modifier.height(10.dp))
 
                             val actualSeason = if (ep.safeSeasonNumber > 0) ep.safeSeasonNumber else 1
-                            val epLabel = ep.title.ifEmpty { stringResource(R.string.player_episode_number, ep.safeEpisodeNumber) }
+                            val epLabel = ep.title.ifEmpty { stringResource(R.string.player_episode_number, num(ep.safeEpisodeNumber)) }
                             Text(
-                                text = stringResource(R.string.player_episode_and_season, epLabel, actualSeason),
+                                text = stringResource(R.string.player_episode_and_season, epLabel, num(actualSeason)),
                                 color = Color.White,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold

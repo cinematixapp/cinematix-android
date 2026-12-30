@@ -77,6 +77,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import com.cinematixapp.app.ui.components.CupIcons
 import com.cinematixapp.app.R
+import com.cinematixapp.app.util.num
 
 /**
  * منتقي «من يشاهد؟»: يعرض ملفات الحساب من النسخة المحلية، فيعمل بلا شبكة،
@@ -289,7 +290,7 @@ fun ProfilePickerScreen(
 
                 if (!canAdd) {
                     Text(
-                        text = stringResource(R.string.pp_limit, ProfileRepository.MAX_PROFILES),
+                        text = stringResource(R.string.pp_limit, num(ProfileRepository.MAX_PROFILES)),
                         color = Color.White.copy(alpha = 0.5f),
                         fontSize = 12.sp,
                         textAlign = TextAlign.Center,

@@ -32,6 +32,7 @@ import com.cinematixapp.app.ui.theme.CinematixBackground
 import com.cinematixapp.app.ui.theme.CinematixCyan
 import com.cinematixapp.app.ui.components.CupIcons
 import com.cinematixapp.app.util.appLayoutDirection
+import com.cinematixapp.app.util.num
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -227,7 +228,7 @@ private fun stateLabel(context: android.content.Context, item: DownloadItemUi): 
             res.getString(R.string.downloads_completed)
         }
         Download.STATE_DOWNLOADING ->
-            res.getString(R.string.downloads_downloading, item.progress.toInt())
+            res.getString(R.string.downloads_downloading, num(item.progress.toInt()))
         Download.STATE_QUEUED -> res.getString(R.string.downloads_queued)
         Download.STATE_STOPPED -> res.getString(R.string.downloads_stopped)
         Download.STATE_RESTARTING -> res.getString(R.string.downloads_restarting)

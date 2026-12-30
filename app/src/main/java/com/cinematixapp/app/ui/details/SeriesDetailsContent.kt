@@ -53,6 +53,7 @@ import com.cinematixapp.app.ui.player.*
 import com.cinematixapp.app.ui.theme.*
 import kotlinx.coroutines.launch
 import com.cinematixapp.app.ui.components.CupIcons
+import com.cinematixapp.app.util.num
 
 /**
  * واجهة تفاصيل المسلسل (أو الأعمال متعددة الحلقات والمواسم).
@@ -469,10 +470,10 @@ fun SeriesDetailsContent(
                                 ) {
                                     // الأرقام المحفوظة أولاً؛ تحليل النص احتياط لسجل قديم فقط
                                     val savedEpisodeText = if ((latestProgress?.episodeNumber ?: 0) > 0) {
-                                        stringResource(R.string.player_episode_number, latestProgress!!.episodeNumber)
+                                        stringResource(R.string.player_episode_number, num(latestProgress!!.episodeNumber))
                                     } else ""
                                     val savedSeasonText = if ((latestProgress?.seasonNumber ?: 0) > 0) {
-                                        stringResource(R.string.player_season_number, latestProgress!!.seasonNumber)
+                                        stringResource(R.string.player_season_number, num(latestProgress!!.seasonNumber))
                                     } else ""
                                     val savedSeparator = stringResource(R.string.player_list_separator)
                                     val formattedEpisodeInfo = remember(latestProgress?.episodeInfo, savedEpisodeText, savedSeasonText) {
@@ -585,12 +586,8 @@ fun SeriesDetailsContent(
                     val yearText = if (yearToShow > 0) yearToShow.toString() else ""
                     val episodesCount = selectedSeason?.episodes?.size ?: 0
                     // النصان يُحسبان داخل التركيب، لأن buildString ليست @Composable
-                    val seasonLabel = stringResource(
-                        R.string.details_season, selectedSeason?.seasonNumber ?: 1
-                    )
-                    val episodeCountLabel = stringResource(
-                        R.string.details_episode_count, episodesCount
-                    )
+                    val seasonLabel = stringResource(R.string.details_season, num(selectedSeason?.seasonNumber ?: 1))
+                    val episodeCountLabel = stringResource(R.string.details_episode_count, num(episodesCount))
 
                     val metadataText = buildString {
                         try {
