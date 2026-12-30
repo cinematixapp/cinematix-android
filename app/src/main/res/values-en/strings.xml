@@ -591,4 +591,24 @@
     <string name="details_need_profile_body">Create a profile to comment, react to the content and unlock other features</string>
     <string name="details_need_profile_cta">Create a profile now</string>
     <string name="details_not_now">Not now</string>
+    <string name="discover_egyptian">Egyptian</string>
+    <string name="discover_arabic">Arabic</string>
+    <string name="discover_turkish">Turkish</string>
+    <string name="discover_foreign">Foreign</string>
+    <string name="discover_programs">Shows</string>
+    <string name="discover_ramadan">Ramadan</string>
+    <string name="discover_kids">Kids</string>
+    <string name="discover_bollywood">Bollywood</string>
+    <string name="discover_korean">Korean</string>
+    <string name="discover_romantic">Romance</string>
+    <string name="discover_family">Family</string>
+    <string name="discover_comedy">Comedy</string>
+    <string name="discover_drama">Drama</string>
+    <string name="discover_action">Action</string>
+    <string name="discover_crime">Crime</string>
+    <string name="discover_scifi">Sci-fi</string>
+    <string name="discover_horror">Horror</string>
+    <string name="discover_turkish_dubbed">Turkish dubbed</string>
+    <string name="discover_theatre">Theatre</string>
+    <string name="discover_coming_soon">Coming soon</string>
 </resources>

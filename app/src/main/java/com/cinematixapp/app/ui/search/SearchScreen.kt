@@ -699,7 +699,7 @@ fun DiscoverGrid(onCategoryClick: (String, String?) -> Unit) {
             ) {
                 BundledImage(
                     value = category.imageUrl,
-                    contentDescription = category.name,
+                    contentDescription = category.labelRes?.let { stringResource(it) } ?: category.name,
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop
                 )

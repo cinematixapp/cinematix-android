@@ -593,4 +593,24 @@
     <string name="details_need_profile_body">يرجى إنشاء ملف شخصي لتتمكن من إضافة التعليقات والتفاعل مع المحتوى بجانب ميزات حصرية أخرى.</string>
     <string name="details_need_profile_cta">إنشاء ملف الآن</string>
     <string name="details_not_now">ليس الآن</string>
+    <string name="discover_egyptian">مصري</string>
+    <string name="discover_arabic">عربي</string>
+    <string name="discover_turkish">تركي</string>
+    <string name="discover_foreign">أجنبي</string>
+    <string name="discover_programs">برامج</string>
+    <string name="discover_ramadan">رمضان</string>
+    <string name="discover_kids">أطفال</string>
+    <string name="discover_bollywood">بوليوود</string>
+    <string name="discover_korean">كوري</string>
+    <string name="discover_romantic">رومانسي</string>
+    <string name="discover_family">عائلي</string>
+    <string name="discover_comedy">كوميديا</string>
+    <string name="discover_drama">دراما</string>
+    <string name="discover_action">أكشن</string>
+    <string name="discover_crime">جريمة</string>
+    <string name="discover_scifi">خيال علمي</string>
+    <string name="discover_horror">رعب</string>
+    <string name="discover_turkish_dubbed">تركي مدبلج</string>
+    <string name="discover_theatre">مسرح</string>
+    <string name="discover_coming_soon">قريباً</string>
 </resources>
