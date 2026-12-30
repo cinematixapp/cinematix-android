@@ -467,9 +467,19 @@ fun SeriesDetailsContent(
                                     verticalArrangement = Arrangement.Center,
                                     modifier = Modifier.width(IntrinsicSize.Max)
                                 ) {
-                                    val formattedEpisodeInfo = remember(latestProgress?.episodeInfo) {
+                                    // الأرقام المحفوظة أولاً؛ تحليل النص احتياط لسجل قديم فقط
+                                    val savedEpisodeText = if ((latestProgress?.episodeNumber ?: 0) > 0) {
+                                        stringResource(R.string.player_episode_number, latestProgress!!.episodeNumber)
+                                    } else ""
+                                    val savedSeasonText = if ((latestProgress?.seasonNumber ?: 0) > 0) {
+                                        stringResource(R.string.player_season_number, latestProgress!!.seasonNumber)
+                                    } else ""
+                                    val savedSeparator = stringResource(R.string.player_list_separator)
+                                    val formattedEpisodeInfo = remember(latestProgress?.episodeInfo, savedEpisodeText, savedSeasonText) {
                                         val info = latestProgress?.episodeInfo ?: ""
-                                        if (info.contains(":") && info.contains("الحلقة") && info.contains("الموسم")) {
+                                        if (savedEpisodeText.isNotEmpty() && savedSeasonText.isNotEmpty()) {
+                                            "$savedEpisodeText$savedSeparator$savedSeasonText"
+                                        } else if (info.contains(":") && info.contains("الحلقة") && info.contains("الموسم")) {
                                             val parts = info.split(":")
                                             val season = parts.getOrNull(0)?.trim() ?: ""
                                             val episode = parts.getOrNull(1)?.trim() ?: ""

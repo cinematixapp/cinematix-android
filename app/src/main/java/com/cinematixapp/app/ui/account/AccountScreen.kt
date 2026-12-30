@@ -407,7 +407,7 @@ fun AccountScreen(
                             viewModel.fetchContentById(context, targetId) { content ->
                                 if (content != null) {
                                     selectedContentForSheet = content
-                                    val seasonNumber = FormatUtils.extractSeasonNumber(progress.episodeInfo)
+                                    val seasonNumber = if (progress.seasonNumber > 0) progress.seasonNumber else FormatUtils.extractSeasonNumber(progress.episodeInfo)
                                     selectedSeasonForSheet = content.seasons.find { it.safeSeasonNumber == seasonNumber }
                                     showMoreInfoSheet = true
                                 }

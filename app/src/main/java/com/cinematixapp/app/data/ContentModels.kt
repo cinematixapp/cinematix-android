@@ -627,6 +627,9 @@ data class PlaybackProgress(
     val duration: Long,
     val timestamp: Long = System.currentTimeMillis(),
     val episodeInfo: String? = null,
+    // الأرقام تُحفظ كأرقام: النص المعروض كان يُخزَّن ويُقرأ بـ regex، فينكسر مع اللغة
+    val seasonNumber: Int = 0,
+    val episodeNumber: Int = 0,
     val logoUrl: String? = null,
     val seriesId: String? = null,
     val backdrop: String? = null

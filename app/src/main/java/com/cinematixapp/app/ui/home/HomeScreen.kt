@@ -214,7 +214,7 @@ fun HomeScreen(
                                                     selectedContentForSheet = content
                                                     
                                                     // محاولة مطابقة الموسم الحالي لتسهيل تجربة المستخدم داخل النافذة
-                                                    val seasonNumber = FormatUtils.extractSeasonNumber(progress.episodeInfo)
+                                                    val seasonNumber = if (progress.seasonNumber > 0) progress.seasonNumber else FormatUtils.extractSeasonNumber(progress.episodeInfo)
                                                     selectedSeasonForSheet = content.seasons.find { 
                                                         it.safeSeasonNumber == seasonNumber || it.seasonNumber == seasonNumber 
                                                     } ?: content.seasons.firstOrNull()

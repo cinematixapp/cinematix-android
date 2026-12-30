@@ -236,8 +236,17 @@ fun ContinueWatchingCard(
         ) {
             // العنصر الأول في RTL يأتي يميناً: نص الحلقة أو عنوان الفيلم
             val seasonSeparator = stringResource(R.string.player_list_separator)
-            val displayText = remember(progress.episodeInfo, progress.title) {
-                if (!progress.episodeInfo.isNullOrEmpty()) {
+            // الأرقام أولاً: النص المحفوظ من نسخة قديمة يبقى صالحاً كاحتياط
+            val episodeText = if (progress.episodeNumber > 0) {
+                stringResource(R.string.player_episode_number, progress.episodeNumber)
+            } else ""
+            val seasonText = if (progress.seasonNumber > 0) {
+                stringResource(R.string.player_season_number, progress.seasonNumber)
+            } else ""
+            val displayText = remember(progress.episodeInfo, progress.title, episodeText, seasonText) {
+                if (episodeText.isNotEmpty() && seasonText.isNotEmpty()) {
+                    "$episodeText$seasonSeparator$seasonText"
+                } else if (!progress.episodeInfo.isNullOrEmpty()) {
                     val info = progress.episodeInfo ?: ""
                     if (info.contains(":") && info.contains("الحلقة") && info.contains("الموسم")) {
                         val parts = info.split(":")
