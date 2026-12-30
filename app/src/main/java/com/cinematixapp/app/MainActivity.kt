@@ -130,6 +130,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -598,6 +599,36 @@ fun CinematixApp(
             if (!userId.isNullOrEmpty() && !fcmToken.isNullOrEmpty()) {
                 homeViewModel.syncFcmToken(userId.orEmpty(), fcmToken.orEmpty())
             }
+        }
+
+        // رمز FCM لم يكن يُقرأ في أي مكان: كان يُخزَّن فقط إذا أرسله فايربيس من
+        // نفسه (onNewToken)، فجهاز سجّل قبل جاهزية الخدمة، أو خرج ثم دخل بعد
+        // deleteToken، يبقى بلا رمز أو برمز ميت، ولا يجد الإرسال إلى جهاز بعينه
+        // صفّاً. هنا يُقرأ عند الإقلاع وبعد كل دخول. جهاز بلا خدمات Play أو
+        // رفض الإشعارات: ثلاث محاولات متباعدة ثم توقف، لا حلقة ولا حجب للواجهة.
+        val prefsForToken = remember { PreferencesManager.getInstance(context) }
+        LaunchedEffect(userId) {
+            if (userId.isNullOrEmpty()) return@LaunchedEffect
+            val waitsMs = longArrayOf(0L, 5_000L, 20_000L)
+            for ((attempt, waitMs) in waitsMs.withIndex()) {
+                if (waitMs > 0L) delay(waitMs)
+                val token = withContext(Dispatchers.IO) {
+                    runCatching {
+                        com.google.android.gms.tasks.Tasks.await(
+                            FirebaseMessaging.getInstance().token,
+                            15L,
+                            java.util.concurrent.TimeUnit.SECONDS
+                        )
+                    }.getOrNull()
+                }
+                if (!token.isNullOrEmpty()) {
+                    prefsForToken.saveFcmToken(token)
+                    Log.d("MainActivity", "FCM token read and stored (attempt ${attempt + 1})")
+                    return@LaunchedEffect
+                }
+                Log.w("MainActivity", "FCM token not available (attempt ${attempt + 1}/${waitsMs.size})")
+            }
+            Log.w("MainActivity", "FCM token never arrived; device-targeted push stays off until next launch")
         }
 
         val onNavigateToDestination: (String) -> Unit = remember(navController) {

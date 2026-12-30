@@ -2474,7 +2474,13 @@ class ContentRepository private constructor() {
 
     suspend fun sendNotification(notification: NewNotification): Result<Unit> = try { SupabaseClient.client.from("notifications").insert(notification); Result.success(Unit) } catch (e: Exception) { Result.failure(e) }
 
-    suspend fun syncFcmToken(userId: String, token: String): Result<Unit> = try { SupabaseClient.client.from("profiles").upsert(Profile(id = userId, fcmToken = token)); Result.success(Unit) } catch (e: Exception) { Result.failure(e) }
+    suspend fun syncFcmToken(userId: String, token: String): Result<Unit> = try {
+        SupabaseClient.client.from("profiles").upsert(Profile(id = userId, fcmToken = token))
+        Result.success(Unit)
+    } catch (e: Exception) {
+        android.util.Log.e("ContentRepository", "fcm token upsert failed: ${e.message}")
+        Result.failure(e)
+    }
 
     // الحذف من البوابة لا من العميل: جدول التعليقات في Supabase ليس له منح حذف
     // للمفتاح العام (42501 permission denied)، فالنداء المباشر كان يُرفض في كل

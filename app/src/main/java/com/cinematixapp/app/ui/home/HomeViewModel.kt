@@ -626,7 +626,19 @@ class HomeViewModel : ViewModel() {
     }
 
     fun syncFcmToken(userId: String, token: String) {
-        viewModelScope.launch(Dispatchers.IO) { repository.syncFcmToken(userId, token) }
+        viewModelScope.launch(Dispatchers.IO) {
+            // النتيجة كانت تُهمل: كتابة مرفوضة تعني جهازاً غير مسجَّل، وكان ذلك
+            // يمرّ صامتاً فلا يُعرف أن الإرسال إلى جهاز بعينه لا يمكن أن يصل
+            val result = repository.syncFcmToken(userId, token)
+            if (result.isSuccess) {
+                android.util.Log.d("HomeViewModel", "FCM token registered for this account")
+            } else {
+                android.util.Log.w(
+                    "HomeViewModel",
+                    "FCM token registration failed: ${result.exceptionOrNull()?.message}"
+                )
+            }
+        }
     }
 
     fun retryConnection(context: Context) {
