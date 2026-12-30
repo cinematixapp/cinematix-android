@@ -548,8 +548,10 @@ fun EpisodeBottomSheet(
             accentColor = CinematixCyan
         }
     }
+    // التاريخ بلغة التطبيق: كان مثبّتاً على ar فيظهر عربياً في الإنجليزية
+    val appLocale = context.resources.configuration.locales.get(0)
 
-    val formattedDate = remember(episode.createdAt, episode.scheduledAt, episode.publishDate, episode.isScheduled) {
+    val formattedDate = remember(episode.createdAt, episode.scheduledAt, episode.publishDate, episode.isScheduled, appLocale) {
         try {
             val isSch = try { safeBoolean(episode.isScheduled) } catch (_: Exception) { false }
             val dateObj = when {
@@ -559,7 +561,7 @@ fun EpisodeBottomSheet(
             }
             val millis = parseDate(dateObj)
             if (millis > 0) {
-                SimpleDateFormat("dd MMMM yyyy", Locale.forLanguageTag("ar")).format(Date(millis))
+                SimpleDateFormat("dd MMMM yyyy", appLocale).format(Date(millis))
             } else ""
         } catch (_: Exception) { "" }
     }

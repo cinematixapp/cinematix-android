@@ -151,6 +151,8 @@ class MainActivity : ComponentActivity() {
      */
     override fun attachBaseContext(newBase: android.content.Context) {
         super.attachBaseContext(com.cinematixapp.app.util.AppLanguage.wrap(newBase))
+        // إعادة الإنشاء بعد تبديل اللغة تمرّ من هنا: اللغة تُثبَّت للعملية أيضاً
+        com.cinematixapp.app.util.AppLanguage.applyDefaultLocale(newBase)
     }
 
     // متغير لتتبع ما إذا كان المشغل قيد العرض حالياً

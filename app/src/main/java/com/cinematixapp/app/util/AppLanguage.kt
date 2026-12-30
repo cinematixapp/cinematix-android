@@ -45,6 +45,10 @@ object AppLanguage {
             val manager = context.getSystemService(LocaleManager::class.java)
             manager?.applicationLocales = LocaleList.forLanguageTags(tag)
         }
+
+        // اللغة تُطبَّق على العملية في اللحظة نفسها: set يعمل على الخيط الرئيسي،
+        // فمن يقرأ Locale.getDefault() بعد التبديل (شاشة الإشعارات) يرى الجديدة
+        applyDefaultLocale(context)
     }
 
     /**
