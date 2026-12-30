@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,6 +30,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -903,7 +905,7 @@ fun EmptyListState(onExploreClick: () -> Unit, posters: List<String> = emptyList
  */
 @Composable
 fun MyListEmptyCollageCard(onExploreClick: () -> Unit) {
-    val signInBackdrop = "https://shahid.mbc.net/mediaObject/436ea116-cdae-4007-ace6-3c755df16856?width=1920&type=avif&q=80"
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -924,17 +926,36 @@ fun MyListEmptyCollageCard(onExploreClick: () -> Unit) {
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(topStart = 18.dp, bottomStart = 18.dp))
             ) {
-                AsyncImage(
-                    model = signInBackdrop,
+                // الصورة نفسها التي يستخدمها الموقع خلفاً لصفحة الدخول، محوّلة
+                // إلى ملف داخل التطبيق فلا يعتمد على شهاب نت عند التشغيل
+                Image(
+                    painter = painterResource(R.drawable.mylist_card_backdrop),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
-                // غلاف خفيف حتى يبقى + مقروءاً فوق الصورة
+                // التدرّجان اللذان يضعهما الموقع فوقها، ليبقى النص مقروءاً
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.28f))
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(Color(0xFF050505), Color.Transparent, Color.Transparent)
+                            )
+                        )
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color(0xFF050505),
+                                    Color.Transparent,
+                                    Color.Black.copy(alpha = 0.6f)
+                                )
+                            )
+                        )
                 )
                 Box(
                     modifier = Modifier
