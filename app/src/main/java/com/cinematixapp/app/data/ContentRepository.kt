@@ -1538,7 +1538,7 @@ class ContentRepository private constructor() {
                     Diagnostics.error("sections", "$pageLocation: empty from both sources")
                     emit(DataWithMetadata(emptyList<HomeSection>(), false))
                 }
-                delay(SETTINGS_REFRESH_MS)
+                awaitResumeOrTimeout()
             }
         }.flowOn(Dispatchers.IO)
 
@@ -2242,9 +2242,18 @@ class ContentRepository private constructor() {
             } else if (last == null) {
                 emit(null)
             }
-            delay(SETTINGS_REFRESH_MS)
+            // انتظار إما عودة التطبيق للواجهة أو انتهاء المدة، أيهما أسبق
+            awaitResumeOrTimeout()
         }
     }.flowOn(Dispatchers.IO).distinctUntilChanged()
+
+    /** يعود عند عودة التطبيق للواجهة، أو بعد [SETTINGS_REFRESH_MS] بلا عودة. */
+    private suspend fun awaitResumeOrTimeout() {
+        val tick = AppForeground.resumeTick.value
+        withTimeoutOrNull(SETTINGS_REFRESH_MS) {
+            AppForeground.resumeTick.first { it != tick }
+        }
+    }
 
 
     fun getMaintenanceConfigFlow(): Flow<MaintenanceConfig?> = callbackFlow {

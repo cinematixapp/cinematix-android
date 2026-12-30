@@ -248,6 +248,8 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         splashPlayer?.play()
+        // الإعدادات والأقسام تُقرأ من سوبابيز عند العودة للواجهة لا بعد ثلاث دقائق
+        com.cinematixapp.app.data.AppForeground.noteResume()
     }
 
     override fun onPause() {
