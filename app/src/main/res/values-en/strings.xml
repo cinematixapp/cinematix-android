@@ -872,4 +872,6 @@
     <string name="terms_hero_sub">The rules that govern your use of Cinematix.</string>
     <string name="terms_updated">Last updated: December 2026</string>
     <string name="legal_back">Back</string>
+    <string name="parental_forgot_warning_body">If you forget your PIN, the only way to regain access is to clear app data from system settings.</string>
+    <string name="parental_pin_hint">Enter four digits</string>
 </resources>

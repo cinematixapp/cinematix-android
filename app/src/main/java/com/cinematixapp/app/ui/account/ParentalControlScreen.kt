@@ -7,6 +7,9 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.foundation.background
+import com.cinematixapp.app.ui.theme.CinematixGradientGreen
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -189,11 +192,12 @@ fun ParentalIntro(onBack: () -> Unit, onProceed: () -> Unit) {
         ) {
             Box(
                 modifier = Modifier
-                    .size(100.dp)
-                    .glassMorphism(CircleShape, baseAlpha = 0.2f),
+                    .size(96.dp)
+                    .glassMorphism(RoundedCornerShape(28.dp), baseAlpha = 0.2f)
+                    .border(1.dp, CinematixCyan.copy(alpha = 0.25f), RoundedCornerShape(28.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(CupIcons.ChildCare, contentDescription = null, tint = CinematixCyan, modifier = Modifier.size(50.dp))
+                Icon(CupIcons.ChildCare, contentDescription = null, tint = CinematixCyan, modifier = Modifier.size(46.dp))
             }
             Spacer(modifier = Modifier.height(32.dp))
             Text(
@@ -213,43 +217,59 @@ fun ParentalIntro(onBack: () -> Unit, onProceed: () -> Unit) {
             Spacer(modifier = Modifier.height(40.dp))
 
             // Critical Warning Card
-            Box(
+            // التحذير كان فقرة إنجليزية مكتوبة داخل الكود في تطبيق عربي، ومربوطاً
+            // في الوسط بلا صف. صار صفّاً بنص من الموارد وإطار خفيف بلون التحذير
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .glassMorphism(RoundedCornerShape(20.dp), baseAlpha = 0.1f)
-                    .padding(20.dp)
+                    .glassMorphism(RoundedCornerShape(18.dp), baseAlpha = 0.1f)
+                    .border(1.dp, Color(0xFFFF4B4B).copy(alpha = 0.25f), RoundedCornerShape(18.dp))
+                    .padding(16.dp),
+                verticalAlignment = Alignment.Top
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(CupIcons.Warning, contentDescription = null, tint = Color(0xFFFF4B4B))
-                    Spacer(modifier = Modifier.height(12.dp))
+                Icon(
+                    CupIcons.Warning,
+                    contentDescription = null,
+                    tint = Color(0xFFFF6B6B),
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Column {
                     Text(
                         stringResource(R.string.parental_forgot_warning),
                         color = Color.White,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Bold
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        "Warning: If you forget your PIN, the only way to regain access is to clear app data from system settings.",
-                        color = Color.White.copy(0.6f),
+                        stringResource(R.string.parental_forgot_warning_body),
+                        color = Color.White.copy(alpha = 0.62f),
                         fontSize = 12.sp,
-                        textAlign = TextAlign.Center
+                        lineHeight = 18.sp
                     )
                 }
             }
 
             Spacer(modifier = Modifier.weight(1f))
 
-            Button(
-                onClick = onProceed,
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(56.dp)
-                    .glassMorphism(RoundedCornerShape(28.dp), baseAlpha = 0.3f),
-                colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent)
+                    .height(54.dp)
+                    .clip(RoundedCornerShape(27.dp))
+                    .background(
+                        Brush.horizontalGradient(listOf(CinematixCyan, CinematixGradientGreen))
+                    )
+                    .clickable { onProceed() },
+                contentAlignment = Alignment.Center
             ) {
-                Text(stringResource(R.string.parental_setup_cta), color = Color.White, fontWeight = FontWeight.Bold)
+                Text(
+                    stringResource(R.string.parental_setup_cta),
+                    color = Color(0xFF06121A),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp
+                )
             }
         }
     }
@@ -298,19 +318,42 @@ fun PinEntryScreen(
                 .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(subtitle, color = Color.White.copy(0.7f), textAlign = TextAlign.Center)
-            Spacer(modifier = Modifier.height(32.dp))
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .glassMorphism(RoundedCornerShape(18.dp), baseAlpha = 0.16f),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(CupIcons.Password, contentDescription = null, tint = CinematixCyan, modifier = Modifier.size(26.dp))
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(subtitle, color = Color.White.copy(alpha = 0.7f), textAlign = TextAlign.Center, fontSize = 14.sp)
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                stringResource(R.string.parental_pin_hint),
+                color = Color.White.copy(alpha = 0.4f),
+                fontSize = 12.sp
+            )
+            Spacer(modifier = Modifier.height(28.dp))
 
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     repeat(4) { index ->
                         val isFilled = index < enteredDigits.length
-                        val brush = shimmerBrush() // Using shorthand if available
+                        // نقطة ممتلئة بلون التطبيق وإطار واضح للفارغة: ٢٠dp رمادية
+                        // كانت تُقرأ كأنها معطّلة
                         Box(
                             modifier = Modifier
-                                .size(20.dp)
-                                .glassMorphism(CircleShape, baseAlpha = if (isFilled) 0.6f else 0.15f)
-                                .background(if (isFilled) Color.White else Color.Transparent, CircleShape)
+                                .size(18.dp)
+                                .background(
+                                    if (isFilled) CinematixCyan else Color.Transparent,
+                                    CircleShape
+                                )
+                                .border(
+                                    1.5.dp,
+                                    if (isFilled) CinematixCyan else Color.White.copy(alpha = 0.25f),
+                                    CircleShape
+                                )
                         )
                     }
                 }
