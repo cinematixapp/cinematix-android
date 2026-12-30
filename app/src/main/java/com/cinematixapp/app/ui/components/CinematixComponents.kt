@@ -219,7 +219,8 @@ fun CinematixSideMenu(
                     CinematixDrawerItemData(stringResource(R.string.nav_series), "series", CinematixIcons.NavTv, selectedIcon = CinematixIcons.NavTvFill),
                     // رمضان: هلال بنجوم من الخط نفسه (moon_stars_fill) بدل الشكل المرسوم يدوياً
                     CinematixDrawerItemData(stringResource(R.string.nav_ramadan), "ramadan", CupIcons.MoonStars),
-                    CinematixDrawerItemData(stringResource(R.string.nav_kids), "kids", CupIcons.AutoAwesome, trailingEmojiUrl = "https://fonts.gstatic.com/s/e/notoemoji/latest/1f423/512.webp"),
+                    // الأطفال: وجه طفل من الحزمة نفسها (ChildCare) بدل الشرارات وصورة الكتكوت.
+                    CinematixDrawerItemData(stringResource(R.string.nav_kids), "kids", CupIcons.ChildCare),
                     CinematixDrawerItemData(stringResource(R.string.nav_coming_soon), "coming_soon", CupIcons.CalendarMonth),
                     CinematixDrawerItemData(stringResource(R.string.nav_account), "account", CinematixIcons.NavPerson, selectedIcon = CinematixIcons.NavPersonFill),
                     CinematixDrawerItemData(stringResource(R.string.nav_request_content), "request_content", CupIcons.PlusCircle),
