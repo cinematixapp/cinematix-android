@@ -70,6 +70,10 @@ fun DetailsScreen(
     val reportSentMsg = stringResource(R.string.details_report_sent)
     val reportFailedFmt = stringResource(R.string.details_report_failed)
     val trailerSuffix = stringResource(R.string.details_trailer_suffix)
+    val noStorageMsg = stringResource(R.string.details_no_storage)
+    val downloadStartedMsg = stringResource(R.string.details_download_started)
+    val downloadFailedMsg = stringResource(R.string.details_download_start_failed)
+    val serverUnavailableMsg = stringResource(R.string.details_server_unavailable)
     val homeViewModel: HomeViewModel = viewModel(
         viewModelStoreOwner = context as ComponentActivity
     )
@@ -152,7 +156,7 @@ fun DetailsScreen(
         if (!granted) {
             Toast.makeText(
                 context,
-                stringResource(R.string.details_no_storage),
+                noStorageMsg,
                 Toast.LENGTH_LONG
             ).show()
         }
@@ -174,9 +178,9 @@ fun DetailsScreen(
                 Toast.makeText(
                     context,
                     if (ok) {
-                        stringResource(R.string.details_download_started)
+                        downloadStartedMsg
                     } else {
-                        DownloadsRepository.lastEnqueueError ?: stringResource(R.string.details_download_start_failed)
+                        DownloadsRepository.lastEnqueueError ?: downloadFailedMsg
                     },
                     Toast.LENGTH_SHORT
                 ).show()
@@ -308,7 +312,7 @@ fun DetailsScreen(
         } else {
             scope.launch {
                 snackbarHostState.showSnackbar(
-                    message = stringResource(R.string.details_server_unavailable),
+                    message = serverUnavailableMsg,
                     duration = SnackbarDuration.Short
                 )
             }
