@@ -185,6 +185,9 @@ class ContentRepository private constructor() {
      */
     /** الوثيقة المثبتة للصفحة (Hero) بدون تسريب أنواع Firestore للواجهة. */
     suspend fun fetchPinnedDocumentFromServer(): PinnedDocument? {
+        // Supabase أولاً: نفس الجدول الذي تكتب فيه اللوحة، وقراءة واحدة.
+        // أي فشل أو وثيقة فارغة يعيد المسار القديم كما هو.
+        com.cinematixapp.app.data.remote.SupabaseSettings.pinned()?.let { return it }
         return try {
             firestore.collection("settings").document("pinned")
                 .get(Source.DEFAULT).await()
@@ -197,8 +200,11 @@ class ContentRepository private constructor() {
 
     /** قائمة Top 10 للصفحة بدون تسريب أنواع Firestore للواجهة. */
     suspend fun fetchTop10DocumentFromServer(): Top10Document? {
+        com.cinematixapp.app.data.remote.SupabaseSettings.top10()?.let { return it }
         return try {
-            firestore.collection("settings").document("site")
+            // الوثيقة الصحيحة هي settings/top10: كان يقرأ settings/site، وهي
+            // تحمل أعلام الظهور لا القوائم، فيعود دائماً بقوائم فارغة
+            firestore.collection("settings").document("top10")
                 .get(Source.DEFAULT).await()
                 .toObject(Top10Document::class.java)
         } catch (e: Exception) {
