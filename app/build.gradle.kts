@@ -206,37 +206,3 @@ kotlin {
         freeCompilerArgs.add("-Xskip-metadata-version-check")
     }
 }
-
-// ---------------------------------------------------------------------------
-// حارس قيم الموارد: قيمة من حرف واحد تُترجم إلى زر بحرف واحد، وaapt يقبلها
-// والبناء ينجح. حدث فعلاً: 73 مفتاحاً كُتبت بحرف واحد ومرّت خضراء.
-// ثلاث خانات هي الحد: أقل منها خطأ إلا ما هو كلمة حقيقية في القائمة.
-// ---------------------------------------------------------------------------
-val shortStringAllowlist = setOf("common_no", "pp_done")
-
-val checkStringValues by tasks.registering {
-    description = "يفشل إذا كانت أي قيمة نصية أقصر من ثلاثة أحرف"
-    val resDir = layout.projectDirectory.dir("src/main/res")
-    doLast {
-        val bad = mutableListOf<String>()
-        resDir.asFile.listFiles { f -> f.isDirectory && f.name.startsWith("values") }?.forEach { dir ->
-            val file = File(dir, "strings.xml")
-            if (!file.exists()) return@forEach
-            val doc = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file)
-            val nodes = doc.getElementsByTagName("string")
-            for (i in 0 until nodes.length) {
-                val el = nodes.item(i)
-                val name = el.attributes?.getNamedItem("name")?.nodeValue ?: continue
-                if (name in shortStringAllowlist) continue
-                val value = el.textContent?.trim() ?: ""
-                if (value.length < 3) bad += "${dir.name}/$name = '$value'"
-            }
-        }
-        if (bad.isNotEmpty()) {
-            throw GradleException("قيم موارد أقصر من ثلاثة أحرف:\n" + bad.joinToString("\n"))
-        }
-        println("checkStringValues: ok")
-    }
-}
-
-tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(checkStringValues) }

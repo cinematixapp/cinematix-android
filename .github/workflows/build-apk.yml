@@ -104,6 +104,11 @@ jobs:
       # release build, behind the keystore decode and R8. Four pushes in a row died there on
       # errors a two-minute compile would have caught. This compiles the debug variant only,
       # in front of everything slow, so a type error fails fast.
+      # حارس قيم الموارد: قيمة من حرف واحد تُترجم إلى زر بحرف واحد،
+      # وaapt يقبلها والبناء ينجح. حدث فعلاً ومرّ أخضر. هذا قبل gradle.
+      - name: Check string values are not truncated
+        run: python3 scripts/check-strings.py
+
       - name: Compile check (debug only, fails fast)
         run: |
           set -o pipefail
