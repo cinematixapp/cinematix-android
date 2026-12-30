@@ -2368,13 +2368,17 @@ class ContentRepository private constructor() {
     // الحذف من البوابة لا من العميل: جدول التعليقات في Supabase ليس له منح حذف
     // للمفتاح العام (42501 permission denied)، فالنداء المباشر كان يُرفض في كل
     // مرة ويُعاد كـ Result فاشل بصمت. البوابة تحذف بشرط المعرّف وصاحب التعليق.
-    suspend fun deleteComment(commentId: String): Result<Unit> = try {
-        if (AccountSession.isBlocked()) return Result.failure(IllegalStateException("signed-out"))
-        GatewayClient.deleteComment(commentId)
-        Result.success(Unit)
-    } catch (e: Exception) {
-        android.util.Log.e("ContentRepository", "deleteComment failed: ${e.message}")
-        Result.failure(e)
+    suspend fun deleteComment(commentId: String): Result<Unit> {
+        if (AccountSession.isBlocked()) {
+            return Result.failure(IllegalStateException("signed-out"))
+        }
+        return try {
+            GatewayClient.deleteComment(commentId)
+            Result.success(Unit)
+        } catch (e: Exception) {
+            android.util.Log.e("ContentRepository", "deleteComment failed: ${e.message}")
+            Result.failure(e)
+        }
     }
 
     suspend fun fetchPeopleByNames(names: List<String>): List<Person> {
