@@ -648,12 +648,17 @@ fun CinematixBottomNavigation(
     onNavigate: (String) -> Unit,
     hazeState: HazeState,
     shotLayer: GraphicsLayer? = null,
-    shotActive: MutableState<Boolean>? = null
+    shotActive: MutableState<Boolean>? = null,
+    /**
+     * الوجهات: (نص، مسار، أيقونتان). الافتراضي شريط التطبيق؛ الوضع الآمن يمرّر
+     * وجهاته هو، فيبقى الشريط نفسه بالشكل والمقاس والحركة — تتغيّر الوجهات فقط.
+     */
+    navItems: List<Triple<Int, String, Pair<ImageVector, ImageVector>>>? = null
 ) {
     // ترتيب منطقي: ٠ الرئيسية … ٤ حسابي. الشريط نفسه LTR دائماً كما في
     // nav.dart:211، والعربية تُدار بعكس رقم الفتحة وحده (_slot/_tabOf في
     // nav.dart:57-58)، فلا يوجد أي حساب مرآة في الهندسة
-    val items = listOf(
+    val items = navItems ?: listOf(
         Triple(R.string.nav_home, "home", CinematixIcons.NavHouseFill to CinematixIcons.NavHouse),
         Triple(R.string.nav_movies, "movies", CinematixIcons.NavFilmFill to CinematixIcons.NavFilm),
         Triple(R.string.nav_series, "series", CinematixIcons.NavTvFill to CinematixIcons.NavTv),

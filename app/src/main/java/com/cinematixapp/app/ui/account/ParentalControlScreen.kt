@@ -412,47 +412,26 @@ fun KidsHomeLayout(
     CompositionLocalProvider(LocalLayoutDirection provides appLayoutDirection) {
         Scaffold(
             bottomBar = {
-                NavigationBar(
-                    containerColor = Color.White.copy(0.05f),
-                    modifier = Modifier.glassMorphism(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-                ) {
-                    NavigationBarItem(
-                        selected = currentTab == 0,
-                        onClick = { currentTab = 0 },
-                        icon = { Icon(CupIcons.Home, contentDescription = null) },
-                        label = { Text(stringResource(R.string.parental_nav_home)) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = CinematixCyan,
-                            selectedTextColor = CinematixCyan,
-                            unselectedIconColor = Color.Gray,
-                            unselectedTextColor = Color.Gray
-                        )
+                // شريط التطبيق نفسه، بوجهاته الآمنة: كان هنا NavigationBar من
+                // Material بشكل ومقاس مختلفين عن شريط التطبيق، وطلبه أن يكون
+                // نسخة طبق الأصل في الشكل لا في المحتويات
+                val kidsHaze = remember { dev.chrisbanes.haze.HazeState() }
+                CinematixBottomNavigation(
+                    currentRoute = if (currentTab == 0) "kids_home" else "kids_search",
+                    onNavigate = { route ->
+                        when (route) {
+                            "kids_home" -> currentTab = 0
+                            "kids_search" -> currentTab = 1
+                            "kids_exit" -> onExitRequested()
+                        }
+                    },
+                    hazeState = kidsHaze,
+                    navItems = listOf(
+                        Triple(R.string.parental_nav_home, "kids_home", CinematixIcons.NavHouseFill to CinematixIcons.NavHouse),
+                        Triple(R.string.parental_nav_search, "kids_search", CinematixIcons.NavMagnifier to CinematixIcons.NavMagnifier),
+                        Triple(R.string.parental_nav_exit, "kids_exit", CupIcons.ExitToApp to CupIcons.ExitToApp)
                     )
-
-                    NavigationBarItem(
-                        selected = currentTab == 1,
-                        onClick = { currentTab = 1 },
-                        icon = { Icon(CupIcons.Search, contentDescription = null) },
-                        label = { Text(stringResource(R.string.parental_nav_search)) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = CinematixCyan,
-                            selectedTextColor = CinematixCyan,
-                            unselectedIconColor = Color.Gray,
-                            unselectedTextColor = Color.Gray
-                        )
-                    )
-
-                    NavigationBarItem(
-                        selected = false,
-                        onClick = { onExitRequested() },
-                        icon = { Icon(CupIcons.ExitToApp, contentDescription = null) },
-                        label = { Text(stringResource(R.string.parental_nav_exit)) },
-                        colors = NavigationBarItemDefaults.colors(
-                            unselectedIconColor = Color.Gray,
-                            unselectedTextColor = Color.Gray
-                        )
-                    )
-                }
+                )
             },
             containerColor = Color.Transparent
         ) { padding ->
