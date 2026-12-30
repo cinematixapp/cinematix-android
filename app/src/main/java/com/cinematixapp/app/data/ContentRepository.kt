@@ -2474,12 +2474,30 @@ class ContentRepository private constructor() {
 
     suspend fun sendNotification(notification: NewNotification): Result<Unit> = try { SupabaseClient.client.from("notifications").insert(notification); Result.success(Unit) } catch (e: Exception) { Result.failure(e) }
 
-    suspend fun syncFcmToken(userId: String, token: String): Result<Unit> = try {
-        SupabaseClient.client.from("profiles").upsert(Profile(id = userId, fcmToken = token))
-        Result.success(Unit)
-    } catch (e: Exception) {
-        android.util.Log.e("ContentRepository", "fcm token upsert failed: ${e.message}")
-        Result.failure(e)
+    suspend fun syncFcmToken(userId: String, token: String): Result<Unit> {
+        // البوابة أولاً. التطبيق بلا جلسة سوبابيز، فلا شيء داخل سوبابيز يستطيع أن
+        // يميّز مستخدم التطبيق من غيره؛ البوابة وحدها تملك رمز Firebase فتعرف صاحب
+        // الرمز وتكتب على صفّه. الكتابة المباشرة تعتمد على سياسة صفّ قد لا تكون
+        // موجودة، وكانت تفشل بلا أثر، فلم يصل رمز جهاز واحد إلى أي حساب.
+        val viaGateway = runCatching {
+            GatewayClient.call("save_fcm_token", mapOf("token" to token))
+        }
+        if (viaGateway.isSuccess) {
+            android.util.Log.d("ContentRepository", "fcm token saved through the gateway")
+            return Result.success(Unit)
+        }
+        android.util.Log.w(
+            "ContentRepository",
+            "gateway token save failed: ${viaGateway.exceptionOrNull()?.message}; trying a direct write"
+        )
+        return try {
+            SupabaseClient.client.from("profiles").upsert(Profile(id = userId, fcmToken = token))
+            android.util.Log.d("ContentRepository", "fcm token saved by direct write")
+            Result.success(Unit)
+        } catch (e: Exception) {
+            android.util.Log.e("ContentRepository", "fcm token upsert failed: ${e.message}")
+            Result.failure(e)
+        }
     }
 
     // الحذف من البوابة لا من العميل: جدول التعليقات في Supabase ليس له منح حذف
