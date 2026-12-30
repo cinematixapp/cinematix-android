@@ -100,6 +100,7 @@ fun ProfilePickerScreen(
     var activeId by remember { mutableStateOf(repository.activeProfileId(prefs)) }
     var showCreate by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf("") }
+    var errorMessageRes by remember { mutableStateOf<Int?>(null) }
     // رُفضت قراءة ملفات الموقع؟ يُقال في سطر، لا يُتظاهر بأن الحساب بلا ملفات
     var siteUnreadable by remember { mutableStateOf(false) }
 
@@ -142,7 +143,7 @@ fun ProfilePickerScreen(
     fun removeProfile(profile: ViewingProfile) {
         scope.launch {
             deletingProfile = null
-            errorMessage = ""
+            errorMessage = ""; errorMessageRes = null
             // الملف الوحيد لا يُحذف: الحساب بلا ملف يعود إلى شاشة لا مخرج منها
             if (profiles.size <= 1) {
                 errorMessage = onlyProfileMsg
@@ -155,7 +156,11 @@ fun ProfilePickerScreen(
                     activeId = repository.activeProfileId(prefs)
                     successMessage = deletedMsg
                 },
-                onFailure = { errorMessage = it.message ?: deleteFailedMsg }
+                onFailure = {
+                    val res = (it as? ProfileRepository.ProfileException)?.messageRes
+                    if (res != null) { errorMessage = ""; errorMessageRes = res }
+                    else { errorMessage = it.message ?: deleteFailedMsg; errorMessageRes = null }
+                }
             )
         }
     }
@@ -169,7 +174,11 @@ fun ProfilePickerScreen(
                     pinError = ""
                     onSelected(it)
                 },
-                onFailure = { errorMessage = it.message ?: switchFailedMsg }
+                onFailure = {
+                    val res = (it as? ProfileRepository.ProfileException)?.messageRes
+                    if (res != null) { errorMessage = ""; errorMessageRes = res }
+                    else { errorMessage = it.message ?: switchFailedMsg; errorMessageRes = null }
+                }
             )
         }
     }
@@ -284,9 +293,11 @@ fun ProfilePickerScreen(
                 }
             }
 
-            if (errorMessage.isNotEmpty()) {
+            if (errorMessage.isNotEmpty() || errorMessageRes != null) {
                 Text(
-                    text = errorMessage,
+                    text = errorMessage.ifBlank {
+                        errorMessageRes?.let { stringResource(it) } ?: ""
+                    },
                     color = Color(0xFFFF6B6B),
                     fontSize = 13.sp,
                     textAlign = TextAlign.Center,
@@ -332,7 +343,7 @@ fun ProfilePickerScreen(
                 showCreate = false
                 profiles = repository.cachedProfiles(prefs)
                 activeId = repository.activeProfileId(prefs)
-                errorMessage = ""
+                errorMessage = ""; errorMessageRes = null
             }
         )
     }
@@ -353,7 +364,7 @@ fun ProfilePickerScreen(
                 editingProfile = null
                 profiles = repository.cachedProfiles(prefs)
                 activeId = repository.activeProfileId(prefs)
-                errorMessage = ""
+                errorMessage = ""; errorMessageRes = null
             }
         )
     }

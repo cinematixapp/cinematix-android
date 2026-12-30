@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import com.cinematixapp.app.R
 
 /**
  * ملفات المشاهدة: الحدّ، والتحقق، والملف النشط، والنسخة المحلية التي تجعل
@@ -42,7 +43,15 @@ class ProfileRepository private constructor(private val remote: ProfilesDataSour
     }
 
     /** فشل مقروء بالعربية جاهز للعرض؛ لا رسالة Firebase خام تصل إلى المستخدم. */
-    class ProfileException(message: String) : Exception(message)
+    /**
+     * [messageRes] هو ما يُعرض؛ [message] نص تقني قصير للسجل فقط،
+     * لأن هذه الطبقة لا تعرف لغة التطبيق ولا تقرأ الموارد.
+     */
+    class ProfileException(
+        message: String,
+        val messageRes: Int? = null,
+        val messageArg: String? = null
+    ) : Exception(message)
 
     /**
      * هل فشلت الكتابة لأن الخادم لم يجب، لا لأنه رفض؟
@@ -278,24 +287,24 @@ class ProfileRepository private constructor(private val remote: ProfilesDataSour
         // after sign-up if the identity had not resolved yet, and from the legacy materialiser.
         // Refused here rather than at each caller, so no future caller can reopen it.
         if (uid.isNullOrBlank()) {
-            return@withContext Result.failure(IllegalStateException("لا يمكن إنشاء ملف بدون حساب"))
+            return@withContext Result.failure(ProfileException("no account", R.string.profile_err_no_account))
         }
         val prefs = PreferencesManager.getInstance(context)
         val trimmed = name.trim()
 
         if (trimmed.length < MIN_NAME) {
             return@withContext Result.failure(
-                ProfileException("الاسم يجب أن يكون حرفين على الأقل")
+                ProfileException("name too short", R.string.profile_err_name_short)
             )
         }
         if (trimmed.length > ViewingProfile.MAX_NAME) {
             return@withContext Result.failure(
-                ProfileException("الاسم أطول من ${ViewingProfile.MAX_NAME} حرفاً")
+                ProfileException("name too long", R.string.profile_err_name_long)
             )
         }
         if (!canAddMore(prefs)) {
             return@withContext Result.failure(
-                ProfileException("وصلت للحد الأقصى: $MAX_PROFILES ملفات لكل حساب")
+                ProfileException("profile limit", R.string.profile_err_limit)
             )
         }
 
@@ -365,17 +374,17 @@ class ProfileRepository private constructor(private val remote: ProfilesDataSour
             val trimmed = profile.name.trim()
             if (trimmed.length < MIN_NAME) {
                 return@withContext Result.failure(
-                    ProfileException("الاسم يجب أن يكون حرفين على الأقل")
+                    ProfileException("name too short", R.string.profile_err_name_short)
                 )
             }
             if (trimmed.length > ViewingProfile.MAX_NAME) {
                 return@withContext Result.failure(
-                    ProfileException("الاسم أطول من ${ViewingProfile.MAX_NAME} حرفاً")
+                    ProfileException("name too long", R.string.profile_err_name_long)
                 )
             }
             if (profile.isSiteProfile) {
                 return@withContext Result.failure(
-                    ProfileException("هذا الملف موجود على الموقع. عدّله من هناك ليصل التغيير إلى الجهازين")
+                    ProfileException("exists on site", R.string.profile_err_exists_on_site)
                 )
             }
             val edited = profile.copy(name = trimmed)
@@ -393,19 +402,25 @@ class ProfileRepository private constructor(private val remote: ProfilesDataSour
                     // انقطاع شبكة تبدو كلها «تحقق من الاتصال». كل واحد له رسالة الآن،
                     // ومعه الكود، حتى يُشخَّص العطل من الشاشة نفسها
                     val code = (e as? com.google.firebase.firestore.FirebaseFirestoreException)?.code
-                    val detail = when {
+                    // معرّف النص لا النص: الشاشة هي التي تعرف لغة التطبيق
+                    val knownRes = when {
                         code == com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED ->
-                            "صلاحية الكتابة مرفوضة لهذا الحساب"
+                            R.string.profile_err_write_denied
                         code == com.google.firebase.firestore.FirebaseFirestoreException.Code.UNAVAILABLE ->
-                            "لا يوجد اتصال بالخدمة"
+                            R.string.profile_err_no_service
                         code == com.google.firebase.firestore.FirebaseFirestoreException.Code.NOT_FOUND ->
-                            "الملف غير موجود على الخادم"
+                            R.string.profile_err_not_on_server
                         e.message?.contains("timed out") == true ->
-                            "انتهت مهلة الكتابة قبل أن تُقبل"
-                        else -> "السبب: ${code ?: e.message ?: e::class.java.simpleName}"
+                            R.string.profile_err_write_timeout
+                        else -> null
                     }
+                    val unknownDetail = (code ?: e.message ?: e::class.java.simpleName).toString()
                     return@withContext Result.failure(
-                        ProfileException("تعذّر حفظ التعديل — $detail")
+                        ProfileException(
+                            "save failed: $unknownDetail",
+                            knownRes ?: R.string.profile_err_reason,
+                            if (knownRes == null) unknownDetail else null
+                        )
                     )
                 }
             }
@@ -418,17 +433,17 @@ class ProfileRepository private constructor(private val remote: ProfilesDataSour
     suspend fun delete(context: Context, uid: String?, profileId: String): Result<Unit> =
         withContext(Dispatchers.IO) {
             val prefs = PreferencesManager.getInstance(context)
-            if (profileId.isEmpty()) return@withContext Result.failure(ProfileException("ملف غير معروف"))
+            if (profileId.isEmpty()) return@withContext Result.failure(ProfileException("unknown profile", R.string.profile_err_unknown_profile))
             if (profileId.startsWith(ViewingProfile.SITE_PREFIX)) {
                 return@withContext Result.failure(
-                    ProfileException("هذا الملف موجود على الموقع. احذفه من هناك ليختفي من الجهازين")
+                    ProfileException("delete from site", R.string.profile_err_delete_from_site)
                 )
             }
 
             if (!uid.isNullOrEmpty()) {
                 remote.deleteProfile(uid, profileId).getOrElse {
                     return@withContext Result.failure(
-                        ProfileException("تعذّر حذف الملف. تحقق من الاتصال وحاول مرة أخرى")
+                        ProfileException("delete failed", R.string.profile_err_delete_failed)
                     )
                 }
             }
@@ -452,7 +467,7 @@ class ProfileRepository private constructor(private val remote: ProfilesDataSour
         withContext(Dispatchers.IO) {
             val prefs = PreferencesManager.getInstance(context)
             val target = prefs.getProfiles().firstOrNull { it.id == profileId }
-                ?: return@withContext Result.failure(ProfileException("ملف غير موجود"))
+                ?: return@withContext Result.failure(ProfileException("not found", R.string.profile_err_not_found))
             activate(prefs, target)
             Result.success(target)
         }

@@ -613,4 +613,19 @@
     <string name="discover_turkish_dubbed">تركي مدبلج</string>
     <string name="discover_theatre">مسرح</string>
     <string name="discover_coming_soon">قريباً</string>
+    <string name="profile_err_no_account">لا يمكن إنشاء ملف بدون حساب</string>
+    <string name="profile_err_name_short">الاسم يجب أن يكون حرفين على الأقل</string>
+    <string name="profile_err_name_long">الاسم أطول من %1$d حرفاً</string>
+    <string name="profile_err_limit">وصلت للحد الأقصى: %1$d ملفات لكل حساب</string>
+    <string name="profile_err_exists_on_site">هذا الملف موجود على الموقع. عدّله من هناك ليصل التغيير إلى الجهازين</string>
+    <string name="profile_err_write_denied">صلاحية الكتابة مرفوضة لهذا الحساب</string>
+    <string name="profile_err_no_service">لا يوجد اتصال بالخدمة</string>
+    <string name="profile_err_not_on_server">الملف غير موجود على الخادم</string>
+    <string name="profile_err_write_timeout">انتهت مهلة الكتابة قبل أن تُقبل</string>
+    <string name="profile_err_reason">السبب: %1$s</string>
+    <string name="profile_err_save_failed">تعذّر حفظ التعديل — %1$s</string>
+    <string name="profile_err_unknown_profile">ملف غير معروف</string>
+    <string name="profile_err_delete_from_site">هذا الملف موجود على الموقع. احذفه من هناك ليختفي من الجهازين</string>
+    <string name="profile_err_delete_failed">تعذّر حذف الملف. تحقق من الاتصال وحاول مرة أخرى</string>
+    <string name="profile_err_not_found">ملف غير موجود</string>
 </resources>

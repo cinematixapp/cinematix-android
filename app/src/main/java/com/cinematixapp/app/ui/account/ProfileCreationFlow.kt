@@ -274,6 +274,8 @@ fun ProfileCreationFlow(
     }
     var saving by remember { mutableStateOf(false) }
     var errorMessage by rememberSaveable { mutableStateOf("") }
+    // معرّف نص الخطأ حين يأتي من الطبقة التي لا تعرف اللغة
+    var errorMessageRes by rememberSaveable { mutableStateOf<Int?>(null) }
     // شريط النجاح الأخضر في أسفل الشاشة: يظهر بعد نجاح الكتابة لا قبلها
     var successMessage by remember { mutableStateOf("") }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -294,7 +296,7 @@ fun ProfileCreationFlow(
         }
         scope.launch {
             saving = true
-            errorMessage = ""
+            errorMessage = ""; errorMessageRes = null
             var saved = false
             try {
             val uid = com.cinematixapp.app.data.AccountSession.cachedUid()
@@ -362,7 +364,15 @@ fun ProfileCreationFlow(
             }
 
             if (result.isFailure) {
-                errorMessage = result.exceptionOrNull()?.message ?: msgSaveFailed
+                val failure = result.exceptionOrNull()
+                val failureRes = (failure as? ProfileRepository.ProfileException)?.messageRes
+                if (failureRes != null) {
+                    errorMessage = ""
+                    errorMessageRes = failureRes
+                } else {
+                    errorMessage = failure?.message ?: msgSaveFailed
+                    errorMessageRes = null
+                }
                 return@launch
             }
 
@@ -390,7 +400,14 @@ fun ProfileCreationFlow(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                errorMessage = e.message ?: msgSaveFailed
+                val caughtRes = (e as? ProfileRepository.ProfileException)?.messageRes
+                if (caughtRes != null) {
+                    errorMessage = ""
+                    errorMessageRes = caughtRes
+                } else {
+                    errorMessage = e.message ?: msgSaveFailed
+                    errorMessageRes = null
+                }
             } finally {
                 // الزر يرجع لحالته في كل الحالات: نجاحاً وفشلاً واستثناءً.
                 // بقاؤه معلّقاً بعد نجاح العملية هو ما رآه في اللقطات
@@ -410,7 +427,7 @@ fun ProfileCreationFlow(
     // رسالة الخطأ تخصّ الخطوة التي حدثت فيها. كانت rememberSaveable وتُعرض في
     // تذييل كل خطوة، فتبقى بعد الانتقال وتُقرأ كأنها فشل جديد في خطوة لم تُكتب
     // فيها أي كتابة — وهو ما جعل الخطأ يظهر «في الخطوة التي بعد الاسم»
-    LaunchedEffect(stepIndex) { errorMessage = "" }
+    LaunchedEffect(stepIndex) { errorMessage = ""; errorMessageRes = null }
 
     LaunchedEffect(successMessage) {
         if (successMessage.isNotEmpty()) {
@@ -518,7 +535,7 @@ fun ProfileCreationFlow(
                             IdentityStep(
                                 title = stringResource(R.string.profile_create_title),
                                 name = name,
-                                onNameChange = { name = it; errorMessage = "" },
+                                onNameChange = { name = it; errorMessage = ""; errorMessageRes = null },
                                 nameTooShort = name.isNotBlank() &&
                                     name.trim().length < ProfileRepository.MIN_NAME,
                                 avatarUrl = avatarUrl,
@@ -529,7 +546,7 @@ fun ProfileCreationFlow(
                         } else {
                             ReferenceIdentityStep(
                                 name = name,
-                                onNameChange = { name = it; errorMessage = "" },
+                                onNameChange = { name = it; errorMessage = ""; errorMessageRes = null },
                                 nameTooShort = name.isNotBlank() &&
                                     name.trim().length < ProfileRepository.MIN_NAME,
                                 avatarUrl = avatarUrl,
@@ -605,9 +622,11 @@ fun ProfileCreationFlow(
                         .padding(top = 24.dp, bottom = 14.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    if (errorMessage.isNotEmpty()) {
+                    if (errorMessage.isNotEmpty() || errorMessageRes != null) {
                         Text(
-                            text = errorMessage,
+                            text = errorMessage.ifBlank {
+                                errorMessageRes?.let { stringResource(it) } ?: ""
+                            },
                             color = Color(0xFFFF6B6B),
                             fontSize = 13.sp,
                             textAlign = TextAlign.Center,

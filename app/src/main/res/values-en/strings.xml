@@ -611,4 +611,19 @@
     <string name="discover_turkish_dubbed">Turkish dubbed</string>
     <string name="discover_theatre">Theatre</string>
     <string name="discover_coming_soon">Coming soon</string>
+    <string name="profile_err_no_account">A profile cannot be created without an account</string>
+    <string name="profile_err_name_short">The name must be at least two letters</string>
+    <string name="profile_err_name_long">The name is longer than %1$d characters</string>
+    <string name="profile_err_limit">You have reached the limit: %1$d profiles per account</string>
+    <string name="profile_err_exists_on_site">This profile exists on the site. Edit it there so the change reaches both.</string>
+    <string name="profile_err_write_denied">Write permission was refused for this account</string>
+    <string name="profile_err_no_service">There is no connection to the service</string>
+    <string name="profile_err_not_on_server">The profile is not on the server</string>
+    <string name="profile_err_write_timeout">The write timed out before it was accepted</string>
+    <string name="profile_err_reason">Reason: %1$s</string>
+    <string name="profile_err_save_failed">Could not save the change — %1$s</string>
+    <string name="profile_err_unknown_profile">Unknown profile</string>
+    <string name="profile_err_delete_from_site">This profile exists on the site. Delete it there so it disappears from both.</string>
+    <string name="profile_err_delete_failed">Could not delete the profile. Check your connection and try again.</string>
+    <string name="profile_err_not_found">Profile not found</string>
 </resources>
