@@ -27,11 +27,13 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -325,6 +327,15 @@ fun HeroSection(
     onClick: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    // The parallax offset is in physical pixels: graphicsLayer does not mirror it, but the
+    // pager does lay its neighbours out in layout order. In RTL the next page sits to the
+    // left and a negative translationX pushes it further out. In LTR the next page sits at
+    // [w, 2w] and the same negative value drags it to [0.55w, w], inside the viewport, so
+    // the current item is joined by both neighbours at 45% of the width: a neighbour logo
+    // over the title, a season line crossing a category-year line, the synopsis on itself.
+    // The sign follows the direction, so LTR gets the same parallax with the neighbours out.
+    val layoutDirection = LocalLayoutDirection.current
+    val parallaxSign = if (layoutDirection == LayoutDirection.Rtl) 1f else -1f
 
     // Dynamic Alignment based on Focal Point
     val focalAlignment = if (content.enableMobileCrop) {
@@ -389,7 +400,7 @@ fun HeroSection(
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter)
                 .graphicsLayer {
-                    translationX = offset * size.width * 0.45f
+                    translationX = offset * size.width * 0.45f * parallaxSign
                 }
                 // تعديل الهامش السفلي لإنزال العناصر فوق الأزرار قليلاً (من 120.dp إلى 112.dp) لإتاحة مساحة أكبر للصورة
                 .padding(bottom = 100.dp, start = 20.dp, end = 20.dp),
