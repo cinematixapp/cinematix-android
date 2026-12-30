@@ -24,11 +24,13 @@ import com.cinematixapp.app.ui.theme.CinematixCyan
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.cinematixapp.app.ui.components.CupIcons
+import androidx.compose.ui.res.stringResource
+import com.cinematixapp.app.R
 
 @Composable
 fun MaintenanceScreen(
-    title: String = "تحديثات لتقديم الأفضل",
-    message: String = "عذراً للمقاطعة. نقوم حالياً بإجراء بعض التحسينات التقنية على خوادم سينماتيكس لضمان تجربة مشاهدة استثنائية وأكثر استقراراً. سنعود إليكم خلال وقت قصير جداً، نشكركم على تفهمكم.",
+    title: String = stringResource(R.string.maintenance_default_title),
+    message: String = stringResource(R.string.maintenance_default_message),
     onRefresh: () -> Unit,
     onBack: () -> Unit,
 ) {

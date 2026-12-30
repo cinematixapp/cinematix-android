@@ -2218,8 +2218,9 @@ class ContentRepository private constructor() {
                         // محاولة جلب النصوص المخصصة إذا وجدت، وإلا استخدام القيم الافتراضية
                         val maintenanceConfig = MaintenanceConfig(
                             isMaintenance = isMaintenance,
-                            maintenanceTitle = "التطبيق في وضع الصيانة",
-                            maintenanceMessage = "نقوم حالياً ببعض أعمال الصيانة والتحسينات الدورية، سنعود قريباً!"
+                            // النص المعروض يأتي من موارد الشاشة؛ هذا الحقل لا يُرسم
+                            maintenanceTitle = "",
+                            maintenanceMessage = ""
                         )
                         trySend(maintenanceConfig)
                     } catch (e: Exception) {

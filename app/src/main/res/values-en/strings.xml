@@ -653,4 +653,6 @@
     <string name="sec_animation_series">Animation series</string>
     <string name="sec_ramadan_series">Ramadan series</string>
     <string name="sec_ramadan_programs">Ramadan shows</string>
+    <string name="maintenance_default_title">Updates to serve you better</string>
+    <string name="maintenance_default_message">Sorry for the interruption. We are making a few technical improvements and will be back shortly.</string>
 </resources>

@@ -655,4 +655,6 @@
     <string name="sec_animation_series">مسلسلات أنيميشن</string>
     <string name="sec_ramadan_series">مسلسلات رمضان</string>
     <string name="sec_ramadan_programs">برامج رمضان</string>
+    <string name="maintenance_default_title">تحديثات لتقديم الأفضل</string>
+    <string name="maintenance_default_message">عذراً للمقاطعة. نقوم حالياً بإجراء بعض التحسينات التقنية، وسنعود بعد قليل.</string>
 </resources>
