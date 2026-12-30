@@ -8,7 +8,7 @@ import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-ALLOW = {"common_no", "pp_done"}
+ALLOW = {"common_no", "pp_done", "comments_reply"}
 RES = Path(__file__).resolve().parent.parent / "app/src/main/res"
 
 bad = []

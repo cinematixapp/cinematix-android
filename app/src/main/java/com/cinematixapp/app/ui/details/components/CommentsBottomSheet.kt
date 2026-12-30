@@ -197,14 +197,14 @@ fun CommentsBottomSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "لم يُحدَّث هذا الآن",
+                            text = stringResource(R.string.comments_stale),
                             color = Color(0xFFFFB4B4),
                             fontSize = 12.sp,
                             fontFamily = CairoFontFamily
                         )
                         TextButton(onClick = onRetry) {
                             Text(
-                                text = "إعادة المحاولة",
+                                text = stringResource(R.string.common_retry),
                                 color = CinematixCyan,
                                 fontSize = 12.sp,
                                 fontFamily = CairoFontFamily
@@ -297,7 +297,7 @@ fun CommentsBottomSheet(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
-                                    text = "الرد على ",
+                                    text = stringResource(R.string.comments_replying_to),
                                     color = CinematixCyan,
                                     fontSize = 12.sp,
                                     fontFamily = CairoFontFamily
@@ -744,7 +744,7 @@ fun CommentItem(
                 horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 Text(
-                    text = "رد",
+                    text = stringResource(R.string.comments_reply),
                     color = Color(0xFF9CA3AF),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
@@ -756,7 +756,7 @@ fun CommentItem(
 
                 if (!isReply && repliesCount > 0) {
                     Text(
-                        text = if (showReplies) "↲ إخفاء الردود" else "↲ عرض الردود ($repliesCount)",
+                        text = if (showReplies) stringResource(R.string.comments_hide_replies) else stringResource(R.string.comments_show_replies, repliesCount),
                         color = CinematixCyan,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
@@ -798,17 +798,17 @@ fun formatMentionText(text: String) = buildAnnotatedString {
  * أسباب البلاغ: معرّف ثابت تقبله البوابة، واسم عربي يُعرض في التطبيق.
  * نفس المعرّفات في api/_admin-handler.js، وهي المرجع: معرّف خارج القائمة يُرفض هناك.
  */
-val CommentReportReasons: List<Pair<String, String>> = listOf(
-    "violence_hate" to "خطاب عنف أو كراهية",
-    "harassment" to "تحرش أو تنمر",
-    "sexual" to "غير لائق أو جنسي",
-    "misleading" to "معلومات مضللة",
-    "political_religious" to "آراء سياسية أو دينية",
-    "cultural" to "حساسية ثقافية",
-    "racial" to "حساسية عرقية",
-    "other_app_promo" to "ترويج لتطبيق أو موقع آخر",
-    "external_links" to "روابط خارجية",
-    "spam" to "رسائل غير مرغوب فيها",
+val CommentReportReasons: List<Pair<String, Int>> = listOf(
+    "violence_hate" to R.string.comments_reason_violence_hate,
+    "harassment" to R.string.comments_reason_harassment,
+    "sexual" to R.string.comments_reason_sexual,
+    "misleading" to R.string.comments_reason_misleading,
+    "political_religious" to R.string.comments_reason_political_religious,
+    "cultural" to R.string.comments_reason_cultural,
+    "racial" to R.string.comments_reason_racial,
+    "other_app_promo" to R.string.comments_reason_other_app_promo,
+    "external_links" to R.string.comments_reason_external_links,
+    "spam" to R.string.comments_reason_spam,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -826,6 +826,8 @@ fun ReportBottomSheet(
     val scope = rememberCoroutineScope()
     var sending by remember { mutableStateOf(false) }
     var sendError by remember { mutableStateOf<String?>(null) }
+    // داخل كوروتين: النص يُقرأ هنا
+    val reportFailedMsg = stringResource(R.string.comments_report_failed)
 
     LaunchedEffect(step) {
         if (step == ReportStep.SUCCESS) {
@@ -868,7 +870,7 @@ fun ReportBottomSheet(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "حذف التعليق",
+                                text = stringResource(R.string.comments_delete),
                                 color = Color(0xFFFF4B4B),
                                 fontSize = 16.sp,
                                 fontFamily = CairoFontFamily
@@ -891,7 +893,7 @@ fun ReportBottomSheet(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "الإبلاغ عن تعليق",
+                                text = stringResource(R.string.comments_report),
                                 color = Color.White,
                                 fontSize = 16.sp,
                                 fontFamily = CairoFontFamily
@@ -912,7 +914,7 @@ fun ReportBottomSheet(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            text = "هل أنت متأكد من حذف التعليق؟",
+                            text = stringResource(R.string.comments_delete_confirm),
                             color = Color.White,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
@@ -929,14 +931,14 @@ fun ReportBottomSheet(
                                 modifier = Modifier.weight(1f),
                                 colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.1f))
                             ) {
-                                Text("إلغاء", color = Color.White, fontFamily = CairoFontFamily)
+                                Text(stringResource(R.string.common_cancel), color = Color.White, fontFamily = CairoFontFamily)
                             }
                             Button(
                                 onClick = onDeleteConfirm,
                                 modifier = Modifier.weight(1f),
                                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF4B4B))
                             ) {
-                                Text("حذف", color = Color.White, fontFamily = CairoFontFamily)
+                                Text(stringResource(R.string.common_delete), color = Color.White, fontFamily = CairoFontFamily)
                             }
                         }
                     }
@@ -944,7 +946,7 @@ fun ReportBottomSheet(
 
                 ReportStep.REASONS -> {
                     Text(
-                        text = "سبب الإبلاغ",
+                        text = stringResource(R.string.comments_report_reason_title),
                         color = Color.White,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
@@ -959,7 +961,7 @@ fun ReportBottomSheet(
                     // ثابتة، فلو أرسل التطبيق جملة لصارت لوحة البلاغات مكاناً
                     // يكتب فيه أي شخص ما يقرأه المشرف.
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        CommentReportReasons.forEach { (reasonId, label) ->
+                        CommentReportReasons.forEach { (reasonId, labelRes) ->
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -973,12 +975,12 @@ fun ReportBottomSheet(
                                             // الشكر على 200 فقط. أي شيء آخر يبقى هنا
                                             // برسالة، فلا يشكر التطبيق على بلاغ لم يُكتب.
                                             if (ok) onStepChange(ReportStep.SUCCESS)
-                                            else sendError = "تعذّر إرسال البلاغ. تحقق من الاتصال وحاول مرة أخرى."
+                                            else sendError = reportFailedMsg
                                         }
                                     }
                             ) {
                                 Text(
-                                    text = label,
+                                    text = stringResource(labelRes),
                                     color = if (sending) Color.White.copy(alpha = 0.5f) else Color.White.copy(alpha = 0.9f),
                                     fontSize = 13.sp,
                                     fontFamily = CairoFontFamily,
@@ -1006,7 +1008,7 @@ fun ReportBottomSheet(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "جارٍ الإرسال…",
+                                    text = stringResource(R.string.comments_sending),
                                     color = Color.White.copy(alpha = 0.7f),
                                     fontSize = 12.sp,
                                     fontFamily = CairoFontFamily
@@ -1055,7 +1057,7 @@ fun ReportBottomSheet(
                         Spacer(modifier = Modifier.height(16.dp))
 
                         Text(
-                            text = "شكراً لإبلاغنا.",
+                            text = stringResource(R.string.comments_thanks),
                             color = Color.White,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
@@ -1065,7 +1067,7 @@ fun ReportBottomSheet(
                         Spacer(modifier = Modifier.height(8.dp))
 
                         Text(
-                            text = "ملاحظاتك تساعدنا على ضمان مجتمع آمن. سنقوم\nباتخاذ الإجراءات المناسبة.",
+                            text = stringResource(R.string.comments_thanks_body),
                             color = Color(0xFF9CA3AF),
                             fontSize = 13.sp,
                             lineHeight = 20.sp,
@@ -1152,7 +1154,7 @@ fun EmptyCommentsState() {
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = "كن أول من يشارك رأيه حول هذا العمل.",
+            text = stringResource(R.string.comments_first),
             color = Color.Gray,
             fontSize = 14.sp,
             textAlign = TextAlign.Center,
@@ -1183,7 +1185,7 @@ fun CommentsErrorState(message: String, onRetry: () -> Unit) {
         )
         Spacer(modifier = Modifier.height(16.dp))
         Text(
-            text = "تعذّر تحميل التعليقات",
+            text = stringResource(R.string.comments_load_failed),
             color = Color.White,
             fontSize = 18.sp,
             fontWeight = FontWeight.Bold,
@@ -1204,7 +1206,7 @@ fun CommentsErrorState(message: String, onRetry: () -> Unit) {
             colors = ButtonDefaults.textButtonColors(contentColor = CinematixCyan)
         ) {
             Text(
-                text = "إعادة المحاولة",
+                text = stringResource(R.string.common_retry),
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = CairoFontFamily
