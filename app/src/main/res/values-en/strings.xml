@@ -801,4 +801,7 @@
     <string name="quality_direct">Direct stream</string>
     <string name="quality_low">Low quality</string>
     <string name="quality_lower">Lower quality</string>
+    <string name="server_choose">Choose a server for %1$s</string>
+    <string name="server_number">Server %1$s</string>
+    <string name="maintenance_refresh">Refresh status</string>
 </resources>

@@ -28,6 +28,9 @@ import com.cinematixapp.app.data.Season
 import com.cinematixapp.app.ui.theme.CinematixCyan
 import com.cinematixapp.app.ui.components.CupIcons
 import com.cinematixapp.app.util.appLayoutDirection
+import androidx.compose.ui.res.stringResource
+import com.cinematixapp.app.R
+import com.cinematixapp.app.util.num
 
 /**
  * نافذة سفلية لاختيار سيرفر المشاهدة أو التحميل.
@@ -53,7 +56,7 @@ fun ServerSelectionBottomSheet(
                 .padding(bottom = 32.dp, start = 20.dp, end = 20.dp)
         ) {
             Text(
-                text = "اختر السيرفر لـ $title",
+                text = stringResource(R.string.server_choose, title),
                 color = Color.White,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
@@ -64,7 +67,7 @@ fun ServerSelectionBottomSheet(
             Spacer(modifier = Modifier.height(24.dp))
 
             servers.forEachIndexed { index, server ->
-                val serverName = server.name.ifEmpty { "سيرفر ${index + 1}" }
+                val serverName = server.name.ifEmpty { stringResource(R.string.server_number, num(index + 1)) }
                 Button(
                     onClick = { onServerSelect(server) },
                     modifier = Modifier

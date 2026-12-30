@@ -806,4 +806,7 @@
     <string name="quality_direct">مشاهدة مباشرة</string>
     <string name="quality_low">جودة منخفضة</string>
     <string name="quality_lower">جودة أقل</string>
+    <string name="server_choose">اختر السيرفر لـ %1$s</string>
+    <string name="server_number">سيرفر %1$s</string>
+    <string name="maintenance_refresh">تحديث الحالة</string>
 </resources>

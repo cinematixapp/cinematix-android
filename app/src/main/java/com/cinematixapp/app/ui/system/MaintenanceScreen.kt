@@ -237,7 +237,7 @@ fun MaintenanceScreen(
                                         )
                                         Spacer(Modifier.width(10.dp))
                                         Text(
-                                            "تحديث الحالة",
+                                            stringResource(R.string.maintenance_refresh),
                                             fontSize = 18.sp,
                                             fontWeight = FontWeight.Bold
                                         )
