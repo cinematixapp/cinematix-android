@@ -1661,7 +1661,7 @@ private fun StaleCatalogBanner(onRetry: () -> Unit, onDismiss: () -> Unit) {
             modifier = Modifier.weight(1f)
         )
         Text(
-            text = "إعادة المحاولة",
+            text = stringResource(R.string.common_retry),
             color = CinematixCyan,
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
