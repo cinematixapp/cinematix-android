@@ -44,6 +44,7 @@ import android.net.Uri
 import android.os.Environment
 import java.io.File
 import com.cinematixapp.app.data.WatchlistSync
+import com.cinematixapp.app.R
 
 data class PlaybackSessionData(
     val content: Content,
@@ -174,7 +175,8 @@ class HomeViewModel : ViewModel() {
     var isDownloadComplete by mutableStateOf(false)
     var downloadProgress by mutableStateOf(0f)
     var downloadSizeInfo by mutableStateOf("")
-    var updateError by mutableStateOf<String?>(null)
+    // معرّف نص لا نص: الطبقة لا تعرف لغة التطبيق
+    var updateErrorRes by mutableStateOf<Int?>(null)
 
     fun checkForAppUpdate(currentAppVersion: String) {
         val remoteConfig = Firebase.remoteConfig
@@ -198,13 +200,13 @@ class HomeViewModel : ViewModel() {
     }
 
     fun startApkDownload(context: Context, url: String) {
-        updateError = null
+        updateErrorRes = null
         if (url.isEmpty()) {
-            updateError = "رابط التحديث غير صالح"
+            updateErrorRes = R.string.update_invalid_url
             return
         }
         if (!url.startsWith("https://", ignoreCase = true)) {
-            updateError = "رابط التحديث يجب أن يكون https"
+            updateErrorRes = R.string.update_url_not_https
             return
         }
         if (isDownloadComplete) { installApkManually(context); return }
@@ -258,7 +260,7 @@ class HomeViewModel : ViewModel() {
         // وإلا صار أي ملف يُكتب في مجلد التنزيلات باب تثبيت
         if (!hasSameSignatureAsInstalled(context, file)) {
             android.util.Log.e("HomeViewModel", "Update APK signature mismatch, refusing install")
-            updateError = "الملف الذي تم تنزيله ليس تحديثاً موقّعاً من المطوّر نفسه"
+            updateErrorRes = R.string.update_not_signed
             isDownloadComplete = false
             file.delete()
             return
@@ -491,7 +493,10 @@ class HomeViewModel : ViewModel() {
                 if (e is CancellationException) throw e
                 android.util.Log.e("HomeViewModel", "Hero stream error: ${e.message}")
                 if (_heroState.value is UiState.Loading) {
-                    _heroState.value = UiState.Error(e.message ?: "تعذّر تحميل المحتوى")
+                    _heroState.value = UiState.Error(
+                        e.message ?: "",
+                        messageRes = if (e.message.isNullOrBlank()) R.string.home_load_failed_title else null
+                    )
                 }
             }
         }

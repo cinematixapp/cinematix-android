@@ -699,7 +699,11 @@ sealed class UiState {
      * بقاء [Loading] بعد انتهاء الطلب هو العطل الذي أُضيفت هذه الحالة لتمنعه.
      */
     object Empty : UiState()
-    data class Error(val message: String) : UiState()
+    /**
+     * [messageRes] هو النص البديل حين لا يحمل الخطأ رسالة: يُحلّ في الشاشة،
+     * لأن طبقة البيانات لا تقرأ الموارد ولا تعرف لغة التطبيق.
+     */
+    data class Error(val message: String, val messageRes: Int? = null) : UiState()
 }
 
 sealed class DetailsUiState {

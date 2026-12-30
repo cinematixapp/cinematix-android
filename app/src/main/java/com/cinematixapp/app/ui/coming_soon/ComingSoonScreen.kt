@@ -126,7 +126,11 @@ fun ComingSoonScreen(
                 item {
                     if (heroState is UiState.Error) {
                         val state = heroState as UiState.Error
-                        ErrorState(message = state.message) {
+                        ErrorState(
+                            message = state.message.ifBlank {
+                                state.messageRes?.let { stringResource(it) } ?: ""
+                            }
+                        ) {
                             viewModel.refreshContent()
                         }
                     }

@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.rememberGraphicsLayer
@@ -1400,7 +1401,7 @@ fun CinematixApp(
                     isComplete = homeViewModel.isDownloadComplete,
                     progress = homeViewModel.downloadProgress,
                     sizeInfo = homeViewModel.downloadSizeInfo,
-                    errorMessage = homeViewModel.updateError
+                    errorMessage = homeViewModel.updateErrorRes?.let { stringResource(it) }
                 )
             }
 

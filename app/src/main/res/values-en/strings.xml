@@ -513,4 +513,7 @@
     <string name="search_discover_more">Discover more</string>
     <string name="search_tab_all">All</string>
     <string name="search_tab_kids">Kids</string>
+    <string name="update_invalid_url">That update link is not valid</string>
+    <string name="update_url_not_https">The update link must be https</string>
+    <string name="update_not_signed">The downloaded file is not an update signed by the developer</string>
 </resources>

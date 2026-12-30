@@ -544,7 +544,11 @@ fun KidsDashboardContent(
                 item {
                     if (uiState is UiState.Error) {
                         val state = uiState as UiState.Error
-                        ErrorState(message = state.message) {
+                        ErrorState(
+                            message = state.message.ifBlank {
+                                state.messageRes?.let { stringResource(it) } ?: ""
+                            }
+                        ) {
                             viewModel.observeKids()
                         }
                     }

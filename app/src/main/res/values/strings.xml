@@ -515,4 +515,7 @@
     <string name="search_discover_more">اكتشف المزيد</string>
     <string name="search_tab_all">الكل</string>
     <string name="search_tab_kids">أطفال</string>
+    <string name="update_invalid_url">رابط التحديث غير صالح</string>
+    <string name="update_url_not_https">رابط التحديث يجب أن يكون https</string>
+    <string name="update_not_signed">الملف الذي تم تنزيله ليس تحديثاً موقّعاً من المطوّر نفسه</string>
 </resources>
