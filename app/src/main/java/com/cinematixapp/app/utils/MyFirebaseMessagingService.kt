@@ -27,6 +27,9 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 class MyFirebaseMessagingService : FirebaseMessagingService() {
+    // نصوص القناة والعلامة بلغة التطبيق المختارة، لا بلغة الجهاز
+    private val localizedCtx: Context get() = com.cinematixapp.app.util.AppLanguage.wrap(this)
+
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -46,17 +49,17 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
             val openComments = remoteMessage.data["openComments"] == "true" || !parentCommentId.isNullOrEmpty()
             
             // Save notification to database
-            saveNotificationToDb(it.title ?: getString(R.string.support_brand), it.body ?: "", imageUrl, contentId)
+            saveNotificationToDb(it.title ?: localizedCtx.getString(R.string.support_brand), it.body ?: "", imageUrl, contentId)
             
             // نداء مباشر: onMessageReceived يعمل على خيط خلفي أصلاً، والنظام قد يقتل
             // العملية فور رجوع الدالة، فلا نترك الإشعار لـ coroutine قد لا تُنفَّذ
-            sendNotification(it.title ?: getString(R.string.support_brand), it.body ?: "", imageUrl, contentId, openComments, parentCommentId)
+            sendNotification(it.title ?: localizedCtx.getString(R.string.support_brand), it.body ?: "", imageUrl, contentId, openComments, parentCommentId)
         }
 
         // Check if message contains a data payload (for custom handling).
         if (remoteMessage.data.isNotEmpty()) {
             Log.d(TAG, "Message data payload: ${remoteMessage.data}")
-            val title = remoteMessage.data["title"] ?: getString(R.string.support_brand)
+            val title = remoteMessage.data["title"] ?: localizedCtx.getString(R.string.support_brand)
             val message = remoteMessage.data["message"] ?: ""
             // Try different common keys for images in data payload
             val imageUrl = remoteMessage.data["image"] 
@@ -179,10 +182,10 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 channelId,
-                getString(R.string.notif_channel_general),
+                localizedCtx.getString(R.string.notif_channel_general),
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = getString(R.string.notif_channel_general_desc)
+                description = localizedCtx.getString(R.string.notif_channel_general_desc)
                 enableLights(true)
                 enableVibration(true)
             }

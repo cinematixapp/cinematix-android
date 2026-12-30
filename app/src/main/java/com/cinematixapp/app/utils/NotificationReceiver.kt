@@ -54,10 +54,10 @@ class NotificationReceiver : BroadcastReceiver() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 channelId,
-                context.getString(R.string.notif_channel_reminders),
+                localized.getString(R.string.notif_channel_reminders),
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = context.getString(R.string.notif_channel_reminders_desc)
+                description = localized.getString(R.string.notif_channel_reminders_desc)
             }
             notificationManager.createNotificationChannel(channel)
         }
