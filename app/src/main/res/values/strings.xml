@@ -814,8 +814,6 @@
     <string name="subtitle_ar_auto">العربية (تلقائي)</string>
     <string name="subtitle_en_auto">English (auto)</string>
     <string name="subtitle_en">English</string>
-    <string name="gender_male">ذكر</string>
-    <string name="gender_female">أنثى</string>
     <string name="month_january">يناير</string>
     <string name="month_february">فبراير</string>
     <string name="month_march">مارس</string>

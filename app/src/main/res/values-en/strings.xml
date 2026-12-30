@@ -809,8 +809,6 @@
     <string name="subtitle_ar_auto">Arabic (auto)</string>
     <string name="subtitle_en_auto">English (auto)</string>
     <string name="subtitle_en">English</string>
-    <string name="gender_male">Male</string>
-    <string name="gender_female">Female</string>
     <string name="month_january">January</string>
     <string name="month_february">February</string>
     <string name="month_march">March</string>
