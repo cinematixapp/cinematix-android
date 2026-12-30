@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -35,6 +36,7 @@ import com.cinematixapp.app.ui.details.components.MoreInfoBottomSheet
 import com.cinematixapp.app.*
 import com.cinematixapp.app.ui.home.components.ContinueWatchingCarousel
 import com.cinematixapp.app.utils.FormatUtils
+import com.cinematixapp.app.R
 
 @Composable
 fun HomeScreen(
@@ -47,6 +49,10 @@ fun HomeScreen(
     onMenuClick: () -> Unit = {}
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    // داخل لامبدات: النصوص تُقرأ هنا
+    val exitHint = stringResource(R.string.home_exit_hint)
+    val cannotOpenLink = stringResource(R.string.account_cannot_open_link)
+
     var backPressedTime by remember { mutableLongStateOf(0L) }
 
     BackHandler(enabled = true) {
@@ -55,7 +61,7 @@ fun HomeScreen(
             (context as? Activity)?.finish()
         } else {
             backPressedTime = currentTime
-            Toast.makeText(context, "اضغط مرة أخرى للخروج من التطبيق", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, exitHint, Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -160,12 +166,12 @@ fun HomeScreen(
                         // كتالوج وصل فارغاً، كلاهما يقول ذلك ويعطي مخرجاً
                         CatalogLoadFailedState(
                             onRetry = { viewModel.retryCatalog() },
-                            title = if (catalogEmpty) "لا يوجد محتوى منشور بعد"
-                            else "تعذّر تحميل المحتوى",
+                            title = if (catalogEmpty) stringResource(R.string.home_empty_title)
+                            else stringResource(R.string.home_load_failed_title),
                             subtitle = if (catalogEmpty) {
-                                "يُضاف المحتوى من لوحة الإدارة، ثم أعد المحاولة"
+                                stringResource(R.string.home_empty_body)
                             } else {
-                                "تحقّق من اتصالك بالإنترنت ثم أعد المحاولة"
+                                stringResource(R.string.home_load_failed_body)
                             }
                         )
                     } else {
@@ -273,7 +279,7 @@ fun HomeScreen(
                         context.startActivity(intent)
                     } catch (e: Exception) {
                         // Fallback if no browser or youtube app
-                        android.widget.Toast.makeText(context, "لا يمكن فتح الرابط حالياً", android.widget.Toast.LENGTH_SHORT).show()
+                        android.widget.Toast.makeText(context, cannotOpenLink, android.widget.Toast.LENGTH_SHORT).show()
                     }
                 }
             },

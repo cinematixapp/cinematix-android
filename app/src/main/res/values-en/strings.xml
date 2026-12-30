@@ -375,4 +375,18 @@
     <string name="pp_create_profile">Create profile</string>
     <string name="pp_edit_cd">Edit profile</string>
     <string name="parental_forgot_pin">Forgot your PIN?</string>
+    <string name="special_title">Special features</string>
+    <string name="special_subscribe">Subscribe now</string>
+    <string name="special_no_ads_title">Watch without ads</string>
+    <string name="special_no_ads_body">Enjoy your favourite content with no ad breaks.</string>
+    <string name="special_4k_title">Cinematic 4K</string>
+    <string name="special_4k_body">The highest resolution for a real cinema experience at home.</string>
+    <string name="special_downloads_title">Unlimited downloads</string>
+    <string name="special_downloads_body">Watch anywhere, any time, with no internet connection.</string>
+    <string name="home_exit_hint">Press back again to leave the app</string>
+    <string name="home_empty_title">Nothing published yet</string>
+    <string name="home_load_failed_title">Could not load the content</string>
+    <string name="home_empty_body">Content is added from the admin panel, then try again</string>
+    <string name="home_load_failed_body">Check your internet connection and try again</string>
+    <string name="continue_watching">Continue watching</string>
 </resources>

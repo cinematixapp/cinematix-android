@@ -377,4 +377,18 @@
     <string name="pp_create_profile">إنشاء ملف</string>
     <string name="pp_edit_cd">تعديل الملف</string>
     <string name="parental_forgot_pin">نسيت رمز المرور؟</string>
+    <string name="special_title">مزايا خاصّة</string>
+    <string name="special_subscribe">اشترك الآن</string>
+    <string name="special_no_ads_title">مشاهدة بدون إعلانات</string>
+    <string name="special_no_ads_body">استمتع بمحتواك المفضل دون أي انقطاع إعلاني.</string>
+    <string name="special_4k_title">جودة 4K سينمائية</string>
+    <string name="special_4k_body">أفضل دقة وضوح لتجربة سينمائية حقيقية في منزلك.</string>
+    <string name="special_downloads_title">تحميل بلا حدود</string>
+    <string name="special_downloads_body">شاهد في أي مكان وفي أي وقت بدون الحاجة لاتصال إنترنت.</string>
+    <string name="home_exit_hint">اضغط مرة أخرى للخروج من التطبيق</string>
+    <string name="home_empty_title">لا يوجد محتوى منشور بعد</string>
+    <string name="home_load_failed_title">تعذّر تحميل المحتوى</string>
+    <string name="home_empty_body">يُضاف المحتوى من لوحة الإدارة، ثم أعد المحاولة</string>
+    <string name="home_load_failed_body">تحقّق من اتصالك بالإنترنت ثم أعد المحاولة</string>
+    <string name="continue_watching">متابعة المشاهدة</string>
 </resources>

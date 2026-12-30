@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -28,6 +29,7 @@ import com.cinematixapp.app.data.PlaybackProgress
 import com.cinematixapp.app.ui.theme.CinematixCyan
 import java.util.Locale
 import com.cinematixapp.app.ui.components.CupIcons
+import com.cinematixapp.app.R
 
 @Composable
 fun ContinueWatchingCarousel(
@@ -75,7 +77,7 @@ fun ContinueWatchingCarousel(
             }
 
             Text(
-                text = "متابعة المشاهدة",
+                text = stringResource(R.string.continue_watching),
                 color = Color.White,
                 fontSize = if (isProfileMode) 17.sp else 18.sp,
                 fontWeight = FontWeight.Bold
@@ -233,6 +235,7 @@ fun ContinueWatchingCard(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             // العنصر الأول في RTL يأتي يميناً: نص الحلقة أو عنوان الفيلم
+            val seasonSeparator = stringResource(R.string.player_list_separator)
             val displayText = remember(progress.episodeInfo, progress.title) {
                 if (!progress.episodeInfo.isNullOrEmpty()) {
                     val info = progress.episodeInfo ?: ""
@@ -240,7 +243,7 @@ fun ContinueWatchingCard(
                         val parts = info.split(":")
                         val season = parts.getOrNull(0)?.trim() ?: ""
                         val episode = parts.getOrNull(1)?.trim() ?: ""
-                        "$episode، $season"
+                        "$episode$seasonSeparator$season"
                     } else {
                         info
                     }

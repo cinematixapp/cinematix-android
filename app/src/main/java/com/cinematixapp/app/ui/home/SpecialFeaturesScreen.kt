@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -25,6 +26,7 @@ import com.cinematixapp.app.utils.PremiumBackgroundGradient
 import com.cinematixapp.app.utils.glassMorphism
 import com.cinematixapp.app.ui.components.CupIcons
 import com.cinematixapp.app.util.appLayoutDirection
+import com.cinematixapp.app.R
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -42,7 +44,7 @@ fun SpecialFeaturesScreen(
                     CenterAlignedTopAppBar(
                         title = {
                             Text(
-                                "مزايا خاصّة",
+                                stringResource(R.string.special_title),
                                 color = Color.White,
                                 fontWeight = FontWeight.ExtraBold,
                                 fontSize = 20.sp
@@ -87,7 +89,7 @@ fun SpecialFeaturesScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "اشترك الآن",
+                            text = stringResource(R.string.special_subscribe),
                             color = Color.White,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.ExtraBold
@@ -105,24 +107,24 @@ fun SpecialFeaturesScreen(
                     item {
                         PremiumFeatureCard(
                             icon = CupIcons.Block,
-                            title = "مشاهدة بدون إعلانات",
-                            description = "استمتع بمحتواك المفضل دون أي انقطاع إعلاني.",
+                            title = stringResource(R.string.special_no_ads_title),
+                            description = stringResource(R.string.special_no_ads_body),
                             glowColor = Color(0xFFFF4B4B)
                         )
                     }
                     item {
                         PremiumFeatureCard(
                             icon = CupIcons.HighQuality,
-                            title = "جودة 4K سينمائية",
-                            description = "أفضل دقة وضوح لتجربة سينمائية حقيقية في منزلك.",
+                            title = stringResource(R.string.special_4k_title),
+                            description = stringResource(R.string.special_4k_body),
                             glowColor = CinematixCyan
                         )
                     }
                     item {
                         PremiumFeatureCard(
                             icon = CupIcons.Download,
-                            title = "تحميل بلا حدود",
-                            description = "شاهد في أي مكان وفي أي وقت بدون الحاجة لاتصال إنترنت.",
+                            title = stringResource(R.string.special_downloads_title),
+                            description = stringResource(R.string.special_downloads_body),
                             glowColor = CinematixGradientGreen
                         )
                     }
