@@ -586,7 +586,7 @@ fun SeriesDetailsContent(
                     val yearText = if (yearToShow > 0) yearToShow.toString() else ""
                     val episodesCount = selectedSeason?.episodes?.size ?: 0
                     // النصان يُحسبان داخل التركيب، لأن buildString ليست @Composable
-                    val seasonLabel = stringResource(R.string.details_season, num(selectedSeason?.seasonNumber ?: 1))
+                    val seasonLabel = stringResource(R.string.details_season, num(selectedSeason?.safeSeasonNumber ?: 1))
                     val episodeCountLabel = stringResource(R.string.details_episode_count, num(episodesCount))
 
                     val metadataText = buildString {
