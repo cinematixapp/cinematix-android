@@ -52,6 +52,12 @@ fun CinematixPullToRefresh(
     onRefresh: () -> Unit,
     atTop: () -> Boolean,
     modifier: Modifier = Modifier,
+    /**
+     * المسافة من أعلى منطقة المحتوى إلى أسفل الهيدر. المؤشر كان يُثبَّت عند
+     * أعلى المحتوى، والهيدر شعاره فوق ذلك الموضع، فكان يبدو خارجاً من تحت
+     * الشعار. المرجع: قرص أبيض صغير في وسط المحتوى تحت الهيدر مباشرة.
+     */
+    topInset: androidx.compose.ui.unit.Dp = 72.dp,
     content: @Composable () -> Unit
 ) {
     val density = LocalDensity.current
@@ -117,24 +123,41 @@ fun CinematixPullToRefresh(
     Box(modifier = modifier.nestedScroll(connection)) {
         content()
 
-        if (visible) {
+        // الظهور والخروج: يختفي بتلاشٍ وارتفاع قصير، كما في المرجع، بدل أن
+        // يقفز من الشاشة في لحظة واحدة
+        val indicatorAlpha by androidx.compose.animation.core.animateFloatAsState(
+            targetValue = if (visible) 1f else 0f,
+            animationSpec = androidx.compose.animation.core.tween(durationMillis = 180),
+            label = "pullIndicatorAlpha"
+        )
+        val exitRise by androidx.compose.animation.core.animateDpAsState(
+            targetValue = if (visible) 0.dp else (-8).dp,
+            animationSpec = androidx.compose.animation.core.tween(durationMillis = 180),
+            label = "pullIndicatorRise"
+        )
+        if (visible || indicatorAlpha > 0.01f) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .offset(y = with(density) { drop.toDp() })
-                    .alpha(if (isRefreshing) 1f else (0.35f + pullProgress * 0.65f))
-                    .size(36.dp)
+                    .offset(y = topInset + exitRise + with(density) { drop.toDp() })
+                    .alpha(indicatorAlpha * if (isRefreshing) 1f else (0.35f + pullProgress * 0.65f))
+                    // أثناء التنزيل: قرص أبيض وقوس داكن رفيع (المرجع).
+                    // أثناء السحب: القرص الداكن المعتمد، فلا يتغيّر ما أقرّه.
+                    .size(if (isRefreshing) 44.dp else 36.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFF1B2027).copy(alpha = 0.92f))
-                    .padding(6.dp),
+                    .background(
+                        if (isRefreshing) Color.White.copy(alpha = 0.96f)
+                        else Color(0xFF1B2027).copy(alpha = 0.92f)
+                    )
+                    .padding(if (isRefreshing) 7.dp else 6.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Canvas(modifier = Modifier.fillMaxSize().rotate(if (isRefreshing) angle else pullProgress * 270f)) {
-                    val stroke = 2.dp.toPx()
+                    val stroke = 2.5.dp.toPx()
                     drawArc(
-                        color = Color.White,
+                        color = if (isRefreshing) Color(0xFF12203A) else Color.White,
                         startAngle = -90f,
-                        sweepAngle = if (isRefreshing) 110f else 40f + pullProgress * 230f,
+                        sweepAngle = if (isRefreshing) 100f else 40f + pullProgress * 230f,
                         useCenter = false,
                         topLeft = Offset(stroke / 2f, stroke / 2f),
                         size = Size(size.width - stroke, size.height - stroke),

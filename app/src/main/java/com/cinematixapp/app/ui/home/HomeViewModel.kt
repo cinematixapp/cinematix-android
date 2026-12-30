@@ -584,15 +584,21 @@ class HomeViewModel : ViewModel() {
     }
 
     fun refreshContent() {
+        viewModelScope.launch { refreshContentAndWait() }
+    }
+
+    /**
+     * النسخة التي تُنتظر: مؤشر السحب يُطفأ عند انتهاء العمل فعلاً، لا بعد مؤقّت.
+     * المؤقّت القديم (٢٫٥ ثانية) كان يُبقي المؤشر دائراً بعد أن يصل المحتوى،
+     * ويُخفيه قبل أن ينتهي الطلب حين يتأخر.
+     */
+    suspend fun refreshContentAndWait() {
         repository.clearCache()
         lastTop10PageKey = null
         prioritizePage(_pageKey.value)
         checkAndQueueStartupAds()
-
         // Force server fetch on manual refresh
-        viewModelScope.launch {
-            fetchFreshHomeData(force = true)
-        }
+        fetchFreshHomeData(force = true)
     }
 
     fun checkAndQueueStartupAds() {

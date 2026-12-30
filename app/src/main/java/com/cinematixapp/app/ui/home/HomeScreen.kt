@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
@@ -140,15 +141,10 @@ fun HomeScreen(
             initialFirstVisibleItemIndex = viewModel.homeScrollIndex,
             initialFirstVisibleItemScrollOffset = viewModel.homeScrollOffset
         )
-        // مؤشر التنزيل: يبقى ظاهراً حتى تصل النسخة الجديدة أو تنتهي المهلة،
-        // فلا يدور إلى الأبد على طلب لن يصل
+        // مؤشر التنزيل مربوط بانتهاء العمل نفسه: يُطفأ حين يعود الطلب، نجح أو
+        // فشل، مع أرضية قصيرة (٤٠٠ms) كي لا يُومض تنزيل سريع
         var isRefreshing by remember { mutableStateOf(false) }
-        LaunchedEffect(isRefreshing) {
-            if (isRefreshing) {
-                delay(2500)
-                isRefreshing = false
-            }
-        }
+        val refreshScope = rememberCoroutineScope()
 
         LaunchedEffect(listState) {
             snapshotFlow {
@@ -167,8 +163,16 @@ fun HomeScreen(
             CinematixPullToRefresh(
                 isRefreshing = isRefreshing,
                 onRefresh = {
-                    isRefreshing = true
-                    viewModel.refreshContent()
+                    if (!isRefreshing) {
+                        isRefreshing = true
+                        refreshScope.launch {
+                            val startedAt = System.currentTimeMillis()
+                            runCatching { viewModel.refreshContentAndWait() }
+                            val elapsed = System.currentTimeMillis() - startedAt
+                            if (elapsed < 400L) delay(400L - elapsed)
+                            isRefreshing = false
+                        }
+                    }
                 },
                 atTop = {
                     listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
