@@ -1167,7 +1167,18 @@ fun CinematixApp(
                                 DeviceManagementScreen(onBack = { navController.popBackStack() })
                             }
                             composable("parental_control") {
-                                ParentalControlScreen(onBack = { navController.popBackStack() })
+                                ParentalControlScreen(
+                                    onBack = { navController.popBackStack() },
+                                    // من الوضع الآمن إلى تفاصيل العمل: كانت الشاشة
+                                    // تستقبل النقرات بلامبدات فارغة فلا يفتح شيء
+                                    onContentClick = { contentId, contentType ->
+                                        val encodedId = Uri.encode(contentId)
+                                        val encodedType = routeSegment(contentType)
+                                        navController.navigate("details_screen/$encodedId?contentType=$encodedType") {
+                                            launchSingleTop = true
+                                        }
+                                    }
+                                )
                             }
                             composable("special_features") {
                                 SpecialFeaturesScreen(onBack = { navController.popBackStack() })

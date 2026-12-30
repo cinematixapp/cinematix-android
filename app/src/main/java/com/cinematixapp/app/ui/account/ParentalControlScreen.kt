@@ -56,7 +56,8 @@ enum class ParentalState {
 
 @Composable
 fun ParentalControlScreen(
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onContentClick: (String, String) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
     val prefs = remember { PreferencesManager.getInstance(context) }
@@ -114,6 +115,7 @@ fun ParentalControlScreen(
                         onDigitInput = { errorMessage = "" }
                     )
                     ParentalState.KidsHome -> KidsHomeLayout(
+                        onContentClick = onContentClick,
                         onExitRequested = { currentState = ParentalState.UnlockVerify }
                     )
                     ParentalState.UnlockVerify -> PinEntryScreen(
@@ -375,7 +377,17 @@ fun PinEntryScreen(
 }
 
 @Composable
-fun KidsHomeLayout(onExitRequested: () -> Unit) {
+fun KidsHomeLayout(
+    onExitRequested: () -> Unit,
+    /**
+     * فتح تفاصيل عمل من داخل الوضع الآمن.
+     *
+     * كانت كل معالجات النقر في هذه الشاشة لامبدات فارغة: الضغط على ملصق
+     * لا يفعل شيئاً إطلاقاً — لا صفحة ولا رسالة. تُمرَّر الآن من الشاشة
+     * التي تملك التنقل، فلم يبقَ هنا ما يُبتلع.
+     */
+    onContentClick: (String, String) -> Unit = { _, _ -> }
+) {
     var currentTab by remember { mutableIntStateOf(0) }
     val viewModel: KidsViewModel = viewModel()
     val context = LocalContext.current
@@ -456,7 +468,8 @@ fun KidsHomeLayout(onExitRequested: () -> Unit) {
                         latest = latest,
                         movies = movies,
                         series = series,
-                        viewModel = viewModel
+                        viewModel = viewModel,
+                        onContentClick = onContentClick
                     )
                 } else {
                     KidsSearchView()
@@ -473,7 +486,8 @@ fun KidsDashboardContent(
     latest: List<com.cinematixapp.app.data.Content>,
     movies: List<com.cinematixapp.app.data.Content>,
     series: List<com.cinematixapp.app.data.Content>,
-    viewModel: KidsViewModel
+    viewModel: KidsViewModel,
+    onContentClick: (String, String) -> Unit = { _, _ -> }
 ) {
     val isLoading = uiState is UiState.Loading || heroState is UiState.Loading
 
@@ -494,7 +508,7 @@ fun KidsDashboardContent(
                         is UiState.Success -> {
                             FeaturedHeroPager(
                                 featuredContent = state.data,
-                                onDetailsClick = { _, _ ->  },
+                                onDetailsClick = { id, type -> onContentClick(id, type) },
                                 onMoreInfoClick = { }
                             )
                         }
@@ -513,7 +527,7 @@ fun KidsDashboardContent(
                             title = stringResource(R.string.parental_row_latest),
                             items = latest,
                             showEpisodeBadge = true,
-                            onItemClick = { _, _ -> },
+                            onItemClick = onContentClick,
                             onViewAllClick = { }
                         )
                     }
@@ -524,7 +538,7 @@ fun KidsDashboardContent(
                         StandardVerticalCarousel(
                             title = stringResource(R.string.parental_row_movies),
                             items = movies,
-                            onItemClick = { _, _ -> },
+                            onItemClick = onContentClick,
                             onViewAllClick = { }
                         )
                     }
@@ -535,7 +549,7 @@ fun KidsDashboardContent(
                         StandardVerticalCarousel(
                             title = stringResource(R.string.parental_row_series),
                             items = series,
-                            onItemClick = { _, _ -> },
+                            onItemClick = onContentClick,
                             onViewAllClick = { }
                         )
                     }
