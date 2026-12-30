@@ -64,7 +64,8 @@ fun CatalogLoadFailedState(
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = problem.ifEmpty { subtitle ?: stringResource(R.string.catalog_failed_subtitle) },
+            text = problem?.let { stringResource(it) }
+                ?: subtitle ?: stringResource(R.string.catalog_failed_subtitle),
             color = Color.White.copy(alpha = 0.65f),
             fontSize = 13.sp,
             textAlign = TextAlign.Center

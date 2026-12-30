@@ -697,4 +697,13 @@
     <string name="comments_send_failed">Couldn't send the comment</string>
     <string name="err_unexpected">Something unexpected went wrong</string>
     <string name="report_send_failed">Couldn't send it</string>
+    <string name="catalog_problem_offline">Couldn't reach the content server — check your internet connection</string>
+    <string name="catalog_problem_key_rejected">The content source key was rejected</string>
+    <string name="catalog_problem_table_missing">The catalog table is missing in this project</string>
+    <string name="catalog_problem_busy">The content server is busy right now</string>
+    <string name="catalog_problem_quota">Firebase's daily read limit is used up</string>
+    <string name="catalog_problem_rules">Reading the catalog was refused by the access rules</string>
+    <string name="catalog_problem_generic">Couldn't load the catalog</string>
+    <string name="catalog_problem_config">The content source is not configured in this build</string>
+    <string name="catalog_problem_no_network">There is no internet connection</string>
 </resources>

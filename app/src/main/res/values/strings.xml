@@ -699,4 +699,13 @@
     <string name="comments_send_failed">فشل إرسال التعليق</string>
     <string name="err_unexpected">حدث خطأ غير متوقع</string>
     <string name="report_send_failed">فشل الإرسال</string>
+    <string name="catalog_problem_offline">تعذّر الوصول إلى خادم المحتوى — تحقّق من اتصالك بالإنترنت</string>
+    <string name="catalog_problem_key_rejected">مفتاح مصدر المحتوى مرفوض</string>
+    <string name="catalog_problem_table_missing">جدول الكتالوج غير موجود في المشروع</string>
+    <string name="catalog_problem_busy">خادم المحتوى مشغول الآن</string>
+    <string name="catalog_problem_quota">حد قراءة فايربيز اليومي مستنفد</string>
+    <string name="catalog_problem_rules">قراءة الكتالوج مرفوضة من قواعد الوصول</string>
+    <string name="catalog_problem_generic">تعذّر تحميل الكتالوج</string>
+    <string name="catalog_problem_config">إعداد مصدر المحتوى ناقص في هذه النسخة</string>
+    <string name="catalog_problem_no_network">لا يوجد اتصال بالإنترنت</string>
 </resources>

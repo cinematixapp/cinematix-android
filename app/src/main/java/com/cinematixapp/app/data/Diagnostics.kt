@@ -82,16 +82,16 @@ object Diagnostics {
     @Volatile
     var nextRetryAt: Long = 0L
 
-    private val _catalogProblem = MutableStateFlow("")
+    private val _catalogProblem = MutableStateFlow<Int?>(null)
 
     /**
      * سبب فشل الكتالوج بجملة عربية واحدة، تُعرض على الشاشة الفارغة مع زر
      * إعادة المحاولة. نصّ قصير مقصود: التفاصيل الكاملة في [lastError] والسجل.
      */
-    val catalogProblem: StateFlow<String> = _catalogProblem
+    val catalogProblem: StateFlow<Int?> = _catalogProblem
 
-    fun catalogProblem(text: String) {
-        _catalogProblem.value = text
+    fun catalogProblem(res: Int?) {
+        _catalogProblem.value = res
     }
 
     private var appContext: Context? = null
@@ -185,7 +185,10 @@ object Diagnostics {
             "بعد ${((nextRetryAt - System.currentTimeMillis()) / 1000L).coerceAtLeast(0L)}s"
         }
         text.append("المحاولة القادمة: ").append(retryIn).append('\n')
-        text.append("سبب التعطّل: ").append(_catalogProblem.value.ifEmpty { "-" }).append('\n')
+        val problemText = _catalogProblem.value?.let {
+            appContext?.let { c -> com.cinematixapp.app.util.AppLanguage.wrap(c).getString(it) }
+        }
+        text.append("سبب التعطّل: ").append(problemText ?: "-").append('\n')
         text.append("آخر خطأ: ").append(lastError).append('\n')
         text.append("--- السجل ---\n")
         val log = _lines.value

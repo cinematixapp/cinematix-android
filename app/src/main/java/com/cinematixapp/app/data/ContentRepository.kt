@@ -638,7 +638,7 @@ class ContentRepository private constructor() {
         }
         // محاولة جديدة: يُقفل المستمع حتى تنتهي، فلا تُدفع ٦٢٩ قراءة في طريق
         // المحاولة التي قد تنجح من طلب واحد
-        Diagnostics.catalogProblem("")
+        Diagnostics.catalogProblem(null)
         startCatalogAttempt("retry")
     }
 
@@ -663,7 +663,7 @@ class ContentRepository private constructor() {
                 "supabase",
                 "CATALOG_SUPABASE_URL / CATALOG_SUPABASE_KEY فارغان في BuildConfig"
             )
-            Diagnostics.catalogProblem("إعداد مصدر المحتوى ناقص في هذه النسخة")
+            Diagnostics.catalogProblem(R.string.catalog_problem_config)
             return SourceOutcome.ABSENT
         }
         val started = System.currentTimeMillis()
@@ -718,25 +718,25 @@ class ContentRepository private constructor() {
      * جملة عربية واحدة تشرح سبب تعطّل الكتالوج على الشاشة الفارغة. النص
      * الكامل يبقى في اللوحة؛ هذه للعين لا للتشخيص.
      */
-    private fun catalogProblemFor(text: String): String = when {
+    private fun catalogProblemFor(text: String): Int = when {
         text.contains("Unable to resolve host") ||
             text.contains("UnknownHost") ||
             text.contains("Failed to connect") ||
             text.contains("ConnectException") ||
             text.contains("SocketTimeout") ||
             text.contains("timeout", ignoreCase = true) ->
-            "تعذّر الوصول إلى خادم المحتوى — تحقّق من اتصالك بالإنترنت"
+            R.string.catalog_problem_offline
         text.contains("HTTP 401") || text.contains("HTTP 403") ->
-            "مفتاح مصدر المحتوى مرفوض"
+            R.string.catalog_problem_key_rejected
         text.contains("HTTP 404") ->
-            "جدول الكتالوج غير موجود في المشروع"
+            R.string.catalog_problem_table_missing
         text.contains("HTTP 429") || text.contains("HTTP 5") ->
-            "خادم المحتوى مشغول الآن"
+            R.string.catalog_problem_busy
         text.contains("RESOURCE_EXHAUSTED") ->
-            "حد قراءة فايربيز اليومي مستنفد"
+            R.string.catalog_problem_quota
         text.contains("PERMISSION_DENIED") ->
-            "قراءة الكتالوج مرفوضة من قواعد الوصول"
-        else -> "تعذّر تحميل الكتالوج"
+            R.string.catalog_problem_rules
+        else -> R.string.catalog_problem_generic
     }
 
     /** 429 وUNAVAILABLE والمهل عارضة؛ رفض الصلاحية قاطع. */
@@ -774,7 +774,7 @@ class ContentRepository private constructor() {
         Diagnostics.emitted(payload.cards.size, false)
         rememberCatalog(payload.cards)
         logServedPath(path, payload.cards.size)
-        Diagnostics.catalogProblem("")
+        Diagnostics.catalogProblem(null)
         startPayloadPolling()
     }
 
@@ -1147,7 +1147,7 @@ class ContentRepository private constructor() {
                     attempt++
                     awaitingNetwork = true
                     Diagnostics.catalogAttempts = attempt
-                    Diagnostics.catalogProblem("لا يوجد اتصال بالإنترنت")
+                    Diagnostics.catalogProblem(R.string.catalog_problem_no_network)
                     Diagnostics.note("net", "no network; attempt $attempt skipped")
                     if (attempt >= RETRY_MAX_ATTEMPTS) {
                         Diagnostics.error("net", "no network after $attempt attempts")
