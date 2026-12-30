@@ -105,9 +105,10 @@ object SupabaseContent {
             mobileBackdropUrl = data.optString("mobileBackdropUrl"),
             logoUrl = data.optString("logoUrl"),
             isLogoEnabled = data.optBoolean("isLogoEnabled", true),
-            // الرقم يبقى كما هو (Int أو Double) لأن safeRating/safeReleaseYear
-            // تتعامل مع الاثنين، وتحويله هنا كان سيغيّر النص المعروض
-            rating = data.opt("rating"),
+            // التقييم يُحوَّل إلى Double دائماً: Firestore يخزّنه Double، وtoString
+            // عليه يعطي «8.0». صفّ سوبابيز يعيد 8 صحيحاً فيصير «8» — فرق ظاهر في
+            // كل بطاقة. التحويل هنا يحفظ النص كما كان
+            rating = data.opt("rating").let { if (it is Number) it.toDouble() else it },
             releaseYear = data.opt("releaseYear"),
             type = data.optString("type", "movie"),
             categories = strings(data.optJSONArray("categories")),
