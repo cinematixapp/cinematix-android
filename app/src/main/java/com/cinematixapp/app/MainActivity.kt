@@ -248,35 +248,6 @@ class MainActivity : ComponentActivity() {
     }
 
 
-    /**
-     * يسجّل الإشعار الذي فُتح من قائمة الإشعارات المحلية.
-     *
-     * onMessageReceived لا يعمل حين يعرض النظام الإشعار بنفسه (التطبيق في الخلفية
-     * أو مغلق)، فكانت شاشة الإشعارات تبقى فارغة بينما الدرج ممتلئ. هنا يُسجَّل ما
-     * ضغط عليه المستخدم فعلاً. التسجيل الكامل يحتاج قراراً: إما الإرسال بلا كتلة
-     * notification ليصل كل شيء إلى onMessageReceived، أو قائمة تُقرأ من الخادم.
-     */
-    private fun recordOpenedNotification(intent: Intent, contentId: String) {
-        val title = intent.getStringExtra("title") ?: intent.getStringExtra("TITLE") ?: return
-        val message = intent.getStringExtra("message") ?: intent.getStringExtra("body") ?: ""
-        val image = intent.getStringExtra("image") ?: intent.getStringExtra("picture")
-        val dao = com.cinematixapp.app.data.local.AppDatabase.getDatabase(this).notificationDao()
-        CoroutineScope(Dispatchers.IO).launch {
-            runCatching {
-                dao.insertNotification(
-                    com.cinematixapp.app.data.local.NotificationEntity(
-                        title = title,
-                        message = message,
-                        imageUrl = image,
-                        timestamp = System.currentTimeMillis(),
-                        isRead = true,
-                        contentId = contentId
-                    )
-                )
-            }.onFailure { Log.w("MainActivity", "notification record failed: ${it.message}") }
-        }
-    }
-
     override fun onResume() {
         super.onResume()
         splashPlayer?.play()
@@ -487,7 +458,7 @@ fun CinematixApp(
                 }
                 // إشعار النظام (خلفية أو تطبيق مغلق) لا يمرّ بـonMessageReceived، فلا
                 // يُسجَّل في القائمة. نُسجّله هنا عند فتحه، فيجد المستخدم ما ضغط عليه
-                recordOpenedNotification(intent, contentId)
+                recordOpenedNotification(context, intent, contentId)
 
                 navController.navigate(route) {
                     popUpTo("home") { saveState = true }
@@ -1815,3 +1786,32 @@ private fun StaleCatalogBanner(onRetry: () -> Unit, onDismiss: () -> Unit) {
     }
 }
 
+/**
+ * يسجّل الإشعار الذي فُتح من قائمة الإشعارات المحلية.
+ *
+ * onMessageReceived لا يعمل حين يعرض النظام الإشعار بنفسه (التطبيق في الخلفية
+ * أو مغلق)، فكانت شاشة الإشعارات تبقى فارغة بينما الدرج ممتلئ. هنا يُسجَّل ما
+ * ضغط عليه المستخدم فعلاً. التسجيل الكامل يحتاج قراراً: إما الإرسال بلا كتلة
+ * notification ليصل كل شيء إلى onMessageReceived، أو قائمة تُقرأ من الخادم.
+ */
+fun recordOpenedNotification(context: android.content.Context, intent: Intent, contentId: String) {
+    val title = intent.getStringExtra("title") ?: intent.getStringExtra("TITLE") ?: return
+    val message = intent.getStringExtra("message") ?: intent.getStringExtra("body") ?: ""
+    val image = intent.getStringExtra("image") ?: intent.getStringExtra("picture")
+    val dao = com.cinematixapp.app.data.local.AppDatabase
+        .getDatabase(context.applicationContext).notificationDao()
+    CoroutineScope(Dispatchers.IO).launch {
+        runCatching {
+            dao.insertNotification(
+                com.cinematixapp.app.data.local.NotificationEntity(
+                    title = title,
+                    message = message,
+                    imageUrl = image,
+                    timestamp = System.currentTimeMillis(),
+                    isRead = true,
+                    contentId = contentId
+                )
+            )
+        }.onFailure { Log.w("MainActivity", "notification record failed: ${it.message}") }
+    }
+}
