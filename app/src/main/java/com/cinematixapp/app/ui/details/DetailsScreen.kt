@@ -65,7 +65,12 @@ fun DetailsScreen(
      * تفاصيل مفتوحة من الوضع الآمن للأطفال: تبقى داخل الوضع الآمن. لا حساب
      * ولا تعليقات ولا دعوة لتسجيل الدخول، فباب الخروج من الحماية لا يُفتح من هنا.
      */
-    kidsMode: Boolean = false
+    kidsMode: Boolean = false,
+    /**
+     * إشعار يشير إلى حلقة: تفتح الصفحة على موسمها. الرقم لا يوجد أو حُذف
+     * الموسم؟ تبقى الصفحة على موسمها الافتراضي، فلا صفحة فارغة.
+     */
+    initialSeasonNumber: Int? = null
 ) {
     val context = LocalContext.current
 
@@ -88,6 +93,14 @@ fun DetailsScreen(
     val latestProgress by viewModel.latestProgress.collectAsStateWithLifecycle()
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    // يُنفَّذ مرة عند وصول المحتوى: الموسم المطلوب من الإشعار
+    LaunchedEffect(initialSeasonNumber, uiState) {
+        val number = initialSeasonNumber
+        if (number != null && uiState is DetailsUiState.Success) {
+            viewModel.selectSeasonByNumber(number)
+        }
+    }
     val selectedSeason by viewModel.selectedSeason.collectAsStateWithLifecycle()
     val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
     val episodeSortOrder by viewModel.episodeSortOrder.collectAsStateWithLifecycle()

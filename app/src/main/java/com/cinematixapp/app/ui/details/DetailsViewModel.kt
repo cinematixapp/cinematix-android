@@ -498,6 +498,18 @@ class DetailsViewModel(
         }
     }
 
+    /**
+     * فتح الصفحة على موسم بعينه — لإشعار يشير إلى حلقة.
+     *
+     * تُنادى بعد وصول المحتوى؛ إن لم يوجد الموسم (حُذف أو رُقّم غير ذلك) تبقى
+     * الصفحة على موسمها الافتراضي بدل أن تفرغ.
+     */
+    fun selectSeasonByNumber(number: Int) {
+        val content = (uiState.value as? DetailsUiState.Success)?.content ?: return
+        val season = content.seasons.firstOrNull { it.safeSeasonNumber == number } ?: return
+        _selectedSeason.value = season
+    }
+
     @Suppress("SpellCheckingInspection")
     private fun initializeScreenState(content: Content) {
         if (content.isEpisodic && content.seasons.isNotEmpty() && _selectedSeason.value == null) {

@@ -47,13 +47,24 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
             val contentId = remoteMessage.data["contentId"]
             val parentCommentId = remoteMessage.data["parentCommentId"]
             val openComments = remoteMessage.data["openComments"] == "true" || !parentCommentId.isNullOrEmpty()
+            val seasonNumber = remoteMessage.data["seasonNumber"]?.toIntOrNull()
+            val episodeNumber = remoteMessage.data["episodeNumber"]?.toIntOrNull()
             
             // Save notification to database
             saveNotificationToDb(it.title ?: localizedCtx.getString(R.string.support_brand), it.body ?: "", imageUrl, contentId)
             
             // نداء مباشر: onMessageReceived يعمل على خيط خلفي أصلاً، والنظام قد يقتل
             // العملية فور رجوع الدالة، فلا نترك الإشعار لـ coroutine قد لا تُنفَّذ
-            sendNotification(it.title ?: localizedCtx.getString(R.string.support_brand), it.body ?: "", imageUrl, contentId, openComments, parentCommentId)
+            sendNotification(
+                it.title ?: localizedCtx.getString(R.string.support_brand),
+                it.body ?: "",
+                imageUrl,
+                contentId,
+                openComments,
+                parentCommentId,
+                seasonNumber,
+                episodeNumber
+            )
         }
 
         // Check if message contains a data payload (for custom handling).
@@ -70,12 +81,14 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
             val contentId = remoteMessage.data["contentId"]
             val parentCommentId = remoteMessage.data["parentCommentId"]
             val openComments = remoteMessage.data["openComments"] == "true" || !parentCommentId.isNullOrEmpty()
+            val seasonNumber = remoteMessage.data["seasonNumber"]?.toIntOrNull()
+            val episodeNumber = remoteMessage.data["episodeNumber"]?.toIntOrNull()
             
             // Show notification if it wasn't already shown by the system.
             if (remoteMessage.notification == null) {
                 Log.d(TAG, "Showing notification from data payload")
                 saveNotificationToDb(title, message, imageUrl, contentId)
-                sendNotification(title, message, imageUrl, contentId, openComments, parentCommentId)
+                sendNotification(title, message, imageUrl, contentId, openComments, parentCommentId, seasonNumber, episodeNumber)
             }
         }
     }
@@ -117,7 +130,9 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
         imageUrl: String?,
         contentId: String? = null,
         openComments: Boolean = false,
-        parentCommentId: String? = null
+        parentCommentId: String? = null,
+        seasonNumber: Int? = null,
+        episodeNumber: Int? = null
     ) {
         Log.d(TAG, "Preparing notification: $title, Image: $imageUrl")
         
@@ -134,6 +149,9 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
             if (!parentCommentId.isNullOrEmpty()) {
                 putExtra("PARENT_COMMENT_ID", parentCommentId)
             }
+            // حلقة بعينها: تُفتح صفحة العمل على موسمها
+            seasonNumber?.let { putExtra("SEASON_NUMBER", it) }
+            episodeNumber?.let { putExtra("EPISODE_NUMBER", it) }
         }
         
         val pendingIntent = PendingIntent.getActivity(

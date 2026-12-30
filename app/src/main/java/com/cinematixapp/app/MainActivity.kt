@@ -419,14 +419,22 @@ fun CinematixApp(
                 // لا تأخير قبل الملاحة: الـLaunchedEffect يعمل بعد أول تركيب
                 // للشاشة، فـNavController جاهز، والتأخير كان يترك اللمسة بلا أثر
                 val encodedId = Uri.encode(contentId)
+                // حلقة بعينها في الإشعار: الموسم يُمرَّر مع المسار
+                val seasonNumber = intent.getIntExtra("SEASON_NUMBER", -1).takeIf { it > 0 }
+                val episodeNumber = intent.getIntExtra("EPISODE_NUMBER", -1).takeIf { it > 0 }
+
                 var route = "details_screen/$encodedId"
+                val params = ArrayList<String>()
                 if (openComments) {
-                    route += "?openComments=true"
+                    params.add("openComments=true")
                     if (!parentCommentId.isNullOrEmpty()) {
                         // بلا ترميز، معرّف فيه & أو = يقطع المسار ويُفقد التعليق
-                        route += "&parentCommentId=${Uri.encode(parentCommentId)}"
+                        params.add("parentCommentId=${Uri.encode(parentCommentId)}")
                     }
                 }
+                seasonNumber?.let { params.add("season=$it") }
+                episodeNumber?.let { params.add("episode=$it") }
+                if (params.isNotEmpty()) route += "?" + params.joinToString("&")
 
                 // إشعار يفتح التطبيق بارداً كان ينادي navigate قبل أن يمتلك
                 // الـNavController رسمه، فيرمي استثناءً ويُفقد الفتح
@@ -1295,7 +1303,7 @@ fun CinematixApp(
                                 )
                             }
                             composable(
-                                route = "details_screen/{contentId}?openComments={openComments}&parentCommentId={parentCommentId}&contentType={contentType}",
+                                route = "details_screen/{contentId}?openComments={openComments}&parentCommentId={parentCommentId}&contentType={contentType}&season={season}&episode={episode}",
                                 arguments = listOf(
                                     navArgument("contentId") { type = NavType.StringType },
                                     navArgument("openComments") {
@@ -1311,11 +1319,20 @@ fun CinematixApp(
                                         type = NavType.StringType
                                         nullable = true
                                         defaultValue = null
+                                    },
+                                    navArgument("season") {
+                                        type = NavType.IntType
+                                        defaultValue = -1
+                                    },
+                                    navArgument("episode") {
+                                        type = NavType.IntType
+                                        defaultValue = -1
                                     }
                                 )
                             ) { backStackEntry ->
                                 val contentId = backStackEntry.arguments?.getString("contentId") ?: ""
                                 val contentType = backStackEntry.arguments?.getString("contentType")
+                                val seasonArg = backStackEntry.arguments?.getInt("season") ?: -1
                                 val detailsViewModel: DetailsViewModel = viewModel(
                                     factory = DetailsViewModelFactory(context, contentId)
                                 )
@@ -1323,6 +1340,7 @@ fun CinematixApp(
                                     contentId = contentId,
                                     viewModel = detailsViewModel,
                                     contentType = contentType,
+                                    initialSeasonNumber = seasonArg.takeIf { it > 0 },
                                     onBackClick = { navController.popBackStack() },
                                     onContentClick = { id, type ->
                                         val encodedId = Uri.encode(id)
