@@ -1,5 +1,6 @@
 package com.cinematixapp.app.ui.details.components
 
+import com.cinematixapp.app.util.categoryLabels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -207,7 +208,7 @@ fun MoreInfoBottomSheet(
                             it.isNotBlank() && (it.toDoubleOrNull() ?: 0.0) > 0.0 
                         }
                         val durationText = content.duration.takeIf { content.type == "movie" && !it.isNullOrBlank() }
-                        val topGenres = (content.displayGenres + content.displayCategories).distinct().take(2)
+                        val topGenres = categoryLabels((content.displayGenres + content.displayCategories).distinct().take(2))
 
                         FlowRow(
                             modifier = Modifier.fillMaxWidth(),

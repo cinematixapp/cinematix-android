@@ -1,5 +1,6 @@
 package com.cinematixapp.app.ui.components
 
+import com.cinematixapp.app.util.categoryLabelJoined
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
@@ -260,7 +261,7 @@ private fun StartupAdModal(
                             if (ad.genres.isNotBlank()) {
                                 Spacer(modifier = Modifier.height(14.dp))
                                 Text(
-                                    text = ad.genres,
+                                    text = categoryLabelJoined(ad.genres),
                                     color = Color.White.copy(alpha = 0.55f),
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Medium,

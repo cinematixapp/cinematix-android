@@ -1,5 +1,6 @@
 package com.cinematixapp.app.ui.components
 
+import com.cinematixapp.app.util.categoryLabels
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -475,13 +476,15 @@ fun HeroSection(
                 content.seasons.maxOfOrNull { it.safeSeasonNumber } ?: 1
             }
             val seasonSuffix = stringResource(R.string.hero_season_suffix, num(maxSeason))
+            // التصنيفات تُترجم هنا، قبل buildString: هي ليست composable
+            val heroGenres = categoryLabels(content.genres.take(3))
             val metadataText = buildString {
                 append(content.safeReleaseYear)
                 if (content.isEpisodic) {
                     append(seasonSuffix)
                 }
-                if (content.genres.isNotEmpty()) {
-                    append(" • ${content.genres.take(3).joinToString(" | ")}")
+                if (heroGenres.isNotEmpty()) {
+                    append(" • ${heroGenres.joinToString(" | ")}")
                 }
             }
             Text(

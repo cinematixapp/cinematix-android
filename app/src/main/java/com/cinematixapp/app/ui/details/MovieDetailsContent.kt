@@ -1,5 +1,6 @@
 package com.cinematixapp.app.ui.details
 
+import com.cinematixapp.app.util.categoryLabels
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.background
@@ -418,6 +419,7 @@ fun MovieDetailsContent(
                     // Language Badge (Blue as requested)
                     // (تم نقل هذا القسم إلى سطر المعلومات بالأعلى لإعطاء مظهر Premium)
                     
+                    val movieQualitative = categoryLabels((content.displayCategories + content.displayGenres).distinct().take(3))
                     val metadataText = buildString {
                         if (content.safeReleaseYear > 0) append("${content.safeReleaseYear} • ")
                         
@@ -427,9 +429,8 @@ fun MovieDetailsContent(
                             if (!content.ageRating.isNullOrEmpty()) append("${content.ageRating} • ")
                         }
 
-                        val displayQualitative = (content.displayCategories + content.displayGenres).distinct().take(3)
-                        if (displayQualitative.isNotEmpty()) {
-                            append(displayQualitative.joinToString(" | "))
+                        if (movieQualitative.isNotEmpty()) {
+                            append(movieQualitative.joinToString(" | "))
                         }
                     }
 
@@ -681,7 +682,7 @@ fun MovieDetailsContent(
                             )
                             Spacer(Modifier.height(12.dp))
 
-                            val displayGenres = content.displayGenres
+                            val displayGenres = categoryLabels(content.displayGenres)
                             if (displayGenres.isNotEmpty()) {
                                 Text(
                                     stringResource(R.string.details_label_type),

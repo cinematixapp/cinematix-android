@@ -226,6 +226,28 @@
     <string name="genre_catf_romance">رومنسية</string>
     <string name="genre_catf_mystery">غموض</string>
     <string name="genre_catf_fantasy">فانتازيا</string>
+
+    <!-- تسميات تصنيفات من الكتالوج كانت بلا تسمية إنجليزية -->
+    <string name="cat_word_kids">أطفال</string>
+    <string name="cat_word_action">أكشن</string>
+    <string name="cat_word_soap">أوبرا صابونية</string>
+    <string name="cat_word_social">اجتماعي</string>
+    <string name="cat_word_history">تاريخ</string>
+    <string name="cat_word_historical">تاريخي</string>
+    <string name="cat_word_suspense">تشويق</string>
+    <string name="cat_word_war">حرب</string>
+    <string name="cat_word_war_politics">حرب وسياسة</string>
+    <string name="cat_word_war_adjective">حربي</string>
+    <string name="cat_word_action_adventure">حركة ومغامرة</string>
+    <string name="cat_word_scifi_fantasy">خيال علمي وفانتازيا</string>
+    <string name="cat_word_horror">رعب</string>
+    <string name="cat_word_romantic">رومانسي</string>
+    <string name="cat_word_western">غربي</string>
+    <string name="cat_word_tv_movie">فيلم تلفازي</string>
+    <string name="cat_word_egyptian">مصري</string>
+    <string name="cat_word_music">موسيقى</string>
+    <string name="cat_word_musical">موسيقي</string>
+    <string name="cat_word_western_alt">ويسترن</string>
     <string name="gender_male">ذكر</string>
     <string name="gender_female">أنثى</string>
     <string name="gender_undisclosed">أفضل عدم القول</string>

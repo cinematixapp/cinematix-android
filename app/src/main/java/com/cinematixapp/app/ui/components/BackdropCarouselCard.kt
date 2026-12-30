@@ -1,5 +1,6 @@
 package com.cinematixapp.app.ui.components
 
+import com.cinematixapp.app.util.categoryLabels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -189,8 +190,9 @@ fun BackdropCarouselCard(
 
                         // التصنيفات
                         val genres = (content.genres.takeIf { it.isNotEmpty() } ?: content.categories).take(2)
+                        val genreLabels = categoryLabels(genres)
                         Text(
-                            text = genres.joinToString(" • "),
+                            text = genreLabels.joinToString(" • "),
                             color = Color(0xFFE0E0E0),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium,

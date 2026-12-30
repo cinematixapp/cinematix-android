@@ -1,5 +1,6 @@
 package com.cinematixapp.app.ui.details
 
+import com.cinematixapp.app.util.categoryLabels
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
@@ -588,6 +589,8 @@ fun SeriesDetailsContent(
                     // النصان يُحسبان داخل التركيب، لأن buildString ليست @Composable
                     val seasonLabel = stringResource(R.string.details_season, num(selectedSeason?.safeSeasonNumber ?: 1))
                     val episodeCountLabel = stringResource(R.string.details_episode_count, num(episodesCount))
+                    // التصنيفات تُترجم قبل buildString: هي ليست composable
+                    val seriesQualitative = categoryLabels((content.displayCategories + content.displayGenres).distinct().take(3))
 
                     val metadataText = buildString {
                         try {
@@ -600,9 +603,8 @@ fun SeriesDetailsContent(
                                 }
                             }
 
-                            val allQualitative = (content.displayCategories + content.displayGenres).distinct().take(3)
-                            if (allQualitative.isNotEmpty()) {
-                                append(" • ${allQualitative.joinToString(" | ")}")
+                            if (seriesQualitative.isNotEmpty()) {
+                                append(" • ${seriesQualitative.joinToString(" | ")}")
                             }
                         } catch (e: Exception) {
                             // Fallback in case of parsing errors during list building
@@ -970,7 +972,7 @@ fun SeriesDetailsContent(
                                     Spacer(Modifier.height(24.dp))
                                 }
 
-                                val filteredCategories = content.displayCategories
+                                val filteredCategories = categoryLabels(content.displayCategories)
 
                                 if (filteredCategories.isNotEmpty()) {
                                     Text(
@@ -1006,7 +1008,7 @@ fun SeriesDetailsContent(
                                     Spacer(Modifier.height(16.dp))
                                 }
 
-                                val filteredGenres = content.displayGenres
+                                val filteredGenres = categoryLabels(content.displayGenres)
 
                                 if (filteredGenres.isNotEmpty()) {
                                     Text(

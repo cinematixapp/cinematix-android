@@ -2,6 +2,7 @@
 
 package com.cinematixapp.app.ui.player
 
+import com.cinematixapp.app.util.categoryLabels
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
@@ -1821,7 +1822,7 @@ fun ProfessionalPlayer(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = state.categories.take(3).joinToString(stringResource(R.string.player_list_separator)),
+                    text = categoryLabels(state.categories).take(3).joinToString(stringResource(R.string.player_list_separator)),
                     color = Color.White,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold
