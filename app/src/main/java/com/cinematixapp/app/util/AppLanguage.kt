@@ -8,7 +8,7 @@ import android.os.LocaleList
 import java.util.Locale
 
 /**
- * لغة التطبيق: اختيار المستخدم أولاً، ولغة الجهاز بعده، والعربية إن لم يختر أحد.
+ * لغة التطبيق: اختيار المستخدم أولاً، وإلا العربية دائماً. لغة الجهاز لا تُقرأ.
  *
  * الاختيار محفوظ في SharedPreferences بلا مكتبة جديدة، ويُطبَّق بطريقتين:
  * على أندرويد 13 وما بعده عبر LocaleManager (لغة للتطبيق وحده)، وتحته عبر
@@ -28,11 +28,13 @@ object AppLanguage {
             .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY, null)
 
-    /** اللغة الفعّالة: اختياره، ثم الجهاز إن كان مدعوماً، ثم العربية. */
+    /**
+     * اللغة الفعّالة: اختياره، وإلا العربية. لغة الجهاز لا تقرّر شيئاً: تطبيق عربي
+     * على جهاز إنجليزي يفتح بالعربية، والمفتاح في الإعدادات هو الشيء الوحيد الذي يغيّرها.
+     */
     fun effective(context: Context): String {
         chosen(context)?.let { return it }
-        val device = Locale.getDefault().language
-        return if (device == ENGLISH) ENGLISH else ARABIC
+        return ARABIC
     }
 
     /** يحفظ الاختيار ويطبّقه فوراً. */
