@@ -471,6 +471,7 @@ fun FilterPill(text: String, isSelected: Boolean, onClick: () -> Unit) {
 /**
  * دالة مساعدة للحصول على اسم النوع بالعربية
  */
+@Composable
 fun getArabicTypeName(type: String): String {
     return when (type) {
         "movie" -> stringResource(R.string.mylist_type_movie)
