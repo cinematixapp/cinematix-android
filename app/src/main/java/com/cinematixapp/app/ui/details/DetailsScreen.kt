@@ -96,11 +96,14 @@ fun DetailsScreen(
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-    // يُنفَّذ مرة عند وصول المحتوى: الموسم المطلوب من الإشعار
-    LaunchedEffect(initialSeasonNumber, uiState) {
+    // مرة واحدة لكل عمل، لا مع كل إرسال من الـuiState: كان مربوطاً به فيُعاد
+    // الاختيار بعد أن يختار المستخدم موسماً آخر، فيُردّ إلى موسم الإشعار
+    var seasonRevealApplied by remember(contentId) { mutableStateOf(false) }
+    LaunchedEffect(initialSeasonNumber, contentId, uiState) {
         val number = initialSeasonNumber
-        if (number != null && uiState is DetailsUiState.Success) {
+        if (!seasonRevealApplied && number != null && uiState is DetailsUiState.Success) {
             viewModel.selectSeasonByNumber(number)
+            seasonRevealApplied = true
         }
     }
     val selectedSeason by viewModel.selectedSeason.collectAsStateWithLifecycle()
@@ -499,6 +502,7 @@ fun DetailsScreen(
                                 isAddedToMyList = isAddedToMyList,
                                 latestProgress = latestProgress,
                                 revealEpisodeNumber = initialEpisodeNumber,
+                                revealSeasonNumber = initialSeasonNumber,
                                 isDynamicColorsEnabled = isDynamicColorsEnabled
                             )
                         }

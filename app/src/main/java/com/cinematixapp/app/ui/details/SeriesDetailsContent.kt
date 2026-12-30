@@ -94,7 +94,9 @@ fun SeriesDetailsContent(
     latestProgress: PlaybackProgress? = null,
     isDynamicColorsEnabled: Boolean = true,
     /** حلقة يشير إليها إشعار: تُمرَّر إلى العرض وتُبرز وتُمرَّر إليها الصفحة */
-    revealEpisodeNumber: Int? = null
+    revealEpisodeNumber: Int? = null,
+    /** موسم الإشعار: الإبراز لا يحدث إلا إذا كان المعروض هو الموسم المذكور */
+    revealSeasonNumber: Int? = null
 ) {
     val context = LocalContext.current
     val onComingSoonTap = rememberComingSoonReminder(content)
@@ -108,6 +110,15 @@ fun SeriesDetailsContent(
     val showRating = ratingValue > 0.0
 
     val gridState = rememberLazyGridState()
+    // الإبراز مشروط بالموسم. لو حُذف موسم الإشعار بقيت الصفحة على موسمها
+    // الافتراضي، وكانت حلقة تحمل الرقم نفسه في الموسم الآخر فكانت تُبرز كأنها
+    // المقصودة. وبلا موسم في الإشعار لا نُبرز إلا إذا كان للعمل موسم واحد.
+    val revealSeasonMatches = if (revealSeasonNumber != null) {
+        selectedSeason?.safeSeasonNumber == revealSeasonNumber
+    } else {
+        content.seasons.size <= 1
+    }
+
     val coroutineScope = rememberCoroutineScope()
 
     val episodes = selectedSeason?.episodes ?: emptyList()
@@ -909,6 +920,7 @@ fun SeriesDetailsContent(
                                     span = { _, _ -> GridItemSpan(1) }
                                 ) { _, episode ->
                                     val isTarget = revealEpisodeNumber != null &&
+                                        revealSeasonMatches &&
                                         episode.safeEpisodeNumber == revealEpisodeNumber
                                     val revealRequester = remember { BringIntoViewRequester() }
                                     LaunchedEffect(isTarget, sortedEpisodes.size) {
@@ -941,6 +953,7 @@ fun SeriesDetailsContent(
                                     span = { _, _ -> GridItemSpan(3) }
                                 ) { _, episode ->
                                     val isTarget = revealEpisodeNumber != null &&
+                                        revealSeasonMatches &&
                                         episode.safeEpisodeNumber == revealEpisodeNumber
                                     val revealRequester = remember { BringIntoViewRequester() }
                                     LaunchedEffect(isTarget, sortedEpisodes.size) {
