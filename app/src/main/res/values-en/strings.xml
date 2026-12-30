@@ -757,4 +757,16 @@
     <string name="lang_turkish">Turkish</string>
     <string name="lang_unspecified">Not set</string>
     <string name="lang_unavailable">Not available</string>
+    <string name="ordinal_1">first</string>
+    <string name="ordinal_2">second</string>
+    <string name="ordinal_3">third</string>
+    <string name="ordinal_4">fourth</string>
+    <string name="ordinal_5">fifth</string>
+    <string name="ordinal_6">sixth</string>
+    <string name="ordinal_7">seventh</string>
+    <string name="ordinal_8">eighth</string>
+    <string name="ordinal_9">ninth</string>
+    <string name="ordinal_10">tenth</string>
+    <string name="trailer_fallback_title">%1$s - trailer %2$s</string>
+    <string name="trailers_empty">No trailers available right now</string>
 </resources>

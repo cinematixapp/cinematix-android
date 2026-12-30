@@ -762,4 +762,16 @@
     <string name="lang_turkish">التركية</string>
     <string name="lang_unspecified">غير محدد</string>
     <string name="lang_unavailable">غير متوفر</string>
+    <string name="ordinal_1">الأول</string>
+    <string name="ordinal_2">الثاني</string>
+    <string name="ordinal_3">الثالث</string>
+    <string name="ordinal_4">الرابع</string>
+    <string name="ordinal_5">الخامس</string>
+    <string name="ordinal_6">السادس</string>
+    <string name="ordinal_7">السابع</string>
+    <string name="ordinal_8">الثامن</string>
+    <string name="ordinal_9">التاسع</string>
+    <string name="ordinal_10">العاشر</string>
+    <string name="trailer_fallback_title">%1$s - الإعلان %2$s</string>
+    <string name="trailers_empty">لا توجد إعلانات ترويجية متاحة حالياً</string>
 </resources>

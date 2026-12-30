@@ -28,24 +28,28 @@ import coil.request.ImageRequest
 import com.cinematixapp.app.data.Trailer
 import com.cinematixapp.app.ui.theme.CinematixCyan
 import com.cinematixapp.app.ui.components.CupIcons
+import androidx.compose.ui.res.stringResource
+import com.cinematixapp.app.R
 
 /**
  * دالة مساعدة لتحويل الرقم إلى ترتيب باللغة العربية.
  */
-fun getArabicOrdinal(index: Int): String {
-    return when (index) {
-        0 -> "الأول"
-        1 -> "الثاني"
-        2 -> "الثالث"
-        3 -> "الرابع"
-        4 -> "الخامس"
-        5 -> "السادس"
-        6 -> "السابع"
-        7 -> "الثامن"
-        8 -> "التاسع"
-        9 -> "العاشر"
-        else -> "${index + 1}"
+fun ordinalLabel(context: android.content.Context, index: Int): String {
+    val res = com.cinematixapp.app.util.AppLanguage.wrap(context).resources
+    val id = when (index) {
+        0 -> R.string.ordinal_1
+        1 -> R.string.ordinal_2
+        2 -> R.string.ordinal_3
+        3 -> R.string.ordinal_4
+        4 -> R.string.ordinal_5
+        5 -> R.string.ordinal_6
+        6 -> R.string.ordinal_7
+        7 -> R.string.ordinal_8
+        8 -> R.string.ordinal_9
+        9 -> R.string.ordinal_10
+        else -> null
     }
+    return id?.let { res.getString(it) } ?: "${index + 1}"
 }
 
 /**
@@ -63,7 +67,8 @@ fun TrailerCard(
     val context = LocalContext.current
     
     // Logic for Fallback Title: [اسم العمل] - الإعلان [الرقم]
-    val displayTitle = trailer.title?.ifBlank { null } ?: "$contentTitle - الإعلان ${getArabicOrdinal(index)}"
+    val displayTitle = trailer.title?.ifBlank { null }
+        ?: stringResource(R.string.trailer_fallback_title, contentTitle, ordinalLabel(context, index))
     
     // Logic for Fallback Thumbnail: Backdrop of season/content
     val thumbnail = trailer.thumbnail?.ifBlank { null } ?: fallbackImage
@@ -195,7 +200,7 @@ fun LazyGridScope.trailersTabContent(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "لا توجد إعلانات ترويجية متاحة حالياً",
+                    text = stringResource(R.string.trailers_empty),
                     color = Color.Gray,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Medium
