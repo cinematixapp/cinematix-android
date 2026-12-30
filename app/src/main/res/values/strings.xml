@@ -518,4 +518,9 @@
     <string name="update_invalid_url">رابط التحديث غير صالح</string>
     <string name="update_url_not_https">رابط التحديث يجب أن يكون https</string>
     <string name="update_not_signed">الملف الذي تم تنزيله ليس تحديثاً موقّعاً من المطوّر نفسه</string>
+    <string name="details_err_missing_id">تعذّر إيجاد العمل المطلوب</string>
+    <string name="details_err_invalid_id">معرّف العمل غير صالح</string>
+    <string name="details_err_timeout">انتهت مهلة التحميل</string>
+    <string name="details_err_no_content">المحتوى غير موجود</string>
+    <string name="details_err_connection">خطأ في الاتصال: %1$s</string>
 </resources>

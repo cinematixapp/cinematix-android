@@ -31,6 +31,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.seconds
 import com.cinematixapp.app.data.WatchlistSync
+import com.cinematixapp.app.R
 
 sealed class ReportSubmissionState {
     object Idle : ReportSubmissionState()
@@ -334,7 +335,7 @@ class DetailsViewModel(
             }
         } ?: run {
             Log.e("DetailsViewModel", "Content ID missing")
-            _uiState.value = DetailsUiState.Error("ID غير موجود")
+            _uiState.value = DetailsUiState.Error("", messageRes = R.string.details_err_missing_id)
         }
     }
 
@@ -349,7 +350,7 @@ class DetailsViewModel(
     fun loadDetails(id: String) {
         GlobalPriorityManager.setActiveScreen("details_$id")
         if (id.isEmpty() || id == "{contentId}") {
-            _uiState.value = DetailsUiState.Error("معرف غير صالح")
+            _uiState.value = DetailsUiState.Error("", messageRes = R.string.details_err_invalid_id)
             return
         }
 
@@ -412,7 +413,7 @@ class DetailsViewModel(
                 val timeoutJob = launch {
                     delay(15.seconds)
                     if (_uiState.value is DetailsUiState.Loading) {
-                        _uiState.value = DetailsUiState.Error("انتهت مهلة التحميل")
+                        _uiState.value = DetailsUiState.Error("", messageRes = R.string.details_err_timeout)
                     }
                 }
 
@@ -482,13 +483,13 @@ class DetailsViewModel(
                         enrichDetails(finalContent)
                         startCommentsEnrichment(finalContent)
                     } else if (_uiState.value !is DetailsUiState.Success) {
-                        _uiState.value = DetailsUiState.Error("المحتوى غير موجود")
+                        _uiState.value = DetailsUiState.Error("", messageRes = R.string.details_err_no_content)
                     }
                 }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 if (_uiState.value !is DetailsUiState.Success) {
-                    _uiState.value = DetailsUiState.Error("خطأ في الاتصال: ${e.message}")
+                    _uiState.value = DetailsUiState.Error("", messageRes = R.string.details_err_connection, messageArg = e.message)
                 }
             }
         }

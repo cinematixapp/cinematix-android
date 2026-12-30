@@ -722,7 +722,11 @@ sealed class DetailsUiState {
         val accentColor: Color? = null,
         val isPaletteReady: Boolean = false
     ) : DetailsUiState()
-    data class Error(val message: String) : DetailsUiState()
+    data class Error(
+        val message: String,
+        val messageRes: Int? = null,
+        val messageArg: String? = null
+    ) : DetailsUiState()
 }
 
 @IgnoreExtraProperties

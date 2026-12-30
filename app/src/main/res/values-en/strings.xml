@@ -516,4 +516,9 @@
     <string name="update_invalid_url">That update link is not valid</string>
     <string name="update_url_not_https">The update link must be https</string>
     <string name="update_not_signed">The downloaded file is not an update signed by the developer</string>
+    <string name="details_err_missing_id">Could not find the requested title</string>
+    <string name="details_err_invalid_id">That title reference is not valid</string>
+    <string name="details_err_timeout">Loading timed out</string>
+    <string name="details_err_no_content">This content is not available</string>
+    <string name="details_err_connection">Connection error: %1$s</string>
 </resources>

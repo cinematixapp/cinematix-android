@@ -7,11 +7,15 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
-import androidx.compose.runtime.*
-// rememberSaveable lives in runtime.saveable, not in runtime.*: the wildcard above
-// does not cover it, and the sheet survived only because it imports it explicitly.
+import androidx.compose.runtime.*
+
+// rememberSaveable lives in runtime.saveable, not in runtime.*: the wildcard above
+
+// does not cover it, and the sheet survived only because it imports it explicitly.
+
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -44,6 +48,7 @@ import kotlinx.coroutines.launch
 import androidx.core.net.toUri
 import kotlinx.coroutines.Dispatchers
 import com.cinematixapp.app.ui.components.CupIcons
+import com.cinematixapp.app.R
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -469,13 +474,21 @@ fun DetailsScreen(
                     state is DetailsUiState.Error -> {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(text = state.message, color = Color.White)
+                                Text(
+                                    text = state.message.ifBlank {
+                                        state.messageRes?.let { res ->
+                                            if (state.messageArg != null) stringResource(res, state.messageArg)
+                                            else stringResource(res)
+                                        } ?: ""
+                                    },
+                                    color = Color.White
+                                )
                                 Spacer(Modifier.height(16.dp))
                                 Button(
                                     onClick = { viewModel.loadDetails(contentId) },
                                     colors = ButtonDefaults.buttonColors(containerColor = CinematixCyan)
                                 ) {
-                                    Text("إعادة المحاولة", color = Color.White)
+                                    Text(stringResource(R.string.common_retry), color = Color.White)
                                 }
                             }
                         }
