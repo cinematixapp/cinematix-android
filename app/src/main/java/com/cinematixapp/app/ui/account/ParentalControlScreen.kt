@@ -469,6 +469,8 @@ fun KidsHomeLayout(
                         }
                     },
                     hazeState = kidsHaze,
+                    // وجهات الشريط هنا تبويبات داخل هذه الشاشة، لا مسارات
+                    routeBacked = false,
                     navItems = listOf(
                         Triple(R.string.parental_nav_home, "kids_home", CinematixIcons.NavHouseFill to CinematixIcons.NavHouse),
                         Triple(R.string.parental_nav_search, "kids_search", CinematixIcons.NavMagnifier to CinematixIcons.NavMagnifier),

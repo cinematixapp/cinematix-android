@@ -653,7 +653,15 @@ fun CinematixBottomNavigation(
      * الوجهات: (نص، مسار، أيقونتان). الافتراضي شريط التطبيق؛ الوضع الآمن يمرّر
      * وجهاته هو، فيبقى الشريط نفسه بالشكل والمقاس والحركة — تتغيّر الوجهات فقط.
      */
-    navItems: List<Triple<Int, String, Pair<ImageVector, ImageVector>>>? = null
+    navItems: List<Triple<Int, String, Pair<ImageVector, ImageVector>>>? = null,
+    /**
+     * هل كل وجهة مسار في الرسم البياني؟ شريط التطبيق نعم. شريط الوضع الآمن لا:
+     * وجهاته تبويبات داخل الشاشة نفسها (kids_home / kids_search / kids_exit)،
+     * ولا شاشة باسمها تُركَّب أبداً. كانت المراقبة تنتظرها ٩٠٠ms ثم تُبلّغ
+     * IllegalStateException «screen-not-composed: kids_search» — وهو ما وصل
+     * إليه المستخدم كعطل، لا عطلاً حقيقياً.
+     */
+    routeBacked: Boolean = true
 ) {
     // ترتيب منطقي: ٠ الرئيسية … ٤ حسابي. الشريط نفسه LTR دائماً كما في
     // nav.dart:211، والعربية تُدار بعكس رقم الفتحة وحده (_slot/_tabOf في
@@ -1009,6 +1017,9 @@ fun CinematixBottomNavigation(
                                 // يصل الـroute إلى التاب المطلوب خلال ٤٠٠ms
                                 // ترجع بنابض إلى التاب المفتوح
                                 captureScope.launch {
+                                    // وجهات ليست مسارات: الشاشة تتبدّل بحالة داخلية،
+                                    // فلا مسار ينتظره شيء ولا بلاغ يُرسل
+                                    if (!routeBacked) return@launch
                                     // حلقة قصيرة بلا لامدا تعليق متداخلة:
                                     // ٤٠٠ms سقفاً، ثم ترجع الفقاعة
                                     var waited = 0
