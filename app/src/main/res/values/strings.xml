@@ -521,6 +521,7 @@
     <string name="mylist_empty_title">قائمتك فارغة حالياً</string>
     <string name="mylist_empty_body">احفظ أفلامك ومسلسلاتك المفضلة هنا لمتابعتها في أي وقت وبضغطة زر واحدة.</string>
     <string name="mylist_browse">استعرض المحتوى الآن</string>
+    <string name="mylist_empty_card_line">أضف إلى قائمتي للمشاهدة لاحقًا</string>
     <string name="mylist_no_match">لا توجد نتائج مطابقة لـ "%1$s"</string>
     <string name="mylist_no_match_body">جرب البحث بكلمات أخرى أو تأكد من الكتابة الصحيحة</string>
     <string name="mylist_plural_movies">أفلام</string>

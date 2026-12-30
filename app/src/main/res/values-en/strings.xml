@@ -519,6 +519,7 @@
     <string name="mylist_empty_title">Your list is empty</string>
     <string name="mylist_empty_body">Save the films and series you like here to pick them up any time with one tap.</string>
     <string name="mylist_browse">Browse the catalogue</string>
+    <string name="mylist_empty_card_line">Add to my list to watch later</string>
     <string name="mylist_no_match">Nothing matches "%1$s"</string>
     <string name="mylist_no_match_body">Try other words, or check the spelling</string>
     <string name="mylist_plural_movies">Films</string>

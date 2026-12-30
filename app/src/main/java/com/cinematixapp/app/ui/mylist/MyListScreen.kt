@@ -72,6 +72,13 @@ class MyListViewModel(private val prefs: PreferencesManager) : ViewModel() {
     private val _myList = MutableStateFlow<List<Content>>(emptyList())
     val myList: StateFlow<List<Content>> = _myList.asStateFlow()
 
+    /**
+     * ملصقات الكتالوج لبطاقة «قائمتي» الفارغة: من الكتالوج الحيّ لا من صور
+     * محزومة، فتبقى البطاقة على أحدث ما أضافه.
+     */
+    private val _collagePosters = MutableStateFlow<List<String>>(emptyList())
+    val collagePosters: StateFlow<List<String>> = _collagePosters.asStateFlow()
+
     private val _selectedFilter = MutableStateFlow("all")
     val selectedFilter: StateFlow<String> = _selectedFilter.asStateFlow()
 
@@ -92,6 +99,16 @@ class MyListViewModel(private val prefs: PreferencesManager) : ViewModel() {
         viewModelScope.launch {
             prefs.myListFlow.collect { local ->
                 _myList.value = local
+            }
+        }
+        viewModelScope.launch {
+            repository.getAllActiveContentFlow().collect { data ->
+                val posters = data.data.asSequence()
+                    .map { it.poster }
+                    .filter { it.isNotBlank() }
+                    .take(12)
+                    .toList()
+                if (posters.isNotEmpty()) _collagePosters.value = posters
             }
         }
         // والحساب يكتب فقط حين يصل غير فارغ: لقطة فارغة لا تُفرغ الشاشة
@@ -143,6 +160,7 @@ fun MyListScreen(
     )
 
     val myList by viewModel.myList.collectAsState()
+    val collagePosters by viewModel.collagePosters.collectAsState()
     val selectedFilter by viewModel.selectedFilter.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
     val sortOption by viewModel.sortOption.collectAsState()
@@ -352,7 +370,7 @@ fun MyListScreen(
                         label = "ListStateAnimation"
                     ) { (isListEmpty, isFilterEmpty) ->
                         when {
-                            isListEmpty -> EmptyListState(onExploreClick ?: onBack)
+                            isListEmpty -> EmptyListState(onExploreClick ?: onBack, collagePosters)
                             isFilterEmpty -> EmptyFilterState(selectedFilter, searchQuery)
                             else -> {
                                 when (viewMode) {
@@ -767,29 +785,83 @@ fun ListViewCard(content: Content, onClick: () -> Unit, onRemove: () -> Unit, mo
 // الشاشات الفارغة السينمائية
 // =========================================================================
 @Composable
-fun EmptyListState(onExploreClick: () -> Unit) {
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 36.dp)) {
-            Box(contentAlignment = Alignment.Center) {
-                Box(modifier = Modifier.size(110.dp).background(Color.White.copy(0.03f), CircleShape))
-                Box(modifier = Modifier.size(140.dp).background(Color.White.copy(0.02f), CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(CupIcons.PlaylistAdd, contentDescription = null, modifier = Modifier.size(60.dp), tint = Color.White.copy(0.3f))
+fun EmptyListState(onExploreClick: () -> Unit, posters: List<String> = emptyList()) {
+    // بطاقة واحدة كما في لقطة صاحب الحساب: نص على اليمين، وملصقات على اليسار
+    // فوقها دائرة شفافة بزر +. الضغط عليها يفتح الرئيسية.
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(Color.White.copy(alpha = 0.06f))
+            .clickable(onClick = onExploreClick)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(112.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // الملصقات: عمودان مقطوعان بحجم البطاقة، لا شبكة كاملة
+            Box(
+                modifier = Modifier
+                    .width(132.dp)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(topStart = 18.dp, bottomStart = 18.dp))
+            ) {
+                if (posters.isNotEmpty()) {
+                    Row(modifier = Modifier.fillMaxSize()) {
+                        posters.take(6).chunked(3).forEach { column ->
+                            Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                                column.forEach { url ->
+                                    AsyncImage(
+                                        model = url,
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxWidth()
+                                            .padding(1.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                // غلاف خفيف حتى يبقى + مقروءاً فوق أي ملصق
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.28f))
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.22f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = CupIcons.Add,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp)
+                    )
                 }
             }
-            Spacer(modifier = Modifier.height(28.dp))
-            Text(stringResource(R.string.mylist_empty_title), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
-            Spacer(modifier = Modifier.height(10.dp))
-            Text(stringResource(R.string.mylist_empty_body), color = Color.White.copy(0.6f), fontSize = 14.sp, textAlign = TextAlign.Center, lineHeight = 22.sp)
-            Spacer(modifier = Modifier.height(36.dp))
-            Button(
-                onClick = onExploreClick,
-                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth().height(52.dp),
-                elevation = ButtonDefaults.buttonElevation(defaultElevation = 8.dp)
-            ) {
-                Text(stringResource(R.string.mylist_browse), fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            }
+
+            Text(
+                text = stringResource(R.string.mylist_empty_card_line),
+                color = Color.White,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Start,
+                lineHeight = 26.sp,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 18.dp)
+            )
         }
     }
 }
