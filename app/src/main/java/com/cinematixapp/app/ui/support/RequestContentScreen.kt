@@ -271,9 +271,10 @@ fun RequestContentScreen(
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .height(130.dp)
+                            .height(150.dp)
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(RoundedCornerShape(18.dp))
+                            .border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(18.dp))
                     )
 
                     Spacer(modifier = Modifier.height(14.dp))
@@ -283,11 +284,11 @@ fun RequestContentScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(24.dp))
-                            .background(Color(0xFF1E232E).copy(alpha = 0.6f))
+                            .background(Color.White.copy(alpha = 0.045f))
                             .border(
                                 1.dp,
                                 Brush.verticalGradient(
-                                    listOf(Color.White.copy(alpha = 0.05f), Color.Transparent)
+                                    listOf(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.02f))
                                 ),
                                 RoundedCornerShape(24.dp)
                             )

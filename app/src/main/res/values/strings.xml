@@ -879,4 +879,5 @@
     <string name="legal_back">رجوع</string>
     <string name="parental_forgot_warning_body">إذا نسيت الرمز، فالطريق الوحيد لاستعادة الوصول هو مسح بيانات التطبيق من إعدادات النظام.</string>
     <string name="parental_pin_hint">أدخل أربعة أرقام</string>
+    <string name="account_info_prompt_cta">إكمال</string>
 </resources>

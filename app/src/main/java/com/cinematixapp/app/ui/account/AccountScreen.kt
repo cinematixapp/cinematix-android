@@ -1962,40 +1962,66 @@ private fun PersonalInfoPrompt(missing: List<String>, onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
-            .background(CinematixCyan.copy(alpha = 0.10f))
+            .background(Color.White.copy(alpha = 0.055f))
+            .border(1.dp, CinematixCyan.copy(alpha = 0.18f), RoundedCornerShape(18.dp))
             .clickable { onClick() }
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            imageVector = CupIcons.Person,
-            contentDescription = null,
-            tint = CinematixCyan,
-            modifier = Modifier.size(22.dp)
-        )
+        // شكل إشعار: أيقونة في دائرة ملوّنة، ونقطة زرقاء كما في قائمة الإشعارات
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(CinematixCyan.copy(alpha = 0.16f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = CupIcons.Person,
+                contentDescription = null,
+                tint = CinematixCyan,
+                modifier = Modifier.size(20.dp)
+            )
+        }
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = stringResource(R.string.account_info_prompt_title),
-                color = Color.White,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(modifier = Modifier.height(3.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(CinematixCyan)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = stringResource(R.string.account_info_prompt_title),
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = stringResource(R.string.account_info_prompt_body, missing.joinToString("، ")),
-                color = Color.White.copy(alpha = 0.65f),
+                color = Color.White.copy(alpha = 0.62f),
                 fontSize = 12.sp,
                 lineHeight = 17.sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
         }
-        Icon(
-            imageVector = CupIcons.KeyboardArrowLeft,
-            contentDescription = null,
-            tint = Color.White.copy(alpha = 0.5f),
-            modifier = Modifier.size(20.dp)
-        )
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(CinematixCyan.copy(alpha = 0.16f))
+                .padding(horizontal = 10.dp, vertical = 5.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.account_info_prompt_cta),
+                color = CinematixCyan,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
     }
 }
