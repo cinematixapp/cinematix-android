@@ -83,12 +83,12 @@ fun RamadanScreen(
                     item(key = "load_failed") {
                         CatalogLoadFailedState(
                                 onRetry = { viewModel.retryCatalog() },
-                                title = if (catalogEmpty) "لا يوجد محتوى منشور بعد" else "تعذّر تحميل المحتوى",
-                                subtitle = if (catalogEmpty) {
-                                    "يُضاف المحتوى من لوحة الإدارة، ثم أعد المحاولة"
-                                } else {
-                                    "تحقّق من اتصالك بالإنترنت ثم أعد المحاولة"
-                                }
+                                title = stringResource(
+                                    if (catalogEmpty) R.string.home_empty_title else R.string.home_load_failed_title
+                                ),
+                                subtitle = stringResource(
+                                    if (catalogEmpty) R.string.home_empty_body else R.string.home_load_failed_body
+                                )
                         )
                     }
                 }
