@@ -46,6 +46,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
+import com.cinematixapp.app.R
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class ContentRepository private constructor() {
@@ -1427,51 +1428,51 @@ class ContentRepository private constructor() {
 
     private val DEFAULT_SECTIONS_CACHE = mapOf(
         "home" to listOf(
-            HomeSection(id = "latest_additions", title = "أحدث الإضافات", positionIndex = 1, contentType = "automatic", sourceType = "latest"),
-            HomeSection(id = "ar_series", title = "مسلسلات عربية", positionIndex = 10, contentType = "automatic", filterType = "series", filterCategory = listOf("مسلسلات عربية")),
-            HomeSection(id = "tr_series", title = "مسلسلات تركية", positionIndex = 11, contentType = "automatic", filterType = "series", filterCategory = listOf("مسلسلات تركية")),
-            HomeSection(id = "fr_series", title = "مسلسلات أجنبية", positionIndex = 12, contentType = "automatic", filterType = "series", filterCategory = listOf("مسلسلات اجنبية")),
-            HomeSection(id = "asian_series", title = "مسلسلات آسيوية", positionIndex = 13, contentType = "automatic", filterType = "series", filterCategory = listOf("مسلسلات آسيوية")),
-            HomeSection(id = "ar_movies", title = "أفلام عربية", positionIndex = 14, contentType = "automatic", filterType = "movie", filterCategory = listOf("أفلام عربية")),
-            HomeSection(id = "tr_movies", title = "أفلام تركية", positionIndex = 15, contentType = "automatic", filterType = "movie", filterCategory = listOf("أفلام تركية")),
-            HomeSection(id = "fr_movies", title = "أفلام أجنبية", positionIndex = 16, contentType = "automatic", filterType = "movie", filterCategory = listOf("أفلام أجنبية")),
-            HomeSection(id = "in_movies", title = "أفلام هندية", positionIndex = 17, contentType = "automatic", filterType = "movie", filterCategory = listOf("أفلام هندية")),
-            HomeSection(id = "asian_movies", title = "أفلام آسيوية", positionIndex = 18, contentType = "automatic", filterType = "movie", filterCategory = listOf("أفلام آسيوية")),
-            HomeSection(id = "an_movies", title = "أفلام أنيميشن", positionIndex = 19, contentType = "automatic", filterType = "movie", filterCategory = listOf("أفلام أنيميشن", "أفلام أطفال")),
-            HomeSection(id = "tv_shows", title = "برامج تلفزيونية", positionIndex = 20, contentType = "automatic", filterType = "program", filterCategory = listOf("برامج تلفزيونية")),
-            HomeSection(id = "plays", title = "مسرحيات", positionIndex = 21, contentType = "automatic", filterType = "play", filterCategory = listOf("مسرحيات")),
-            HomeSection(id = "concerts", title = "حفلات", positionIndex = 22, contentType = "automatic", filterType = "concert", filterCategory = listOf("حفلات")),
-            HomeSection(id = "soon", title = "قريباً", positionIndex = 23, contentType = "automatic", filterCategory = listOf("قريباً"))
+            HomeSection(id = "latest_additions", title = "أحدث الإضافات", titleRes = R.string.sec_latest_additions, positionIndex = 1, contentType = "automatic", sourceType = "latest"),
+            HomeSection(id = "ar_series", title = "مسلسلات عربية", titleRes = R.string.sec_arabic_series, positionIndex = 10, contentType = "automatic", filterType = "series", filterCategory = listOf("مسلسلات عربية")),
+            HomeSection(id = "tr_series", title = "مسلسلات تركية", titleRes = R.string.sec_turkish_series, positionIndex = 11, contentType = "automatic", filterType = "series", filterCategory = listOf("مسلسلات تركية")),
+            HomeSection(id = "fr_series", title = "مسلسلات أجنبية", titleRes = R.string.sec_foreign_series, positionIndex = 12, contentType = "automatic", filterType = "series", filterCategory = listOf("مسلسلات اجنبية")),
+            HomeSection(id = "asian_series", title = "مسلسلات آسيوية", titleRes = R.string.sec_asian_series, positionIndex = 13, contentType = "automatic", filterType = "series", filterCategory = listOf("مسلسلات آسيوية")),
+            HomeSection(id = "ar_movies", title = "أفلام عربية", titleRes = R.string.sec_arabic_movies, positionIndex = 14, contentType = "automatic", filterType = "movie", filterCategory = listOf("أفلام عربية")),
+            HomeSection(id = "tr_movies", title = "أفلام تركية", titleRes = R.string.sec_turkish_movies, positionIndex = 15, contentType = "automatic", filterType = "movie", filterCategory = listOf("أفلام تركية")),
+            HomeSection(id = "fr_movies", title = "أفلام أجنبية", titleRes = R.string.sec_foreign_movies, positionIndex = 16, contentType = "automatic", filterType = "movie", filterCategory = listOf("أفلام أجنبية")),
+            HomeSection(id = "in_movies", title = "أفلام هندية", titleRes = R.string.sec_indian_movies, positionIndex = 17, contentType = "automatic", filterType = "movie", filterCategory = listOf("أفلام هندية")),
+            HomeSection(id = "asian_movies", title = "أفلام آسيوية", titleRes = R.string.sec_asian_movies, positionIndex = 18, contentType = "automatic", filterType = "movie", filterCategory = listOf("أفلام آسيوية")),
+            HomeSection(id = "an_movies", title = "أفلام أنيميشن", titleRes = R.string.sec_animation_movies, positionIndex = 19, contentType = "automatic", filterType = "movie", filterCategory = listOf("أفلام أنيميشن", "أفلام أطفال")),
+            HomeSection(id = "tv_shows", title = "برامج تلفزيونية", titleRes = R.string.sec_tv_programs, positionIndex = 20, contentType = "automatic", filterType = "program", filterCategory = listOf("برامج تلفزيونية")),
+            HomeSection(id = "plays", title = "مسرحيات", titleRes = R.string.sec_plays, positionIndex = 21, contentType = "automatic", filterType = "play", filterCategory = listOf("مسرحيات")),
+            HomeSection(id = "concerts", title = "حفلات", titleRes = R.string.sec_concerts, positionIndex = 22, contentType = "automatic", filterType = "concert", filterCategory = listOf("حفلات")),
+            HomeSection(id = "soon", title = "قريباً", titleRes = R.string.sec_coming_soon, positionIndex = 23, contentType = "automatic", filterCategory = listOf("قريباً"))
         ),
         "movies" to listOf(
-            HomeSection(id = "recent_movies", title = "أحدث الأفلام", positionIndex = 1, contentType = "automatic", filterType = "movie"),
-            HomeSection(id = "ar_movies", title = "أفلام عربية", positionIndex = 10, contentType = "automatic", filterType = "movie", filterCategory = listOf("أفلام عربية")),
-            HomeSection(id = "tr_movies", title = "أفلام تركية", positionIndex = 11, contentType = "automatic", filterType = "movie", filterCategory = listOf("أفلام تركية")),
-            HomeSection(id = "fr_movies", title = "أفلام أجنبية", positionIndex = 12, contentType = "automatic", filterType = "movie", filterCategory = listOf("أفلام أجنبية")),
-            HomeSection(id = "in_movies", title = "أفلام هندية", positionIndex = 13, contentType = "automatic", filterType = "movie", filterCategory = listOf("أفلام هندية")),
-            HomeSection(id = "asian_movies", title = "أفلام آسيوية", positionIndex = 14, contentType = "automatic", filterType = "movie", filterCategory = listOf("أفلام آسيوية")),
-            HomeSection(id = "an_movies", title = "أفلام أنيميشن", positionIndex = 15, contentType = "automatic", filterType = "movie", filterCategory = listOf("أفلام أنيميشن"))
+            HomeSection(id = "recent_movies", title = "أحدث الأفلام", titleRes = R.string.sec_recent_movies, positionIndex = 1, contentType = "automatic", filterType = "movie"),
+            HomeSection(id = "ar_movies", title = "أفلام عربية", titleRes = R.string.sec_arabic_movies, positionIndex = 10, contentType = "automatic", filterType = "movie", filterCategory = listOf("أفلام عربية")),
+            HomeSection(id = "tr_movies", title = "أفلام تركية", titleRes = R.string.sec_turkish_movies, positionIndex = 11, contentType = "automatic", filterType = "movie", filterCategory = listOf("أفلام تركية")),
+            HomeSection(id = "fr_movies", title = "أفلام أجنبية", titleRes = R.string.sec_foreign_movies, positionIndex = 12, contentType = "automatic", filterType = "movie", filterCategory = listOf("أفلام أجنبية")),
+            HomeSection(id = "in_movies", title = "أفلام هندية", titleRes = R.string.sec_indian_movies, positionIndex = 13, contentType = "automatic", filterType = "movie", filterCategory = listOf("أفلام هندية")),
+            HomeSection(id = "asian_movies", title = "أفلام آسيوية", titleRes = R.string.sec_asian_movies, positionIndex = 14, contentType = "automatic", filterType = "movie", filterCategory = listOf("أفلام آسيوية")),
+            HomeSection(id = "an_movies", title = "أفلام أنيميشن", titleRes = R.string.sec_animation_movies, positionIndex = 15, contentType = "automatic", filterType = "movie", filterCategory = listOf("أفلام أنيميشن"))
         ),
         "series" to listOf(
-            HomeSection(id = "recent_series", title = "أحدث المسلسلات", positionIndex = 1, contentType = "automatic", filterType = "series"),
-            HomeSection(id = "ar_series", title = "مسلسلات عربية", positionIndex = 10, contentType = "automatic", filterType = "series", filterCategory = listOf("مسلسلات عربية")),
-            HomeSection(id = "tr_series", title = "مسلسلات تركية", positionIndex = 11, contentType = "automatic", filterType = "series", filterCategory = listOf("مسلسلات تركية")),
-            HomeSection(id = "fr_series", title = "مسلسلات أجنبية", positionIndex = 12, contentType = "automatic", filterType = "series", filterCategory = listOf("مسلسلات اجنبية")),
-            HomeSection(id = "asian_series", title = "مسلسلات آسيوية", positionIndex = 13, contentType = "automatic", filterType = "series", filterCategory = listOf("مسلسلات آسيوية")),
-            HomeSection(id = "an_series", title = "مسلسلات أنيميشن", positionIndex = 14, contentType = "automatic", filterType = "series", filterCategory = listOf("مسلسلات أنيميشن"))
+            HomeSection(id = "recent_series", title = "أحدث المسلسلات", titleRes = R.string.sec_recent_series, positionIndex = 1, contentType = "automatic", filterType = "series"),
+            HomeSection(id = "ar_series", title = "مسلسلات عربية", titleRes = R.string.sec_arabic_series, positionIndex = 10, contentType = "automatic", filterType = "series", filterCategory = listOf("مسلسلات عربية")),
+            HomeSection(id = "tr_series", title = "مسلسلات تركية", titleRes = R.string.sec_turkish_series, positionIndex = 11, contentType = "automatic", filterType = "series", filterCategory = listOf("مسلسلات تركية")),
+            HomeSection(id = "fr_series", title = "مسلسلات أجنبية", titleRes = R.string.sec_foreign_series, positionIndex = 12, contentType = "automatic", filterType = "series", filterCategory = listOf("مسلسلات اجنبية")),
+            HomeSection(id = "asian_series", title = "مسلسلات آسيوية", titleRes = R.string.sec_asian_series, positionIndex = 13, contentType = "automatic", filterType = "series", filterCategory = listOf("مسلسلات آسيوية")),
+            HomeSection(id = "an_series", title = "مسلسلات أنيميشن", titleRes = R.string.sec_animation_series, positionIndex = 14, contentType = "automatic", filterType = "series", filterCategory = listOf("مسلسلات أنيميشن"))
         ),
         "ramadan" to listOf(
-            HomeSection(id = "ramadan_latest", title = "أحدث الإضافات", positionIndex = 1, contentType = "automatic", filterCategory = listOf("رمضان")),
-            HomeSection(id = "ramadan_series", title = "مسلسلات رمضان", positionIndex = 2, contentType = "automatic", filterType = "series", filterCategory = listOf("رمضان")),
-            HomeSection(id = "ramadan_programs", title = "برامج رمضان", positionIndex = 3, contentType = "automatic", filterType = "program", filterCategory = listOf("رمضان"))
+            HomeSection(id = "ramadan_latest", title = "أحدث الإضافات", titleRes = R.string.sec_latest_additions, positionIndex = 1, contentType = "automatic", filterCategory = listOf("رمضان")),
+            HomeSection(id = "ramadan_series", title = "مسلسلات رمضان", titleRes = R.string.sec_ramadan_series, positionIndex = 2, contentType = "automatic", filterType = "series", filterCategory = listOf("رمضان")),
+            HomeSection(id = "ramadan_programs", title = "برامج رمضان", titleRes = R.string.sec_ramadan_programs, positionIndex = 3, contentType = "automatic", filterType = "program", filterCategory = listOf("رمضان"))
         ),
         "kids" to listOf(
-            HomeSection(id = "kids_latest", title = "أحدث الإضافات", positionIndex = 1, contentType = "automatic", filterCategory = listOf("أطفال", "أنيميشن", "كرتون")),
-            HomeSection(id = "kids_movies", title = "أفلام أنيميشن", positionIndex = 2, contentType = "automatic", filterType = "movie", filterCategory = listOf("أطفال", "أنيميشن", "كرتون")),
-            HomeSection(id = "kids_series", title = "مسلسلات أنيميشن", positionIndex = 3, contentType = "automatic", filterType = "series", filterCategory = listOf("أطفال", "أنيميشن", "كرتون"))
+            HomeSection(id = "kids_latest", title = "أحدث الإضافات", titleRes = R.string.sec_latest_additions, positionIndex = 1, contentType = "automatic", filterCategory = listOf("أطفال", "أنيميشن", "كرتون")),
+            HomeSection(id = "kids_movies", title = "أفلام أنيميشن", titleRes = R.string.sec_animation_movies, positionIndex = 2, contentType = "automatic", filterType = "movie", filterCategory = listOf("أطفال", "أنيميشن", "كرتون")),
+            HomeSection(id = "kids_series", title = "مسلسلات أنيميشن", titleRes = R.string.sec_animation_series, positionIndex = 3, contentType = "automatic", filterType = "series", filterCategory = listOf("أطفال", "أنيميشن", "كرتون"))
         ),
         "soon" to listOf(
-            HomeSection(id = "soon_main", title = "قريباً", positionIndex = 1, contentType = "automatic", filterCategory = listOf("قريباً"))
+            HomeSection(id = "soon_main", title = "قريباً", titleRes = R.string.sec_coming_soon, positionIndex = 1, contentType = "automatic", filterCategory = listOf("قريباً"))
         )
     )
 
@@ -1703,6 +1704,7 @@ class ContentRepository private constructor() {
             ResolvedCarousel(
                 id = section.id.ifEmpty { "default_${section.title}" },
                 title = section.title,
+                titleRes = section.titleRes,
                 items = finalItems,
                 displayType = section.displayType,
                 isNew = section.isNew,

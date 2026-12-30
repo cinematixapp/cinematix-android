@@ -633,4 +633,24 @@
     <string name="error_surface_close">Close</string>
     <string name="error_surface_headline">Error: %1$s — tap for details</string>
     <string name="error_surface_previous">Error in the previous run — tap for details</string>
+    <string name="sec_latest_additions">Latest additions</string>
+    <string name="sec_arabic_series">Arabic series</string>
+    <string name="sec_turkish_series">Turkish series</string>
+    <string name="sec_foreign_series">Foreign series</string>
+    <string name="sec_asian_series">Asian series</string>
+    <string name="sec_arabic_movies">Arabic films</string>
+    <string name="sec_turkish_movies">Turkish films</string>
+    <string name="sec_foreign_movies">Foreign films</string>
+    <string name="sec_indian_movies">Indian films</string>
+    <string name="sec_asian_movies">Asian films</string>
+    <string name="sec_animation_movies">Animation films</string>
+    <string name="sec_tv_programs">TV shows</string>
+    <string name="sec_plays">Plays</string>
+    <string name="sec_concerts">Concerts</string>
+    <string name="sec_coming_soon">Coming soon</string>
+    <string name="sec_recent_movies">Latest films</string>
+    <string name="sec_recent_series">Latest series</string>
+    <string name="sec_animation_series">Animation series</string>
+    <string name="sec_ramadan_series">Ramadan series</string>
+    <string name="sec_ramadan_programs">Ramadan shows</string>
 </resources>

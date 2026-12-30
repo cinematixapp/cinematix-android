@@ -745,12 +745,16 @@ data class HomeSection(
     @get:PropertyName("filterCategory") @set:PropertyName("filterCategory") var filterCategory: List<String> = emptyList(),
     @get:PropertyName("filterGenre") @set:PropertyName("filterGenre") var filterGenre: List<String> = emptyList(),
     @get:PropertyName("showRanking") @set:PropertyName("showRanking") var showRanking: Boolean = false,
+    /** معرّف عنوان القسم للأقسام المدمجة؛ أقسام الخادم تصل بعنوانها فقط */
+    @get:Exclude val titleRes: Int? = null,
     @get:PropertyName("isNew") @set:PropertyName("isNew") var isNew: Boolean = false
 )
 
 data class ResolvedCarousel(
     val id: String,
     val title: String,
+    /** معرّف عنوان القسم حين يكون القسم مدمجاً في التطبيق */
+    val titleRes: Int? = null,
     val items: List<Content>,
     val displayType: String,
     val isNew: Boolean,

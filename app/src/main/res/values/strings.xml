@@ -635,4 +635,24 @@
     <string name="error_surface_close">إغلاق</string>
     <string name="error_surface_headline">خطأ: %1$s — اضغط للتفاصيل</string>
     <string name="error_surface_previous">خطأ في التشغيل السابق — اضغط للتفاصيل</string>
+    <string name="sec_latest_additions">أحدث الإضافات</string>
+    <string name="sec_arabic_series">مسلسلات عربية</string>
+    <string name="sec_turkish_series">مسلسلات تركية</string>
+    <string name="sec_foreign_series">مسلسلات أجنبية</string>
+    <string name="sec_asian_series">مسلسلات آسيوية</string>
+    <string name="sec_arabic_movies">أفلام عربية</string>
+    <string name="sec_turkish_movies">أفلام تركية</string>
+    <string name="sec_foreign_movies">أفلام أجنبية</string>
+    <string name="sec_indian_movies">أفلام هندية</string>
+    <string name="sec_asian_movies">أفلام آسيوية</string>
+    <string name="sec_animation_movies">أفلام أنيميشن</string>
+    <string name="sec_tv_programs">برامج تلفزيونية</string>
+    <string name="sec_plays">مسرحيات</string>
+    <string name="sec_concerts">حفلات</string>
+    <string name="sec_coming_soon">قريباً</string>
+    <string name="sec_recent_movies">أحدث الأفلام</string>
+    <string name="sec_recent_series">أحدث المسلسلات</string>
+    <string name="sec_animation_series">مسلسلات أنيميشن</string>
+    <string name="sec_ramadan_series">مسلسلات رمضان</string>
+    <string name="sec_ramadan_programs">برامج رمضان</string>
 </resources>

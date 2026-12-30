@@ -6,6 +6,7 @@ import com.cinematixapp.app.data.Content
 import com.cinematixapp.app.data.ResolvedCarousel
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
 
 /**
  * دالة امتداد (Extension Function) لتسهيل عرض الأقسام الديناميكية في جميع الصفحات.
@@ -25,7 +26,7 @@ fun LazyListScope.standardDynamicSections(
         } else {
             // Show shimmers with actual titles while waiting for Hero
             itemsIndexed(dynamicSections) { _, section ->
-                StandardShimmerCarousel(title = section.title)
+                StandardShimmerCarousel(title = section.titleRes?.let { stringResource(it) } ?: section.title)
             }
         }
     } else {
@@ -33,12 +34,14 @@ fun LazyListScope.standardDynamicSections(
             items = dynamicSections,
             key = { _, section -> section.id }
         ) { index, section ->
+            // العنوان يُحلّ هنا: اللامدا أدناه ليست composable فلا تقرأ الموارد
+            val sectionTitle = section.titleRes?.let { stringResource(it) } ?: section.title
             DynamicSection(
                 section = section,
                 onItemClick = onItemClick,
                 onViewAllClick = { itemsFromCarousel ->
                     onViewAllClick(
-                        section.title,
+                        sectionTitle,
                         section.filterType ?: defaultType,
                         section.filterCategory ?: "none",
                         section.isKids,

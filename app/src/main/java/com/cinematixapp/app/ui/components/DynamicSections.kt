@@ -53,7 +53,7 @@ fun DynamicSection(
         }
         "horizontal_card" -> {
             HorizontalCardsSection(
-                title = section.title,
+                title = section.titleRes?.let { stringResource(it) } ?: section.title,
                 items = section.items,
                 isNew = section.isNew,
                 onItemClick = onItemClick,
@@ -68,7 +68,7 @@ fun DynamicSection(
         }
         "hybrid" -> {
             HybridSection(
-                title = section.title,
+                title = section.titleRes?.let { stringResource(it) } ?: section.title,
                 items = section.items,
                 isNew = section.isNew,
                 onItemClick = onItemClick,
@@ -77,7 +77,7 @@ fun DynamicSection(
         }
         else -> { // Default to vertical_poster
             StandardVerticalCarousel(
-                title = section.title,
+                title = section.titleRes?.let { stringResource(it) } ?: section.title,
                 items = section.items,
                 showEpisodeBadge = section.isLatest,
                 isNew = section.isNew,
