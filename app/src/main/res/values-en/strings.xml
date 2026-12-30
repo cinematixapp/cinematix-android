@@ -854,4 +854,11 @@
     <string name="age_35_44">35-44</string>
     <string name="age_45_plus">45+</string>
     <string name="user_default_cinematix">Cinematix user</string>
+    <string name="notif_unread_count">%1$s unread</string>
+    <string name="notif_mark_all_read">Mark all read</string>
+    <string name="notif_empty_hint">Replies to your comments and schedule reminders show up here.</string>
+    <string name="notif_delete">Delete notification</string>
+    <string name="notif_today">Today</string>
+    <string name="notif_yesterday">Yesterday</string>
+    <string name="notif_back">Back</string>
 </resources>

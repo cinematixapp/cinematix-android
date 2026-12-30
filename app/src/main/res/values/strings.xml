@@ -859,4 +859,11 @@
     <string name="age_35_44">35-44</string>
     <string name="age_45_plus">45+</string>
     <string name="user_default_cinematix">مستخدم سينماتيكس</string>
+    <string name="notif_unread_count">%1$s غير مقروء</string>
+    <string name="notif_mark_all_read">تحديد الكل كمقروء</string>
+    <string name="notif_empty_hint">ردود التعليقات وتذكيرات المواعيد تظهر هنا.</string>
+    <string name="notif_delete">حذف الإشعار</string>
+    <string name="notif_today">اليوم</string>
+    <string name="notif_yesterday">أمس</string>
+    <string name="notif_back">رجوع</string>
 </resources>

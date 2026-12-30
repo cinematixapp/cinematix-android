@@ -13,9 +13,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -24,17 +24,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
+import com.cinematixapp.app.R
 import com.cinematixapp.app.data.local.NotificationEntity
-import com.cinematixapp.app.ui.theme.CinematixBackground
+import com.cinematixapp.app.ui.components.CupIcons
 import com.cinematixapp.app.ui.theme.CinematixCyan
+import com.cinematixapp.app.util.appLayoutDirection
+import com.cinematixapp.app.util.num
 import com.cinematixapp.app.utils.PremiumBackgroundGradient
 import com.cinematixapp.app.utils.ultraGlassMorphism
-import com.cinematixapp.app.ui.components.CupIcons
-import com.cinematixapp.app.util.appLayoutDirection
-import androidx.compose.ui.res.stringResource
-import com.cinematixapp.app.R
-import com.cinematixapp.app.util.num
+import java.util.Calendar
 
+/**
+ * صفحة الإشعارات: أُعيد ترتيبها حول ثلاث حالات يقرأها المستخدم بسرعة —
+ * غير مقروء، واليوم/أمس/أقدم، وما يمكن حذفه. لم يتغيّر مصدر البيانات ولا
+ * التنقّل؛ التغيير في العرض والتفاعل فقط.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NotificationsScreen(
@@ -43,19 +47,29 @@ fun NotificationsScreen(
     viewModel: NotificationsViewModel = viewModel()
 ) {
     val notifications by viewModel.notifications.collectAsState()
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val unreadCount = notifications.count { !it.isRead }
 
     CompositionLocalProvider(LocalLayoutDirection provides appLayoutDirection) {
         Scaffold(
             topBar = {
                 CenterAlignedTopAppBar(
-                    title = { 
-                        Text(
-                            stringResource(R.string.notif_title), 
-                            color = Color.White, 
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 20.sp
-                        ) 
+                    title = {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                stringResource(R.string.notif_title),
+                                color = Color.White,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 20.sp
+                            )
+                            if (unreadCount > 0) {
+                                Text(
+                                    text = stringResource(R.string.notif_unread_count, num(unreadCount)),
+                                    color = CinematixCyan,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
                     },
                     navigationIcon = {
                         IconButton(
@@ -67,11 +81,24 @@ fun NotificationsScreen(
                                 .background(Color.White.copy(0.08f))
                         ) {
                             Icon(
-                                CupIcons.ArrowForward, 
-                                contentDescription = "Back", 
+                                CupIcons.ArrowForward,
+                                contentDescription = stringResource(R.string.notif_back),
                                 tint = Color.White,
                                 modifier = Modifier.size(20.dp)
                             )
+                        }
+                    },
+                    actions = {
+                        // كان markAllAsRead موجوداً في الـViewModel بلا أي زر يستدعيه
+                        if (unreadCount > 0) {
+                            TextButton(onClick = { viewModel.markAllAsRead() }) {
+                                Text(
+                                    text = stringResource(R.string.notif_mark_all_read),
+                                    color = CinematixCyan,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                     },
                     colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
@@ -87,43 +114,45 @@ fun NotificationsScreen(
                     .background(PremiumBackgroundGradient)
             ) {
                 if (notifications.isEmpty()) {
-                    Box(
+                    EmptyNotifications(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(innerPadding),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(
-                                CupIcons.Notifications, 
-                                contentDescription = null, 
-                                modifier = Modifier.size(100.dp), 
-                                tint = Color.White.copy(0.1f)
-                            )
-                            Spacer(modifier = Modifier.height(24.dp))
-                            Text(
-                                stringResource(R.string.notif_empty), 
-                                color = Color.White.copy(0.5f), 
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-                    }
+                            .padding(innerPadding)
+                    )
                 } else {
+                    // تقسيم باليوم: الإشعارات كلها في قائمة واحدة كانت تُقرأ ككتلة
+                    val groups = remember(notifications) { groupByDay(notifications) }
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(innerPadding),
-                        contentPadding = PaddingValues(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        items(notifications, key = { it.id }) { item ->
-                            NotificationCard(item, onClick = { onNotificationClick(item.id) })
+                        groups.forEach { group ->
+                            item(key = "header-${group.label}") {
+                                val header = when (group.label) {
+                                    TODAY -> stringResource(R.string.notif_today)
+                                    YESTERDAY -> stringResource(R.string.notif_yesterday)
+                                    else -> group.label
+                                }
+                                Text(
+                                    text = header,
+                                    color = Color.White.copy(0.55f),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 2.dp)
+                                )
+                            }
+                            items(group.items, key = { it.id }) { item ->
+                                SwipeableNotificationCard(
+                                    item = item,
+                                    onClick = { onNotificationClick(item.id) },
+                                    onDelete = { viewModel.deleteNotification(item.id) }
+                                )
+                            }
                         }
-                        
-                        item {
-                            Spacer(modifier = Modifier.height(80.dp))
-                        }
+                        item { Spacer(modifier = Modifier.height(72.dp)) }
                     }
                 }
             }
@@ -132,125 +161,215 @@ fun NotificationsScreen(
 }
 
 @Composable
+private fun EmptyNotifications(modifier: Modifier = Modifier) {
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(horizontal = 40.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(96.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(0.05f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    CupIcons.Notifications,
+                    contentDescription = null,
+                    modifier = Modifier.size(44.dp),
+                    tint = Color.White.copy(0.25f)
+                )
+            }
+            Spacer(modifier = Modifier.height(20.dp))
+            Text(
+                stringResource(R.string.notif_empty),
+                color = Color.White.copy(0.8f),
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                stringResource(R.string.notif_empty_hint),
+                color = Color.White.copy(0.45f),
+                fontSize = 13.sp,
+                lineHeight = 19.sp,
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+}
+
+/**
+ * السحب لحذف إشعار واحد. الحذف كان موجوداً في الـViewModel بلا طريق للمستخدم،
+ * والطريق الذي أضفناه هو السحب لا زر يحتل البطاقة.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SwipeableNotificationCard(
+    item: NotificationEntity,
+    onClick: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val state = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            if (value == SwipeToDismissBoxValue.EndToStart) {
+                onDelete()
+                true
+            } else false
+        }
+    )
+    SwipeToDismissBox(
+        state = state,
+        enableDismissFromStartToEnd = false,
+        backgroundContent = {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Color(0xFF3A1620)),
+                contentAlignment = Alignment.CenterEnd
+            ) {
+                Icon(
+                    CupIcons.Delete,
+                    contentDescription = stringResource(R.string.notif_delete),
+                    tint = Color.White.copy(0.8f),
+                    modifier = Modifier
+                        .padding(horizontal = 24.dp)
+                        .size(22.dp)
+                )
+            }
+        }
+    ) {
+        NotificationCard(item, onClick = onClick)
+    }
+}
+
+@Composable
 fun NotificationCard(item: NotificationEntity, onClick: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    // Live timestamp state
     var currentTime by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    
-    // Update current time every minute to refresh relative strings
+
     LaunchedEffect(Unit) {
         while (true) {
-            kotlinx.coroutines.delay(60000) // 1 minute
+            kotlinx.coroutines.delay(60000)
             currentTime = System.currentTimeMillis()
         }
     }
 
-    Box(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(110.dp) // Fixed height for consistency
+            .clip(RoundedCornerShape(18.dp))
             .ultraGlassMorphism(
-                shape = RoundedCornerShape(20.dp),
-                baseAlpha = if (item.isRead) 0.08f else 0.15f
+                shape = RoundedCornerShape(18.dp),
+                baseAlpha = if (item.isRead) 0.06f else 0.13f
             )
             .clickable(onClick = onClick)
+            .padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxSize()
-        ) {
-            // Right Side Image (taking 1/4 of the width)
+        // شريط جانبي رفيع بدل النقطة الصغيرة: يبان في لمحة على القائمة كلها
+        if (!item.isRead) {
             Box(
                 modifier = Modifier
-                    .fillMaxHeight()
-                    .weight(0.25f)
-                    .clip(RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp))
-            ) {
-                if (!item.imageUrl.isNullOrEmpty()) {
-                    AsyncImage(
-                        model = item.imageUrl,
-                        contentDescription = null,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                if (item.isRead) Color.White.copy(0.05f) 
-                                else CinematixCyan.copy(0.15f)
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = CupIcons.Notifications,
-                            contentDescription = null,
-                            tint = if (item.isRead) Color.White.copy(0.4f) else CinematixCyan,
-                            modifier = Modifier.size(32.dp)
-                        )
-                    }
-                }
-            }
+                    .width(3.dp)
+                    .height(44.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(CinematixCyan)
+            )
+            Spacer(modifier = Modifier.width(9.dp))
+        }
 
-            // Text Content
-            Column(
-                modifier = Modifier
-                    .weight(0.75f)
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-                    .fillMaxHeight(),
-                verticalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = item.title,
-                            color = Color.White,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        
-                        if (!item.isRead) {
-                            Box(
-                                modifier = Modifier
-                                    .size(8.dp)
-                                    .clip(CircleShape)
-                                    .background(CinematixCyan)
-                                    .padding(start = 8.dp)
-                            )
-                        }
-                    }
-                    
-                    Spacer(modifier = Modifier.height(4.dp))
-                    
-                    Text(
-                        text = item.message,
-                        color = Color.White.copy(0.7f),
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp,
-                        fontWeight = FontWeight.Normal,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                
-                Text(
-                    text = formatTimestamp(context, item.timestamp, currentTime),
-                    color = Color.White.copy(0.4f),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium
+        Box(
+            modifier = Modifier
+                .size(60.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(Color.White.copy(0.05f)),
+            contentAlignment = Alignment.Center
+        ) {
+            if (!item.imageUrl.isNullOrEmpty()) {
+                AsyncImage(
+                    model = item.imageUrl,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop
+                )
+            } else {
+                Icon(
+                    imageVector = CupIcons.Notifications,
+                    contentDescription = null,
+                    tint = if (item.isRead) Color.White.copy(0.4f) else CinematixCyan,
+                    modifier = Modifier.size(26.dp)
                 )
             }
         }
+
+        Spacer(modifier = Modifier.width(12.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = item.title,
+                color = if (item.isRead) Color.White.copy(0.85f) else Color.White,
+                fontSize = 14.sp,
+                fontWeight = if (item.isRead) FontWeight.SemiBold else FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(3.dp))
+            Text(
+                text = item.message,
+                color = Color.White.copy(0.62f),
+                fontSize = 12.5.sp,
+                lineHeight = 17.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(5.dp))
+            Text(
+                text = formatTimestamp(context, item.timestamp, currentTime),
+                color = Color.White.copy(0.38f),
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Medium
+            )
+        }
     }
 }
+
+private data class DayGroup(val label: String, val items: List<NotificationEntity>)
+
+/** الإشعارات مرتبة تنازلياً من الـDAO؛ التجميع يحفظ الترتيب داخل كل يوم. */
+private fun groupByDay(items: List<NotificationEntity>): List<DayGroup> {
+    if (items.isEmpty()) return emptyList()
+    val todayStart = startOfDay(System.currentTimeMillis())
+    val yesterdayStart = todayStart - 24L * 60 * 60 * 1000
+    val fmt = java.text.SimpleDateFormat("d MMM yyyy", java.util.Locale("ar"))
+    val out = LinkedHashMap<String, MutableList<NotificationEntity>>()
+    items.forEach { item ->
+        val label = when {
+            item.timestamp >= todayStart -> TODAY
+            item.timestamp >= yesterdayStart -> YESTERDAY
+            else -> fmt.format(java.util.Date(item.timestamp))
+        }
+        out.getOrPut(label) { mutableListOf() }.add(item)
+    }
+    return out.map { (label, list) -> DayGroup(label, list) }
+}
+
+private fun startOfDay(millis: Long): Long {
+    val cal = Calendar.getInstance()
+    cal.timeInMillis = millis
+    cal.set(Calendar.HOUR_OF_DAY, 0)
+    cal.set(Calendar.MINUTE, 0)
+    cal.set(Calendar.SECOND, 0)
+    cal.set(Calendar.MILLISECOND, 0)
+    return cal.timeInMillis
+}
+
+// مفاتيح داخلية للتصنيف؛ تُعرض عبر الموارد في الواجهة
+private const val TODAY = "\u0000today"
+private const val YESTERDAY = "\u0000yesterday"
 
 fun formatTimestamp(context: android.content.Context, timestamp: Long, now: Long = System.currentTimeMillis()): String {
     val diff = now - timestamp
