@@ -264,7 +264,13 @@ fun AccountScreen(
         viewModel.loadProfileData(context)
     }
 
-    if (isInitialLoading || !profilesLoaded) {
+    // سبينر التحميل يظهر مرة واحدة فقط، حين لا شيء محلي يُعرض.
+    // كان يظهر مع كل تنقّل إلى «حسابي» لأن كل دخول يُنشئ ViewModel جديداً
+    // يبدأ بحالة تحميل، فيُغطّى محتوى موجود أصلاً على الجهاز.
+    val hasLocalProfile = remember {
+        com.cinematixapp.app.PreferencesManager.getInstance(context).getProfiles().isNotEmpty()
+    }
+    if (!hasLocalProfile && (isInitialLoading || !profilesLoaded)) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
