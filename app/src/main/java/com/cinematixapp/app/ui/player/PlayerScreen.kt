@@ -1873,7 +1873,12 @@ fun ProfessionalPlayer(
                 title = stringResource(R.string.player_quality),
                 options = buildList {
                     // ما يُعرض هو ما يُشغَّل فعلاً: بعد الرجوع للمدمج لا نقول 1080p
-                    add(stringResource(R.string.player_auto) + (displayedQuality?.let { " (${it.label})" } ?: "") to (selectedQuality == 0))
+                    val autoLabel = buildString {
+                        append(stringResource(R.string.player_auto))
+                        // الأقواس تُضاف فقط حين يوجد اسم جودة فعلي
+                        displayedQuality?.label?.takeIf { it.isNotBlank() }?.let { append(" (").append(it).append(")") }
+                    }
+                    add(autoLabel to (selectedQuality == 0))
                     youtubeOptions.forEach {
                         val ticked = if (selectedQuality == 0) false else it.height == displayedQuality?.height
                         val qLabel = if (it.label.isBlank()) stringResource(R.string.player_auto) else it.label
