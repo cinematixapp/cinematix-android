@@ -782,4 +782,10 @@
     <string name="guest_user">App guest</string>
     <string name="offline_message">There is no internet connection. Check the connection and try again.</string>
     <string name="stale_content">Couldn't refresh the content. What you see may be out of date</string>
+    <string name="notif_channel_general">General notifications</string>
+    <string name="notif_channel_general_desc">Channel for general notifications to all Cinematix users</string>
+    <string name="notif_channel_reminders">Schedule reminders</string>
+    <string name="notif_channel_reminders_desc">A reminder when a title from the coming soon list becomes available</string>
+    <string name="notif_reminder_title">The time has come!</string>
+    <string name="notif_reminder_body">Now showing: %1$s</string>
 </resources>

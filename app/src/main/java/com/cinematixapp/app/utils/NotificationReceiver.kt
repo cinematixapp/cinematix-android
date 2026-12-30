@@ -21,6 +21,8 @@ import com.cinematixapp.app.R
 class NotificationReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
+        // نصوص الإشعار بلغة التطبيق المختارة، لا بلغة الجهاز
+        val localized = com.cinematixapp.app.util.AppLanguage.wrap(context)
         val contentId = intent.getStringExtra(EXTRA_CONTENT_ID).orEmpty()
         val title = intent.getStringExtra(EXTRA_TITLE).orEmpty()
         val contentType = intent.getStringExtra(EXTRA_TYPE).orEmpty()
@@ -52,10 +54,10 @@ class NotificationReceiver : BroadcastReceiver() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 channelId,
-                "تذكير بالمواعيد",
+                context.getString(R.string.notif_channel_reminders),
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "تذكير عند توفّر عمل كان في قائمة قريباً"
+                description = context.getString(R.string.notif_channel_reminders_desc)
             }
             notificationManager.createNotificationChannel(channel)
         }
@@ -76,8 +78,8 @@ class NotificationReceiver : BroadcastReceiver() {
 
         val notification = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("\u200Fحان الوقت!")
-            .setContentText("\u200Fبدأ الآن عرض: $title")
+            .setContentTitle(localized.getString(R.string.notif_reminder_title))
+            .setContentText(localized.getString(R.string.notif_reminder_body, title))
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(pendingIntent)

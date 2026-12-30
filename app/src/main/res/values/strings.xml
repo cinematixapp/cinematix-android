@@ -787,4 +787,10 @@
     <string name="guest_user">زائر التطبيق</string>
     <string name="offline_message">لا يوجد اتصال بالإنترنت. يرجى التحقق من الاتصال وإعادة المحاولة.</string>
     <string name="stale_content">تعذّر تحديث المحتوى. ما تراه قد يكون قديماً</string>
+    <string name="notif_channel_general">إشعارات عامة</string>
+    <string name="notif_channel_general_desc">قناة مخصصة للإشعارات العامة لجميع مستخدمي سينماتكس</string>
+    <string name="notif_channel_reminders">تذكير بالمواعيد</string>
+    <string name="notif_channel_reminders_desc">تذكير عند توفّر عمل كان في قائمة قريباً</string>
+    <string name="notif_reminder_title">‏حان الوقت!</string>
+    <string name="notif_reminder_body">‏بدأ الآن عرض: %1$s</string>
 </resources>
