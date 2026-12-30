@@ -62,6 +62,9 @@ class ContentRepository private constructor() {
     @Volatile
     private var cachedCatalog: List<Content>? = null
     companion object {
+        /** إعادة قراءة الإعدادات ما دام أحد يستمع: ثلاث دقائق تكفي ليظهر تعديل البانل بلا مقبس دائم */
+        private const val SETTINGS_REFRESH_MS = 3 * 60 * 1000L
+
         @Volatile
         private var instance: ContentRepository? = null
 
@@ -2210,23 +2213,37 @@ class ContentRepository private constructor() {
 
     fun getStartupAdsFlow(): Flow<List<StartupAd>> = getSiteSettingsFlow().map { it?.startupAds ?: emptyList() }
 
-    fun getSiteSettingsFlow(): Flow<SiteSettings?> = callbackFlow {
-        val listener = firestore.collection("settings").document("site").addSnapshotListener { snapshot, error ->
-            if (error != null) { trySend(null); return@addSnapshotListener }
-            try {
-                val settings = snapshot?.toObject(SiteSettings::class.java)
-                // تحديث قائمة التصنيفات المخفية دون حاجة إلى بناء جديد
-                if (settings != null && settings.excludedDisplayCategories.isNotEmpty()) {
-                    DisplayCategories.excluded = settings.excludedDisplayCategories
+    /**
+     * إعدادات الموقع من المصدر الذي يكتب فيه البانل.
+     *
+     * كانت مستمعاً حيّاً على Firestore، وهو مستمع على المرآة لا على المصدر:
+     * صاحب الحساب يعدّل في البانل (سوبابيز) فيتأخر الظهور. صارت القراءة من
+     * سوبابيز عند كل بدء، ثم تُعاد كل [SETTINGS_REFRESH_MS] ما دام أحد
+     * يستمع، والقيمة الأخيرة تبقى على الشاشة عند أي فشل بدل أن تفرغ.
+     * لا شيء يعمل والتطبيق مغلق: الحلقة تنتهي بانتهاء الاستماع.
+     */
+    fun getSiteSettingsFlow(): Flow<SiteSettings?> = flow {
+        var last: SiteSettings? = null
+        while (true) {
+            val fresh = com.cinematixapp.app.data.remote.SupabaseSettings.site()
+                ?: runCatching {
+                    firestore.collection("settings").document("site").get().await()
+                        .toObject(SiteSettings::class.java)
+                }.getOrNull()
+            val value = fresh ?: last
+            if (value != null) {
+                if (value.excludedDisplayCategories.isNotEmpty()) {
+                    DisplayCategories.excluded = value.excludedDisplayCategories
                 }
-                trySend(settings)
-            } catch (e: Exception) {
-                android.util.Log.e("ContentRepository", "SiteSettings mapping error: ${e.message}")
-                trySend(null)
+                last = value
+                emit(value)
+            } else if (last == null) {
+                emit(null)
             }
+            delay(SETTINGS_REFRESH_MS)
         }
-        awaitClose { listener.remove() }
-    }
+    }.flowOn(Dispatchers.IO).distinctUntilChanged()
+
 
     fun getMaintenanceConfigFlow(): Flow<MaintenanceConfig?> = callbackFlow {
         // الاستماع لمستند site بدلاً من mobile_settings لضمان المطابقة مع لوحة التحكم
