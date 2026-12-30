@@ -406,4 +406,5 @@
     <string name="details_label_type">Genre:</string>
     <string name="details_label_year">Release year:</string>
     <string name="details_label_duration">Runtime:</string>
+    <string name="details_share_text">🎬 Watch %1$s now on Cinematix\n🍿 Enjoy the best films and series in high quality\n\nGet the app from the official site:\nhttps://cinematix-app.vercel.app/</string>
 </resources>

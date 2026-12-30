@@ -511,22 +511,20 @@ fun MovieDetailsContent(
                         )
                     }
 
+                        // داخل لامبدا: النصوص تُقرأ هنا
+                        val shareChooserTitle = stringResource(R.string.details_share_movie)
+                        val shareTemplate = stringResource(R.string.details_share_text)
+
                         MovieActionIcon(
                             icon = CupIcons.Reply,
                             label = stringResource(R.string.details_action_share),
                             onClick = {
-                                val shareText = """
-                                    🎬 شاهد الآن ${content.title} على Cinematix
-                                    🍿 استمتع بأفضل الأفلام والمسلسلات بجودة عالية
-                                    
-                                    حمل التطبيق من الموقع الرسمي:
-                                    https://cinematix-app.vercel.app/
-                                """.trimIndent()
+                                val shareText = shareTemplate.format(content.title)
                                 val intent = Intent(Intent.ACTION_SEND).apply {
                                     type = "text/plain"
                                     putExtra(Intent.EXTRA_TEXT, shareText)
                                 }
-                                context.startActivity(Intent.createChooser(intent, stringResource(R.string.details_share_movie)))
+                                context.startActivity(Intent.createChooser(intent, shareChooserTitle))
                             }
                         )
 

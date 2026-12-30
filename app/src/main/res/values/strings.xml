@@ -408,4 +408,5 @@
     <string name="details_label_type">النوع:</string>
     <string name="details_label_year">سنة الإصدار:</string>
     <string name="details_label_duration">المدة:</string>
+    <string name="details_share_text">🎬 شاهد الآن %1$s على Cinematix\n🍿 استمتع بأفضل الأفلام والمسلسلات بجودة عالية\n\nحمل التطبيق من الموقع الرسمي:\nhttps://cinematix-app.vercel.app/</string>
 </resources>
