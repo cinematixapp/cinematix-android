@@ -47,10 +47,19 @@ object AppLanguage {
         }
     }
 
+    /**
+     * يضبط لغة العملية مرة واحدة، على الخيط الرئيسي عند الإقلاع.
+     *
+     * كان wrap يفعلها، فصار كل نداء من كوروتين يكتب لغة العملية من خيط خلفي.
+     * wrap الآن يبني سياقاً فقط، ولا يمسّ حالة العملية.
+     */
+    fun applyDefaultLocale(context: Context) {
+        Locale.setDefault(Locale.forLanguageTag(effective(context)))
+    }
+
     /** يلفّ سياق النشاط بلغة التطبيق، ليقرأها كل مورد قبل أول رسم. */
     fun wrap(base: Context): Context {
         val locale = Locale.forLanguageTag(effective(base))
-        Locale.setDefault(locale)
         val config = Configuration(base.resources.configuration)
         config.setLocale(locale)
         config.setLocales(LocaleList(locale))

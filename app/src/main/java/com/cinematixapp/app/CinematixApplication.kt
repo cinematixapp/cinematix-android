@@ -27,6 +27,9 @@ class CinematixApplication : Application() {
     override fun onCreate() {
         super.onCreate()
 
+        // لغة العملية مرة واحدة، على الخيط الرئيسي: wrap لا يكتبها بعد الآن
+        com.cinematixapp.app.util.AppLanguage.applyDefaultLocale(this)
+
         // مسؤول الأخطاء أولاً: أي انهيار من هذه اللحظة يُبلَّغ ويُكتب
         ErrorReporter.install(this)
         // يقرأ رقم النسخة وينظّف ما يجب قبل أن يُفتح Firestore
