@@ -134,6 +134,8 @@ fun ProfilePickerScreen(
 
     // داخل كوروتين: النصوص تُقرأ هنا
     val onlyProfileMsg = stringResource(R.string.pp_only_profile)
+    val switchFailedMsg = stringResource(R.string.pp_switch_failed)
+    val pinWrongMsg = stringResource(R.string.parental_pin_wrong)
     val deletedMsg = stringResource(R.string.pp_deleted)
     val deleteFailedMsg = stringResource(R.string.pp_delete_failed)
 
@@ -167,7 +169,7 @@ fun ProfilePickerScreen(
                     pinError = ""
                     onSelected(it)
                 },
-                onFailure = { errorMessage = it.message ?: stringResource(R.string.pp_switch_failed) }
+                onFailure = { errorMessage = it.message ?: switchFailedMsg }
             )
         }
     }
@@ -440,7 +442,7 @@ fun ProfilePickerScreen(
                         if (prefs.verifyParentalPin(pin)) {
                             performSwitch(target)
                         } else {
-                            pinError = stringResource(R.string.parental_pin_wrong)
+                            pinError = pinWrongMsg
                         }
                     },
                     error = pinError,

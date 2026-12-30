@@ -78,6 +78,10 @@ fun ParentalControlScreen(
                 .fillMaxSize()
                 .background(PremiumBackgroundGradient)
         ) {
+            // داخل لامبدات: النصوص تُقرأ هنا
+            val pinMismatchMsg = stringResource(R.string.parental_pin_mismatch)
+            val pinWrongMsg = stringResource(R.string.parental_pin_wrong)
+
             Crossfade(targetState = currentState, label = "StateTransition") { state ->
                 when (state) {
                     ParentalState.Intro -> ParentalIntro(
@@ -103,7 +107,7 @@ fun ParentalControlScreen(
                                 prefs.setKidsModeActive(true)
                                 currentState = ParentalState.KidsHome
                             } else {
-                                errorMessage = stringResource(R.string.parental_pin_mismatch)
+                                errorMessage = pinMismatchMsg
                             }
                         },
                         error = errorMessage,
@@ -121,7 +125,7 @@ fun ParentalControlScreen(
                                 prefs.setKidsModeActive(false)
                                 onBack()
                             } else {
-                                errorMessage = stringResource(R.string.parental_pin_wrong)
+                                errorMessage = pinWrongMsg
                             }
                         },
                         error = errorMessage,
