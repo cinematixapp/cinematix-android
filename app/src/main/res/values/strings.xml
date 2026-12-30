@@ -690,4 +690,9 @@
     <string name="dl_note_stalled">توقف التنزيل، اضغط استئناف للمحاولة</string>
     <string name="dl_note_no_space_export">المساحة الحرة لا تكفي لنسخ الملف إلى مجلد الأفلام</string>
     <string name="dl_note_export_failed">تم التنزيل لكن تعذّر نسخه إلى مجلد الأفلام</string>
+    <string name="contact_err_required">يرجى ملء جميع الحقول المطلوبة</string>
+    <string name="contact_err_email">يرجى إدخال بريد إلكتروني صحيح</string>
+    <string name="contact_err_send">حدث خطأ أثناء الإرسال، حاول مرة أخرى</string>
+    <string name="request_err_name">يرجى إدخال اسم المحتوى</string>
+    <string name="request_err_generic">حدث خطأ: %1$s</string>
 </resources>

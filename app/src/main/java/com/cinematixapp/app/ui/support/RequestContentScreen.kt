@@ -71,7 +71,13 @@ fun RequestContentScreen(
                 viewModel.resetState()
             }
             is SubmissionState.Error -> {
-                Toast.makeText(context, (submissionState as SubmissionState.Error).message, Toast.LENGTH_LONG).show()
+                val err = submissionState as SubmissionState.Error
+                Toast.makeText(
+                    context,
+                    err.messageArg?.let { context.getString(err.messageRes, it) }
+                        ?: context.getString(err.messageRes),
+                    Toast.LENGTH_LONG
+                ).show()
                 viewModel.resetState()
             }
             else -> {}

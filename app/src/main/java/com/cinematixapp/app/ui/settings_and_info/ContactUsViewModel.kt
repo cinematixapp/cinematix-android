@@ -8,12 +8,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import com.cinematixapp.app.R
 
 sealed class ContactUiState {
     object Idle : ContactUiState()
     object Loading : ContactUiState()
     object Success : ContactUiState()
-    data class Error(val message: String) : ContactUiState()
+    data class Error(val messageRes: Int) : ContactUiState()
 }
 
 class ContactUsViewModel : ViewModel() {
@@ -48,12 +49,12 @@ class ContactUsViewModel : ViewModel() {
         val currentMessage = _message.value
 
         if (currentName.isBlank() || currentEmail.isBlank() || currentMessage.isBlank()) {
-            _uiState.value = ContactUiState.Error("يرجى ملء جميع الحقول المطلوبة")
+            _uiState.value = ContactUiState.Error(R.string.contact_err_required)
             return
         }
 
         if (!android.util.Patterns.EMAIL_ADDRESS.matcher(currentEmail).matches()) {
-            _uiState.value = ContactUiState.Error("يرجى إدخال بريد إلكتروني صحيح")
+            _uiState.value = ContactUiState.Error(R.string.contact_err_email)
             return
         }
 
@@ -70,7 +71,7 @@ class ContactUsViewModel : ViewModel() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _uiState.value = ContactUiState.Error("حدث خطأ أثناء الإرسال، حاول مرة أخرى")
+                _uiState.value = ContactUiState.Error(R.string.contact_err_send)
             }
         }
     }

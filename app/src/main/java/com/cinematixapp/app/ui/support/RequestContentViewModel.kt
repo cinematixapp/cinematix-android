@@ -12,13 +12,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import com.cinematixapp.app.R
 
 sealed class SubmissionState {
     object Idle : SubmissionState()
     object Loading : SubmissionState()
     object Success : SubmissionState()
     object ProfileRequired : SubmissionState()
-    data class Error(val message: String) : SubmissionState()
+    data class Error(val messageRes: Int, val messageArg: String? = null) : SubmissionState()
 }
 
 class RequestContentViewModel(application: Application) : AndroidViewModel(application) {
@@ -32,7 +33,7 @@ class RequestContentViewModel(application: Application) : AndroidViewModel(appli
 
     fun checkProfileAndSubmit(contentName: String, contentType: String, notes: String) {
         if (contentName.isBlank()) {
-            _submissionState.value = SubmissionState.Error("يرجى إدخال اسم المحتوى")
+            _submissionState.value = SubmissionState.Error(R.string.request_err_name)
             return
         }
 
@@ -68,12 +69,12 @@ class RequestContentViewModel(application: Application) : AndroidViewModel(appli
                 _submissionState.value = if (result.isSuccess) {
                     SubmissionState.Success
                 } else {
-                    SubmissionState.Error("حدث خطأ: ${result.exceptionOrNull()?.localizedMessage}")
+                    SubmissionState.Error(R.string.request_err_generic, result.exceptionOrNull()?.localizedMessage ?: "")
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _submissionState.value = SubmissionState.Error("حدث خطأ: ${e.localizedMessage}")
+                _submissionState.value = SubmissionState.Error(R.string.request_err_generic, e.localizedMessage ?: "")
             }
         }
     }

@@ -688,4 +688,9 @@
     <string name="dl_note_stalled">The download stalled; tap resume to try again</string>
     <string name="dl_note_no_space_export">There isn't enough free space to copy the file to your Films folder</string>
     <string name="dl_note_export_failed">Downloaded, but it couldn't be copied to your Films folder</string>
+    <string name="contact_err_required">Please fill in all the required fields</string>
+    <string name="contact_err_email">Please enter a valid email address</string>
+    <string name="contact_err_send">Something went wrong while sending; try again</string>
+    <string name="request_err_name">Please enter the title you want</string>
+    <string name="request_err_generic">Something went wrong: %1$s</string>
 </resources>
