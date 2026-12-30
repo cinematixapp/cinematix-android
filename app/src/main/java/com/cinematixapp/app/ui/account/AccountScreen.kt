@@ -743,9 +743,15 @@ fun Step2Demographics(viewModel: ProfileSetupViewModel) {
         // Gender
         DemographicSection(title = stringResource(R.string.demographics_gender)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("ذكر", "أنثى", "أفضل عدم القول").forEach { option ->
+                // القيمة المحفوظة عربية، والتسمية من الموارد
+                val genderChoices = listOf(
+                    "ذكر" to stringResource(R.string.gender_male),
+                    "أنثى" to stringResource(R.string.gender_female),
+                    "أفضل عدم القول" to stringResource(R.string.gender_undisclosed)
+                )
+                genderChoices.forEach { (option, label) ->
                     ChoiceChip(
-                        text = option,
+                        text = label,
                         isSelected = gender == option,
                         onClick = { viewModel.selectedGender.value = option }
                     )
@@ -761,9 +767,16 @@ fun Step2Demographics(viewModel: ProfileSetupViewModel) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                listOf("أقل من 18", "18-24", "25-34", "35-44", "45+").forEach { option ->
+                val ageChoices = listOf(
+                    "أقل من 18" to stringResource(R.string.age_under_18),
+                    "18-24" to stringResource(R.string.age_18_24),
+                    "25-34" to stringResource(R.string.age_25_34),
+                    "35-44" to stringResource(R.string.age_35_44),
+                    "45+" to stringResource(R.string.age_45_plus)
+                )
+                ageChoices.forEach { (option, label) ->
                     ChoiceChip(
-                        text = option,
+                        text = label,
                         isSelected = ageRange == option,
                         onClick = { viewModel.selectedAgeRange.value = option }
                     )
