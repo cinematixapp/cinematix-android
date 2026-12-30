@@ -93,6 +93,54 @@ object SupabaseContent {
         }
     }
 
+    /**
+     * حمولة الكتالوج: صفّ واحد في `app_status` فيه بطاقة لكل عمل (634 بطاقة،
+     * نحو 1.03 ميغابايت) — نفس الصفّ الذي يبنيه الموقع بعد كل حفظ.
+     *
+     * هذا هو بديل سحب المجموعة كاملة: 634 مستنداً كاملاً بالحلقات والسيرفرات
+     * يقارب 14 ميغابايت، وبطاقة القائمة لا تحتاج شيئاً من ذلك. التفاصيل تقرأ
+     * العمل وحده عند فتحه، وهي محوّلة إلى Supabase أصلاً.
+     */
+    suspend fun fetchCataloguePayload(): JSONObject? = withContext(Dispatchers.IO) {
+        if (!isConfigured()) return@withContext null
+        try {
+            val request = Request.Builder()
+                .url("$baseUrl/rest/v1/app_status?id=eq.home_payload&select=data")
+                .header("apikey", apiKey)
+                .header("Authorization", "Bearer $apiKey")
+                .header("Accept", "application/json")
+                .get()
+                .build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    Log.w(TAG, "payload http=${response.code}")
+                    return@use null
+                }
+                val rows = JSONArray(response.body?.string().orEmpty())
+                rows.optJSONObject(0)?.optJSONObject("data")
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "payload failed: ${e.javaClass.simpleName}: ${e.message}")
+            null
+        }
+    }
+
+    /** يحوّل كائن JSON إلى خريطة كما يتوقعها قارئ البطاقات القائم. */
+    fun toMap(obj: JSONObject): Map<String, Any?> {
+        val out = LinkedHashMap<String, Any?>()
+        val keys = obj.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            out[key] = when (val value = obj.opt(key)) {
+                is JSONObject -> toMap(value)
+                is JSONArray -> (0 until value.length()).map { value.opt(it) }
+                JSONObject.NULL -> null
+                else -> value
+            }
+        }
+        return out
+    }
+
     private fun mapRow(row: JSONObject): Content? {
         val id = row.optString("id").ifBlank { return null }
         val data = row.optJSONObject("data") ?: return null

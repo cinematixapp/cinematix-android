@@ -858,6 +858,56 @@ class ContentRepository private constructor() {
     }
 
     /**
+     * الحمولة من صفّ `app_status/home_payload` في Supabase.
+     *
+     * نفس شروط Firestore بالضبط: نسخة مخطط معروفة، وقت بناء موجود، عدد بطاقات
+     * يطابق `cardCount`، ونسخة معروفة على كل بطاقة. أي شرط لا يتحقق يعيد null
+     * ليعمل المسار القديم — لا تُستخدم حمولة نصف صالحة.
+     */
+    private suspend fun readHomePayloadFromSupabase(): HomePayload? {
+        val data = com.cinematixapp.app.data.remote.SupabaseContent.fetchCataloguePayload()
+            ?: return null
+        val schemaVersion = data.optInt("schemaVersion", -1)
+        if (schemaVersion != ContentCard.PROJECTION_VERSION) {
+            android.util.Log.d("ContentRepository", "Supabase payload rejected: schemaVersion $schemaVersion")
+            return null
+        }
+        val builtAt = data.optLong("builtAtMs", 0L).takeIf { it > 0L } ?: run {
+            val iso = data.optString("builtAt")
+            if (iso.isBlank()) 0L else parseDate(iso)
+        }
+        if (builtAt <= 0L) {
+            android.util.Log.d("ContentRepository", "Supabase payload rejected: no builtAt")
+            return null
+        }
+        val raw = data.optJSONArray("cards") ?: run {
+            android.util.Log.d("ContentRepository", "Supabase payload rejected: no cards array")
+            return null
+        }
+        val maps = ArrayList<Any?>(raw.length())
+        for (i in 0 until raw.length()) {
+            val card = raw.optJSONObject(i) ?: return null
+            maps.add(com.cinematixapp.app.data.remote.SupabaseContent.toMap(card))
+        }
+        val cards = parsePayloadCards(maps) ?: run {
+            android.util.Log.d("ContentRepository", "Supabase payload rejected: unreadable card")
+            return null
+        }
+        if (cards.isEmpty()) return null
+        if (cards.any { it.v != ContentCard.PROJECTION_VERSION }) {
+            android.util.Log.d("ContentRepository", "Supabase payload rejected: unknown card version")
+            return null
+        }
+        val declared = data.optInt("cardCount", -1)
+        if (declared != cards.size) {
+            android.util.Log.d("ContentRepository", "Supabase payload rejected: cardCount $declared vs ${cards.size}")
+            return null
+        }
+        val stale = (System.currentTimeMillis() - builtAt) > CARDS_FRESH_MS
+        return HomePayload(cards.map { it.toContent() }, builtAt, stale)
+    }
+
+    /**
      * الكتالوج كوثيقة واحدة: `app_status/home_payload` في فايربيز.
      *
      * تُقرأ بعد Supabase، وإن وُجدت صحيحة فالكتالوج هو هي ولا تُقرأ المجموعة
@@ -867,6 +917,10 @@ class ContentRepository private constructor() {
      * حمولة نصف صالحة، لأن نصف كتالوج يخفي محتوى بصمت.
      */
     private suspend fun readHomePayload(): HomePayload? {
+        // Supabase أولاً: الصفّ الذي يبنيه الموقع بعد كل حفظ. نفس الفحوص أدناه
+        // تُطبَّق على ما يصل منه، وأي نقص فيه يُسقطه ويعود مسار Firestore كما هو
+        readHomePayloadFromSupabase()?.let { return it }
+
         val snapshot = try {
             withTimeoutOrNull(PAYLOAD_READ_TIMEOUT_MS) {
                 firestore.collection(HOME_PAYLOAD_COLLECTION)
