@@ -171,16 +171,30 @@ fun SeriesDetailsContent(
                             .fillMaxWidth()
                             .aspectRatio(16f / 9f)
                     ) {
+                        // بلا Precision.EXACT: المعنى الحرفي له أن الصورة يجب أن
+                        // تُفكّ بمقاس الطلب بالضبط، وصورة كبيرة لا تُفكّ كذلك،
+                        // فيعود الطلب فاشلاً وتُعرض المساحة فارغة — وهو ما رآه
+                        // صاحب الحساب على صفحة موانا: لا خلفية ولا عنوان
                         val backdropRequest = remember(safeBackdropUrl) {
                             ImageRequest.Builder(context)
                                 .data(safeBackdropUrl)
                                 .crossfade(true)
                                 .diskCacheKey(safeBackdropUrl)
                                 .memoryCacheKey(safeBackdropUrl)
-                                .precision(Precision.EXACT)
                                 .build()
                         }
 
+                        // خلفية احتياطية: صفّ بلا صورة أو صورة لا تُحمّل تبقى
+                        // صفحةً لها شكل، لا فراغاً أسود
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(Color(0xFF16202B), Color(0xFF0B1116))
+                                    )
+                                )
+                        )
                         AsyncImage(
                             model = backdropRequest,
                             contentDescription = null,
@@ -223,7 +237,9 @@ fun SeriesDetailsContent(
                             )
                         }
 
-                        if (content.isLogoEnabled && safeLogoUrl.isNotEmpty()) {
+                        // شعار فشل تحميله لا يُترك فراغاً: يعود النص عنواناً
+                        var logoFailed by remember(safeLogoUrl) { mutableStateOf(false) }
+                        if (content.isLogoEnabled && safeLogoUrl.isNotEmpty() && !logoFailed) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth(0.65f)
@@ -239,7 +255,6 @@ fun SeriesDetailsContent(
                                         .crossfade(true)
                                         .diskCacheKey(safeLogoUrl)
                                         .memoryCacheKey(safeLogoUrl)
-                                        .precision(Precision.EXACT)
                                         .build()
                                 }
 
@@ -250,7 +265,8 @@ fun SeriesDetailsContent(
                                         .fillMaxWidth()
                                         .heightIn(max = 110.dp),
                                     contentScale = ContentScale.Fit,
-                                    filterQuality = FilterQuality.High
+                                    filterQuality = FilterQuality.High,
+                                    onError = { logoFailed = true }
                                 )
                             }
                         } else {
