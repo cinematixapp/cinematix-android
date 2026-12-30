@@ -217,6 +217,7 @@ class ContentRepository private constructor() {
      * Explicitly fetch home sections from the server.
      */
     suspend fun fetchHomeSectionsFromServer(pageLocation: String): List<HomeSection> {
+        com.cinematixapp.app.data.remote.SupabaseSettings.homeSections(pageLocation)?.let { return it }
         return try {
             val snapshot = firestore.collection("home_sections")
                 .whereEqualTo("pageLocation", pageLocation)

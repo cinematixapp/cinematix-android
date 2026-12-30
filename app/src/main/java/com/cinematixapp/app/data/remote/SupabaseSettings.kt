@@ -4,6 +4,7 @@ import android.net.Uri
 import android.util.Log
 import com.cinematixapp.app.BuildConfig
 import com.cinematixapp.app.data.AppConfig
+import com.cinematixapp.app.data.HomeSection
 import com.cinematixapp.app.data.PinnedDocument
 import com.cinematixapp.app.data.PinnedItem
 import com.cinematixapp.app.data.SiteSettings
@@ -34,6 +35,7 @@ object SupabaseSettings {
     private const val READ_TIMEOUT_MS = 10_000L
 
     const val SITE = "site"
+    const val HOME_SECTIONS = "home_sections"
     const val PINNED = "pinned"
     const val TOP10 = "top10"
 
@@ -74,6 +76,64 @@ object SupabaseSettings {
             null
         }
     }
+
+    /**
+     * أقسام صفحة واحدة، بنفس ترتيب positionIndex الذي يطبّقه مسار Firestore.
+     * null عند أي فشل أو حين لا يوجد قسم ظاهر واحد: قائمة فارغة من هنا تعني
+     * «لا أقسام» وتُخفي الصفحة، فلا نُعيدها إلا إذا كانت الصفحة خالية فعلاً.
+     */
+    suspend fun homeSections(pageLocation: String): List<HomeSection>? = withContext(Dispatchers.IO) {
+        if (!isConfigured()) return@withContext null
+        try {
+            val request = Request.Builder()
+                .url(
+                    "$baseUrl/rest/v1/home_sections?select=id,data" +
+                        "&data->>pageLocation=eq.${Uri.encode(pageLocation)}"
+                )
+                .header("apikey", apiKey)
+                .header("Authorization", "Bearer $apiKey")
+                .header("Accept", "application/json")
+                .get()
+                .build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    Log.w(TAG, "home_sections http=${response.code}")
+                    return@use null
+                }
+                val rows = JSONArray(response.body?.string().orEmpty())
+                val out = ArrayList<HomeSection>(rows.length())
+                for (i in 0 until rows.length()) {
+                    val row = rows.optJSONObject(i) ?: continue
+                    val data = row.optJSONObject("data") ?: continue
+                    out.add(homeSectionOf(row.optString("id"), data))
+                }
+                if (out.none { it.isVisible }) null else out.sortedBy { it.positionIndex }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "home_sections failed: ${e.javaClass.simpleName}: ${e.message}")
+            null
+        }
+    }
+
+    private fun homeSectionOf(id: String, data: JSONObject) = HomeSection(
+        id = id,
+        title = data.optString("title"),
+        // اللوحة تكتب visible في بعض الصفوف وisVisible في غيرها
+        isVisible = if (data.has("visible")) data.optBoolean("visible", true)
+        else data.optBoolean("isVisible", true),
+        positionIndex = data.optInt("positionIndex", 1),
+        pageLocation = data.optString("pageLocation", "home"),
+        displayType = data.optString("displayType", "vertical_poster"),
+        contentType = data.optString("contentType", "automatic"),
+        sourceType = data.optString("sourceType", "latest"),
+        itemLimit = data.optInt("itemLimit", 12),
+        selectedContentIds = stringsOf(data.optJSONArray("selectedContentIds")),
+        filterType = data.optString("filterType").takeIf { it.isNotBlank() },
+        filterCategory = stringsOf(data.optJSONArray("filterCategory")),
+        filterGenre = stringsOf(data.optJSONArray("filterGenre")),
+        showRanking = data.optBoolean("showRanking", false),
+        isNew = data.optBoolean("isNew", false)
+    )
 
     suspend fun pinned(): PinnedDocument? {
         val data = fetch(PINNED) ?: return null
