@@ -198,6 +198,12 @@ object GatewayClient {
     // التعليقات والطلبات والبلاغات
     // ------------------------------------------------------------------
 
+    /** حذف تعليق. الملكية في الاستعلام على الخادم: المعرّف وحده لا يكفي. */
+    suspend fun deleteComment(commentId: String) = call(
+        "delete_comment",
+        mapOf("id" to commentId)
+    )
+
     suspend fun addComment(
         contentId: String,
         text: String,
