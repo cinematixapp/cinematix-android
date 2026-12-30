@@ -576,4 +576,19 @@
     <string name="help_telegram">Telegram</string>
     <string name="common_skip">Skip</string>
     <string name="onboarding_explore">Explore now</string>
+    <string name="nav_search">Browse</string>
+    <string name="version_label">Version %1$s</string>
+    <string name="common_error_title">Sorry, something went wrong</string>
+    <string name="details_no_storage">Without storage permission the file stays inside the app only</string>
+    <string name="details_download_started">Download started, follow the progress on the downloads page</string>
+    <string name="details_download_start_failed">Could not start the download</string>
+    <string name="details_server_unavailable">That server is not available right now</string>
+    <string name="details_trailer_suffix">%1$s - trailer</string>
+    <string name="details_comment_failed">Could not add the comment: %1$s</string>
+    <string name="details_report_sent">Report sent, thank you</string>
+    <string name="details_report_failed">Could not send the report: %1$s</string>
+    <string name="details_need_profile_title">Create a profile</string>
+    <string name="details_need_profile_body">Create a profile to comment, react to the content and unlock other features</string>
+    <string name="details_need_profile_cta">Create a profile now</string>
+    <string name="details_not_now">Not now</string>
 </resources>

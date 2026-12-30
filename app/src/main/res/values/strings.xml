@@ -578,4 +578,19 @@
     <string name="help_telegram">تليجرام</string>
     <string name="common_skip">تخطي</string>
     <string name="onboarding_explore">استكشف الآن</string>
+    <string name="nav_search">تصفح</string>
+    <string name="version_label">الإصدار %1$s</string>
+    <string name="common_error_title">عذراً، حدث خطأ</string>
+    <string name="details_no_storage">بدون صلاحية التخزين سيبقى الملف داخل التطبيق فقط</string>
+    <string name="details_download_started">بدأ التنزيل، تابع التقدم من صفحة التنزيلات</string>
+    <string name="details_download_start_failed">تعذّر بدء التنزيل</string>
+    <string name="details_server_unavailable">السيرفر غير متاح حالياً</string>
+    <string name="details_trailer_suffix">%1$s - الإعلان</string>
+    <string name="details_comment_failed">فشل إضافة التعليق: %1$s</string>
+    <string name="details_report_sent">تم إرسال البلاغ بنجاح، شكراً لك</string>
+    <string name="details_report_failed">فشل إرسال البلاغ: %1$s</string>
+    <string name="details_need_profile_title">إنشاء ملف شخصي</string>
+    <string name="details_need_profile_body">يرجى إنشاء ملف شخصي لتتمكن من إضافة التعليقات والتفاعل مع المحتوى بجانب ميزات حصرية أخرى.</string>
+    <string name="details_need_profile_cta">إنشاء ملف الآن</string>
+    <string name="details_not_now">ليس الآن</string>
 </resources>

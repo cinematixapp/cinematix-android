@@ -63,6 +63,13 @@ fun DetailsScreen(
     onNavigateToAccount: () -> Unit
 ) {
     val context = LocalContext.current
+
+    // داخل لامبدات: النصوص تُقرأ هنا
+    val cannotOpenLink = stringResource(R.string.account_cannot_open_link)
+    val commentFailedFmt = stringResource(R.string.details_comment_failed)
+    val reportSentMsg = stringResource(R.string.details_report_sent)
+    val reportFailedFmt = stringResource(R.string.details_report_failed)
+    val trailerSuffix = stringResource(R.string.details_trailer_suffix)
     val homeViewModel: HomeViewModel = viewModel(
         viewModelStoreOwner = context as ComponentActivity
     )
@@ -145,7 +152,7 @@ fun DetailsScreen(
         if (!granted) {
             Toast.makeText(
                 context,
-                "بدون صلاحية التخزين سيبقى الملف داخل التطبيق فقط",
+                stringResource(R.string.details_no_storage),
                 Toast.LENGTH_LONG
             ).show()
         }
@@ -167,9 +174,9 @@ fun DetailsScreen(
                 Toast.makeText(
                     context,
                     if (ok) {
-                        "بدأ التنزيل، تابع التقدم من صفحة التنزيلات"
+                        stringResource(R.string.details_download_started)
                     } else {
-                        DownloadsRepository.lastEnqueueError ?: "تعذّر بدء التنزيل"
+                        DownloadsRepository.lastEnqueueError ?: stringResource(R.string.details_download_start_failed)
                     },
                     Toast.LENGTH_SHORT
                 ).show()
@@ -219,7 +226,7 @@ fun DetailsScreen(
                                 val intent = Intent(Intent.ACTION_VIEW, url.toUri())
                                 context.startActivity(intent)
                             } catch (_: Exception) {
-                                Toast.makeText(context, "لا يمكن فتح الرابط حالياً", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, cannotOpenLink, Toast.LENGTH_SHORT).show()
                             }
                         }
                     } else {
@@ -301,7 +308,7 @@ fun DetailsScreen(
         } else {
             scope.launch {
                 snackbarHostState.showSnackbar(
-                    message = "السيرفر غير متاح حالياً",
+                    message = stringResource(R.string.details_server_unavailable),
                     duration = SnackbarDuration.Short
                 )
             }
@@ -369,7 +376,7 @@ fun DetailsScreen(
                                 onContentClick = onContentClick,
                                 onPlayClick = { urlOrId, type, _ ->
                                     if (type == "trailer") {
-                                        handlePlaybackAction(urlOrId, state.content.title + " - الإعلان", TdmAction.WATCH, true, null)
+                                        handlePlaybackAction(urlOrId, trailerSuffix.format(state.content.title), TdmAction.WATCH, true, null)
                                     } else {
                                         // تسجيل المشاهدة يدوياً عند الضغط (في الخلفية)
                                         viewModel.onActionViewIncrement(state.content.safeId)
@@ -421,7 +428,7 @@ fun DetailsScreen(
                                 onPlayClick = { urlOrId, type, episode ->
                                     when (type) {
                                         "trailer" -> {
-                                            handlePlaybackAction(urlOrId, state.content.title + " - الإعلان", TdmAction.WATCH, true, null)
+                                            handlePlaybackAction(urlOrId, trailerSuffix.format(state.content.title), TdmAction.WATCH, true, null)
                                         }
                                         "episode" -> {
                                             // تسجيل المشاهدة يدوياً عند الضغط على كارت الحلقة (في الخلفية)
@@ -583,7 +590,7 @@ fun DetailsScreen(
                         onDetailsClick = { showMoreInfoSheet = false },
                         onTrailerClick = { trailerUrl ->
                             showMoreInfoSheet = false
-                            handlePlaybackAction(trailerUrl, state.content.title + " - الإعلان", TdmAction.WATCH, true, null)
+                            handlePlaybackAction(trailerUrl, trailerSuffix.format(state.content.title), TdmAction.WATCH, true, null)
                         },
                         onMyListClick = { viewModel.toggleMyList(state.content) },
                         primaryColor = dynamicPrimary,
@@ -602,7 +609,7 @@ fun DetailsScreen(
 
                     LaunchedEffect(commentError) {
                         commentError?.let {
-                            Toast.makeText(context, "فشل إضافة التعليق: $it", Toast.LENGTH_LONG).show()
+                            Toast.makeText(context, commentFailedFmt.format(it), Toast.LENGTH_LONG).show()
                             viewModel.clearCommentError()
                         }
                     }
@@ -670,11 +677,11 @@ fun DetailsScreen(
             LaunchedEffect(reportState) {
                 when (reportState) {
                     is ReportSubmissionState.Success -> {
-                        Toast.makeText(context, "تم إرسال البلاغ بنجاح، شكراً لك", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, reportSentMsg, Toast.LENGTH_SHORT).show()
                         viewModel.resetReportState()
                     }
                     is ReportSubmissionState.Error -> {
-                        Toast.makeText(context, "فشل إرسال البلاغ: ${(reportState as ReportSubmissionState.Error).message}", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, reportFailedFmt.format((reportState as ReportSubmissionState.Error).message), Toast.LENGTH_SHORT).show()
                         viewModel.resetReportState()
                     }
                     else -> {}
@@ -747,7 +754,7 @@ fun ProfilePromptBottomSheet(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 Text(
-                    text = "إنشاء ملف شخصي",
+                    text = stringResource(R.string.details_need_profile_title),
                     color = Color.White,
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Black,
@@ -757,7 +764,7 @@ fun ProfilePromptBottomSheet(
                 Spacer(modifier = Modifier.height(12.dp))
 
                 Text(
-                    text = "يرجى إنشاء ملف شخصي لتتمكن من إضافة التعليقات والتفاعل مع المحتوى بجانب ميزات حصرية أخرى.",
+                    text = stringResource(R.string.details_need_profile_body),
                     color = Color.White.copy(alpha = 0.7f),
                     fontSize = 15.sp,
                     textAlign = TextAlign.Center,
@@ -778,7 +785,7 @@ fun ProfilePromptBottomSheet(
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Text(
-                        text = "إنشاء ملف الآن",
+                        text = stringResource(R.string.details_need_profile_cta),
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -791,7 +798,7 @@ fun ProfilePromptBottomSheet(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "ليس الآن",
+                        text = stringResource(R.string.details_not_now),
                         color = Color.White.copy(alpha = 0.6f),
                         fontSize = 15.sp
                     )

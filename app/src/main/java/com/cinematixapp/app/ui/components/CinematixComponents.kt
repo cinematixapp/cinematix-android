@@ -246,8 +246,16 @@ fun CinematixSideMenu(
 
                 Spacer(modifier = Modifier.weight(1f))
 
+                // النسخة الحقيقية من الحزمة، لا رقم مكتوب في الكود
+                val versionContext = androidx.compose.ui.platform.LocalContext.current
+                val appVersionName = androidx.compose.runtime.remember(versionContext) {
+                    runCatching {
+                        versionContext.packageManager
+                            .getPackageInfo(versionContext.packageName, 0).versionName
+                    }.getOrNull().orEmpty()
+                }
                 Text(
-                    "الإصدار 1.0.0",
+                    stringResource(R.string.version_label, appVersionName),
                     modifier = Modifier.padding(24.dp).alpha(0.3f),
                     color = Color.White,
                     fontSize = 12.sp
@@ -612,7 +620,7 @@ fun ErrorState(message: String, onRetry: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            text = "عذراً، حدث خطأ",
+            text = stringResource(R.string.common_error_title),
             color = Color.White,
             fontSize = 20.sp,
             fontWeight = FontWeight.Bold
@@ -624,7 +632,7 @@ fun ErrorState(message: String, onRetry: () -> Unit) {
             onClick = onRetry,
             colors = ButtonDefaults.buttonColors(containerColor = CinematixCyan)
         ) {
-            Text(text = "إعادة المحاولة", color = Color.Black)
+            Text(text = stringResource(R.string.common_retry), color = Color.Black)
         }
     }
 }
@@ -641,11 +649,11 @@ fun CinematixBottomNavigation(
     // nav.dart:211، والعربية تُدار بعكس رقم الفتحة وحده (_slot/_tabOf في
     // nav.dart:57-58)، فلا يوجد أي حساب مرآة في الهندسة
     val items = listOf(
-        Triple("الرئيسية", "home", CinematixIcons.NavHouseFill to CinematixIcons.NavHouse),
-        Triple("أفلام", "movies", CinematixIcons.NavFilmFill to CinematixIcons.NavFilm),
-        Triple("مسلسلات", "series", CinematixIcons.NavTvFill to CinematixIcons.NavTv),
-        Triple("تصفح", "search", CinematixIcons.NavMagnifier to CinematixIcons.NavMagnifier),
-        Triple("حسابي", "account", CinematixIcons.NavPersonFill to CinematixIcons.NavPerson)
+        Triple(R.string.nav_home, "home", CinematixIcons.NavHouseFill to CinematixIcons.NavHouse),
+        Triple(R.string.nav_movies, "movies", CinematixIcons.NavFilmFill to CinematixIcons.NavFilm),
+        Triple(R.string.nav_series, "series", CinematixIcons.NavTvFill to CinematixIcons.NavTv),
+        Triple(R.string.nav_search, "search", CinematixIcons.NavMagnifier to CinematixIcons.NavMagnifier),
+        Triple(R.string.nav_account, "account", CinematixIcons.NavPersonFill to CinematixIcons.NavPerson)
     )
     val count = items.size
     val density = LocalDensity.current
@@ -1178,7 +1186,7 @@ fun CinematixBottomNavigation(
                         ) {
                             Icon(
                                 imageVector = if (on) item.third.first else item.third.second,
-                                contentDescription = item.first,
+                                contentDescription = stringResource(item.first),
                                 modifier = Modifier.size(25.dp),
                                 tint = tint
                             )
@@ -1186,7 +1194,7 @@ fun CinematixBottomNavigation(
                             Spacer(modifier = Modifier.height(3.dp))
                             Box(modifier = Modifier.padding(horizontal = 3.dp)) {
                                 Text(
-                                    text = item.first,
+                                    text = stringResource(item.first),
                                     fontSize = 11.sp,
                                     fontWeight = if (on) FontWeight.W800 else FontWeight.W500,
                                     color = tint,
