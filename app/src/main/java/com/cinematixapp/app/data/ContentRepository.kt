@@ -2292,6 +2292,13 @@ class ContentRepository private constructor() {
      * رقم الموسم يُنسخ على الحلقة لأن الشاشة تجمّع به، وفي الوثيقة هو على الموسم.
      */
     suspend fun fetchEmbeddedEpisodes(seriesId: String, isAdmin: Boolean = false): List<Episode> {
+        // Supabase أولاً: هي الجدول الذي تكتب فيه اللوحة. وثيقة Firestore لم تعد
+        // تُكتب منذ تحويل save_content، فحلقة تُضاف اليوم لا تظهر هناك أبداً.
+        // وأي فشل في القراءة يعيد المسار القديم كما هو.
+        com.cinematixapp.app.data.remote.SupabaseContentRow.fetchEpisodes(seriesId)?.let { fromRow ->
+            val cleaned = fromRow.filter { it.shouldDisplay(isAdmin) }
+            if (cleaned.isNotEmpty()) return cleaned
+        }
         val doc = contentDocumentCachedFirst(seriesId) ?: return emptyList()
         val content = runCatching { doc.toObject(Content::class.java)?.apply { this.id = doc.id } }.getOrNull()
             ?: return emptyList()
