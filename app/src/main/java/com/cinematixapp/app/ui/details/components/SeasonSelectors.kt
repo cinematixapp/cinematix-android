@@ -24,6 +24,9 @@ import androidx.compose.ui.unit.sp
 import com.cinematixapp.app.data.Season
 import com.cinematixapp.app.ui.theme.CinematixCyan
 import com.cinematixapp.app.ui.components.CupIcons
+import androidx.compose.ui.res.stringResource
+import com.cinematixapp.app.R
+import com.cinematixapp.app.util.num
 
 /**
  * مكون عرض القائمة المنسدلة لاختيار المواسم.
@@ -45,7 +48,7 @@ fun SeasonDropdown(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "الموسم ${selectedSeason?.safeSeasonNumber ?: 1}",
+                text = stringResource(R.string.details_season, num(selectedSeason?.safeSeasonNumber ?: 1)),
                 color = Color.White,
                 fontSize = 17.sp,
                 fontWeight = FontWeight.Bold
@@ -145,7 +148,7 @@ fun FullSeasonSelectionOverlay(
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "موسم ${season.safeSeasonNumber}",
+                                text = stringResource(R.string.season_short, num(season.safeSeasonNumber)),
                                 color = textColor.copy(alpha = 0.7f),
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Medium,
@@ -153,7 +156,7 @@ fun FullSeasonSelectionOverlay(
                             )
                         } else {
                             Text(
-                                text = "موسم ${season.safeSeasonNumber}",
+                                text = stringResource(R.string.season_short, num(season.safeSeasonNumber)),
                                 color = textColor,
                                 fontSize = 22.sp,
                                 fontWeight = FontWeight.Bold,

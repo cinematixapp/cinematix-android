@@ -732,4 +732,5 @@
     <string name="quality_title">Choose the quality</string>
     <string name="quality_subtitle">Pick the quality that suits you and enjoy the show</string>
     <string name="quality_all_available">All qualities are available for a smooth viewing experience</string>
+    <string name="season_short">Season %1$s</string>
 </resources>
