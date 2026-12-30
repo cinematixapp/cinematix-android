@@ -657,4 +657,12 @@
     <string name="sec_ramadan_programs">برامج رمضان</string>
     <string name="maintenance_default_title">تحديثات لتقديم الأفضل</string>
     <string name="maintenance_default_message">عذراً للمقاطعة. نقوم حالياً بإجراء بعض التحسينات التقنية، وسنعود بعد قليل.</string>
+    <string name="hero_watch_promo">شاهد البرومو</string>
+    <string name="hero_coming_soon">قريباً</string>
+    <string name="hero_continue_watching">متابعة مشاهدة</string>
+    <string name="hero_watch_now">شاهد الآن</string>
+    <string name="startup_ad_close">إغلاق</string>
+    <string name="startup_ad_exclusive">حصري</string>
+    <string name="startup_ad_link_failed">لا يمكن فتح الرابط حالياً</string>
+    <string name="hybrid_originals">أعمال أصلية</string>
 </resources>

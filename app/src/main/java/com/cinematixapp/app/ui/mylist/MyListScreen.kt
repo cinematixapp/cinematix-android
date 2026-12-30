@@ -59,11 +59,8 @@ import com.cinematixapp.app.util.num
 enum class ViewMode { GRID_3, GRID_2, LIST }
 
 // خيارات الترتيب
-enum class SortOption(val label: String) {
-    RECENT("الأحدث إضافتاً"),
-    RATING("الأعلى تقييماً"),
-    TITLE("الترتيب الأبجدي")
-}
+// التسمية تُعرض من موارد الشاشة؛ لا نص عربي في الحالة
+enum class SortOption { RECENT, RATING, TITLE }
 
 /**
  * ViewModel لإدارة القائمة، الفلترة، البحث، وأنماط العرض.

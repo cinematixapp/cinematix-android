@@ -655,4 +655,12 @@
     <string name="sec_ramadan_programs">Ramadan shows</string>
     <string name="maintenance_default_title">Updates to serve you better</string>
     <string name="maintenance_default_message">Sorry for the interruption. We are making a few technical improvements and will be back shortly.</string>
+    <string name="hero_watch_promo">Watch the promo</string>
+    <string name="hero_coming_soon">Coming soon</string>
+    <string name="hero_continue_watching">Continue watching</string>
+    <string name="hero_watch_now">Watch now</string>
+    <string name="startup_ad_close">Close</string>
+    <string name="startup_ad_exclusive">Exclusive</string>
+    <string name="startup_ad_link_failed">Can't open the link right now</string>
+    <string name="hybrid_originals">Originals</string>
 </resources>

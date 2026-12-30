@@ -46,6 +46,8 @@ import com.cinematixapp.app.ui.theme.CinematixCyan
 import com.cinematixapp.app.utils.ImageUtils
 import com.cinematixapp.app.utils.ultraGlassMorphism
 import kotlinx.coroutines.delay
+import androidx.compose.ui.res.stringResource
+import com.cinematixapp.app.R
 
 @Composable
 fun SharedHeroCarousel(
@@ -233,10 +235,10 @@ fun FeaturedHeroPager(
                 val hasWatched = remember(currentContent.safeId) { hasProgress(currentContent) }
                 
                 val buttonText = when {
-                    isSoonWithPromo -> "شاهد البرومو"
-                    isSoon -> "قريباً"
-                    hasWatched -> "متابعة مشاهدة"
-                    else -> "شاهد الآن"
+                    isSoonWithPromo -> stringResource(R.string.hero_watch_promo)
+                    isSoon -> stringResource(R.string.hero_coming_soon)
+                    hasWatched -> stringResource(R.string.hero_continue_watching)
+                    else -> stringResource(R.string.hero_watch_now)
                 }
 
                 val buttonIcon = when {

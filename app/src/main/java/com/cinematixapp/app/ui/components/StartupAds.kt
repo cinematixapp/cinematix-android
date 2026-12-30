@@ -39,6 +39,8 @@ import com.cinematixapp.app.ui.home.HomeViewModel
 import com.cinematixapp.app.ui.theme.CinematixBackground
 import com.cinematixapp.app.ui.theme.CinematixCyan
 import kotlinx.coroutines.launch
+import androidx.compose.ui.res.stringResource
+import com.cinematixapp.app.R
 
 /**
  * ملف موحد لإدارة وعرض إعلانات الانطلاق (Startup Ads).
@@ -182,7 +184,7 @@ private fun StartupAdModal(
                             ) {
                                 Icon(
                                     imageVector = CupIcons.Close,
-                                    contentDescription = "إغلاق",
+                                    contentDescription = stringResource(R.string.startup_ad_close),
                                     tint = Color.White,
                                     modifier = Modifier.size(18.dp)
                                 )
@@ -198,7 +200,7 @@ private fun StartupAdModal(
                                     shape = RoundedCornerShape(8.dp)
                                 ) {
                                     Text(
-                                        text = "حصري",
+                                        text = stringResource(R.string.startup_ad_exclusive),
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                                         color = Color.White,
                                         fontSize = 12.sp,
@@ -297,7 +299,7 @@ private fun StartupAdModal(
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(
-                                            text = "شاهد الآن",
+                                            text = stringResource(R.string.hero_watch_now),
                                             color = Color.White,
                                             fontSize = 18.sp,
                                             fontWeight = FontWeight.Bold
@@ -333,7 +335,7 @@ private fun handleAdNavigation(
                     val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
                     context.startActivity(intent)
                 } catch (_: Exception) {
-                    Toast.makeText(context, "لا يمكن فتح الرابط حالياً", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, context.getString(R.string.startup_ad_link_failed), Toast.LENGTH_SHORT).show()
                 }
             }
         }

@@ -30,6 +30,8 @@ import coil.request.ImageRequest
 import com.cinematixapp.app.data.Content
 import com.cinematixapp.app.ui.theme.CinematixBackground
 import com.cinematixapp.app.utils.ImageUtils
+import androidx.compose.ui.res.stringResource
+import com.cinematixapp.app.R
 
 /**
  * مكون الكاروسيل المطور - تم زيادة الارتفاع بشكل كبير وتقليل العرض
@@ -203,7 +205,7 @@ fun PremiumHybridMovieCard(
                         }
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "أعمال أصلية",
+                            text = stringResource(R.string.hybrid_originals),
                             color = Color(0xFFE2E8F0),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
