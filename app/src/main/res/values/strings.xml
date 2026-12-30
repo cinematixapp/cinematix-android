@@ -758,4 +758,8 @@
     <string name="prof_watch_trailer">شاهد الإعلان</string>
     <string name="prof_my_list">قائمتي</string>
     <string name="prof_more_info">مزيد من المعلومات</string>
+    <string name="lang_arabic">العربية</string>
+    <string name="lang_turkish">التركية</string>
+    <string name="lang_unspecified">غير محدد</string>
+    <string name="lang_unavailable">غير متوفر</string>
 </resources>

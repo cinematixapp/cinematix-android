@@ -1353,26 +1353,31 @@ fun ProfessionalPlayer(
                 c.contains("انميشن") || c.contains("أنميشن")
     }
 
+    // التسميات من الموارد؛ المطابقة على note تبقى عربية لأنها بيانات
+    val arabicLabel = stringResource(R.string.lang_arabic)
+    val turkishLabel = stringResource(R.string.lang_turkish)
+    val unspecifiedLabel = stringResource(R.string.lang_unspecified)
+    val unavailableLabel = stringResource(R.string.lang_unavailable)
     val (currentAudioText, currentSubtitleText) = when {
         hasTurkish -> {
-            if (hasTurkishDubbed) "العربية" to "غير متوفر"
-            else "التركية" to "العربية"
+            if (hasTurkishDubbed) arabicLabel to unavailableLabel
+            else turkishLabel to arabicLabel
         }
         hasArabic -> {
-            "العربية" to "غير متوفر"
+            arabicLabel to unavailableLabel
         }
         hasAnimation -> {
             when {
-                note.contains("مدبلج") -> "العربية" to "غير متوفر"
-                note.contains("مترجم") -> "غير محدد" to "العربية"
-                else -> "غير محدد" to "غير متوفر"
+                note.contains("مدبلج") -> arabicLabel to unavailableLabel
+                note.contains("مترجم") -> unspecifiedLabel to arabicLabel
+                else -> unspecifiedLabel to unavailableLabel
             }
         }
         hasForeign -> {
-            "غير محدد" to "العربية"
+            unspecifiedLabel to arabicLabel
         }
         else -> {
-            "غير محدد" to "غير متوفر"
+            unspecifiedLabel to unavailableLabel
         }
     }
 

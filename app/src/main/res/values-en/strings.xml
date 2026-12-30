@@ -753,4 +753,8 @@
     <string name="prof_watch_trailer">Watch the trailer</string>
     <string name="prof_my_list">My list</string>
     <string name="prof_more_info">More information</string>
+    <string name="lang_arabic">Arabic</string>
+    <string name="lang_turkish">Turkish</string>
+    <string name="lang_unspecified">Not set</string>
+    <string name="lang_unavailable">Not available</string>
 </resources>
