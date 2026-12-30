@@ -35,9 +35,17 @@ import com.cinematixapp.app.R
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PrivacyTermsScreen(
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    /**
+     * صفحة واحدة بعينها: 0 للخصوصية و1 للشروط.
+     *
+     * كانت السياسة والشروط صفحة واحدة بتبويبين، وكل بند في «حسابي» يفتحها من
+     * أولها، فيصل القارئ إلى غير ما ضغط. الرقم يثبّت الصفحة ويخفي التبويب؛
+     * تركه null يُبقي السلوك القديم لمن ينادي الشاشة بلا تحديد.
+     */
+    fixedTab: Int? = null
 ) {
-    var selectedTab by remember { mutableIntStateOf(0) } // 0: Privacy, 1: Terms
+    var selectedTab by remember(fixedTab) { mutableIntStateOf(fixedTab ?: 0) } // 0: Privacy, 1: Terms
 
     CompositionLocalProvider(LocalLayoutDirection provides appLayoutDirection) {
         Box(
@@ -60,7 +68,13 @@ fun PrivacyTermsScreen(
                     CenterAlignedTopAppBar(
                         title = {
                             Text(
-                                stringResource(R.string.privacy_screen_title),
+                                stringResource(
+                                    when (fixedTab) {
+                                        0 -> R.string.privacy_title
+                                        1 -> R.string.terms_title
+                                        else -> R.string.privacy_screen_title
+                                    }
+                                ),
                                 color = Color.White,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 20.sp
@@ -96,13 +110,16 @@ fun PrivacyTermsScreen(
                 ) {
                     Spacer(modifier = Modifier.height(16.dp))
 
-                    // iOS 26 Tab Switcher
-                    GlassTabSwitcher(
-                        selectedTab = selectedTab,
-                        onTabSelected = { selectedTab = it }
-                    )
+                    // التبويب يظهر حين تُفتح الشاشة بلا تحديد فقط: صفحة مثبّتة
+                    // لا تعرض مبدّلاً إلى الصفحة الأخرى، وإلا عاد الخلط نفسه
+                    if (fixedTab == null) {
+                        GlassTabSwitcher(
+                            selectedTab = selectedTab,
+                            onTabSelected = { selectedTab = it }
+                        )
 
-                    Spacer(modifier = Modifier.height(24.dp))
+                        Spacer(modifier = Modifier.height(24.dp))
+                    }
 
                     // Content Container
                     Box(

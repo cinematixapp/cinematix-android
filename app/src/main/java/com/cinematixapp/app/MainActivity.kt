@@ -1179,10 +1179,10 @@ fun CinematixApp(
                                 HelpCenterScreen(onBack = { navController.popBackStack() })
                             }
                             composable("privacy_policy") {
-                                PrivacyTermsScreen(onBack = { navController.popBackStack() })
+                                PrivacyTermsScreen(onBack = { navController.popBackStack() }, fixedTab = 0)
                             }
                             composable("terms_conditions") {
-                                PrivacyTermsScreen(onBack = { navController.popBackStack() })
+                                PrivacyTermsScreen(onBack = { navController.popBackStack() }, fixedTab = 1)
                             }
                             composable("about_us") {
                                 AboutScreen(onBack = { navController.popBackStack() })
