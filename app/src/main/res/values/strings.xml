@@ -872,4 +872,9 @@
     <string name="am_completion">%1$s من %2$s مكتملة</string>
     <string name="account_info_prompt_title">أكمل معلوماتك الشخصية</string>
     <string name="account_info_prompt_body">ناقص: %1$s</string>
+    <string name="privacy_hero_sub">ما نجمعه، ولماذا، وكيف نحفظه.</string>
+    <string name="privacy_updated">آخر تحديث: ديسمبر ٢٠٢٦</string>
+    <string name="terms_hero_sub">القواعد التي تحكم استخدامك سينماتيكس.</string>
+    <string name="terms_updated">آخر تحديث: ديسمبر ٢٠٢٦</string>
+    <string name="legal_back">رجوع</string>
 </resources>

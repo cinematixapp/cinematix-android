@@ -109,7 +109,8 @@ import com.cinematixapp.app.ui.settings_and_info.ContactUsScreen
 import com.cinematixapp.app.ui.settings_and_info.DeviceManagementScreen
 import com.cinematixapp.app.ui.settings_and_info.DisclaimerScreen
 import com.cinematixapp.app.ui.settings_and_info.HelpCenterScreen
-import com.cinematixapp.app.ui.settings_and_info.PrivacyTermsScreen
+import com.cinematixapp.app.ui.settings_and_info.PrivacyPolicyScreen
+import com.cinematixapp.app.ui.settings_and_info.TermsScreen
 import com.cinematixapp.app.ui.settings_and_info.SettingsScreen
 import com.cinematixapp.app.ui.support.RequestContentScreen
 import com.cinematixapp.app.ui.system.MaintenanceScreen
@@ -1193,10 +1194,10 @@ fun CinematixApp(
                                 HelpCenterScreen(onBack = { navController.popBackStack() })
                             }
                             composable("privacy_policy") {
-                                PrivacyTermsScreen(onBack = { navController.popBackStack() }, fixedTab = 0)
+                                PrivacyPolicyScreen(onBack = { navController.popBackStack() })
                             }
                             composable("terms_conditions") {
-                                PrivacyTermsScreen(onBack = { navController.popBackStack() }, fixedTab = 1)
+                                TermsScreen(onBack = { navController.popBackStack() })
                             }
                             composable("about_us") {
                                 AboutScreen(onBack = { navController.popBackStack() })
