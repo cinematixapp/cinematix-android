@@ -719,4 +719,11 @@
     <string name="settings_devices">Device management</string>
     <string name="settings_contact_us">Contact us</string>
     <string name="request_err_generic_plain">Something went wrong</string>
+    <plurals name="notif_days_ago">
+        <item quantity="one">%1$s day ago</item>
+        <item quantity="other">%1$s days ago</item>
+    </plurals>
+    <string name="notif_title">Notifications</string>
+    <string name="notif_empty">No new notifications</string>
+    <string name="notif_detail_title">Notification details</string>
 </resources>

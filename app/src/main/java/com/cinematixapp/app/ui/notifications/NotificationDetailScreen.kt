@@ -23,6 +23,8 @@ import coil.compose.AsyncImage
 import com.cinematixapp.app.utils.PremiumBackgroundGradient
 import com.cinematixapp.app.ui.components.CupIcons
 import com.cinematixapp.app.util.appLayoutDirection
+import androidx.compose.ui.res.stringResource
+import com.cinematixapp.app.R
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -31,6 +33,8 @@ fun NotificationDetailScreen(
     onBack: () -> Unit,
     viewModel: NotificationsViewModel = viewModel()
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+
     val selectedNotification by viewModel.selectedNotification.collectAsState()
     
     LaunchedEffect(notificationId) {
@@ -43,7 +47,7 @@ fun NotificationDetailScreen(
                 CenterAlignedTopAppBar(
                     title = { 
                         Text(
-                            "تفاصيل الإشعار", 
+                            stringResource(R.string.notif_detail_title), 
                             color = Color.White, 
                             fontWeight = FontWeight.Bold,
                             fontSize = 18.sp
@@ -92,7 +96,7 @@ fun NotificationDetailScreen(
                             horizontalArrangement = Arrangement.End
                         ) {
                             Text(
-                                text = formatTimestamp(item.timestamp),
+                                text = formatTimestamp(context, item.timestamp),
                                 color = Color.White.copy(0.5f),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium

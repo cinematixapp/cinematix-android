@@ -31,6 +31,9 @@ import com.cinematixapp.app.utils.PremiumBackgroundGradient
 import com.cinematixapp.app.utils.ultraGlassMorphism
 import com.cinematixapp.app.ui.components.CupIcons
 import com.cinematixapp.app.util.appLayoutDirection
+import androidx.compose.ui.res.stringResource
+import com.cinematixapp.app.R
+import com.cinematixapp.app.util.num
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -40,6 +43,7 @@ fun NotificationsScreen(
     viewModel: NotificationsViewModel = viewModel()
 ) {
     val notifications by viewModel.notifications.collectAsState()
+    val context = androidx.compose.ui.platform.LocalContext.current
 
     CompositionLocalProvider(LocalLayoutDirection provides appLayoutDirection) {
         Scaffold(
@@ -47,7 +51,7 @@ fun NotificationsScreen(
                 CenterAlignedTopAppBar(
                     title = { 
                         Text(
-                            "الإشعارات", 
+                            stringResource(R.string.notif_title), 
                             color = Color.White, 
                             fontWeight = FontWeight.ExtraBold,
                             fontSize = 20.sp
@@ -98,7 +102,7 @@ fun NotificationsScreen(
                             )
                             Spacer(modifier = Modifier.height(24.dp))
                             Text(
-                                "لا توجد إشعارات جديدة", 
+                                stringResource(R.string.notif_empty), 
                                 color = Color.White.copy(0.5f), 
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.Medium
@@ -237,7 +241,7 @@ fun NotificationCard(item: NotificationEntity, onClick: () -> Unit) {
                 }
                 
                 Text(
-                    text = formatTimestamp(item.timestamp, currentTime),
+                    text = formatTimestamp(context, item.timestamp, currentTime),
                     color = Color.White.copy(0.4f),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium
@@ -247,14 +251,21 @@ fun NotificationCard(item: NotificationEntity, onClick: () -> Unit) {
     }
 }
 
-fun formatTimestamp(timestamp: Long, now: Long = System.currentTimeMillis()): String {
+fun formatTimestamp(context: android.content.Context, timestamp: Long, now: Long = System.currentTimeMillis()): String {
     val diff = now - timestamp
-    
+    val res = com.cinematixapp.app.util.AppLanguage.wrap(context).resources
+
     return when {
-        diff < 60 * 1000 -> "الآن"
-        diff < 60 * 60 * 1000 -> "منذ ${diff / (60 * 1000)} دقيقة"
-        diff < 24 * 60 * 60 * 1000 -> "منذ ${diff / (60 * 60 * 1000)} ساعة"
-        diff < 7 * 24 * 60 * 60 * 1000 -> "منذ ${diff / (24 * 60 * 60 * 1000)} أيام"
+        diff < 60 * 1000 -> res.getString(R.string.comments_now)
+        diff < 60 * 60 * 1000 -> res.getQuantityString(
+            R.plurals.comments_minutes_ago, (diff / (60 * 1000)).toInt(), num((diff / (60 * 1000)).toInt())
+        )
+        diff < 24 * 60 * 60 * 1000 -> res.getQuantityString(
+            R.plurals.comments_hours_ago, (diff / (60 * 60 * 1000)).toInt(), num((diff / (60 * 60 * 1000)).toInt())
+        )
+        diff < 7 * 24 * 60 * 60 * 1000 -> res.getQuantityString(
+            R.plurals.notif_days_ago, (diff / (24 * 60 * 60 * 1000)).toInt(), num((diff / (24 * 60 * 60 * 1000)).toInt())
+        )
         else -> {
             val sdf = java.text.SimpleDateFormat("yyyy/MM/dd", java.util.Locale.getDefault())
             sdf.format(java.util.Date(timestamp))

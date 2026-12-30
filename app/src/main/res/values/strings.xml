@@ -721,4 +721,14 @@
     <string name="settings_devices">إدارة الأجهزة</string>
     <string name="settings_contact_us">اتصل بنا</string>
     <string name="request_err_generic_plain">حدث خطأ</string>
+    <plurals name="notif_days_ago">
+        <item quantity="one">منذ يوم</item>
+        <item quantity="two">منذ يومين</item>
+        <item quantity="few">منذ %1$s أيام</item>
+        <item quantity="many">منذ %1$s يوماً</item>
+        <item quantity="other">منذ %1$s يوم</item>
+    </plurals>
+    <string name="notif_title">الإشعارات</string>
+    <string name="notif_empty">لا توجد إشعارات جديدة</string>
+    <string name="notif_detail_title">تفاصيل الإشعار</string>
 </resources>
