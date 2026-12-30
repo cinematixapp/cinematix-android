@@ -56,9 +56,17 @@ sealed class PlayerUiState {
         val episodes: List<Episode> = emptyList(),
         val currentEpisode: Episode? = null,
         val servers: List<Server> = emptyList(),
-        val headers: Map<String, String> = emptyMap()
+        val headers: Map<String, String> = emptyMap(),
+        // معرّفات النصوص: الطبقة لا تعرف لغة التطبيق، فالشاشة هي التي تُحلّها
+        val titleRes: Int? = null,
+        val subtitleRes: Int? = null,
+        val subtitleArgs: List<Any> = emptyList()
     ) : PlayerUiState()
-    data class Error(val message: String, val cause: String? = null) : PlayerUiState()
+    data class Error(
+        val message: String,
+        val cause: String? = null,
+        val messageRes: Int? = null
+    ) : PlayerUiState()
 }
 
 @SuppressLint("StaticFieldLeak") // تم السماح بها لأننا نستخدم Application Context فقط
@@ -71,7 +79,9 @@ class PlayerViewModel : ViewModel() {
     val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
 
     private fun getString(resId: Int, vararg formatArgs: Any): String {
-        return appContext?.getString(resId, *formatArgs) ?: ""
+        // سياق بلغة التطبيق: سياق التطبيق وحده يبقى بلغة الجهاز تحت أندرويد 13
+        val context = appContext ?: return ""
+        return com.cinematixapp.app.util.AppLanguage.wrap(context).getString(resId, *formatArgs)
     }
 
     private fun getSavedQuality(contentId: String, seriesId: String? = null): Int? {
@@ -174,13 +184,13 @@ class PlayerViewModel : ViewModel() {
                     return@launch
                 }
 
-                _uiState.value = PlayerUiState.Error(getString(R.string.player_error_content_not_found))
+                _uiState.value = PlayerUiState.Error("", messageRes = R.string.player_error_content_not_found)
 
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.e("PlayerViewModel", "Error loading video: ${e.message}")
-                _uiState.value = PlayerUiState.Error(getString(R.string.player_error_loading), e.localizedMessage)
+                _uiState.value = PlayerUiState.Error("", e.localizedMessage, messageRes = R.string.player_error_loading)
             }
         }
     }
@@ -212,7 +222,8 @@ class PlayerViewModel : ViewModel() {
                     contentId = id,
                     videoUrl = finalUrl,
                     title = content.title,
-                    subtitle = getString(R.string.player_trailer_subtitle),
+                    subtitle = "",
+                    subtitleRes = R.string.player_trailer_subtitle,
                     poster = content.poster,
                     backdrop = content.backdrop,
                     logoUrl = content.logoUrl,
@@ -270,7 +281,6 @@ class PlayerViewModel : ViewModel() {
                         contentId = id,
                         videoUrl = finalUrl,
                         title = content.title,
-                        subtitle = subtitleText,
                         poster = correctedEp.thumbnail.ifEmpty { content.poster },
                         backdrop = content.backdrop,
                         logoUrl = content.logoUrl,
@@ -287,6 +297,9 @@ class PlayerViewModel : ViewModel() {
                         episodeInfo = subtitleText,
                         seasonNumber = displaySeason,
                         episodeNumber = calculatedNum,
+                        subtitle = "",
+                        subtitleRes = R.string.player_episode_subtitle,
+                        subtitleArgs = listOf(displaySeason, episodeLabel),
                         episodes = sharedData.episodes,
                         currentEpisode = correctedEp,
                         servers = if (correctedEp.servers.isNotEmpty()) correctedEp.servers else sharedData.selectedServers,
@@ -345,8 +358,10 @@ class PlayerViewModel : ViewModel() {
             _uiState.value = PlayerUiState.Success(
                 contentId = id,
                 videoUrl = exactLocalUri,
-                title = getString(R.string.player_offline_title),
-                subtitle = getString(R.string.player_offline_subtitle),
+                title = "",
+                titleRes = R.string.player_offline_title,
+                subtitle = "",
+                subtitleRes = R.string.player_offline_subtitle,
                 logoUrl = savedProgress?.logoUrl ?: "",
                 isExternal = false,
                 initialPosition = savedProgress?.position ?: 0L,
@@ -380,7 +395,8 @@ class PlayerViewModel : ViewModel() {
                 _uiState.value = PlayerUiState.Success(
                     contentId = id,
                     videoUrl = finalUrl,
-                    title = content?.title ?: getString(R.string.player_trailer_subtitle),
+                    title = content?.title ?: "",
+                    titleRes = if (content?.title == null) R.string.player_trailer_subtitle else null,
                     subtitle = "",
                     poster = content?.poster ?: "",
                     backdrop = content?.backdrop ?: "",
@@ -396,7 +412,7 @@ class PlayerViewModel : ViewModel() {
                 )
                 return true
             } else {
-                _uiState.value = PlayerUiState.Error(getString(R.string.player_error_trailer_unavailable))
+                _uiState.value = PlayerUiState.Error("", messageRes = R.string.player_error_trailer_unavailable)
                 return true
             }
         }
@@ -488,7 +504,6 @@ class PlayerViewModel : ViewModel() {
                         contentId = id,
                         videoUrl = finalUrl,
                         title = parentContent.title,
-                        subtitle = subtitleText,
                         poster = correctedEp.thumbnail.ifEmpty { parentContent.poster },
                         backdrop = parentContent.backdrop,
                         logoUrl = parentContent.logoUrl,
@@ -505,6 +520,9 @@ class PlayerViewModel : ViewModel() {
                         episodeInfo = subtitleText,
                         seasonNumber = displaySeason,
                         episodeNumber = calculatedNum,
+                        subtitle = "",
+                        subtitleRes = R.string.player_episode_subtitle,
+                        subtitleArgs = listOf(displaySeason, episodeLabel),
                         episodes = allEpisodes,
                         currentEpisode = correctedEp,
                         servers = correctedEp.servers,
@@ -519,7 +537,8 @@ class PlayerViewModel : ViewModel() {
                 _uiState.value = PlayerUiState.Success(
                     contentId = id,
                     videoUrl = videoUrl,
-                    title = getString(R.string.player_episode_generic_title),
+                    title = "",
+                    titleRes = R.string.player_episode_generic_title,
                     subtitle = "",
                     type = "episode",
                     logoUrl = ep?.let { it.poster } ?: parentContent?.logoUrl ?: savedProgress?.logoUrl ?: "",
@@ -532,7 +551,7 @@ class PlayerViewModel : ViewModel() {
                 )
                 return true
             } else {
-                _uiState.value = PlayerUiState.Error(getString(R.string.player_error_episode_not_found))
+                _uiState.value = PlayerUiState.Error("", messageRes = R.string.player_error_episode_not_found)
                 return true
             }
         }
@@ -572,7 +591,8 @@ class PlayerViewModel : ViewModel() {
             _uiState.value = PlayerUiState.Success(
                 contentId = id,
                 videoUrl = videoUrl,
-                title = getString(R.string.player_movie_default_title),
+                title = "",
+                titleRes = R.string.player_movie_default_title,
                 subtitle = "",
                 type = "movie",
                 logoUrl = savedProgress?.logoUrl ?: "",

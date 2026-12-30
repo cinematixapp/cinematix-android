@@ -361,7 +361,9 @@ fun PlayerScreen(
                                 )
                                 Spacer(Modifier.height(16.dp))
                                 Text(
-                                    text = state.message,
+                                    text = state.message.ifBlank {
+                                        state.messageRes?.let { stringResource(it) } ?: ""
+                                    },
                                     color = Color.White,
                                     fontSize = 18.sp,
                                     textAlign = TextAlign.Center,
@@ -1665,8 +1667,11 @@ fun ProfessionalPlayer(
         ) {
             Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f))) {
                 PlayerTopBar(
-                    title = state.title,
-                    subtitle = state.episodeInfo ?: state.subtitle,
+                    title = state.titleRes?.let { stringResource(it) } ?: state.title,
+                    subtitle = state.episodeInfo ?: state.subtitleRes?.let { res ->
+                        if (state.subtitleArgs.isEmpty()) stringResource(res)
+                        else stringResource(res, *state.subtitleArgs.toTypedArray())
+                    } ?: state.subtitle,
                     onBack = onBack
                 )
 

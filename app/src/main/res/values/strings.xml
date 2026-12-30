@@ -155,7 +155,7 @@
     <string name="downloads_downloading">جاري التنزيل %1$d%%</string>
     <string name="downloads_queued">بانتظار التنزيل</string>
     <string name="downloads_stopped">متوقف مؤقتاً، اضغط استئناف للمتابعة</string>
-    <string name="downloads_restarting">إعادة المحاولة</string>
+    <string name="downloads_restarting">جارٍ إعادة المحاولة</string>
     <string name="downloads_removing">جاري الحذف</string>
     <string name="downloads_failed">فشل التنزيل</string>
     <string name="downloads_failed_retry">فشل التنزيل، أعد المحاولة</string>
