@@ -15,6 +15,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
@@ -31,6 +32,7 @@ import com.cinematixapp.app.ui.theme.CinematixBackground
 import com.cinematixapp.app.ui.theme.CinematixCyan
 import com.cinematixapp.app.ui.components.CupIcons
 import com.cinematixapp.app.util.appLayoutDirection
+import com.cinematixapp.app.R
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -58,7 +60,7 @@ fun HelpCenterScreen(
                     CenterAlignedTopAppBar(
                         title = {
                             Text(
-                                "مركز المساعدة",
+                                stringResource(R.string.help_center_title),
                                 color = Color.White,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 20.sp
@@ -97,13 +99,13 @@ fun HelpCenterScreen(
                     // Header Subtitle
                     Column {
                         Text(
-                            text = "مركز المساعدة",
+                            text = stringResource(R.string.help_center_title),
                             color = Color.White,
                             fontSize = 28.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "كيف يمكننا مساعدتك اليوم؟",
+                            text = stringResource(R.string.help_center_q),
                             color = Color.White.copy(alpha = 0.5f),
                             fontSize = 16.sp
                         )
@@ -112,7 +114,7 @@ fun HelpCenterScreen(
                     Spacer(modifier = Modifier.height(8.dp))
 
                     Text(
-                        text = "الأسئلة الشائعة",
+                        text = stringResource(R.string.help_faq),
                         color = CinematixCyan,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold
@@ -120,18 +122,18 @@ fun HelpCenterScreen(
 
                     // FAQ Items
                     FaqItem(
-                        question = "الفيديو لا يعمل أو يتقطع باستمرار؟",
-                        answer = "تأكد من استقرار اتصالك بالإنترنت. يمكنك دائماً تجربة التبديل إلى 'سيرفر' مشاهدة آخر من قائمة السيرفرات المتاحة أسفل مشغل الفيديو لضمان سرعة أفضل."
+                        question = stringResource(R.string.help_q1),
+                        answer = stringResource(R.string.help_a1)
                     )
 
                     FaqItem(
-                        question = "كيف يمكنني طلب فيلم أو مسلسل غير متوفر؟",
-                        answer = "نسعى دائماً لتحديث مكتبتنا! يمكنك إرسال اسم العمل الذي تريده عبر طرق التواصل بالأسفل، وسيقوم فريقنا بتوفيره في أقرب وقت ممكن."
+                        question = stringResource(R.string.help_q2),
+                        answer = stringResource(R.string.help_a2)
                     )
 
                     FaqItem(
-                        question = "التطبيق يتوقف فجأة أو تظهر شاشة سوداء؟",
-                        answer = "تأكد من أنك تستخدم أحدث إصدار من التطبيق. في حال استمرار المشكلة، قم بالدخول إلى إعدادات هاتفك وامسح الذاكرة المؤقتة (Clear Cache) الخاصة بالتطبيق."
+                        question = stringResource(R.string.help_q3),
+                        answer = stringResource(R.string.help_a3)
                     )
 
                     Spacer(modifier = Modifier.weight(1f))
@@ -205,6 +207,10 @@ fun FaqItem(question: String, answer: String) {
 @Composable
 fun ContactSection() {
     val context = LocalContext.current
+
+    // داخل لامبدات: النصوص تُقرأ هنا
+    val soonToast = stringResource(R.string.help_soon)
+    val cannotOpenLink = stringResource(R.string.account_cannot_open_link)
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -219,7 +225,7 @@ fun ContactSection() {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            text = "لم تجد ما تبحث عنه؟",
+            text = stringResource(R.string.help_not_found),
             color = Color.White,
             fontSize = 18.sp,
             fontWeight = FontWeight.Bold
@@ -231,22 +237,22 @@ fun ContactSection() {
         ) {
             ContactButton(
                 icon = CupIcons.Email,
-                text = "مراسلة الدعم",
+                text = stringResource(R.string.help_contact),
                 modifier = Modifier.weight(1f),
                 onClick = {
-                    Toast.makeText(context, "قريباً", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, soonToast, Toast.LENGTH_SHORT).show()
                 }
             )
             ContactButton(
                 icon = CupIcons.Send,
-                text = "تليجرام",
+                text = stringResource(R.string.help_telegram),
                 modifier = Modifier.weight(1f),
                 onClick = {
                     try {
                         val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/+S99o789SRZJmYmI0"))
                         context.startActivity(intent)
                     } catch (e: Exception) {
-                        Toast.makeText(context, "لا يمكن فتح الرابط حالياً", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, cannotOpenLink, Toast.LENGTH_SHORT).show()
                     }
                 }
             )

@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
@@ -46,9 +47,9 @@ import com.cinematixapp.app.ui.components.CupIcons
  */
 data class OnboardingStory(
     val id: Int,
-    val title: String,
-    val description: String,
-    val badgeText: String,
+    val titleRes: Int,
+    val descriptionRes: Int,
+    val badgeRes: Int,
     val icon: ImageVector,
     val accentColor: Color,
     val gradientColors: List<Color>,
@@ -69,9 +70,9 @@ data class OnboardingStory(
 val defaultOnboardingStories = listOf(
     OnboardingStory(
         id = 1,
-        title = "عالم سينمائي بلا حدود",
-        description = "استمتع بمكتبة ضخمة ومتجددة يومياً من أقوى الأفلام والمسلسلات العربية والعالمية بجودة فائقة الوضوح.",
-        badgeText = "مكتبة ضخمة",
+        titleRes = R.string.onboarding_1_title,
+        descriptionRes = R.string.onboarding_1_desc,
+        badgeRes = R.string.onboarding_1_badge,
         icon = CupIcons.Movie,
         accentColor = Color(0xFF00E5FF),
         gradientColors = listOf(Color(0xFF0038A8), Color(0xFF5100B6), Color(0xFF1B0033)),
@@ -83,9 +84,9 @@ val defaultOnboardingStories = listOf(
     ),
     OnboardingStory(
         id = 2,
-        title = "تابع المشاهدة\nمن حيث توقفت",
-        description = "لن تفقد مكانك بعد الآن. من قسم متابعة المشاهدة، يمكنك استكمال أي فيلم، مسلسل، أو حلقة من حيث توقفت.",
-        badgeText = "استكمال تلقائي",
+        titleRes = R.string.onboarding_2_title,
+        descriptionRes = R.string.onboarding_2_desc,
+        badgeRes = R.string.onboarding_2_badge,
         icon = CupIcons.PlayCircle,
         accentColor = Color(0xFF00E676),
         gradientColors = listOf(Color(0xFF0044CC), Color(0xFF6B00B6), Color(0xFF1A0033)),
@@ -96,9 +97,9 @@ val defaultOnboardingStories = listOf(
     ),
     OnboardingStory(
         id = 3,
-        title = "عالم آمن ومخصص لأطفالك",
-        description = "قسم كامل مخصص للأطفال يوفر محتوى ترفيهي آمن وممتع لجميع الأعمار مع إمكانية القفل بالرمز للأبوين.",
-        badgeText = "قسم أطفال آمن",
+        titleRes = R.string.onboarding_3_title,
+        descriptionRes = R.string.onboarding_3_desc,
+        badgeRes = R.string.onboarding_3_badge,
         icon = CupIcons.ChildCare,
         accentColor = Color(0xFFFFD700),
         gradientColors = listOf(Color(0xFF0052D4), Color(0xFF6500B6), Color(0xFF1F0038)),
@@ -109,9 +110,9 @@ val defaultOnboardingStories = listOf(
     ),
     OnboardingStory(
         id = 4,
-        title = "مشاهدة وتحميل بدون إنترنت",
-        description = "حمل ألقابك وأعمالك المفضلة مباشرة إلى جهازك لمتابعتها أينما كنت بدون الحاجة لاتصال بالإنترنت.",
-        badgeText = "تحميل أوفلاين",
+        titleRes = R.string.onboarding_4_title,
+        descriptionRes = R.string.onboarding_4_desc,
+        badgeRes = R.string.onboarding_4_badge,
         icon = CupIcons.FileDownload,
         accentColor = Color(0xFFFF3D00),
         gradientColors = listOf(Color(0xFF003BB3), Color(0xFF7A00B6), Color(0xFF22003B)),
@@ -122,9 +123,9 @@ val defaultOnboardingStories = listOf(
     ),
     OnboardingStory(
         id = 5,
-        title = "الأكثر مشاهدة",
-        description = "اكتشف الأعمال التي يحبها الجميع\nشاهد أبرز الأفلام والمسلسلات\nالتي تتصدر الآن.",
-        badgeText = "توصيات حصرية",
+        titleRes = R.string.onboarding_5_title,
+        descriptionRes = R.string.onboarding_5_desc,
+        badgeRes = R.string.onboarding_5_badge,
         icon = CupIcons.AutoAwesome,
         accentColor = Color(0xFFE040FB),
         gradientColors = listOf(Color(0xFF002B99), Color(0xFF8800B6), Color(0xFF280042)),
@@ -201,14 +202,14 @@ fun OnboardingScreen(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
-                            text = "تخطي",
+                            text = stringResource(R.string.common_skip),
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color.White
                         )
                         Icon(
                             imageVector = CupIcons.SkipNext,
-                            contentDescription = "تخطي",
+                            contentDescription = stringResource(R.string.common_skip),
                             tint = Color.White,
                             modifier = Modifier.size(18.dp)
                         )
@@ -280,7 +281,7 @@ fun OnboardingScreen(
                             .padding(bottom = if (story.id == 5) 24.dp else 4.dp, top = 16.dp)
                     ) {
                         Text(
-                            text = story.title,
+                            text = stringResource(story.titleRes),
                             fontSize = 24.sp,
                             fontWeight = FontWeight.Black,
                             color = Color.White,
@@ -291,7 +292,7 @@ fun OnboardingScreen(
                         Spacer(modifier = Modifier.height(8.dp))
 
                         Text(
-                            text = story.description,
+                            text = stringResource(story.descriptionRes),
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Normal,
                             color = Color.White.copy(alpha = 0.85f),
@@ -332,7 +333,7 @@ fun OnboardingScreen(
                             contentPadding = PaddingValues(horizontal = 24.dp, vertical = 0.dp)
                         ) {
                             Text(
-                                text = "استكشف الآن",
+                                text = stringResource(R.string.onboarding_explore),
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.Black
