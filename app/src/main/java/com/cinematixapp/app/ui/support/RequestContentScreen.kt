@@ -5,6 +5,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -260,13 +263,17 @@ fun RequestContentScreen(
 
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    // Illustration
-                    AsyncImage(
-                        model = "https://i.suar.me/Jp1q5/l",
+                    // الرسم من داخل التطبيق، لا من رابط: كان يُجلب من خادم
+                    // خارجي فيظهر فراغاً حين يُحجب الرابط أو يتغيّر مساره،
+                    // كما حدث مع صور الواجهة الأخرى قبل حزمها
+                    Image(
+                        painter = painterResource(R.drawable.request_content),
                         contentDescription = null,
+                        contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .height(130.dp)
                             .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
                     )
 
                     Spacer(modifier = Modifier.height(14.dp))
