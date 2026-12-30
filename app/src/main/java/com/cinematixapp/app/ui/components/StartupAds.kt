@@ -230,7 +230,7 @@ private fun StartupAdModal(
                                 )
                             }
 
-                            // العنوان الفرعي (حصرياً على سينماتيكس)
+                            // العنوان الفرعي (حصرياً على سينماتكس)
                             if (ad.subtitle.isNotBlank()) {
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(

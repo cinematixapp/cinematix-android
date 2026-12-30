@@ -146,7 +146,7 @@ fun DisclaimerScreen(
                     Spacer(modifier = Modifier.height(40.dp))
                     
                     Text(
-                        text = "فريق دعم سينماتيكس",
+                        text = "فريق دعم سينماتكس",
                         color = Color.White.copy(alpha = 0.4f),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium

@@ -229,7 +229,7 @@ class DetailsViewModel(
                         val fullName = if (!firstName.isNullOrEmpty() || !lastName.isNullOrEmpty()) {
                             listOfNotNull(firstName, lastName).joinToString(" ")
                         } else {
-                            "مستخدم سينماتيك"
+                            "مستخدم سينماتكس"
                         }
 
                         _isAdmin.value = admin
@@ -952,7 +952,7 @@ class DetailsViewModel(
                 return@launch
             }
 
-            val userName = _currentUserName.value.ifEmpty { "مستخدم سينماتيك" }
+            val userName = _currentUserName.value.ifEmpty { "مستخدم سينماتكس" }
             val userImage = _userAvatar.value ?: ""
 
             val optimisticId = "temp_" + java.util.UUID.randomUUID().toString()

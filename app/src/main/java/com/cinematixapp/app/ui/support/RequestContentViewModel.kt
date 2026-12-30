@@ -69,12 +69,20 @@ class RequestContentViewModel(application: Application) : AndroidViewModel(appli
                 _submissionState.value = if (result.isSuccess) {
                     SubmissionState.Success
                 } else {
-                    SubmissionState.Error(R.string.request_err_generic, result.exceptionOrNull()?.localizedMessage ?: "")
+                    SubmissionState.Error(
+                        if (result.exceptionOrNull()?.localizedMessage.isNullOrBlank())
+                            R.string.request_err_generic_plain else R.string.request_err_generic,
+                        result.exceptionOrNull()?.localizedMessage
+                    )
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _submissionState.value = SubmissionState.Error(R.string.request_err_generic, e.localizedMessage ?: "")
+                _submissionState.value = SubmissionState.Error(
+                    if (e.localizedMessage.isNullOrBlank())
+                        R.string.request_err_generic_plain else R.string.request_err_generic,
+                    e.localizedMessage
+                )
             }
         }
     }

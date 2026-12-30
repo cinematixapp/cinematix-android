@@ -441,7 +441,7 @@
     <string name="episodes_report">إبلاغ عن الحلقة</string>
     <string name="episodes_season_episode">الموسم %1$s - الحلقة %2$s</string>
     <string name="episodes_published_on">تم النشر في %1$s</string>
-    <string name="episodes_watch_desc_full">شاهد أحداث الحلقة %1$s بجودة عالية وحصرية على سينماتيك.</string>
+    <string name="episodes_watch_desc_full">شاهد أحداث الحلقة %1$s بجودة عالية وحصرية على سينماتكس.</string>
     <string name="episodes_watch">مشاهدة</string>
     <string name="episodes_download">تحميل</string>
     <string name="request_profile_incomplete_title">إكمال الملف الشخصي</string>
@@ -714,10 +714,11 @@
     <string name="about_contact">تواصل معنا</string>
     <string name="about_rate">تقييم التطبيق</string>
     <string name="about_cannot_open_link">لا يمكن فتح الرابط حالياً</string>
-    <string name="support_brand">سينماتيكس</string>
+    <string name="support_brand">سينماتكس</string>
     <string name="support_version">الإصدار %1$s</string>
-    <string name="support_body">سينماتيكس هو وجهتك الأولى لمشاهدة أحدث الأفلام والمسلسلات العربية والعالمية بجودة عالية. نسعى دائماً لتقديم أفضل تجربة مشاهدة لمستخدمينا.</string>
+    <string name="support_body">سينماتكس هو وجهتك الأولى لمشاهدة أحدث الأفلام والمسلسلات العربية والعالمية بجودة عالية. نسعى دائماً لتقديم أفضل تجربة مشاهدة لمستخدمينا.</string>
     <string name="settings_page_soon">صفحة %1$s ستتوفر قريباً</string>
     <string name="settings_devices">إدارة الأجهزة</string>
     <string name="settings_contact_us">اتصل بنا</string>
+    <string name="request_err_generic_plain">حدث خطأ</string>
 </resources>
