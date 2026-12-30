@@ -23,7 +23,7 @@ fun SettingsPlaceholderScreen(titleRes: Int, onBack: () -> Unit) {
         Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text(title, color = Color.White) },
+                    title = { Text(stringResource(titleRes), color = Color.White) },
                     navigationIcon = {
                         IconButton(onClick = onBack) {
                             Icon(CupIcons.ArrowBack, contentDescription = "Back", tint = Color.White)
