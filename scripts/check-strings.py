@@ -100,3 +100,18 @@ if digits:
         print("  " + x)
     sys.exit(1)
 print("check-strings: digits ok")
+
+
+# --- الرابع: لا مفتاح مكرّر ---
+# مفتاحان بالاسم نفسه يُفشلان aapt بلا سطر Kotlin، فلا يظهر الخطأ في المهمة.
+import collections as _c
+for d in sorted(RES.glob("values*")):
+    f = d / "strings.xml"
+    if not f.exists():
+        continue
+    names = [e.get("name") for e in ET.parse(f).getroot() if e.tag in ("string", "plurals")]
+    dup = [k for k, v in _c.Counter(names).items() if v > 1]
+    if dup:
+        print("مفاتيح مكرّرة في %s: %s" % (d.name, ", ".join(sorted(dup))))
+        sys.exit(1)
+print("check-strings: no duplicate keys")

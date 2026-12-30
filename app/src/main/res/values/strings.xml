@@ -695,7 +695,6 @@
     <string name="contact_err_send">حدث خطأ أثناء الإرسال، حاول مرة أخرى</string>
     <string name="request_err_name">يرجى إدخال اسم المحتوى</string>
     <string name="request_err_generic">حدث خطأ: %1$s</string>
-    <string name="comments_load_failed">تعذّر تحميل التعليقات. تحقق من الاتصال وحاول مرة أخرى.</string>
     <string name="comments_send_failed">فشل إرسال التعليق</string>
     <string name="err_unexpected">حدث خطأ غير متوقع</string>
     <string name="report_send_failed">فشل الإرسال</string>

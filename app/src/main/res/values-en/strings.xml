@@ -693,7 +693,6 @@
     <string name="contact_err_send">Something went wrong while sending; try again</string>
     <string name="request_err_name">Please enter the title you want</string>
     <string name="request_err_generic">Something went wrong: %1$s</string>
-    <string name="comments_load_failed">Couldn't load the comments. Check your connection and try again.</string>
     <string name="comments_send_failed">Couldn't send the comment</string>
     <string name="err_unexpected">Something unexpected went wrong</string>
     <string name="report_send_failed">Couldn't send it</string>
