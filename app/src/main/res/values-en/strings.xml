@@ -389,4 +389,21 @@
     <string name="home_empty_body">Content is added from the admin panel, then try again</string>
     <string name="home_load_failed_body">Check your internet connection and try again</string>
     <string name="continue_watching">Continue watching</string>
+    <string name="details_share_series">Share this series</string>
+    <string name="details_no_episodes">No episodes available right now</string>
+    <string name="details_view_list">List view</string>
+    <string name="details_view_grid">Grid view</string>
+    <string name="details_sort_oldest">Oldest first</string>
+    <string name="details_sort_newest">Newest first</string>
+    <string name="details_label_nationality">Nationality:</string>
+    <string name="details_label_country">Production country:</string>
+    <string name="details_label_genres">Genres:</string>
+    <string name="details_label_rating">Rating:</string>
+    <string name="details_label_age">Age rating:</string>
+    <string name="details_label_runtime">Episode length:</string>
+    <string name="details_label_cast">Cast:</string>
+    <string name="details_share_movie">Share this film</string>
+    <string name="details_label_type">Genre:</string>
+    <string name="details_label_year">Release year:</string>
+    <string name="details_label_duration">Runtime:</string>
 </resources>

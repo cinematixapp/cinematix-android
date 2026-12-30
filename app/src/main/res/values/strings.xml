@@ -391,4 +391,21 @@
     <string name="home_empty_body">يُضاف المحتوى من لوحة الإدارة، ثم أعد المحاولة</string>
     <string name="home_load_failed_body">تحقّق من اتصالك بالإنترنت ثم أعد المحاولة</string>
     <string name="continue_watching">متابعة المشاهدة</string>
+    <string name="details_share_series">مشاركة المسلسل</string>
+    <string name="details_no_episodes">لا توجد حلقات متاحة حالياً</string>
+    <string name="details_view_list">عرض قائمة</string>
+    <string name="details_view_grid">عرض شبكي</string>
+    <string name="details_sort_oldest">الأقدم</string>
+    <string name="details_sort_newest">الأحدث</string>
+    <string name="details_label_nationality">الجنسية:</string>
+    <string name="details_label_country">دولة الإنتاج:</string>
+    <string name="details_label_genres">التصنيفات الفنية:</string>
+    <string name="details_label_rating">تقييم العمل:</string>
+    <string name="details_label_age">الفئة العمرية:</string>
+    <string name="details_label_runtime">مدة الحلقة:</string>
+    <string name="details_label_cast">طاقم العمل:</string>
+    <string name="details_share_movie">مشاركة الفيلم</string>
+    <string name="details_label_type">النوع:</string>
+    <string name="details_label_year">سنة الإصدار:</string>
+    <string name="details_label_duration">المدة:</string>
 </resources>

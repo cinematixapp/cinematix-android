@@ -457,7 +457,7 @@ fun MovieDetailsContent(
                     if (content.cast.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(DetailsSpacing.DescriptionToCast))
                         Text(
-                            text = stringResource(R.string.details_cast_prefix, content.cast.take(3).joinToString("، ")),
+                            text = stringResource(R.string.details_cast_prefix, content.cast.take(3).joinToString(stringResource(R.string.player_list_separator))),
                             color = Color.Gray,
                             fontSize = 13.sp,
                             textAlign = TextAlign.Start,
@@ -526,7 +526,7 @@ fun MovieDetailsContent(
                                     type = "text/plain"
                                     putExtra(Intent.EXTRA_TEXT, shareText)
                                 }
-                                context.startActivity(Intent.createChooser(intent, "مشاركة الفيلم"))
+                                context.startActivity(Intent.createChooser(intent, stringResource(R.string.details_share_movie)))
                             }
                         )
 
@@ -686,14 +686,14 @@ fun MovieDetailsContent(
                             val displayGenres = content.displayGenres
                             if (displayGenres.isNotEmpty()) {
                                 Text(
-                                    "النوع:",
+                                    stringResource(R.string.details_label_type),
                                     color = Color.White,
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Spacer(Modifier.height(4.dp))
                                 Text(
-                                    text = displayGenres.joinToString("، "),
+                                    text = displayGenres.joinToString(stringResource(R.string.player_list_separator)),
                                     color = Color.Gray,
                                     fontSize = 14.sp
                                 )
@@ -703,7 +703,7 @@ fun MovieDetailsContent(
                             val countryText = content.country?.trim()
                             if (!countryText.isNullOrEmpty()) {
                                 Text(
-                                    "دولة الإنتاج:",
+                                    stringResource(R.string.details_label_country),
                                     color = Color.White,
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold
@@ -719,7 +719,7 @@ fun MovieDetailsContent(
 
                             if (content.safeReleaseYear > 0) {
                                 Text(
-                                    "سنة الإصدار:",
+                                    stringResource(R.string.details_label_year),
                                     color = Color.White,
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold
@@ -735,7 +735,7 @@ fun MovieDetailsContent(
 
                             if (showRating) {
                                 Text(
-                                    "تقييم العمل:",
+                                    stringResource(R.string.details_label_rating),
                                     color = Color.White,
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold
@@ -751,7 +751,7 @@ fun MovieDetailsContent(
 
                             if (!content.ageRating.isNullOrBlank()) {
                                 Text(
-                                    "الفئة العمرية:",
+                                    stringResource(R.string.details_label_age),
                                     color = Color.White,
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold
@@ -768,7 +768,7 @@ fun MovieDetailsContent(
                             val durationFormatted = FormatUtils.formatDuration(content.smartDuration)
                             if (durationFormatted.isNotEmpty()) {
                                 Text(
-                                    "المدة:",
+                                    stringResource(R.string.details_label_duration),
                                     color = Color.White,
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold
@@ -785,7 +785,7 @@ fun MovieDetailsContent(
                             if (content.cast.isNotEmpty()) {
                                 Spacer(Modifier.height(16.dp))
                                 Text(
-                                    "طاقم العمل:",
+                                    stringResource(R.string.details_label_cast),
                                     color = Color.White,
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold

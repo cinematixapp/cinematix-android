@@ -636,7 +636,7 @@ fun SeriesDetailsContent(
                     if (content.cast.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(DetailsSpacing.DescriptionToCast))
                         Text(
-                            text = stringResource(R.string.details_cast_prefix, content.cast.take(3).joinToString("، ")),
+                            text = stringResource(R.string.details_cast_prefix, content.cast.take(3).joinToString(stringResource(R.string.player_list_separator))),
                             color = Color.Gray,
                             fontSize = 13.sp,
                             textAlign = TextAlign.Start,
@@ -681,7 +681,7 @@ fun SeriesDetailsContent(
                                 type = "text/plain"
                                 putExtra(Intent.EXTRA_TEXT, shareText)
                             }
-                            context.startActivity(Intent.createChooser(intent, "مشاركة المسلسل"))
+                            context.startActivity(Intent.createChooser(intent, stringResource(R.string.details_share_series)))
                         }
                     )
 
@@ -825,7 +825,7 @@ fun SeriesDetailsContent(
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
                                     Text(
-                                        "لا توجد حلقات متاحة حالياً",
+                                        stringResource(R.string.details_no_episodes),
                                         color = Color.Gray,
                                         fontSize = 16.sp
                                     )
@@ -847,7 +847,7 @@ fun SeriesDetailsContent(
                                         ) {
                                             Icon(
                                                 imageVector = CupIcons.ViewList,
-                                                contentDescription = "عرض قائمة",
+                                                contentDescription = stringResource(R.string.details_view_list),
                                                 tint = if (!isGridView) accentColor else Color.Gray,
                                                 modifier = Modifier.size(20.dp)
                                             )
@@ -859,14 +859,14 @@ fun SeriesDetailsContent(
                                         ) {
                                             Icon(
                                                 imageVector = CupIcons.GridView,
-                                                contentDescription = "عرض شبكي",
+                                                contentDescription = stringResource(R.string.details_view_grid),
                                                 tint = if (isGridView) accentColor else Color.Gray,
                                                 modifier = Modifier.size(20.dp)
                                             )
                                         }
                                     }
 
-                                    val sortText = if (episodeSortOrder == "ASC") "الأقدم" else "الأحدث"
+                                    val sortText = if (episodeSortOrder == "ASC") stringResource(R.string.details_sort_oldest) else stringResource(R.string.details_sort_newest)
                                     val sortIcon = if (episodeSortOrder == "ASC") CupIcons.ArrowDownward else CupIcons.ArrowUpward
 
                                     Surface(
@@ -979,14 +979,14 @@ fun SeriesDetailsContent(
 
                                 if (filteredCategories.isNotEmpty()) {
                                     Text(
-                                        "الجنسية:",
+                                        stringResource(R.string.details_label_nationality),
                                         color = Color.White,
                                         fontSize = 16.sp,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Spacer(Modifier.height(4.dp))
                                     Text(
-                                        text = filteredCategories.joinToString("، "),
+                                        text = filteredCategories.joinToString(stringResource(R.string.player_list_separator)),
                                         color = Color.Gray,
                                         fontSize = 14.sp
                                     )
@@ -997,7 +997,7 @@ fun SeriesDetailsContent(
 
                                 if (!countryText.isNullOrEmpty()) {
                                     Text(
-                                        "دولة الإنتاج:",
+                                        stringResource(R.string.details_label_country),
                                         color = Color.White,
                                         fontSize = 16.sp,
                                         fontWeight = FontWeight.Bold
@@ -1015,14 +1015,14 @@ fun SeriesDetailsContent(
 
                                 if (filteredGenres.isNotEmpty()) {
                                     Text(
-                                        "التصنيفات الفنية:",
+                                        stringResource(R.string.details_label_genres),
                                         color = Color.White,
                                         fontSize = 16.sp,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Spacer(Modifier.height(4.dp))
                                     Text(
-                                        text = filteredGenres.joinToString("، "),
+                                        text = filteredGenres.joinToString(stringResource(R.string.player_list_separator)),
                                         color = Color.Gray,
                                         fontSize = 14.sp
                                     )
@@ -1031,7 +1031,7 @@ fun SeriesDetailsContent(
 
                                 if (showRating) {
                                     Text(
-                                        "تقييم العمل:",
+                                        stringResource(R.string.details_label_rating),
                                         color = Color.White,
                                         fontSize = 16.sp,
                                         fontWeight = FontWeight.Bold
@@ -1047,7 +1047,7 @@ fun SeriesDetailsContent(
 
                                 if (!content.ageRating.isNullOrBlank()) {
                                     Text(
-                                        "الفئة العمرية:",
+                                        stringResource(R.string.details_label_age),
                                         color = Color.White,
                                         fontSize = 16.sp,
                                         fontWeight = FontWeight.Bold
@@ -1064,7 +1064,7 @@ fun SeriesDetailsContent(
                                 val durationFormatted = FormatUtils.formatDuration(content.smartDuration)
                                 if (durationFormatted.isNotEmpty()) {
                                     Text(
-                                        "مدة الحلقة:",
+                                        stringResource(R.string.details_label_runtime),
                                         color = Color.White,
                                         fontSize = 16.sp,
                                         fontWeight = FontWeight.Bold
@@ -1080,7 +1080,7 @@ fun SeriesDetailsContent(
 
                                 if (content.cast.isNotEmpty()) {
                                     Text(
-                                        "طاقم العمل:",
+                                        stringResource(R.string.details_label_cast),
                                         color = Color.White,
                                         fontSize = 16.sp,
                                         fontWeight = FontWeight.Bold
