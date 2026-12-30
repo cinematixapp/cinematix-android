@@ -7,6 +7,10 @@ import android.os.Build
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import com.cinematixapp.app.ui.theme.CinematixGradientGreen
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -145,19 +149,37 @@ fun AboutScreen(
 
                         Spacer(modifier = Modifier.height(16.dp))
 
+                        // الشعار النصي بنصفيه كما في بقية التطبيق: «سينما» أبيض و«تيكس» بالتدرّج
                         Text(
-                            text = "Cinematix",
-                            color = Color.White,
-                            fontSize = 32.sp,
-                            fontWeight = FontWeight.Bold
+                            text = buildAnnotatedString {
+                                withStyle(SpanStyle(color = Color.White)) { append(stringResource(R.string.brand_first)) }
+                                withStyle(
+                                    SpanStyle(
+                                        brush = Brush.horizontalGradient(
+                                            listOf(CinematixCyan, CinematixGradientGreen)
+                                        )
+                                    )
+                                ) { append(stringResource(R.string.brand_second)) }
+                            },
+                            fontSize = 30.sp,
+                            fontWeight = FontWeight.ExtraBold
                         )
 
-                        Text(
-                            text = stringResource(R.string.about_version, versionName),
-                            color = Color.Gray,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium
-                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(Color.White.copy(alpha = 0.07f))
+                                .padding(horizontal = 14.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.about_version, versionName),
+                                color = Color.White.copy(alpha = 0.65f),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
                     }
 
                     // Card 1: App Description
