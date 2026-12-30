@@ -86,7 +86,7 @@ fun SeriesDetailsContent(
     onMoreInfoClick: () -> Unit,
     onMyListClick: () -> Unit,
     onReportClick: (Episode?) -> Unit,
-    onCommentsClick: () -> Unit = {},
+    onCommentsClick: (() -> Unit)? = {},
     isAddedToMyList: Boolean = false,
     latestProgress: PlaybackProgress? = null,
     isDynamicColorsEnabled: Boolean = true
@@ -682,11 +682,13 @@ fun SeriesDetailsContent(
                         }
                     )
 
-                    MovieActionIcon(
-                        icon = CupIcons.Comment,
-                        label = stringResource(R.string.details_action_comments),
-                        onClick = onCommentsClick
-                    )
+                    if (onCommentsClick != null) {
+                        MovieActionIcon(
+                            icon = CupIcons.Comment,
+                            label = stringResource(R.string.details_action_comments),
+                            onClick = { onCommentsClick?.invoke() }
+                        )
+                    }
 
                     val effectiveAdLink = when {
                         !selectedSeason?.trailerUrl.isNullOrEmpty() -> selectedSeason?.trailerUrl

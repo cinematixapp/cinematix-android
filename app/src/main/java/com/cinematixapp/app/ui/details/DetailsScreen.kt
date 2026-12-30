@@ -60,7 +60,12 @@ fun DetailsScreen(
     onContentClick: (String, String) -> Unit,
     onPlayClick: (String, String, String?, Boolean, Episode?) -> Unit,
     onContinueWatchingClick: (String, String) -> Unit,
-    onNavigateToAccount: () -> Unit
+    onNavigateToAccount: () -> Unit,
+    /**
+     * تفاصيل مفتوحة من الوضع الآمن للأطفال: تبقى داخل الوضع الآمن. لا حساب
+     * ولا تعليقات ولا دعوة لتسجيل الدخول، فباب الخروج من الحماية لا يُفتح من هنا.
+     */
+    kidsMode: Boolean = false
 ) {
     val context = LocalContext.current
 
@@ -394,7 +399,7 @@ fun DetailsScreen(
                                 },
                                 onMoreInfoClick = { showMoreInfoSheet = true },
                                 onMyListClick = { viewModel.toggleMyList(state.content) },
-                                onCommentsClick = { showCommentsSheet = true },
+                                onCommentsClick = if (kidsMode) null else { { showCommentsSheet = true } },
                                 isAddedToMyList = isAddedToMyList,
                                 hasProgress = hasProgress,
                                 onDownloadClick = { _ ->
@@ -466,7 +471,7 @@ fun DetailsScreen(
                                 },
                                 onMoreInfoClick = { showMoreInfoSheet = true },
                                 onMyListClick = { viewModel.toggleMyList(state.content) },
-                                onCommentsClick = { showCommentsSheet = true },
+                                onCommentsClick = if (kidsMode) null else { { showCommentsSheet = true } },
                                 onReportClick = { episode ->
                                     if (episode != null) {
                                         selectedEpisodeForSheet = episode
@@ -618,7 +623,7 @@ fun DetailsScreen(
                         }
                     }
 
-                    if (showProfilePrompt) {
+                    if (showProfilePrompt && !kidsMode) {
                         ProfilePromptBottomSheet(
                             onDismiss = { viewModel.dismissProfilePrompt() },
                             onCreateProfile = {

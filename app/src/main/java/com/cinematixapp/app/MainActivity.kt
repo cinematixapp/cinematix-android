@@ -1174,7 +1174,8 @@ fun CinematixApp(
                                     onContentClick = { contentId, contentType ->
                                         val encodedId = Uri.encode(contentId)
                                         val encodedType = routeSegment(contentType)
-                                        navController.navigate("details_screen/$encodedId?contentType=$encodedType") {
+                                        // مسار خاص بالوضع الآمن: التفاصيل تبقى داخله
+                                        navController.navigate("kids_details_screen/$encodedId?contentType=$encodedType") {
                                             launchSingleTop = true
                                         }
                                     }
@@ -1355,6 +1356,62 @@ fun CinematixApp(
                                             restoreState = true
                                         }
                                     }
+                                )
+                            }
+                            // تفاصيل من داخل الوضع الآمن: نفس الشاشة بلا حساب
+                            // وبلا تعليقات، وكل تنقّل منها يبقى في مسار الأطفال
+                            composable(
+                                route = "kids_details_screen/{contentId}?contentType={contentType}",
+                                arguments = listOf(
+                                    navArgument("contentId") { type = NavType.StringType },
+                                    navArgument("contentType") {
+                                        type = NavType.StringType
+                                        nullable = true
+                                        defaultValue = null
+                                    }
+                                )
+                            ) { backStackEntry ->
+                                val contentId = backStackEntry.arguments?.getString("contentId") ?: ""
+                                val contentType = backStackEntry.arguments?.getString("contentType")
+                                val detailsViewModel: DetailsViewModel = viewModel(
+                                    factory = DetailsViewModelFactory(context, contentId)
+                                )
+                                DetailsScreen(
+                                    contentId = contentId,
+                                    viewModel = detailsViewModel,
+                                    contentType = contentType,
+                                    onBackClick = { navController.popBackStack() },
+                                    onContentClick = { id, type ->
+                                        val encodedId = Uri.encode(id)
+                                        val encodedType = routeSegment(type)
+                                        navController.navigate("kids_details_screen/$encodedId?contentType=$encodedType") {
+                                            launchSingleTop = true
+                                        }
+                                    },
+                                    onPlayClick = { id, type, url, isResume, _ ->
+                                        val encodedId = Uri.encode(id)
+                                        var route = if (!url.isNullOrEmpty()) {
+                                            val encodedUrl = Uri.encode(url)
+                                            "player/$encodedId/$type?url=$encodedUrl"
+                                        } else {
+                                            "player/$encodedId/$type"
+                                        }
+                                        if (isResume) {
+                                            route += if (route.contains("?")) "&resume=true" else "?resume=true"
+                                        }
+                                        navController.navigate(route) { launchSingleTop = true }
+                                    },
+                                    onContinueWatchingClick = { id, type ->
+                                        if (id.isNotEmpty()) {
+                                            val encodedId = Uri.encode(id)
+                                            navController.navigate("player/$encodedId/$type?resume=true") {
+                                                launchSingleTop = true
+                                            }
+                                        }
+                                    },
+                                    // لا يصل إلى الحساب من هنا: الباب يبقى مغلقاً
+                                    onNavigateToAccount = { },
+                                    kidsMode = true
                                 )
                             }
                             composable(

@@ -73,7 +73,7 @@ fun MovieDetailsContent(
     onMoreInfoClick: () -> Unit,
     onMyListClick: () -> Unit,
     onReportClick: () -> Unit,
-    onCommentsClick: () -> Unit = {},
+    onCommentsClick: (() -> Unit)? = {},
     isAddedToMyList: Boolean = false,
     hasProgress: Boolean = false,
     isDynamicColorsEnabled: Boolean = true
@@ -529,11 +529,13 @@ fun MovieDetailsContent(
                             }
                         )
 
-                        MovieActionIcon(
-                            icon = CupIcons.Comment,
-                            label = stringResource(R.string.details_action_comments),
-                            onClick = onCommentsClick
-                        )
+                        if (onCommentsClick != null) {
+                            MovieActionIcon(
+                                icon = CupIcons.Comment,
+                                label = stringResource(R.string.details_action_comments),
+                                onClick = { onCommentsClick?.invoke() }
+                            )
+                        }
 
                         MovieActionIcon(
                             icon = CupIcons.PriorityHigh,
