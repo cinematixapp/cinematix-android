@@ -461,4 +461,25 @@
     <string name="request_footer">جميع الطلبات تُراجع بعناية ونقدر اقتراحاتك</string>
     <string name="request_sent_toast">تم إرسال طلبك بنجاح</string>
     <string name="request_name_required_toast">يرجى إدخال اسم الفيلم أو المسلسل</string>
+    <string name="privacy_screen_title">السياسات والشروط</string>
+    <string name="privacy_title">سياسة الخصوصية</string>
+    <string name="terms_title">الشروط والأحكام</string>
+    <string name="privacy_intro">مرحباً بك في سياسة خصوصية تطبيق Cinematix. نحن نولي أهمية كبرى لحماية بياناتك الشخصية.</string>
+    <string name="privacy_collect_title">جمع المعلومات</string>
+    <string name="privacy_collect_body">التطبيق لا يقوم بجمع بيانات شخصية حساسة. قد نقوم بجمع بيانات استخدام مجهولة الهوية لتحسين تجربة المستخدم وأداء التطبيق.</string>
+    <string name="privacy_use_title">استخدام البيانات</string>
+    <string name="privacy_use_body">تُستخدم البيانات المحفوظة محلياً (مثل 'قائمتي' وسجل المشاهدة) لتحسين تجربتك داخل التطبيق فقط، ولا يتم بيعها أو مشاركتها مع جهات خارجية.</string>
+    <string name="privacy_links_title">الروابط الخارجية</string>
+    <string name="privacy_links_body">يقوم التطبيق بجلب روابط من خوادم خارجية. نحن غير مسؤولين عن ممارسات الخصوصية الخاصة بتلك المواقع أو الخوادم التي يتم تشغيل المحتوى منها.</string>
+    <string name="privacy_security_title">أمن البيانات</string>
+    <string name="privacy_security_body">نحن نتخذ كافة التدابير التقنية لحماية معلوماتك، ولكن يرجى العلم أنه لا توجد وسيلة نقل عبر الإنترنت آمنة بنسبة 100%.</string>
+    <string name="terms_intro">باستخدامك لتطبيق Cinematix، فإنك توافق على الشروط والأحكام التالية:</string>
+    <string name="terms_service_title">طبيعة الخدمة</string>
+    <string name="terms_service_body">يعمل Cinematix كمحرك بحث ودليل لفهرسة الروابط المتاحة للعموم على شبكة الإنترنت. التطبيق لا يستضيف أي محتوى مرئي أو ملفات وسائط على خوادمه الخاصة.</string>
+    <string name="terms_use_title">الاستخدام المقبول</string>
+    <string name="terms_use_body">يُمنع استخدام التطبيق لأي أغراض غير قانونية أو التلاعب بالبرمجيات الخاصة به. أنت توافق على استخدام الخدمة على مسؤوليتك الشخصية.</string>
+    <string name="terms_ip_title">الملكية الفكرية</string>
+    <string name="terms_ip_body">جميع العلامات التجارية، والشعارات، وحقوق الطبع والنشر للمحتوى المعروض تنتمي لأصحابها الشرعيين. التطبيق لا يدعي امتلاك أي من المواد التي يتم فهرستها.</string>
+    <string name="terms_disclaimer_title">إخلاء المسؤولية</string>
+    <string name="terms_disclaimer_body">التطبيق يُقدم 'كما هو' دون أي ضمانات صريحة أو ضمنية. نحن لا نضمن استمرارية توفر الروابط الخارجية أو خلوها من الأخطاء.</string>
 </resources>

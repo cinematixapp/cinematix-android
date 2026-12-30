@@ -459,4 +459,25 @@
     <string name="request_footer">Every request is reviewed carefully and we appreciate your suggestions</string>
     <string name="request_sent_toast">Your request was sent</string>
     <string name="request_name_required_toast">Enter the film or series name</string>
+    <string name="privacy_screen_title">Policies and terms</string>
+    <string name="privacy_title">Privacy policy</string>
+    <string name="terms_title">Terms and conditions</string>
+    <string name="privacy_intro">Welcome to the privacy policy of the Cinematix app. Protecting your personal data matters a great deal to us.</string>
+    <string name="privacy_collect_title">What we collect</string>
+    <string name="privacy_collect_body">The app does not collect sensitive personal data. We may collect anonymous usage data to improve the experience and how the app performs.</string>
+    <string name="privacy_use_title">How data is used</string>
+    <string name="privacy_use_body">Data stored on your device (such as 'My list' and your watch history) is used only to improve your experience inside the app. It is not sold or shared with third parties.</string>
+    <string name="privacy_links_title">External links</string>
+    <string name="privacy_links_body">The app fetches links from external servers. We are not responsible for the privacy practices of those sites or of the servers the content plays from.</string>
+    <string name="privacy_security_title">Data security</string>
+    <string name="privacy_security_body">We take every technical measure to protect your information, but please note that no method of transfer over the internet is completely secure.</string>
+    <string name="terms_intro">By using the Cinematix app you agree to the following terms and conditions:</string>
+    <string name="terms_service_title">What the service is</string>
+    <string name="terms_service_body">Cinematix works as a search engine and a directory that indexes links publicly available on the internet. The app does not host any video content or media files on its own servers.</string>
+    <string name="terms_use_title">Acceptable use</string>
+    <string name="terms_use_body">The app may not be used for any unlawful purpose or to tamper with its software. You agree to use the service at your own responsibility.</string>
+    <string name="terms_ip_title">Intellectual property</string>
+    <string name="terms_ip_body">All trademarks, logos and copyright in the content shown belong to their rightful owners. The app claims no ownership of any of the material it indexes.</string>
+    <string name="terms_disclaimer_title">Disclaimer</string>
+    <string name="terms_disclaimer_body">The app is provided 'as is' without any express or implied warranty. We do not guarantee that external links stay available or stay free of errors.</string>
 </resources>

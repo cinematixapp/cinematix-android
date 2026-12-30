@@ -14,6 +14,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
@@ -29,6 +30,7 @@ import com.cinematixapp.app.ui.theme.CinematixBackground
 import com.cinematixapp.app.ui.theme.CinematixCyan
 import com.cinematixapp.app.ui.components.CupIcons
 import com.cinematixapp.app.util.appLayoutDirection
+import com.cinematixapp.app.R
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -58,7 +60,7 @@ fun PrivacyTermsScreen(
                     CenterAlignedTopAppBar(
                         title = {
                             Text(
-                                "السياسات والشروط",
+                                stringResource(R.string.privacy_screen_title),
                                 color = Color.White,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 20.sp
@@ -176,13 +178,13 @@ fun GlassTabSwitcher(
         // Dynamic Indicator based on weight instead of offset for better RTL/LTR support
         Row(modifier = Modifier.fillMaxSize()) {
             TabItem(
-                text = "سياسة الخصوصية",
+                text = stringResource(R.string.privacy_title),
                 isSelected = selectedTab == 0,
                 onClick = { onTabSelected(0) },
                 modifier = Modifier.weight(1f)
             )
             TabItem(
-                text = "الشروط والأحكام",
+                text = stringResource(R.string.terms_title),
                 isSelected = selectedTab == 1,
                 onClick = { onTabSelected(1) },
                 modifier = Modifier.weight(1f)
@@ -219,7 +221,7 @@ fun RowScope.TabItem(
 @Composable
 fun PrivacyContent() {
     Text(
-        text = "مرحباً بك في سياسة خصوصية تطبيق Cinematix. نحن نولي أهمية كبرى لحماية بياناتك الشخصية.",
+        text = stringResource(R.string.privacy_intro),
         color = Color.White,
         fontSize = 16.sp,
         fontWeight = FontWeight.Bold,
@@ -228,30 +230,30 @@ fun PrivacyContent() {
     Spacer(modifier = Modifier.height(24.dp))
     PolicySection(
         number = "1",
-        title = "جمع المعلومات",
-        body = "التطبيق لا يقوم بجمع بيانات شخصية حساسة. قد نقوم بجمع بيانات استخدام مجهولة الهوية لتحسين تجربة المستخدم وأداء التطبيق."
+        title = stringResource(R.string.privacy_collect_title),
+        body = stringResource(R.string.privacy_collect_body)
     )
     PolicySection(
         number = "2",
-        title = "استخدام البيانات",
-        body = "تُستخدم البيانات المحفوظة محلياً (مثل 'قائمتي' وسجل المشاهدة) لتحسين تجربتك داخل التطبيق فقط، ولا يتم بيعها أو مشاركتها مع جهات خارجية."
+        title = stringResource(R.string.privacy_use_title),
+        body = stringResource(R.string.privacy_use_body)
     )
     PolicySection(
         number = "3",
-        title = "الروابط الخارجية",
-        body = "يقوم التطبيق بجلب روابط من خوادم خارجية. نحن غير مسؤولين عن ممارسات الخصوصية الخاصة بتلك المواقع أو الخوادم التي يتم تشغيل المحتوى منها."
+        title = stringResource(R.string.privacy_links_title),
+        body = stringResource(R.string.privacy_links_body)
     )
     PolicySection(
         number = "4",
-        title = "أمن البيانات",
-        body = "نحن نتخذ كافة التدابير التقنية لحماية معلوماتك، ولكن يرجى العلم أنه لا توجد وسيلة نقل عبر الإنترنت آمنة بنسبة 100%."
+        title = stringResource(R.string.privacy_security_title),
+        body = stringResource(R.string.privacy_security_body)
     )
 }
 
 @Composable
 fun TermsContent() {
     Text(
-        text = "باستخدامك لتطبيق Cinematix، فإنك توافق على الشروط والأحكام التالية:",
+        text = stringResource(R.string.terms_intro),
         color = Color.White,
         fontSize = 16.sp,
         fontWeight = FontWeight.Bold,
@@ -260,23 +262,23 @@ fun TermsContent() {
     Spacer(modifier = Modifier.height(24.dp))
     PolicySection(
         number = "1",
-        title = "طبيعة الخدمة",
-        body = "يعمل Cinematix كمحرك بحث ودليل لفهرسة الروابط المتاحة للعموم على شبكة الإنترنت. التطبيق لا يستضيف أي محتوى مرئي أو ملفات وسائط على خوادمه الخاصة."
+        title = stringResource(R.string.terms_service_title),
+        body = stringResource(R.string.terms_service_body)
     )
     PolicySection(
         number = "2",
-        title = "الاستخدام المقبول",
-        body = "يُمنع استخدام التطبيق لأي أغراض غير قانونية أو التلاعب بالبرمجيات الخاصة به. أنت توافق على استخدام الخدمة على مسؤوليتك الشخصية."
+        title = stringResource(R.string.terms_use_title),
+        body = stringResource(R.string.terms_use_body)
     )
     PolicySection(
         number = "3",
-        title = "الملكية الفكرية",
-        body = "جميع العلامات التجارية، والشعارات، وحقوق الطبع والنشر للمحتوى المعروض تنتمي لأصحابها الشرعيين. التطبيق لا يدعي امتلاك أي من المواد التي يتم فهرستها."
+        title = stringResource(R.string.terms_ip_title),
+        body = stringResource(R.string.terms_ip_body)
     )
     PolicySection(
         number = "4",
-        title = "إخلاء المسؤولية",
-        body = "التطبيق يُقدم 'كما هو' دون أي ضمانات صريحة أو ضمنية. نحن لا نضمن استمرارية توفر الروابط الخارجية أو خلوها من الأخطاء."
+        title = stringResource(R.string.terms_disclaimer_title),
+        body = stringResource(R.string.terms_disclaimer_body)
     )
 }
 
