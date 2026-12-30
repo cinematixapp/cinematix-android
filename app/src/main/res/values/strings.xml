@@ -755,4 +755,7 @@
     <string name="tdm_f3_sub">حماية كاملة للخصوصية وتنزيل مباشر.</string>
     <string name="tdm_install_app">تثبيت التطبيق الآن</string>
     <string name="tdm_install_player">تثبيت المشغل الآن</string>
+    <string name="prof_watch_trailer">شاهد الإعلان</string>
+    <string name="prof_my_list">قائمتي</string>
+    <string name="prof_more_info">مزيد من المعلومات</string>
 </resources>

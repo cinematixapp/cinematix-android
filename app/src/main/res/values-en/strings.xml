@@ -750,4 +750,7 @@
     <string name="tdm_f3_sub">Full privacy protection and direct downloads.</string>
     <string name="tdm_install_app">Install the app now</string>
     <string name="tdm_install_player">Install the player now</string>
+    <string name="prof_watch_trailer">Watch the trailer</string>
+    <string name="prof_my_list">My list</string>
+    <string name="prof_more_info">More information</string>
 </resources>

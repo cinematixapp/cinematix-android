@@ -32,6 +32,8 @@ import com.cinematixapp.app.ui.theme.CairoFontFamily
 import com.cinematixapp.app.ui.theme.CinematixCyan
 import com.cinematixapp.app.ui.components.CupIcons
 import com.cinematixapp.app.util.appLayoutDirection
+import androidx.compose.ui.res.stringResource
+import com.cinematixapp.app.util.num
 
 /**
  * نافذة سفلية عائمة بتصميم مضغوط ومطابق 100% لتطبيق شاهد (MBC Shahid)
@@ -194,10 +196,10 @@ fun MoreInfoBottomSheet(
 
                         val seasonText = if (content.type == "series" || content.type == "program") {
                             if (selectedSeason != null) {
-                                "الموسم ${selectedSeason.safeSeasonNumber}"
+                                stringResource(R.string.details_season, num(selectedSeason.safeSeasonNumber))
                             } else {
                                 val count = content.seasons.size
-                                if (count > 0) "الموسم $count" else null
+                                if (count > 0) stringResource(R.string.details_season, num(count)) else null
                             }
                         } else null
 
@@ -293,21 +295,21 @@ fun MoreInfoBottomSheet(
                             if (!trailerUrl.isNullOrEmpty()) {
                                 ProfessionalActionRow(
                                     icon = CupIcons.PlayArrow,
-                                    label = "شاهد الإعلان",
+                                    label = stringResource(R.string.prof_watch_trailer),
                                     onClick = { onTrailerClick(trailerUrl) }
                                 )
                             }
 
                             ProfessionalActionRow(
                                 icon = if (isInMyList) CupIcons.Check else CupIcons.Add,
-                                label = "قائمتي",
+                                label = stringResource(R.string.prof_my_list),
                                 color = if (isInMyList) CinematixCyan else Color.White,
                                 onClick = onMyListClick
                             )
 
                             ProfessionalActionRow(
                                 icon = CupIcons.Info,
-                                label = "مزيد من المعلومات",
+                                label = stringResource(R.string.prof_more_info),
                                 onClick = onDetailsClick
                             )
                         }
