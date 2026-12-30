@@ -411,17 +411,25 @@ fun CinematixApp(
 
     LaunchedEffect(deepLinkIntent) {
         deepLinkIntent?.let { intent ->
+            // مفتاحان: إشعاراتنا المحلية تكتب CONTENT_ID، وإشعار النظام (خلفية أو
+            // تطبيق مغلق) يسلّم بيانات FCM بأسمائها كما أُرسلت: contentId. بلا
+            // هذا الاحتياط كان الضغط على إشعار النظام يفتح التطبيق ولا يفتح العمل
             val contentId = intent.getStringExtra("CONTENT_ID")
+                ?: intent.getStringExtra("contentId")
             if (!contentId.isNullOrEmpty()) {
-                val openComments = intent.getBooleanExtra("OPEN_COMMENTS", false)
+                val openComments = intent.getBooleanExtra("OPEN_COMMENTS", false) ||
+                    intent.getStringExtra("openComments") == "true"
                 val parentCommentId = intent.getStringExtra("PARENT_COMMENT_ID")
+                    ?: intent.getStringExtra("parentCommentId")
 
                 // لا تأخير قبل الملاحة: الـLaunchedEffect يعمل بعد أول تركيب
                 // للشاشة، فـNavController جاهز، والتأخير كان يترك اللمسة بلا أثر
                 val encodedId = Uri.encode(contentId)
                 // حلقة بعينها في الإشعار: الموسم يُمرَّر مع المسار
                 val seasonNumber = intent.getIntExtra("SEASON_NUMBER", -1).takeIf { it > 0 }
+                    ?: intent.getStringExtra("seasonNumber")?.toIntOrNull()?.takeIf { it > 0 }
                 val episodeNumber = intent.getIntExtra("EPISODE_NUMBER", -1).takeIf { it > 0 }
+                    ?: intent.getStringExtra("episodeNumber")?.toIntOrNull()?.takeIf { it > 0 }
 
                 var route = "details_screen/$encodedId"
                 val params = ArrayList<String>()
