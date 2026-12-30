@@ -738,4 +738,21 @@
     <string name="quality_subtitle">اختر الجودة المناسبة لك واستمتع بالمشاهدة</string>
     <string name="quality_all_available">جميع الجودات متاحة للاستمتاع بتجربة مشاهدة سلسة</string>
     <string name="season_short">موسم %1$s</string>
+    <string name="tdm_badge_download">تحميل أسرع</string>
+    <string name="tdm_badge_watch">مشاهدة أفضل</string>
+    <string name="tdm_title_app">تثبيت تطبيق TDM</string>
+    <string name="tdm_title_player">تثبيت مشغل TDM</string>
+    <string name="tdm_desc_download">لأقصى سرعة تحميل واستكمال التنزيلات في أي وقت.</string>
+    <string name="tdm_desc_watch">لأفضل تجربة مشاهدة بدون تقطيع وبأعلى جودة وسرعة.</string>
+    <string name="tdm_close">إغلاق</string>
+    <string name="tdm_f1_title_download">سرعة تحميل فائقة</string>
+    <string name="tdm_f1_title_watch">أداء سريع وسلس</string>
+    <string name="tdm_f1_sub_download">تحميل بأقصى سرعة بدون تقييد.</string>
+    <string name="tdm_f1_sub_watch">مشاهدة بدون تقطيع أو تهنيج.</string>
+    <string name="tdm_f2_title">جودة عالية حتى 4K</string>
+    <string name="tdm_f2_sub">دعم تشغيل جميع جودات الفيديو.</string>
+    <string name="tdm_f3_title">آمن 100% وبدون إعلانات</string>
+    <string name="tdm_f3_sub">حماية كاملة للخصوصية وتنزيل مباشر.</string>
+    <string name="tdm_install_app">تثبيت التطبيق الآن</string>
+    <string name="tdm_install_player">تثبيت المشغل الآن</string>
 </resources>

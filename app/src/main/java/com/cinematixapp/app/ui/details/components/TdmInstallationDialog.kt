@@ -22,6 +22,8 @@ import androidx.compose.ui.window.DialogProperties
 import com.cinematixapp.app.ui.player.TdmAction
 import com.cinematixapp.app.ui.theme.CinematixCyan
 import com.cinematixapp.app.ui.components.CupIcons
+import androidx.compose.ui.res.stringResource
+import com.cinematixapp.app.R
 
 /**
  * نافذة تثبيت TDM (النسخة المضغوطة Compact UI)
@@ -35,12 +37,12 @@ fun TdmInstallationDialog(
 ) {
     val isDownload = action == TdmAction.DOWNLOAD
 
-    val badgeText = if (isDownload) "تحميل أسرع" else "مشاهدة أفضل"
-    val titleText = if (isDownload) "تثبيت تطبيق TDM" else "تثبيت مشغل TDM"
+    val badgeText = stringResource(if (isDownload) R.string.tdm_badge_download else R.string.tdm_badge_watch)
+    val titleText = stringResource(if (isDownload) R.string.tdm_title_app else R.string.tdm_title_player)
     val subtitleText = if (isDownload) {
-        "لأقصى سرعة تحميل واستكمال التنزيلات في أي وقت."
+        stringResource(R.string.tdm_desc_download)
     } else {
-        "لأفضل تجربة مشاهدة بدون تقطيع وبأعلى جودة وسرعة."
+        stringResource(R.string.tdm_desc_watch)
     }
 
     val mainIcon = if (isDownload) CupIcons.Download else CupIcons.PlayArrow
@@ -77,7 +79,7 @@ fun TdmInstallationDialog(
                 ) {
                     Icon(
                         imageVector = CupIcons.Close,
-                        contentDescription = "إغلاق",
+                        contentDescription = stringResource(R.string.tdm_close),
                         tint = Color.White.copy(alpha = 0.7f),
                         modifier = Modifier.size(16.dp)
                     )
@@ -172,18 +174,18 @@ fun TdmInstallationDialog(
                     ) {
                         CompactFeatureItem(
                             icon = CupIcons.FlashOn,
-                            title = if (isDownload) "سرعة تحميل فائقة" else "أداء سريع وسلس",
-                            subtitle = if (isDownload) "تحميل بأقصى سرعة بدون تقييد." else "مشاهدة بدون تقطيع أو تهنيج."
+                            title = stringResource(if (isDownload) R.string.tdm_f1_title_download else R.string.tdm_f1_title_watch),
+                            subtitle = stringResource(if (isDownload) R.string.tdm_f1_sub_download else R.string.tdm_f1_sub_watch)
                         )
                         CompactFeatureItem(
                             icon = CupIcons.HighQuality,
-                            title = "جودة عالية حتى 4K",
-                            subtitle = "دعم تشغيل جميع جودات الفيديو."
+                            title = stringResource(R.string.tdm_f2_title),
+                            subtitle = stringResource(R.string.tdm_f2_sub)
                         )
                         CompactFeatureItem(
                             icon = CupIcons.Security,
-                            title = "آمن 100% وبدون إعلانات",
-                            subtitle = "حماية كاملة للخصوصية وتنزيل مباشر."
+                            title = stringResource(R.string.tdm_f3_title),
+                            subtitle = stringResource(R.string.tdm_f3_sub)
                         )
                     }
 
@@ -213,7 +215,7 @@ fun TdmInstallationDialog(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = if (isDownload) "تثبيت التطبيق الآن" else "تثبيت المشغل الآن",
+                                text = stringResource(if (isDownload) R.string.tdm_install_app else R.string.tdm_install_player),
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -230,7 +232,7 @@ fun TdmInstallationDialog(
                             .height(36.dp)
                     ) {
                         Text(
-                            text = "إغلاق",
+                            text = stringResource(R.string.tdm_close),
                             color = Color.White.copy(alpha = 0.45f),
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 14.sp

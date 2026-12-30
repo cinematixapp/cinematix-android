@@ -733,4 +733,21 @@
     <string name="quality_subtitle">Pick the quality that suits you and enjoy the show</string>
     <string name="quality_all_available">All qualities are available for a smooth viewing experience</string>
     <string name="season_short">Season %1$s</string>
+    <string name="tdm_badge_download">Faster downloads</string>
+    <string name="tdm_badge_watch">Better viewing</string>
+    <string name="tdm_title_app">Install the TDM app</string>
+    <string name="tdm_title_player">Install the TDM player</string>
+    <string name="tdm_desc_download">For the fastest downloads and resuming them at any time.</string>
+    <string name="tdm_desc_watch">For the best viewing with no stutter, at top quality and speed.</string>
+    <string name="tdm_close">Close</string>
+    <string name="tdm_f1_title_download">Very fast downloads</string>
+    <string name="tdm_f1_title_watch">Fast and smooth</string>
+    <string name="tdm_f1_sub_download">Download at full speed with no throttling.</string>
+    <string name="tdm_f1_sub_watch">Watch without stutter or freezing.</string>
+    <string name="tdm_f2_title">High quality up to 4K</string>
+    <string name="tdm_f2_sub">Plays every video quality.</string>
+    <string name="tdm_f3_title">100% safe, no ads</string>
+    <string name="tdm_f3_sub">Full privacy protection and direct downloads.</string>
+    <string name="tdm_install_app">Install the app now</string>
+    <string name="tdm_install_player">Install the player now</string>
 </resources>
