@@ -10,6 +10,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -32,6 +33,7 @@ import com.cinematixapp.app.utils.PremiumBackgroundGradient
 import com.cinematixapp.app.utils.glassMorphism
 import com.cinematixapp.app.ui.components.CupIcons
 import com.cinematixapp.app.util.appLayoutDirection
+import com.cinematixapp.app.R
 
 @Composable
 fun AccountManagementScreen(
@@ -98,7 +100,7 @@ fun AccountManagementScreen(
                     Spacer(modifier = Modifier.height(16.dp))
 
                     Text(
-                        text = "تعديل معلوماتي الشخصية",
+                        text = stringResource(R.string.am_title),
                         color = Color.White,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
@@ -108,7 +110,7 @@ fun AccountManagementScreen(
                     Spacer(modifier = Modifier.height(8.dp))
 
                     Text(
-                        text = "قم بتعديل معلوماتك الشخصية من خلال هذه الصفحة",
+                        text = stringResource(R.string.am_subtitle),
                         color = Color.White.copy(alpha = 0.6f),
                         fontSize = 14.sp,
                         textAlign = TextAlign.Center,
@@ -117,14 +119,14 @@ fun AccountManagementScreen(
 
                     Row(modifier = Modifier.fillMaxWidth()) {
                         EditableProfileInputField(
-                            label = "الاسم الأول",
+                            label = stringResource(R.string.am_first_name),
                             value = firstName,
                             onValueChange = { firstName = it },
                             modifier = Modifier.weight(1f)
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         EditableProfileInputField(
-                            label = "اللقب",
+                            label = stringResource(R.string.am_last_name),
                             value = lastName,
                             onValueChange = { lastName = it },
                             modifier = Modifier.weight(1f)
@@ -134,7 +136,7 @@ fun AccountManagementScreen(
                     Spacer(modifier = Modifier.height(20.dp))
 
                     ProfileDropdownField(
-                        label = "الجنس",
+                        label = stringResource(R.string.demographics_gender),
                         value = gender,
                         options = genderOptions,
                         onValueChange = { gender = it }
@@ -144,14 +146,14 @@ fun AccountManagementScreen(
 
                     Row(modifier = Modifier.fillMaxWidth()) {
                         EditableProfileInputField(
-                            label = "سنة الميلاد",
+                            label = stringResource(R.string.am_birth_year),
                             value = year,
                             onValueChange = { year = it },
                             modifier = Modifier.weight(1f)
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         ProfileDropdownField(
-                            label = "شهر الميلاد",
+                            label = stringResource(R.string.am_birth_month),
                             value = month,
                             options = monthOptions,
                             onValueChange = { month = it },
@@ -162,7 +164,7 @@ fun AccountManagementScreen(
                     Spacer(modifier = Modifier.height(20.dp))
 
                     EditableProfileInputField(
-                        label = "البريد الإلكتروني",
+                        label = stringResource(R.string.am_email),
                         value = email,
                         onValueChange = { email = it }
                     )
@@ -205,7 +207,7 @@ fun AccountManagementScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "حفظ المعلومات",
+                            text = stringResource(R.string.am_save),
                             color = if (hasChanges) Color.White else Color.White.copy(alpha = 0.5f),
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold

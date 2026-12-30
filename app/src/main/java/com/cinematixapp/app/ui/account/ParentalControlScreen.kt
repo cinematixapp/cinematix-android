@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -42,6 +43,7 @@ import com.cinematixapp.app.ui.components.*
 import kotlinx.coroutines.delay
 import com.cinematixapp.app.ui.components.CupIcons
 import com.cinematixapp.app.util.appLayoutDirection
+import com.cinematixapp.app.R
 
 enum class ParentalState {
     Intro,
@@ -83,8 +85,8 @@ fun ParentalControlScreen(
                         onProceed = { currentState = ParentalState.CreatePin }
                     )
                     ParentalState.CreatePin -> PinEntryScreen(
-                        title = "إنشاء رمز المرور",
-                        subtitle = "قم بإنشاء رمز مرور من 4 أرقام لحماية أطفالك",
+                        title = stringResource(R.string.parental_create_pin_title),
+                        subtitle = stringResource(R.string.parental_create_pin_subtitle),
                         onBack = { currentState = ParentalState.Intro },
                         onPinComplete = {
                             tempPin = it
@@ -92,8 +94,8 @@ fun ParentalControlScreen(
                         }
                     )
                     ParentalState.ConfirmPin -> PinEntryScreen(
-                        title = "تأكيد رمز المرور",
-                        subtitle = "تأكيد رمز المرور الجديد",
+                        title = stringResource(R.string.parental_confirm_pin_title),
+                        subtitle = stringResource(R.string.parental_confirm_pin_subtitle),
                         onBack = { currentState = ParentalState.CreatePin },
                         onPinComplete = {
                             if (it.trim() == tempPin.trim()) {
@@ -101,7 +103,7 @@ fun ParentalControlScreen(
                                 prefs.setKidsModeActive(true)
                                 currentState = ParentalState.KidsHome
                             } else {
-                                errorMessage = "الرمز غير متطابق"
+                                errorMessage = stringResource(R.string.parental_pin_mismatch)
                             }
                         },
                         error = errorMessage,
@@ -111,15 +113,15 @@ fun ParentalControlScreen(
                         onExitRequested = { currentState = ParentalState.UnlockVerify }
                     )
                     ParentalState.UnlockVerify -> PinEntryScreen(
-                        title = "التحقق من الرمز",
-                        subtitle = "أدخل رمز المرور المكون من 4 أرقام للخروج من واجهة الأطفال",
+                        title = stringResource(R.string.parental_verify_pin_title),
+                        subtitle = stringResource(R.string.parental_verify_pin_subtitle),
                         onBack = { currentState = ParentalState.KidsHome },
                         onPinComplete = {
                             if (prefs.verifyParentalPin(it.trim())) {
                                 prefs.setKidsModeActive(false)
                                 onBack()
                             } else {
-                                errorMessage = "رمز خاطئ"
+                                errorMessage = stringResource(R.string.parental_pin_wrong)
                             }
                         },
                         error = errorMessage,
@@ -160,7 +162,7 @@ fun ParentalIntro(onBack: () -> Unit, onProceed: () -> Unit) {
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
-                title = { Text("الوضع الآمن للأطفال", color = Color.White, fontWeight = FontWeight.Bold) },
+                title = { Text(stringResource(R.string.account_parental), color = Color.White, fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onBack, modifier = Modifier.glassMorphism(CircleShape)) {
                         Icon(CupIcons.ArrowBack, contentDescription = null, tint = Color.White)
@@ -189,7 +191,7 @@ fun ParentalIntro(onBack: () -> Unit, onProceed: () -> Unit) {
             }
             Spacer(modifier = Modifier.height(32.dp))
             Text(
-                "بيئة آمنة لأطفالك",
+                stringResource(R.string.parental_hero_title),
                 color = Color.White,
                 fontSize = 24.sp,
                 fontWeight = FontWeight.ExtraBold,
@@ -197,7 +199,7 @@ fun ParentalIntro(onBack: () -> Unit, onProceed: () -> Unit) {
             )
             Spacer(modifier = Modifier.height(16.dp))
             Text(
-                "تحكم في المحتوى الذي يشاهده أطفالك من خلال رمز مرور مخصص.",
+                stringResource(R.string.parental_hero_body),
                 color = Color.White.copy(0.7f),
                 fontSize = 16.sp,
                 textAlign = TextAlign.Center
@@ -215,7 +217,7 @@ fun ParentalIntro(onBack: () -> Unit, onProceed: () -> Unit) {
                     Icon(CupIcons.Warning, contentDescription = null, tint = Color(0xFFFF4B4B))
                     Spacer(modifier = Modifier.height(12.dp))
                     Text(
-                        "تنبيه: في حال نسيان رمز المرور، الطريقة الوحيدة لاستعادة الوصول هي مسح بيانات التطبيق من إعدادات النظام.",
+                        stringResource(R.string.parental_forgot_warning),
                         color = Color.White,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
@@ -241,7 +243,7 @@ fun ParentalIntro(onBack: () -> Unit, onProceed: () -> Unit) {
                     .glassMorphism(RoundedCornerShape(28.dp), baseAlpha = 0.3f),
                 colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent)
             ) {
-                Text("إعداد رمز المرور والتفعيل", color = Color.White, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.parental_setup_cta), color = Color.White, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -354,7 +356,7 @@ fun PinEntryScreen(
             if (showForgotPin) {
                 Spacer(modifier = Modifier.weight(1f))
                 Text(
-                    "نسيت رمز المرور؟ / Forgot PIN?",
+                    stringResource(R.string.parental_forgot_pin),
                     color = CinematixCyan,
                     modifier = Modifier
                         .clickable { onForgotPin() }
@@ -385,8 +387,10 @@ fun KidsHomeLayout(onExitRequested: () -> Unit) {
         viewModel.observeKids()
     }
 
+    // داخل لامبدا: النص يُقرأ هنا
+    val exitPinNeeded = stringResource(R.string.parental_exit_pin_needed)
     BackHandler(enabled = true) {
-        Toast.makeText(context, "لإلغاء وضع الأطفال، يرجى إدخال رمز المرور", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, exitPinNeeded, Toast.LENGTH_SHORT).show()
     }
 
     CompositionLocalProvider(LocalLayoutDirection provides appLayoutDirection) {
@@ -400,7 +404,7 @@ fun KidsHomeLayout(onExitRequested: () -> Unit) {
                         selected = currentTab == 0,
                         onClick = { currentTab = 0 },
                         icon = { Icon(CupIcons.Home, contentDescription = null) },
-                        label = { Text("الرئيسية") },
+                        label = { Text(stringResource(R.string.parental_nav_home)) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = CinematixCyan,
                             selectedTextColor = CinematixCyan,
@@ -413,7 +417,7 @@ fun KidsHomeLayout(onExitRequested: () -> Unit) {
                         selected = currentTab == 1,
                         onClick = { currentTab = 1 },
                         icon = { Icon(CupIcons.Search, contentDescription = null) },
-                        label = { Text("البحث") },
+                        label = { Text(stringResource(R.string.parental_nav_search)) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = CinematixCyan,
                             selectedTextColor = CinematixCyan,
@@ -426,7 +430,7 @@ fun KidsHomeLayout(onExitRequested: () -> Unit) {
                         selected = false,
                         onClick = { onExitRequested() },
                         icon = { Icon(CupIcons.ExitToApp, contentDescription = null) },
-                        label = { Text("الخروج") },
+                        label = { Text(stringResource(R.string.parental_nav_exit)) },
                         colors = NavigationBarItemDefaults.colors(
                             unselectedIconColor = Color.Gray,
                             unselectedTextColor = Color.Gray
@@ -491,10 +495,10 @@ fun KidsDashboardContent(
                             )
                         }
                         is UiState.Empty -> Box(Modifier.height(200.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            Text("لا يوجد محتوى مميز متاح الآن", color = Color.White)
+                            Text(stringResource(R.string.parental_no_featured), color = Color.White)
                         }
                         is UiState.Error -> Box(Modifier.height(200.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            Text("خطأ في تحميل المميز", color = Color.White)
+                            Text(stringResource(R.string.parental_featured_error), color = Color.White)
                         }
                     }
                 }
@@ -502,7 +506,7 @@ fun KidsDashboardContent(
                 item {
                     if (latest.isNotEmpty()) {
                         StandardVerticalCarousel(
-                            title = "أحدث الإضافات",
+                            title = stringResource(R.string.parental_row_latest),
                             items = latest,
                             showEpisodeBadge = true,
                             onItemClick = { _, _ -> },
@@ -514,7 +518,7 @@ fun KidsDashboardContent(
                 item {
                     if (movies.isNotEmpty()) {
                         StandardVerticalCarousel(
-                            title = "أفلام أنيميشن",
+                            title = stringResource(R.string.parental_row_movies),
                             items = movies,
                             onItemClick = { _, _ -> },
                             onViewAllClick = { }
@@ -525,7 +529,7 @@ fun KidsDashboardContent(
                 item {
                     if (series.isNotEmpty()) {
                         StandardVerticalCarousel(
-                            title = "مسلسلات أنيميشن",
+                            title = stringResource(R.string.parental_row_series),
                             items = series,
                             onItemClick = { _, _ -> },
                             onViewAllClick = { }
@@ -567,7 +571,7 @@ fun KidsSearchView() {
             modifier = Modifier
                 .fillMaxWidth()
                 .glassMorphism(RoundedCornerShape(12.dp), baseAlpha = 0.1f),
-            placeholder = { Text("ابحث عن مغامرتك القادمة...", color = Color.Gray) },
+            placeholder = { Text(stringResource(R.string.parental_search_hint), color = Color.Gray) },
             leadingIcon = { Icon(CupIcons.Search, contentDescription = null, tint = Color.Gray) },
             colors = OutlinedTextFieldDefaults.colors(
                 focusedTextColor = Color.White,
@@ -584,14 +588,14 @@ fun KidsSearchView() {
         val kidsGenres = listOf("أطفال", "أفلام أنميشن", "مسلسلات أنميشن")
 
         Text(
-            text = "نتائج البحث لـ: $searchQuery",
+            text = stringResource(R.string.parental_search_results, searchQuery),
             color = Color.White.copy(0.7f),
             fontSize = 14.sp
         )
 
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(
-                "يتم الآن تصفية النتائج لتشمل فقط:\n${kidsGenres.joinToString("، ")}",
+                stringResource(R.string.parental_filter_note, kidsGenres.joinToString(stringResource(R.string.player_list_separator))),
                 color = Color.White.copy(0.3f),
                 textAlign = TextAlign.Center,
                 fontSize = 12.sp,
@@ -611,7 +615,7 @@ fun ForgotPinScreen(
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
-                title = { Text("استعادة الوصول", color = Color.White) },
+                title = { Text(stringResource(R.string.parental_restore_title), color = Color.White) },
                 navigationIcon = {
                     IconButton(onClick = onBack, modifier = Modifier.glassMorphism(CircleShape)) {
                         Icon(CupIcons.ArrowBack, contentDescription = null, tint = Color.White)
@@ -638,8 +642,8 @@ fun ForgotPinScreen(
             )
             Spacer(modifier = Modifier.height(32.dp))
             Text(
-                text = if (onDeleteProfile != null) "لا يمكنك تذكّر الرمز؟"
-                else "لاستعادة تطبيق Cinematix إلى الوضع الافتراضي، يجب مسح بيانات التطبيق.",
+                text = if (onDeleteProfile != null) stringResource(R.string.parental_cant_remember)
+                else stringResource(R.string.parental_clear_data_note),
                 color = Color.White,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
@@ -648,7 +652,7 @@ fun ForgotPinScreen(
             Spacer(modifier = Modifier.height(16.dp))
             Text(
                 text = if (onDeleteProfile != null)
-                    "حذف ملف الأطفال من الحساب يفتح الوصول فوراً ولا يمسّ بقية ملفاتك. وإن لم يكن هناك حساب على هذا الجهاز فالحل الأخير مسح بيانات التطبيق."
+                    stringResource(R.string.parental_delete_kids_note)
                 else "To restore Cinematix to normal mode, you must clear storage data.",
                 color = Color.White.copy(alpha = 0.6f),
                 fontSize = 15.sp,
@@ -665,7 +669,7 @@ fun ForgotPinScreen(
                         .glassMorphism(RoundedCornerShape(28.dp), baseAlpha = 0.3f),
                     colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent)
                 ) {
-                    Text("احذف ملف الأطفال من الحساب", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.parental_delete_kids_cta), color = Color.White, fontWeight = FontWeight.Bold)
                 }
                 Spacer(modifier = Modifier.height(8.dp))
             }
@@ -679,8 +683,8 @@ fun ForgotPinScreen(
                 colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent)
             ) {
                 Text(
-                    text = if (onDeleteProfile != null) "مسح بيانات التطبيق من الإعدادات"
-                    else "الانتقال لإعدادات التطبيق لمسح البيانات",
+                    text = if (onDeleteProfile != null) stringResource(R.string.parental_clear_data_cta)
+                    else stringResource(R.string.parental_go_settings),
                     color = Color.White,
                     fontWeight = FontWeight.Bold
                 )

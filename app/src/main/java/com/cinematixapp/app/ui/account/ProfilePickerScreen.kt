@@ -50,6 +50,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -75,6 +76,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import com.cinematixapp.app.ui.components.CupIcons
+import com.cinematixapp.app.R
 
 /**
  * منتقي «من يشاهد؟»: يعرض ملفات الحساب من النسخة المحلية، فيعمل بلا شبكة،
@@ -130,13 +132,18 @@ fun ProfilePickerScreen(
         siteUnreadable = prefs.siteProfilesUnreadableFlow.first()
     }
 
+    // داخل كوروتين: النصوص تُقرأ هنا
+    val onlyProfileMsg = stringResource(R.string.pp_only_profile)
+    val deletedMsg = stringResource(R.string.pp_deleted)
+    val deleteFailedMsg = stringResource(R.string.pp_delete_failed)
+
     fun removeProfile(profile: ViewingProfile) {
         scope.launch {
             deletingProfile = null
             errorMessage = ""
             // الملف الوحيد لا يُحذف: الحساب بلا ملف يعود إلى شاشة لا مخرج منها
             if (profiles.size <= 1) {
-                errorMessage = "لا يمكن حذف الملف الوحيد في الحساب"
+                errorMessage = onlyProfileMsg
                 return@launch
             }
             val uid = com.cinematixapp.app.data.AccountSession.cachedUid()
@@ -144,9 +151,9 @@ fun ProfilePickerScreen(
                 onSuccess = {
                     profiles = repository.cachedProfiles(prefs)
                     activeId = repository.activeProfileId(prefs)
-                    successMessage = "تم حذف الملف الشخصي بنجاح"
+                    successMessage = deletedMsg
                 },
-                onFailure = { errorMessage = it.message ?: "تعذّر حذف الملف" }
+                onFailure = { errorMessage = it.message ?: deleteFailedMsg }
             )
         }
     }
@@ -160,7 +167,7 @@ fun ProfilePickerScreen(
                     pinError = ""
                     onSelected(it)
                 },
-                onFailure = { errorMessage = it.message ?: "تعذّر تبديل الملف" }
+                onFailure = { errorMessage = it.message ?: stringResource(R.string.pp_switch_failed) }
             )
         }
     }
@@ -185,13 +192,13 @@ fun ProfilePickerScreen(
                 IconButton(onClick = onBack) {
                     Icon(
                         imageVector = CupIcons.ArrowBack,
-                        contentDescription = "رجوع",
+                        contentDescription = stringResource(R.string.common_back),
                         tint = Color.White
                     )
                 }
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
-                    text = "إدارة الملفات",
+                    text = stringResource(R.string.profile_manage_title),
                     color = Color.White,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold
@@ -200,7 +207,7 @@ fun ProfilePickerScreen(
                 if (profiles.isNotEmpty()) {
                     TextButton(onClick = { managing = !managing }) {
                         Text(
-                            text = if (managing) "تم" else "إدارة",
+                            text = if (managing) stringResource(R.string.pp_done) else stringResource(R.string.pp_manage),
                             color = CinematixCyan,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold
@@ -211,7 +218,7 @@ fun ProfilePickerScreen(
 
             if (siteUnreadable) {
                 Text(
-                    text = "تعذّر قراءة ملفات حسابك على الموقع. أبلغني إن تكرر ذلك",
+                    text = stringResource(R.string.pp_site_unreadable),
                     color = Color(0xFFFFC857),
                     fontSize = 12.sp,
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp)
@@ -264,7 +271,7 @@ fun ProfilePickerScreen(
 
                 if (!canAdd) {
                     Text(
-                        text = "وصلت للحد الأقصى: ${ProfileRepository.MAX_PROFILES} ملفات لكل حساب",
+                        text = stringResource(R.string.pp_limit, ProfileRepository.MAX_PROFILES),
                         color = Color.White.copy(alpha = 0.5f),
                         fontSize = 12.sp,
                         textAlign = TextAlign.Center,
@@ -371,7 +378,7 @@ fun ProfilePickerScreen(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = "حذف «${target.name}»؟",
+                        text = stringResource(R.string.pp_delete_named, target.name),
                         color = Color.White,
                         fontSize = 19.sp,
                         fontWeight = FontWeight.Bold,
@@ -379,7 +386,7 @@ fun ProfilePickerScreen(
                     )
                     Spacer(modifier = Modifier.height(14.dp))
                     Text(
-                        text = "سيتم حذف جميع أنشطة هذا الحساب ولن تتمكن من استرجاعها.",
+                        text = stringResource(R.string.profile_delete_confirm_body),
                         color = Color.White.copy(alpha = 0.8f),
                         fontSize = 14.sp,
                         textAlign = TextAlign.Center,
@@ -393,7 +400,7 @@ fun ProfilePickerScreen(
                     ) {
                         TextButton(onClick = { deletingProfile = null }) {
                             Text(
-                                text = "إلغاء",
+                                text = stringResource(R.string.common_cancel),
                                 color = Color.White,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold
@@ -402,7 +409,7 @@ fun ProfilePickerScreen(
                         Spacer(modifier = Modifier.width(20.dp))
                         TextButton(onClick = { removeProfile(target) }) {
                             Text(
-                                text = "حذف",
+                                text = stringResource(R.string.common_delete),
                                 color = Color.White,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold
@@ -426,14 +433,14 @@ fun ProfilePickerScreen(
                     .background(PremiumBackgroundGradient)
             ) {
                 PinEntryScreen(
-                    title = "رمز ولي الأمر",
-                    subtitle = "أدخل الرمز للخروج من ملف الأطفال إلى «${target.name}»",
+                    title = stringResource(R.string.pp_pin_title),
+                    subtitle = stringResource(R.string.pp_pin_subtitle, target.name),
                     onBack = { pendingSwitch = null; pinError = "" },
                     onPinComplete = { pin ->
                         if (prefs.verifyParentalPin(pin)) {
                             performSwitch(target)
                         } else {
-                            pinError = "رمز خاطئ"
+                            pinError = stringResource(R.string.parental_pin_wrong)
                         }
                     },
                     error = pinError,
@@ -497,7 +504,7 @@ private fun ProfileTile(
                 ) {
                     Icon(
                         imageVector = CupIcons.Lock,
-                        contentDescription = "ملف أطفال",
+                        contentDescription = stringResource(R.string.profile_kids_badge),
                         tint = CinematixGradientGreen,
                         modifier = Modifier.size(14.dp)
                     )
@@ -518,7 +525,7 @@ private fun ProfileTile(
                 ) {
                     Icon(
                         imageVector = CupIcons.Edit,
-                        contentDescription = "تعديل الملف",
+                        contentDescription = stringResource(R.string.pp_edit_cd),
                         tint = Color.White,
                         modifier = Modifier.size(14.dp)
                     )
@@ -556,14 +563,14 @@ private fun AddProfileTile(onClick: () -> Unit) {
         ) {
             Icon(
                 imageVector = CupIcons.Add,
-                contentDescription = "أضف ملف",
+                contentDescription = stringResource(R.string.profile_add_title),
                 tint = Color.White,
                 modifier = Modifier.size(24.dp)
             )
         }
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = "أضف ملف",
+            text = stringResource(R.string.profile_add_title),
             color = Color.White.copy(alpha = 0.75f),
             fontSize = 15.sp
         )
@@ -587,14 +594,14 @@ private fun EmptyProfilesState(modifier: Modifier = Modifier, onCreate: () -> Un
         )
         Spacer(modifier = Modifier.height(20.dp))
         Text(
-            text = "لا يوجد ملف بعد",
+            text = stringResource(R.string.pp_empty_title),
             color = Color.White,
             fontSize = 20.sp,
             fontWeight = FontWeight.Bold
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = "أنشئ ملفك الأول لتبدأ المشاهدة، وتُحفظ قائمتك ومتابعتك في هذا الملف",
+            text = stringResource(R.string.pp_empty_body),
             color = Color.White.copy(alpha = 0.6f),
             fontSize = 14.sp,
             textAlign = TextAlign.Center
@@ -618,7 +625,7 @@ private fun EmptyProfilesState(modifier: Modifier = Modifier, onCreate: () -> Un
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "إنشاء ملف",
+                    text = stringResource(R.string.pp_create_profile),
                     color = Color.Black,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold
