@@ -16,6 +16,7 @@ import com.cinematixapp.app.data.DataSource
 import com.cinematixapp.app.data.Episode
 import com.cinematixapp.app.data.PlaybackProgress
 import com.cinematixapp.app.data.Server
+import com.cinematixapp.app.data.remote.PlayEndpoint
 import com.cinematixapp.app.ui.home.HomeViewModel
 import com.cinematixapp.app.ui.home.PlaybackSessionData
 import com.cinematixapp.app.utils.GlobalPriorityManager
@@ -196,7 +197,26 @@ class PlayerViewModel : ViewModel() {
         }
     }
 
-    private fun handleSharedDataPlayback(
+    /**
+     * الرابط الذي يُسلَّم للمشغل: مسار الموقع أولاً، والرابط المخزَّن بديلاً.
+     * القرار هنا مرة واحدة، قبل أن يُبنى المشغل، ولا يُعاد بعده. وللمسلسل لا
+     * يُستعمل المسار إلا ومعه موسم ورقم حلقة معروفان: مسار بلا رقم يعطي رابطاً
+     * خاطئاً لا بديل بعده.
+     */
+    private suspend fun playUrlFor(
+        contentId: String,
+        server: Server?,
+        fallback: String?,
+        season: Int?,
+        episode: Int?
+    ): String? {
+        val url = fallback?.takeIf { it.isNotBlank() } ?: return null
+        if (contentId.isBlank()) return url
+        if (season == null || episode == null || season <= 0 || episode <= 0) return url
+        return PlayEndpoint.resolve(contentId, server?.name, url, season, episode)
+    }
+
+    private suspend fun handleSharedDataPlayback(
         id: String,
         type: String,
         videoUrl: String?,
@@ -256,7 +276,18 @@ class PlayerViewModel : ViewModel() {
                     findBestServer(currentEp.servers, savedQuality, isResume) ?: currentEp.servers.firstOrNull()
                 }
 
-                val finalUrl = videoUrl ?: server?.url
+                val playSeason = if (currentEp.safeSeasonNumber > 0) {
+                    currentEp.safeSeasonNumber
+                } else {
+                    content.seasons.find { s -> s.episodes.any { it.safeId == id } }?.safeSeasonNumber?.takeIf { it > 0 } ?: 1
+                }
+                val finalUrl = playUrlFor(
+                    contentId = content.safeId,
+                    server = server,
+                    fallback = videoUrl ?: server?.url,
+                    season = playSeason,
+                    episode = currentEp.safeEpisodeNumber
+                )
                 if (!finalUrl.isNullOrEmpty()) {
                     val displaySeason = if (currentEp.safeSeasonNumber > 0) {
                         currentEp.safeSeasonNumber
@@ -323,7 +354,13 @@ class PlayerViewModel : ViewModel() {
                 findBestServer(combinedServers, savedQuality, isResume)
             }
 
-            val finalUrl = videoUrl ?: server?.url
+            val finalUrl = playUrlFor(
+                contentId = content.safeId,
+                server = server,
+                fallback = videoUrl ?: server?.url,
+                season = null,
+                episode = null
+            )
             if (!finalUrl.isNullOrEmpty()) {
                 _uiState.value = PlayerUiState.Success(
                     contentId = id,
@@ -503,7 +540,13 @@ class PlayerViewModel : ViewModel() {
                     findBestServer(correctedEp.servers, savedQuality, isResume)
                 }
 
-                val finalUrl = if (!videoUrl.isNullOrEmpty()) videoUrl else server?.url
+                val finalUrl = playUrlFor(
+                    contentId = parentContent.safeId,
+                    server = server,
+                    fallback = if (!videoUrl.isNullOrEmpty()) videoUrl else server?.url,
+                    season = displaySeason,
+                    episode = correctedEp.safeEpisodeNumber
+                )
                 val episodeLabel = correctedEp.title.ifEmpty { getString(R.string.player_episode_default_title, num(calculatedNum)) }
                 val subtitleText = getString(R.string.player_episode_subtitle, num(displaySeason), episodeLabel)
 
@@ -572,7 +615,13 @@ class PlayerViewModel : ViewModel() {
             findBestServer(content?.servers ?: emptyList(), savedQuality, isResume)
         }
 
-        val finalUrl = if (!videoUrl.isNullOrEmpty()) videoUrl else server?.url
+        val finalUrl = playUrlFor(
+            contentId = content?.safeId ?: id,
+            server = server,
+            fallback = if (!videoUrl.isNullOrEmpty()) videoUrl else server?.url,
+            season = null,
+            episode = null
+        )
 
         if (content != null && !finalUrl.isNullOrEmpty()) {
             _uiState.value = PlayerUiState.Success(
