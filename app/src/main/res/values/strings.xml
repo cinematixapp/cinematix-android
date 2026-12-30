@@ -441,7 +441,7 @@
     <string name="episodes_report">إبلاغ عن الحلقة</string>
     <string name="episodes_season_episode">الموسم %1$s - الحلقة %2$s</string>
     <string name="episodes_published_on">تم النشر في %1$s</string>
-    <string name="episodes_watch_desc_full">شاهد أحداث الحلقة %1$s بجودة عالية وحصرية على سينماتكس.</string>
+    <string name="episodes_watch_desc_full">شاهد أحداث الحلقة %1$s بجودة عالية وحصرية على سينماتيكس.</string>
     <string name="episodes_watch">مشاهدة</string>
     <string name="episodes_download">تحميل</string>
     <string name="request_profile_incomplete_title">إكمال الملف الشخصي</string>
@@ -709,14 +709,14 @@
     <string name="catalog_problem_no_network">لا يوجد اتصال بالإنترنت</string>
     <string name="about_title">عن التطبيق</string>
     <string name="about_version">الإصدار %1$s</string>
-    <string name="about_card_about">عن سينماتكس</string>
-    <string name="about_body">سينماتكس هو وجهتك الأولى للاستمتاع بأحدث الأفلام، المسلسلات، والبرامج التلفزيونية. تم تصميم التطبيق بعناية ليوفر لك تجربة مشاهدة سينمائية فاخرة، مع واجهة مستخدم سلسة، تحديثات لحظية، وتصميم زجاجي يعطي الأولوية لراحتك وسهولة وصولك للمحتوى الذي تحبه.</string>
+    <string name="about_card_about">عن سينماتيكس</string>
+    <string name="about_body">سينماتيكس هو وجهتك الأولى للاستمتاع بأحدث الأفلام، المسلسلات، والبرامج التلفزيونية. تم تصميم التطبيق بعناية ليوفر لك تجربة مشاهدة سينمائية فاخرة، مع واجهة مستخدم سلسة، تحديثات لحظية، وتصميم زجاجي يعطي الأولوية لراحتك وسهولة وصولك للمحتوى الذي تحبه.</string>
     <string name="about_contact">تواصل معنا</string>
     <string name="about_rate">تقييم التطبيق</string>
     <string name="about_cannot_open_link">لا يمكن فتح الرابط حالياً</string>
-    <string name="support_brand">سينماتكس</string>
+    <string name="support_brand">سينماتيكس</string>
     <string name="support_version">الإصدار %1$s</string>
-    <string name="support_body">سينماتكس هو وجهتك الأولى لمشاهدة أحدث الأفلام والمسلسلات العربية والعالمية بجودة عالية. نسعى دائماً لتقديم أفضل تجربة مشاهدة لمستخدمينا.</string>
+    <string name="support_body">سينماتيكس هو وجهتك الأولى لمشاهدة أحدث الأفلام والمسلسلات العربية والعالمية بجودة عالية. نسعى دائماً لتقديم أفضل تجربة مشاهدة لمستخدمينا.</string>
     <string name="settings_page_soon">صفحة %1$s ستتوفر قريباً</string>
     <string name="settings_devices">إدارة الأجهزة</string>
     <string name="settings_contact_us">اتصل بنا</string>
@@ -788,7 +788,7 @@
     <string name="offline_message">لا يوجد اتصال بالإنترنت. يرجى التحقق من الاتصال وإعادة المحاولة.</string>
     <string name="stale_content">تعذّر تحديث المحتوى. ما تراه قد يكون قديماً</string>
     <string name="notif_channel_general">إشعارات عامة</string>
-    <string name="notif_channel_general_desc">قناة مخصصة للإشعارات العامة لجميع مستخدمي سينماتكس</string>
+    <string name="notif_channel_general_desc">قناة مخصصة للإشعارات العامة لجميع مستخدمي سينماتيكس</string>
     <string name="notif_channel_reminders">تذكير بالمواعيد</string>
     <string name="notif_channel_reminders_desc">تذكير عند توفّر عمل كان في قائمة قريباً</string>
     <string name="notif_reminder_title">‏حان الوقت!</string>
@@ -801,7 +801,7 @@
     <string name="disc_p2">يعمل هذا التطبيق كمجرد دليل أو محرك بحث، حيث يقوم بجمع وفهرسة الروابط المتاحة للعموم والمرفوعة مسبقاً على مواقع وخوادم تابعة لجهات خارجية على شبكة الإنترنت.</string>
     <string name="disc_p3">جميع حقوق الطبع والنشر، والعلامات التجارية، والملكيات الفكرية تخص أصحابها الأصليين. التطبيق لا يتحمل أي مسؤولية قانونية عن المحتوى المعروض، حيث أننا لا نملك أي سيطرة على الخوادم الخارجية التي تستضيف هذه الملفات.</string>
     <string name="disc_p4">إذا كنت تعتقد أن هناك محتوى معروض ينتهك حقوق الطبع والنشر الخاصة بك، يرجى توجيه طلبات الإزالة (DMCA) أو الشكاوى القانونية مباشرة إلى منصات الاستضافة الخارجية التي تستضيف الملف الفعلية. إزالة الرابط من تطبيقنا لا يعني إزالة المحتوى من شبكة الإنترنت.</string>
-    <string name="disc_team">فريق دعم سينماتكس</string>
+    <string name="disc_team">فريق دعم سينماتيكس</string>
     <string name="server_watch">سيرفر مشاهدة</string>
     <string name="quality_direct">مشاهدة مباشرة</string>
     <string name="quality_low">جودة منخفضة</string>
@@ -831,5 +831,5 @@
     <string name="age_25_34">25-34</string>
     <string name="age_35_44">35-44</string>
     <string name="age_45_plus">45+</string>
-    <string name="user_default_cinematix">مستخدم سينماتكس</string>
+    <string name="user_default_cinematix">مستخدم سينماتيكس</string>
 </resources>
