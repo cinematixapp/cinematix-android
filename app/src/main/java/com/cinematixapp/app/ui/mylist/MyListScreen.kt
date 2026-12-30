@@ -1,6 +1,10 @@
 package com.cinematixapp.app.ui.mylist
 
 import androidx.compose.animation.*
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -73,6 +77,14 @@ class MyListViewModel(private val prefs: PreferencesManager) : ViewModel() {
     val myList: StateFlow<List<Content>> = _myList.asStateFlow()
 
     /**
+     * أول قراءة للقائمة المحلية لم تصل بعد. كان المستخدم يرى بطاقة «قائمتي
+     * فارغة» لبرهة ثم تظهر عناصره، فيبدو الأمر كأن القائمة فُقدت. الشاشة
+     * ترسم هياكل بدل ذلك حتى تصل أول قراءة.
+     */
+    private val _isLoading = MutableStateFlow(true)
+    val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
+
+    /**
      * ملصقات الكتالوج لبطاقة «قائمتي» الفارغة: من الكتالوج الحيّ لا من صور
      * محزومة، فتبقى البطاقة على أحدث ما أضافه.
      */
@@ -99,6 +111,7 @@ class MyListViewModel(private val prefs: PreferencesManager) : ViewModel() {
         viewModelScope.launch {
             prefs.myListFlow.collect { local ->
                 _myList.value = local
+                _isLoading.value = false
             }
         }
         viewModelScope.launch {
@@ -160,6 +173,7 @@ fun MyListScreen(
     )
 
     val myList by viewModel.myList.collectAsState()
+    val isLoading by viewModel.isLoading.collectAsState()
     val collagePosters by viewModel.collagePosters.collectAsState()
     val selectedFilter by viewModel.selectedFilter.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
@@ -370,7 +384,11 @@ fun MyListScreen(
                         label = "ListStateAnimation"
                     ) { (isListEmpty, isFilterEmpty) ->
                         when {
-                            isListEmpty -> EmptyListState(onExploreClick ?: onBack, collagePosters)
+                            isListEmpty -> if (isLoading) {
+                                MyListSkeleton()
+                            } else {
+                                EmptyListState(onExploreClick ?: onBack, collagePosters)
+                            }
                             isFilterEmpty -> EmptyFilterState(selectedFilter, searchQuery)
                             else -> {
                                 when (viewMode) {
@@ -776,6 +794,52 @@ fun ListViewCard(content: Content, onClick: () -> Unit, onRemove: () -> Unit, mo
                 modifier = Modifier.size(36.dp).background(Color.White.copy(0.06f), CircleShape)
             ) {
                 Icon(CupIcons.Close, contentDescription = stringResource(R.string.common_delete), tint = Color.White.copy(0.7f), modifier = Modifier.size(16.dp))
+            }
+        }
+    }
+}
+
+/**
+ * هياكل التحميل: نفس شبكة الملصقات (ثلاثة أعمدة، 0.68 نسبة) بلا صور، بنبض
+ * خفيف. تحل مكان بطاقة «قائمتي فارغة» أثناء أول قراءة.
+ */
+@Composable
+fun MyListSkeleton(modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "mylist_skeleton")
+    val alpha by transition.animateFloat(
+        initialValue = 0.05f,
+        targetValue = 0.13f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 900),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "mylist_skeleton_alpha"
+    )
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(3),
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 48.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+        userScrollEnabled = false
+    ) {
+        items(9) {
+            Column {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(0.68f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color.White.copy(alpha = alpha))
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.7f)
+                        .height(10.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(Color.White.copy(alpha = alpha))
+                )
             }
         }
     }
