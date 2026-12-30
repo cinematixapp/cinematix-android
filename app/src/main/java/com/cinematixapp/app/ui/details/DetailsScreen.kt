@@ -180,7 +180,7 @@ fun DetailsScreen(
                     if (ok) {
                         downloadStartedMsg
                     } else {
-                        DownloadsRepository.lastEnqueueError ?: downloadFailedMsg
+                        DownloadsRepository.lastEnqueueErrorRes?.let { context.getString(it) } ?: downloadFailedMsg
                     },
                     Toast.LENGTH_SHORT
                 ).show()

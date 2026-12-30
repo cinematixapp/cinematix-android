@@ -116,7 +116,7 @@ fun DownloadsScreen(
                                 val exportable = !item.url.contains(".m3u8", ignoreCase = true) &&
                                     !item.url.contains(".mpd", ignoreCase = true)
                                 if (item.isComplete && item.exportedUri == null &&
-                                    item.failureNote != null && exportable
+                                    item.failureNoteRes != null && exportable
                                 ) {
                                     // مساحة تحررت؟ نعيد النسخ فوراً بدل انتظار إقلاع جديد
                                     DownloadsRepository.retryExport(item.id)
@@ -219,7 +219,7 @@ private fun DownloadRow(
 }
 
 private fun stateLabel(context: android.content.Context, item: DownloadItemUi): String {
-    item.failureNote?.let { return it }
+    item.failureNoteRes?.let { return context.getString(it) }
     val res = context.resources
     return when (item.state) {
         Download.STATE_COMPLETED -> if (item.exportedUri != null) {

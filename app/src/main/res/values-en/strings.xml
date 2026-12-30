@@ -680,4 +680,12 @@
     <string name="report_details_hint">Describe the problem here...</string>
     <string name="report_cancel">Cancel</string>
     <string name="report_send">Send</string>
+    <string name="dl_note_no_space_start">There isn't enough free space to start the download</string>
+    <string name="dl_note_cache_full">The download cache is full; delete a download or wait for the copies to finish</string>
+    <string name="dl_note_system_timeout">The system stopped the download after six hours; it will continue when you open the app</string>
+    <string name="dl_note_incomplete">The file is still incomplete after a retry</string>
+    <string name="dl_note_no_space_finish">There isn't enough free space to finish the download</string>
+    <string name="dl_note_stalled">The download stalled; tap resume to try again</string>
+    <string name="dl_note_no_space_export">There isn't enough free space to copy the file to your Films folder</string>
+    <string name="dl_note_export_failed">Downloaded, but it couldn't be copied to your Films folder</string>
 </resources>

@@ -682,4 +682,12 @@
     <string name="report_details_hint">اكتب تفاصيل المشكلة هنا...</string>
     <string name="report_cancel">إلغاء</string>
     <string name="report_send">إرسال</string>
+    <string name="dl_note_no_space_start">المساحة الحرة لا تكفي لبدء التنزيل</string>
+    <string name="dl_note_cache_full">كاش التنزيلات ممتلئ، احذف تنزيلاً أو انتظر اكتمال النسخ</string>
+    <string name="dl_note_system_timeout">أوقف النظام التنزيل بعد ست ساعات، سيكمل عند فتح التطبيق</string>
+    <string name="dl_note_incomplete">الملف غير مكتمل بعد إعادة المحاولة</string>
+    <string name="dl_note_no_space_finish">المساحة الحرة لا تكفي لإكمال التنزيل</string>
+    <string name="dl_note_stalled">توقف التنزيل، اضغط استئناف للمحاولة</string>
+    <string name="dl_note_no_space_export">المساحة الحرة لا تكفي لنسخ الملف إلى مجلد الأفلام</string>
+    <string name="dl_note_export_failed">تم التنزيل لكن تعذّر نسخه إلى مجلد الأفلام</string>
 </resources>

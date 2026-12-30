@@ -37,6 +37,7 @@ import java.io.File
 import java.net.URLDecoder
 import java.net.URLEncoder
 import java.util.concurrent.Executors
+import com.cinematixapp.app.R
 
 /**
  * التنزيلات داخل التطبيق عبر Media3.
@@ -80,7 +81,7 @@ object DownloadsRepository {
         val stopReason: Int = 0,
         val failureReason: Int = 0,
         val exportedUri: String? = null,
-        val failureNote: String? = null
+        val failureNoteRes: Int? = null
     ) {
         // STATE_STOPPED هو «موقوف مؤقتاً» في Media3 1.10.1؛ وSTATE_QUEUED انتظار لا إيقاف
         val isActive: Boolean
@@ -127,13 +128,14 @@ object DownloadsRepository {
     private val verifyRetried: MutableSet<String> =
         java.util.concurrent.ConcurrentHashMap.newKeySet()
     private val stallCounts = java.util.concurrent.ConcurrentHashMap<String, Int>()
-    private val failureNotes = java.util.concurrent.ConcurrentHashMap<String, String>()
+    // معرّفات نصوص: الطبقة لا تعرف اللغة، والشاشة تحلّها عند الرسم
+    private val failureNotes = java.util.concurrent.ConcurrentHashMap<String, Int>()
     private var watchdogStarted = false
     private var pendingExportChecked = false
 
     /** سبب آخر رفض لبدء تنزيل، تعرضه الشاشة بدل «تعذّر بدء التنزيل» المبهم. */
     @Volatile
-    var lastEnqueueError: String? = null
+    var lastEnqueueErrorRes: Int? = null
         private set
 
     private val _downloads = MutableStateFlow<List<DownloadItemUi>>(emptyList())
@@ -281,7 +283,7 @@ object DownloadsRepository {
         url: String,
         headers: Map<String, String>?
     ): Boolean {
-        lastEnqueueError = null
+        lastEnqueueErrorRes = null
         val ctx = appContext ?: return false
         if (url.isEmpty()) return false
         manager(ctx) ?: return false
@@ -289,13 +291,13 @@ object DownloadsRepository {
         // القيد الحقيقي هو المساحة الحرة على القرص، لا حجم الكاش وحده
         val storageRoot = ctx.getExternalFilesDir(null) ?: ctx.filesDir
         if (storageRoot.usableSpace < MIN_FREE_BYTES) {
-            lastEnqueueError = "المساحة الحرة لا تكفي لبدء التنزيل"
+            lastEnqueueErrorRes = R.string.dl_note_no_space_start
             Log.e(TAG, "Not enough free space: ${storageRoot.usableSpace} bytes")
             return false
         }
         cache?.let { c ->
             if (c.cacheSpace > CACHE_CAP_BYTES) {
-                lastEnqueueError = "كاش التنزيلات ممتلئ، احذف تنزيلاً أو انتظر اكتمال النسخ"
+                lastEnqueueErrorRes = R.string.dl_note_cache_full
                 Log.e(TAG, "Download cache cap reached: ${c.cacheSpace} bytes")
                 return false
             }
@@ -432,7 +434,7 @@ object DownloadsRepository {
                         d.state == Download.STATE_QUEUED
                     ) {
                         failureNotes[d.request.id] =
-                            "أوقف النظام التنزيل بعد ست ساعات، سيكمل عند فتح التطبيق"
+                            R.string.dl_note_system_timeout
                         m.setStopReason(d.request.id, STOP_REASON_SYSTEM_TIMEOUT)
                     }
                 }
@@ -529,7 +531,7 @@ object DownloadsRepository {
                                 stopReason = download.stopReason,
                                 failureReason = download.failureReason,
                                 exportedUri = meta?.exportedUri,
-                                failureNote = failureNotes[download.request.id]
+                                failureNoteRes = failureNotes[download.request.id]
                             )
                         )
                     }
@@ -606,7 +608,7 @@ object DownloadsRepository {
         val meta = metadata[id] ?: return
         if (!verifyRetried.add(id)) {
             Log.e(TAG, "Still broken after retry, leaving it failed: $id")
-            failureNotes[id] = "الملف غير مكتمل بعد إعادة المحاولة"
+            failureNotes[id] = R.string.dl_note_incomplete
             refresh()
             return
         }
@@ -658,7 +660,7 @@ object DownloadsRepository {
                         } ?: Long.MAX_VALUE
                         if (needed > 0 && storage < needed + FREE_SPACE_MARGIN_BYTES) {
                             Log.e(TAG, "Not enough space to finish $id: need $needed")
-                            failureNotes[id] = "المساحة الحرة لا تكفي لإكمال التنزيل"
+                            failureNotes[id] = R.string.dl_note_no_space_finish
                             m.setStopReason(id, STOP_REASON_NO_SPACE)
                             stallCounts.remove(id)
                             continue
@@ -675,7 +677,7 @@ object DownloadsRepository {
                         stallCounts[id] = count
                         if (count >= 2) {
                             Log.e(TAG, "Download stalled twice: $id")
-                            failureNotes[id] = "توقف التنزيل، اضغط استئناف للمحاولة"
+                            failureNotes[id] = R.string.dl_note_stalled
                             m.setStopReason(id, STOP_REASON_STALL)
                             stallCounts.remove(id)
                         } else {
@@ -742,7 +744,7 @@ object DownloadsRepository {
             val storage = (ctx.getExternalFilesDir(null) ?: ctx.filesDir).usableSpace
             if (storage < declaredLength + FREE_SPACE_MARGIN_BYTES) {
                 Log.e(TAG, "Not enough space to export $id: need $declaredLength")
-                failureNotes[id] = "المساحة الحرة لا تكفي لنسخ الملف إلى مجلد الأفلام"
+                failureNotes[id] = R.string.dl_note_no_space_export
                 refresh()
                 return
             }
@@ -822,7 +824,7 @@ object DownloadsRepository {
                 refresh()
             } catch (e: Exception) {
                 Log.e(TAG, "export failed for $id: ${e.message}")
-                failureNotes[id] = "تم التنزيل لكن تعذّر نسخه إلى مجلد الأفلام"
+                failureNotes[id] = R.string.dl_note_export_failed
                 refresh()
             } finally {
                 exportsInFlight.remove(id)
