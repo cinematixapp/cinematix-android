@@ -157,6 +157,7 @@ fun AccountScreen(
         ProfilesSheet(
             profiles = profileRepo.cachedProfiles(prefs),
             activeId = profileRepo.activeProfileId(prefs),
+            deviceAvatar = userAvatarPrefs,
             onPick = { id ->
                 prefs.setActiveProfile(id)
                 showProfilesSheet = false
@@ -268,6 +269,17 @@ fun AccountScreen(
         activeProfile = ProfileRepository.getInstance()
             .activeProfile(PreferencesManager.getInstance(context))
         profilesLoaded = true
+    }
+
+    // جسر بين مخزنين: الصورة قد تكون محفوظة في مفتاح الجهاز وحده (من بناء
+    // سابق كتبه هناك)، فتظهر في الدائرة الكبيرة وتغيب في كل سطح يقرأ سجل
+    // الملف. تُكتب مرة واحدة في السجل، فتصير الأسطح كلها على مصدر واحد.
+    LaunchedEffect(activeProfile?.id, activeProfile?.avatarUrl, userAvatarPrefs) {
+        val profile = activeProfile ?: return@LaunchedEffect
+        val device = userAvatarPrefs
+        if (profile.avatarUrl.isBlank() && !device.isNullOrBlank()) {
+            viewModel.updateUserAvatar(context, device)
+        }
     }
 
     // ثلاث تبويبات كما في اللقطة المرجعية: الملف، ثم الحساب، ثم التطبيق
@@ -1838,6 +1850,8 @@ fun LanguageSheet(
 fun ProfilesSheet(
     profiles: List<com.cinematixapp.app.data.ViewingProfile>,
     activeId: String,
+    /** صورة مفتاح الجهاز: احتياطي الملف النشط حتى تُكتب في سجله. */
+    deviceAvatar: String? = null,
     onPick: (String) -> Unit,
     onAdd: () -> Unit,
     onManage: () -> Unit,
@@ -1913,8 +1927,14 @@ fun ProfilesSheet(
                                 )
                             }
                         } else {
+                            // نفس المصدر الذي تقرأه الدائرة الكبيرة: سجل الملف،
+                            // ثم مفتاح الجهاز للملف النشط، ثم الصورة الافتراضية.
+                            // كان يقرأ السجل وحده فيرسم دائرة فارغة
+                            val shown = profile.avatarUrl.takeIf { it.isNotBlank() }
+                                ?: deviceAvatar?.takeIf { it.isNotBlank() && profile.id == activeId }
+                                ?: ProfileAvatars.default
                             AsyncImage(
-                                model = profile.avatarUrl,
+                                model = shown,
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
