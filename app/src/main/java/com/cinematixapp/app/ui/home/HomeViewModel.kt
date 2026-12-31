@@ -604,6 +604,10 @@ class HomeViewModel : ViewModel() {
     suspend fun refreshContentAndWait() {
         repository.clearCache()
         lastTop10PageKey = null
+        // الريفريش القصد لا يُشبع من النسخة المحفوظة: طلب كتالوج جديد فعلياً.
+        // كان الريفريش يعيد قراءة الأقسام والهيرو فقط، فالكتالوج نفسه يبقى
+        // كما هو — وهو ما جعل «سحبت ولا تغيّر شيء» يبدو عطلاً
+        repository.retryCatalog()
         prioritizePage(_pageKey.value)
         checkAndQueueStartupAds()
         // Force server fetch on manual refresh
