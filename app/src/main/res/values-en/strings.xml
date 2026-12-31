@@ -147,6 +147,11 @@
     <string name="downloads_summary_count">%1$s files on this device</string>
     <string name="downloads_summary_size">%1$s used on this device</string>
     <string name="downloads_summary_active">%1$s downloading · %2$s</string>
+    <string name="downloads_section_active">Downloading now</string>
+    <string name="downloads_section_ready">On your device</string>
+    <string name="downloads_summary_count_label">files on this device</string>
+    <string name="downloads_summary_active_label">downloading now</string>
+    <string name="downloads_summary_ready_label">ready to watch</string>
     <string name="downloads_empty_title">No downloads yet</string>
     <string name="downloads_empty_body">Download anything from its details page to watch it without internet.</string>
     <string name="downloads_copying">Copying the file to your Films folder, try playing in a moment</string>

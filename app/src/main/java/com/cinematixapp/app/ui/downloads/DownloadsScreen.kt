@@ -141,7 +141,19 @@ fun DownloadsScreen(
                         item(key = "downloads_summary") {
                             DownloadsSummary(downloads)
                         }
-                        items(downloads, key = { it.id }) { item ->
+                        // قسمان لا قائمة واحدة: ما يُنزَّل الآن أولاً، وما على
+                        // الجهاز بعده. كانت الحالتان مختلطتين بترتيب القاعدة
+                        val inFlight = downloads.filter { !it.isComplete }
+                        val ready = downloads.filter { it.isComplete }
+                        if (inFlight.isNotEmpty()) {
+                            item(key = "downloads_section_active") {
+                                DownloadsSectionHeader(
+                                    title = stringResource(R.string.downloads_section_active),
+                                    count = inFlight.size
+                                )
+                            }
+                        }
+                        items(inFlight, key = { "active_${it.id}" }) { item ->
                             // النص يُحسب هنا: onPlay لامبدا وليست @Composable
                             val copyingMsg = stringResource(R.string.downloads_copying)
                             DownloadCard(
@@ -168,6 +180,35 @@ fun DownloadsScreen(
                                 }
                             )
                         }
+                        if (ready.isNotEmpty()) {
+                            item(key = "downloads_section_ready") {
+                                DownloadsSectionHeader(
+                                    title = stringResource(R.string.downloads_section_ready),
+                                    count = ready.size
+                                )
+                            }
+                        }
+                        items(ready, key = { "ready_${it.id}" }) { item ->
+                            val copyingMsg = stringResource(R.string.downloads_copying)
+                            DownloadCard(
+                                item = item,
+                                onPause = { DownloadsRepository.pause(item.id) },
+                                onResume = { DownloadsRepository.resume(item.id) },
+                                onRemove = { DownloadsRepository.remove(item.id) },
+                                onPlay = {
+                                    val exportable = !item.url.contains(".m3u8", ignoreCase = true) &&
+                                        !item.url.contains(".mpd", ignoreCase = true)
+                                    if (item.isComplete && item.exportedUri == null &&
+                                        item.failureNoteRes != null && exportable
+                                    ) {
+                                        DownloadsRepository.retryExport(item.id)
+                                        Toast.makeText(context, copyingMsg, Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        onPlay(item.contentId, item.contentType)
+                                    }
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -175,52 +216,96 @@ fun DownloadsScreen(
     }
 }
 
-/** رأس واحد يقول كم ملفاً على الجهاز وكم تشغل، بدل قائمة بلا سياق */
+/** فاصل قسم: «يُنزَّل الآن» ثم «على جهازك» */
+@Composable
+private fun DownloadsSectionHeader(title: String, count: Int) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = title,
+            color = Color.White,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = num(count),
+            color = CinematixCyan,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold
+        )
+    }
+}
+
+/** رأس الصفحة: رقمك وحجمك في بطاقتين، لا بطاقة واحدة طويلة */
 @Composable
 private fun DownloadsSummary(downloads: List<DownloadItemUi>) {
     val totalBytes = downloads.sumOf { it.bytesDownloaded.coerceAtLeast(0L) }
     val activeCount = downloads.count { it.isActive }
+    val readyCount = downloads.count { it.isComplete }
 
-    GlassSurface(corner = 24.dp) {
-        Row(
-            modifier = Modifier
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        StatTile(
+            modifier = Modifier.weight(1f),
+            value = num(downloads.size),
+            label = stringResource(R.string.downloads_summary_count_label),
+            accent = CinematixCyan
+        )
+        StatTile(
+            modifier = Modifier.weight(1f),
+            value = formatSize(totalBytes),
+            label = if (activeCount > 0) {
+                stringResource(R.string.downloads_summary_active_label, num(activeCount))
+            } else {
+                stringResource(R.string.downloads_summary_ready_label, num(readyCount))
+            },
+            accent = CinematixCyan
+        )
+    }
+}
+
+@Composable
+private fun StatTile(
+    value: String,
+    label: String,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    GlassSurface(corner = 20.dp) {
+        Column(
+            modifier = modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 18.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = 16.dp, vertical = 16.dp)
         ) {
+            Text(
+                text = value,
+                color = Color.White,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Black
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = label,
+                color = Color.White.copy(alpha = 0.55f),
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(10.dp))
             Box(
                 modifier = Modifier
-                    .size(46.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(CinematixCyan.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    CupIcons.Download,
-                    contentDescription = null,
-                    tint = CinematixCyan,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-            Spacer(Modifier.width(14.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.downloads_summary_count, num(downloads.size)),
-                    color = Color.White,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = if (activeCount > 0) {
-                        stringResource(R.string.downloads_summary_active, num(activeCount), formatSize(totalBytes))
-                    } else {
-                        stringResource(R.string.downloads_summary_size, formatSize(totalBytes))
-                    },
-                    color = Color.White.copy(alpha = 0.6f),
-                    fontSize = 12.sp
-                )
-            }
+                    .height(3.dp)
+                    .fillMaxWidth(0.35f)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(accent.copy(alpha = 0.55f))
+            )
         }
     }
 }

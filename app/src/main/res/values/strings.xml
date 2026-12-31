@@ -149,6 +149,11 @@
     <string name="downloads_summary_count">%1$s ملف على جهازك</string>
     <string name="downloads_summary_size">%1$s محجوزة على الجهاز</string>
     <string name="downloads_summary_active">%1$s قيد التنزيل · %2$s</string>
+    <string name="downloads_section_active">يُنزَّل الآن</string>
+    <string name="downloads_section_ready">على جهازك</string>
+    <string name="downloads_summary_count_label">ملف على الجهاز</string>
+    <string name="downloads_summary_active_label">قيد التنزيل الآن</string>
+    <string name="downloads_summary_ready_label">جاهز للمشاهدة</string>
     <string name="downloads_empty_title">لا توجد تنزيلات حتى الآن</string>
     <string name="downloads_empty_body">نزّل أي عمل من صفحة التفاصيل لمشاهدته بدون إنترنت.</string>
     <string name="downloads_copying">جارٍ نسخ الملف إلى مجلد الأفلام، جرّب التشغيل بعد لحظات</string>
