@@ -1,0 +1,67 @@
+name: Compile check (branch)
+
+# A compiler checking our code, and nothing else.
+# No assemble, no keystore, no artifact, no tag, no version: this workflow cannot
+# produce an APK even by accident. It exists so a branch can be proven to compile
+# before it is reviewed, without a build going out.
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      # كل فرع، لا play-endpoint وحده: فرع في المراجعة كان لا يملك طريقة
+      # لإثبات أنه يُترجم، فيُضاف سطر CI خاص به في كل مرة. هذا الملف لا ينتج
+      # APK ولا يوقّع شيئاً، فهو آمن على كل فرع
+      - '**'
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up JDK 21 (with Gradle caching)
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: Provide Supabase config to the build
+        # The publishable key is public by design and ships inside the APK; the build
+        # reads it from local.properties, which is not in the repository.
+        env:
+          SUPABASE_URL: https://cexvpyqkhulrlkrcifwh.supabase.co
+          SUPABASE_KEY: sb_publishable_WiaGORSpp9ZZjl-c540Erw_sF_yjh3t
+          CATALOG_SUPABASE_URL: https://cexvpyqkhulrlkrcifwh.supabase.co
+          CATALOG_SUPABASE_KEY: sb_publishable_WiaGORSpp9ZZjl-c540Erw_sF_yjh3t
+        run: |
+          set -euo pipefail
+          touch local.properties
+          grep -q '^SUPABASE_URL=' local.properties || printf 'SUPABASE_URL=%s\n' "$SUPABASE_URL" >> local.properties
+          grep -q '^SUPABASE_KEY=' local.properties || printf 'SUPABASE_KEY=%s\n' "$SUPABASE_KEY" >> local.properties
+          grep -q '^CATALOG_SUPABASE_URL=' local.properties || printf 'CATALOG_SUPABASE_URL=%s\n' "$CATALOG_SUPABASE_URL" >> local.properties
+          grep -q '^CATALOG_SUPABASE_KEY=' local.properties || printf 'CATALOG_SUPABASE_KEY=%s\n' "$CATALOG_SUPABASE_KEY" >> local.properties
+
+      - name: Install SDK platform 37.1
+        run: |
+          set -euo pipefail
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          SDKMGR="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMGR" ]; then
+            SDKMGR="$(ls -1 "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1)"
+          fi
+          yes | "$SDKMGR" --licenses > /dev/null 2>&1 || true
+          "$SDKMGR" --install "platforms;android-37.1" "platform-tools"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+
+      - name: Compile debug Kotlin only
+        run: |
+          set -o pipefail
+          ./gradlew :app:compileDebugKotlin --no-daemon --console=plain 2>&1 | tee compile.log
