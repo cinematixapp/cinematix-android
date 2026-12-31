@@ -106,6 +106,8 @@ class AuthViewModel : ViewModel() {
                     android.util.Log.w("AuthViewModel", "could not revoke the half session: ${signOutError.message}")
                 }
                 AccountSession.clear()
+                // الدخول فشل بعد قبول بياناته: لا تبقى راية ملف سابق
+                com.cinematixapp.app.data.ContentRepository.getInstance().refreshKidsMode()
                 _authState.value = AuthState.Error("", messageRes = mapAuthError(e))
             } finally {
                 // A cancelled coroutine used to leave the screen on Loading for ever, because
@@ -293,6 +295,9 @@ class AuthViewModel : ViewModel() {
             }
             _currentUser.value = null
             _authState.value = AuthState.Idle
+            // الخروج يزيل ملف الطفل النشط من الحساب: بلا هذا تبقى الراية على
+            // قيمة الجلسة السابقة، فيدخل الكبير على كتالوج الطفل
+            com.cinematixapp.app.data.ContentRepository.getInstance().refreshKidsMode()
             // The device is cleaned FIRST and the screens are told LAST.
             //
             // AccountSession is what every screen reads. Clearing it first told the account page

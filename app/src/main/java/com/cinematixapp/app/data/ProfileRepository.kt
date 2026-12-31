@@ -255,6 +255,9 @@ class ProfileRepository private constructor(private val remote: ProfilesDataSour
             } else if (merged.none { it.id == prefs.activeProfileId() }) {
                 prefs.setActiveProfile(merged.first().id)
             }
+            // الدمج قد يغيّر الملف النشط (دخول بحساب آخر)، فلا تُترك الراية
+            // على قيمة الجلسة السابقة
+            ContentRepository.getInstance().refreshKidsMode()
 
             // اسم الحساب نفسه يصير اسم الجهاز حين لا اسم على الجهاز.
             // رأس صفحة الحساب يقرأ مفتاحاً محلياً (userNameFlow)، ولم يكن
@@ -522,5 +525,10 @@ class ProfileRepository private constructor(private val remote: ProfilesDataSour
         prefs.saveSeriesGenres(profile.seriesGenres)
         prefs.saveFilmGenres(profile.filmGenres)
         prefs.saveFavouriteWorks(profile.favouriteWorks)
+
+        // الراية تُقرأ من الملف النشط، فتبديل الملف يجب أن يعيد قراءتها هنا.
+        // كان التبديل من «إدارة الملفات» يغيّر الملف ولا يغيّر الترشيح، فيرى
+        // الطفل الكتالوج كاملاً حتى إعادة التشغيل
+        ContentRepository.getInstance().refreshKidsMode()
     }
 }

@@ -160,8 +160,9 @@ fun AccountScreen(
             deviceAvatar = userAvatarPrefs,
             onPick = { id ->
                 prefs.setActiveProfile(id)
-                // الراية تُقرأ قبل إعادة التركيب: recreate لا يعيد تشغيل
-                // Application، فبلا هذا بقي الملف الجديد على محتوى السابق
+                // هذا المسار يكتب المفتاح مباشرة ولا يمرّ بـswitchTo، فالراية
+                // تُقرأ هنا. recreate لا يعيد تشغيل Application، فبلاها بقي
+                // الملف الجديد على محتوى السابق
                 com.cinematixapp.app.data.ContentRepository.getInstance().refreshKidsMode()
                 showProfilesSheet = false
                 (context as? android.app.Activity)?.recreate()
@@ -186,7 +187,6 @@ fun AccountScreen(
                 showLanguageSheet = false
                 // اللغة تُطبَّق بإعادة إنشاء النشاط، كما يفعل مفتاح الإعدادات.
                 // السياق هنا قد يكون غلافاً لا النشاط نفسه، فيُفتح الغلاف أولاً
-                com.cinematixapp.app.data.ContentRepository.getInstance().refreshKidsMode()
                 var ctx: android.content.Context? = context
                 while (ctx is android.content.ContextWrapper && ctx !is android.app.Activity) {
                     ctx = ctx.baseContext
