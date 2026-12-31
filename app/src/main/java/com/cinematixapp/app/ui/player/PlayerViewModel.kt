@@ -22,6 +22,8 @@ import com.cinematixapp.app.ui.home.PlaybackSessionData
 import com.cinematixapp.app.utils.GlobalPriorityManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -73,11 +75,55 @@ sealed class PlayerUiState {
 
 @SuppressLint("StaticFieldLeak") // تم السماح بها لأننا نستخدم Application Context فقط
 class PlayerViewModel : ViewModel() {
+
+    private companion object {
+        const val PREP_SECONDS = 15
+    }
     private val repository: ContentDataSource = DataSource.get()
     private var prefs: PreferencesManager? = null
     private var appContext: Context? = null
 
     private val _uiState = MutableStateFlow<PlayerUiState>(PlayerUiState.Idle)
+
+    /**
+     * عدّاد التحضير، مملوكاً للجلسة لا للتكوين.
+     *
+     * كان العدّاد `remember` داخل الشاشة ومفتاحه راية «الفيديو جاهز»، فأي
+     * تغيّر فيها — أو إعادة تكوين للشاشة — يعيده إلى 15 من منتصف الطريق:
+     * يُرى 8 ثم يقفز إلى 15. الجلسة هي ما يجب أن يملك العدّاد: يُصفَّر عند
+     * تغيّر العمل أو الرابط أو إعادة محاولة، ولا يُصفَّر لغيرهما.
+     */
+    private val _prepSeconds = MutableStateFlow(PREP_SECONDS)
+    val prepSeconds: StateFlow<Int> = _prepSeconds.asStateFlow()
+    private val _prepProgress = MutableStateFlow(1f)
+    val prepProgress: StateFlow<Float> = _prepProgress.asStateFlow()
+    private var prepSession: String? = null
+    private var prepJob: Job? = null
+
+    /** يبدأ العدّاد لجلسة جديدة فقط. نفس الجلسة لا تعيده إلى البداية. */
+    fun startPrepCountdown(session: String) {
+        if (prepSession == session && prepJob?.isActive == true) return
+        prepSession = session
+        prepJob?.cancel()
+        _prepSeconds.value = PREP_SECONDS
+        _prepProgress.value = 1f
+        prepJob = viewModelScope.launch {
+            var elapsed = 0
+            while (elapsed < PREP_SECONDS * 1000) {
+                delay(100)
+                elapsed += 100
+                val left = PREP_SECONDS * 1000 - elapsed
+                _prepSeconds.value = (left / 1000).coerceAtLeast(0)
+                _prepProgress.value = (left / (PREP_SECONDS * 1000f)).coerceIn(0f, 1f)
+            }
+        }
+    }
+
+    fun stopPrepCountdown() {
+        prepJob?.cancel()
+        prepJob = null
+        prepSession = null
+    }
     val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
 
     private fun getString(resId: Int, vararg formatArgs: Any): String {

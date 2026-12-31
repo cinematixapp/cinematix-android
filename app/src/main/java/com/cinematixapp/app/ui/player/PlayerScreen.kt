@@ -259,8 +259,10 @@ fun PlayerScreen(
     }
 
     var isVideoReady by remember { mutableStateOf(false) }
-    var bufferingTimeLeft by remember { mutableIntStateOf(15) }
-    var bufferingProgress by remember { mutableFloatStateOf(1f) }
+    // العدّاد في الـViewModel لا هنا: `remember` يُصفَّر مع أي إعادة تكوين أو
+    // تغيّر في راية الجاهزية، فرُئي 8 ثم قفز إلى 15. الجلسة تملكه الآن
+    val bufferingTimeLeft by viewModel.prepSeconds.collectAsState()
+    val bufferingProgress by viewModel.prepProgress.collectAsState()
 
     // يوتيوب لا يمرّ بعدّاد التحضير: الاستخراج يستغرق ثانية أو ثانيتين، ثم يجب
     // أن يبدأ الفيديو. عدّاد 15 ثانية أمام مقطع قصير كان يبدو كأنه عطل
@@ -272,19 +274,14 @@ fun PlayerScreen(
     val youtubeLoadingImage = youtubeThumbnail
         ?: youtubeVideoId?.let { "https://i.ytimg.com/vi/$it/hqdefault.jpg" }
 
-    LaunchedEffect(isVideoReady, isYouTubeUrl) {
-        if (!isVideoReady && !isYouTubeUrl) {
-            bufferingTimeLeft = 15
-            bufferingProgress = 1f
-            val totalTimeMs = 15000
-            var elapsedMs = 0
-            while (elapsedMs < totalTimeMs && !isVideoReady) {
-                delay(100.milliseconds)
-                elapsedMs += 100
-                bufferingTimeLeft = ((totalTimeMs - elapsedMs) / 1000).coerceAtLeast(0)
-                bufferingProgress = ((totalTimeMs - elapsedMs) / totalTimeMs.toFloat()).coerceIn(0f, 1f)
-            }
-        }
+    // العدّاد يبدأ لجلسة جديدة فقط: عمل آخر، أو رابط آخر، أو إعادة محاولة.
+    // لا يبدأ لأن راية الجاهزية تغيّرت، فذلك كان يُعيده إلى 15 في منتصفه
+    LaunchedEffect(id, videoUrl, retryTrigger, isYouTubeUrl) {
+        if (!isYouTubeUrl) viewModel.startPrepCountdown("$id|$videoUrl|$retryTrigger")
+    }
+    // وصل الفيديو: لا عدّاد بعد اليوم، وتوقفه لا يترك رقماً معلقاً
+    LaunchedEffect(isVideoReady) {
+        if (isVideoReady) viewModel.stopPrepCountdown()
     }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -301,8 +298,6 @@ fun PlayerScreen(
                             onBufferingChanged = { isPlayerBuffering = it },
                             onNextEpisode = { nextId ->
                                 isVideoReady = false
-                                bufferingTimeLeft = 15
-                                bufferingProgress = 1f
                                 isPlayerBuffering = true
                                 val currentServerName = state.servers.find { it.url == state.videoUrl }?.name
                                 val nextEp = state.episodes.find { it.safeId == nextId }
@@ -388,6 +383,8 @@ fun PlayerScreen(
                                     Button(
                                         onClick = {
                                             isVideoReady = false
+                                            // إعادة محاولة يدوية = جلسة جديدة: العدّاد يبدأ من 15
+                                            retryTrigger++
                                             viewModel.loadVideo(context, id, type, videoUrl)
                                         },
                                         colors = ButtonDefaults.buttonColors(containerColor = PlayerAccentBlue),
