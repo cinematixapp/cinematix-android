@@ -29,6 +29,11 @@ object AccountSession {
 
     private val _identity = MutableStateFlow<Identity?>(null)
 
+    // «لا جلسة» و«لم يُسأل بعد» كانا الجواب نفسه (null)، فصفحة الحساب ترسم
+    // بوابة الدخول لحظة قبل أن تصل الجلسة: وميض شاشة الخروج لمن هو داخل
+    private val _resolved = MutableStateFlow(false)
+    val resolved: StateFlow<Boolean> = _resolved.asStateFlow()
+
     /**
      * بابه مغلق بعد الخروج حتى نجاح دخول جديد.
      *
@@ -51,7 +56,10 @@ object AccountSession {
      * لا تُخزَّن النتيجة في حقل ثابت: الجلستان تتغيّران، والقراءة رخيصة.
      */
     suspend fun resolve(): Identity? {
-        if (signedOutBlock) return null
+        if (signedOutBlock) {
+            _resolved.value = true
+            return null
+        }
         val supabaseUid = SupabaseClient.currentUserIdOrNull()
         if (!supabaseUid.isNullOrBlank()) {
             val identity = Identity(
@@ -63,6 +71,7 @@ object AccountSession {
                 source = "supabase"
             )
             _identity.value = identity
+            _resolved.value = true
             return identity
         }
         val firebaseUser = try {
@@ -71,6 +80,7 @@ object AccountSession {
             null
         } ?: run {
             _identity.value = null
+            _resolved.value = true
             return null
         }
         val identity = Identity(
@@ -80,6 +90,7 @@ object AccountSession {
             source = "firebase"
         )
         _identity.value = identity
+        _resolved.value = true
         return identity
     }
 

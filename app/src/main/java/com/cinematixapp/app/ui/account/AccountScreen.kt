@@ -107,6 +107,9 @@ fun AccountScreen(
     // AccountSession: جلسة Supabase إن وُجدت، وإلا Firebase لمن ما زال عليها.
     // لا قراءة مباشرة من Firebase هنا، فلا معنى للحساب يتغيّر بتغيّر الموضع
     val sessionIdentity by com.cinematixapp.app.data.AccountSession.identity.collectAsState()
+    // null في الهوية يعني «لا جلسة» أو «لم تُقرأ بعد»، وبينهما فرق: بوابة
+    // الدخول تُرسم فقط بعد أن يصبح الجواب معروفاً
+    val sessionResolved by com.cinematixapp.app.data.AccountSession.resolved.collectAsState()
     val accountEmail = sessionIdentity?.email
     val emailVerified = sessionIdentity?.emailVerified == true
 
@@ -276,6 +279,9 @@ fun AccountScreen(
     var selectedSeasonForSheet by remember { mutableStateOf<com.cinematixapp.app.data.Season?>(null) }
 
     LaunchedEffect(Unit) {
+        // الجواب يُطلب هنا صراحةً: العلامة لا تُرفع من تلقاء نفسها، وشاشة
+        // الحساب قد تكون أول من يفتح بعد الإقلاع
+        com.cinematixapp.app.data.AccountSession.resolve()
         viewModel.loadProfileData(context)
     }
 
@@ -285,7 +291,7 @@ fun AccountScreen(
     val hasLocalProfile = remember {
         com.cinematixapp.app.PreferencesManager.getInstance(context).getProfiles().isNotEmpty()
     }
-    if (!hasLocalProfile && (isInitialLoading || !profilesLoaded)) {
+    if (!sessionResolved || (!hasLocalProfile && (isInitialLoading || !profilesLoaded))) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
