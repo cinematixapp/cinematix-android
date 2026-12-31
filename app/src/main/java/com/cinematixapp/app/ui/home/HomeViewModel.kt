@@ -551,7 +551,14 @@ class HomeViewModel : ViewModel() {
             }
 
             try {
-                repository.getHeroContentFlow(pageKey, isAdmin.value)
+                // ملف الطفل: هيرو التاب من نوعه. التاب يحكم النوع، فلا يظهر
+                // هيرو مسلسل فوق تاب أفلام. البالغون كما كانوا: null
+                val scopeEpisodic = when (_kidsScope.value) {
+                    "movies" -> false
+                    "series" -> true
+                    else -> null
+                }
+                repository.getHeroContentFlow(pageKey, isAdmin.value, scopeEpisodic)
                     // حالة نهائية مضمونة: محتوى أو فراغ أو فشل، ولا هيكل عائم
                     .asLoad(timeoutMs = LOAD_FIRST_RESULT_TIMEOUT_MS, firstTimeoutMs = LOAD_COLD_START_TIMEOUT_MS)
                     .collect { load ->

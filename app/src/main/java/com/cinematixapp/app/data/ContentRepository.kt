@@ -1634,7 +1634,7 @@ class ContentRepository private constructor() {
             HomeSection(id = "ramadan_programs", title = "برامج رمضان", titleRes = R.string.sec_ramadan_programs, positionIndex = 3, contentType = "automatic", filterType = "program", filterCategory = listOf("رمضان"))
         ),
         "kids" to listOf(
-            HomeSection(id = "kids_latest", title = "أحدث الإضافات", titleRes = R.string.sec_latest_additions, positionIndex = 1, contentType = "automatic", filterCategory = listOf("أطفال", "أنيميشن", "كرتون")),
+            HomeSection(id = "kids_latest", title = "أحدث الإضافات", titleRes = R.string.sec_latest_additions, positionIndex = 1, contentType = "automatic", itemLimit = 20, filterCategory = listOf("أطفال", "أنيميشن", "كرتون")),
             HomeSection(id = "kids_movies", title = "أفلام أنيميشن", titleRes = R.string.sec_animation_movies, positionIndex = 2, contentType = "automatic", filterType = "movie", filterCategory = listOf("أطفال", "أنيميشن", "كرتون")),
             HomeSection(id = "kids_series", title = "مسلسلات أنيميشن", titleRes = R.string.sec_animation_series, positionIndex = 3, contentType = "automatic", filterType = "series", filterCategory = listOf("أطفال", "أنيميشن", "كرتون"))
         ),
@@ -1932,18 +1932,15 @@ class ContentRepository private constructor() {
             )
         }
 
-        // صفحة الأطفال: العمل يظهر في قسم واحد فقط، ومسلسلات أنيميشن لها الأولوية
-        // فتحتفظ بعنوانيها حتى لو كانا الأحدث. بدون هذا كان «أحدث الإضافات» يحتوي
-        // كل ما تحته، فتُعرض نفس الملصقات مرتين كما في لقطة المستخدم.
+        // صفحة الأطفال: العمل يظهر في قسم واحد فقط، فلا تُعرض نفس الملصقات
+        // مرتين كما في لقطة المستخدم. الأولوية للصف الأول لا للمسلسلات: كان
+        // «أحدث الإضافات» يُفرَّغ من كل مسلسل لصالح «مسلسلات أنيميشن»، فيصل
+        // تاب المسلسلات بلا صف أحدث إضافات أصلاً — وهو عين ما شكا منه.
+        // الترتيب هو المطلوب: أحدث الإضافات، ثم أفلام أنيميشن، ثم مسلسلات.
         if (pageKey != "kids") return resolvedSections
-        fun isSeriesRow(c: ResolvedCarousel) =
-            c.id.contains("series", ignoreCase = true) || c.filterType == "series"
-        val reserved = resolvedSections.filter { isSeriesRow(it) }
-            .flatMap { it.items }.map { it.safeId }.toSet()
-        val seen = HashSet<String>(reserved)
+        val seen = HashSet<String>()
         return resolvedSections.mapNotNull { carousel ->
-            val items = if (isSeriesRow(carousel)) carousel.items
-            else carousel.items.filter { seen.add(it.safeId) }
+            val items = carousel.items.filter { seen.add(it.safeId) }
             if (items.isEmpty()) null else carousel.copy(items = items)
         }
     }
@@ -2307,7 +2304,16 @@ class ContentRepository private constructor() {
         awaitClose { listener.remove() }
     }
 
-    fun getHeroContentFlow(pageKey: String, isAdmin: Boolean = false): Flow<DataWithMetadata<List<Content>>> {
+    /**
+     * هيرو الصفحة. [requireEpisodic] يقصر الهيرو على نوع التاب: تاب الأفلام
+     * لا يعرض هيرو مسلسل، وتاب المسلسلات لا يعرض هيرو فيلم. يُمرَّر في ملف
+     * الطفل وحده اليوم؛ تمريره لبقية الملفات يغيّر سلوكها فلم يُفعل.
+     */
+    fun getHeroContentFlow(
+        pageKey: String,
+        isAdmin: Boolean = false,
+        requireEpisodic: Boolean? = null
+    ): Flow<DataWithMetadata<List<Content>>> {
         // قياس لا نظرية: من أصدر من الطرفين وبأي حجم، ومن صمت
         val pinnedFlow = pinnedSettingsFlow.onEach { w ->
             ErrorReporter.noteData(
@@ -2328,6 +2334,7 @@ class ContentRepository private constructor() {
             if (pinnedItems.isEmpty()) {
                 // الأحدث لا الأقدم: take(5) بلا ترتيب يعطي أقل معرّفات لا أحدث الأعمال
                 val fallback = allContent
+                    .filter { requireEpisodic == null || it.isEpisodic == requireEpisodic }
                     .sortedByDescending { it.effectiveUpdateDate }
                     .take(5)
                     .map { it.applyLatestSeasonData() }
@@ -2346,6 +2353,8 @@ class ContentRepository private constructor() {
                     ?: extras[pinned.safeContentId]
                 content?.applyLatestSeasonData(pinned.bannerNote)
             }.filter { !_kidsOnly.value || it.isKidsSafe() }
+                // نوع التاب قبل أي شيء آخر: بانر مثبّت من النوع الآخر لا يُعرض
+                .filter { requireEpisodic == null || it.isEpisodic == requireEpisodic }
 
             // البانر المثبّت لغير الأطفال لا يُعرض لطفل. وإن لم يبقَ بانر مناسب
             // يختار التطبيق بنفسه من محتوى الطفل بدل أن يعرض فراغاً أو عملاً
@@ -2353,6 +2362,17 @@ class ContentRepository private constructor() {
             if (_kidsOnly.value && resolved.isEmpty()) {
                 val chosen = allContent
                     .filter { it.isKidsSafe() }
+                    .filter { requireEpisodic == null || it.isEpisodic == requireEpisodic }
+                    .sortedByDescending { it.effectiveUpdateDate }
+                    .take(5)
+                    .map { it.applyLatestSeasonData() }
+                return@combine DataWithMetadata(chosen, isFromCache)
+            }
+            // النوع مطلوب ولم يبقَ بانر منه: يُختار من المحتوى المناسب بدل فراغ
+            if (requireEpisodic != null && resolved.isEmpty()) {
+                val chosen = allContent
+                    .filter { !_kidsOnly.value || it.isKidsSafe() }
+                    .filter { it.isEpisodic == requireEpisodic }
                     .sortedByDescending { it.effectiveUpdateDate }
                     .take(5)
                     .map { it.applyLatestSeasonData() }
