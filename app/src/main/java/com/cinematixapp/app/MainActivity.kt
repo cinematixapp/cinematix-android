@@ -1623,7 +1623,8 @@ fun CinematixApp(
                     isComplete = homeViewModel.isDownloadComplete,
                     progress = homeViewModel.downloadProgress,
                     sizeInfo = homeViewModel.downloadSizeInfo,
-                    errorMessage = homeViewModel.updateErrorRes?.let { stringResource(it) }
+                    errorMessage = homeViewModel.updateErrorRes?.let { stringResource(it) },
+                    versionName = homeViewModel.updateVersionName
                 )
             }
 

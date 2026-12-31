@@ -813,6 +813,7 @@
     <string name="update_icon_desc">Update</string>
     <string name="update_available_title">A new update is waiting</string>
     <string name="update_available_body">Enjoy a viewing experience like no other. We improved performance and added new features to make your cinema night better.</string>
+    <string name="update_version_chip">Version %1$s</string>
     <string name="update_downloading">Downloading...</string>
     <string name="update_install_now">Install the update now</string>
     <string name="update_app">Update the app</string>

@@ -2,32 +2,52 @@ package com.cinematixapp.app.ui.system
 
 import android.content.Intent
 import android.widget.Toast
-import androidx.compose.animation.core.*
+import androidx.compose.animation.core.EaseInOutSine
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
+import com.cinematixapp.app.R
 import com.cinematixapp.app.ui.components.CinematixProgressLine
+import com.cinematixapp.app.ui.components.CupIcons
 import com.cinematixapp.app.ui.theme.CinematixCyan
 import com.cinematixapp.app.ui.theme.CinematixGradientGreen
-import com.cinematixapp.app.ui.components.CupIcons
-import androidx.compose.ui.res.stringResource
-import com.cinematixapp.app.R
 
+/**
+ * شاشة تحديث التطبيق.
+ *
+ * الرقم المعروض يأتي من صفّ `app_release` في سوبابيز: رقم بناء يُقارَن رقماً،
+ * واسم إصدار يُعرض كما كتبه صاحب التطبيق. الشكل واحد على كل الأجهزة: هالة
+ * علوية، علامة التطبيق، ثم الحالة — إما زر تحديث، أو شريط تحميل حقيقي يبدأ
+ * فارغاً ويمتلئ من جهة واحدة، أو تثبيت بعد اكتمال الملف.
+ */
 @Composable
 fun UpdateScreen(
     onUpdateClick: () -> Unit,
@@ -35,23 +55,23 @@ fun UpdateScreen(
     isComplete: Boolean = false,
     progress: Float = 0f,
     sizeInfo: String = "",
-    errorMessage: String? = null
+    errorMessage: String? = null,
+    versionName: String = ""
 ) {
     val context = LocalContext.current
+    val surfaceDark = Color(0xFF12161F)
+    val backgroundDark = Color(0xFF080B11)
 
-    // ألوان مستوحاة من منصات الـ VIP
-    val surfaceDark = Color(0xFF121418)
-    val backgroundDark = Color(0xFF090A0C)
-
-    // أنيميشن خفيف ولطيف للأيقونة
-    val infiniteTransition = rememberInfiniteTransition(label = "icon_bounce")
-    val iconOffset by infiniteTransition.animateFloat(
-        initialValue = -8f,
-        targetValue = 8f,
+    // طفو خفيف للعلامة: حركة بطيئة لا ترتجف
+    val float = rememberInfiniteTransition(label = "mark_float")
+    val markOffset by float.animateFloat(
+        initialValue = -6f,
+        targetValue = 6f,
         animationSpec = infiniteRepeatable(
-            animation = tween(2000, easing = EaseInOutSine),
+            animation = tween(2600, easing = EaseInOutSine),
             repeatMode = RepeatMode.Reverse
-        ), label = "bounce_anim"
+        ),
+        label = "mark_offset"
     )
 
     Box(
@@ -60,21 +80,18 @@ fun UpdateScreen(
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-                onClick = {} // لمنع الضغط على الخلفية
+                onClick = {}
             )
             .background(backgroundDark)
     ) {
-        // إضاءة علوية خفيفة جداً (تأثير مسرحي)
+        // هالة علوية بدل صندوق مصمت: تدرّج واحد ينتهي إلى الشفافية
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(450.dp)
+                .height(420.dp)
                 .background(
                     Brush.verticalGradient(
-                        colors = listOf(
-                            CinematixCyan.copy(alpha = 0.12f),
-                            Color.Transparent
-                        )
+                        listOf(CinematixCyan.copy(alpha = 0.16f), Color.Transparent)
                     )
                 )
         )
@@ -84,90 +101,101 @@ fun UpdateScreen(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 24.dp, vertical = 32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .padding(horizontal = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
-            Spacer(modifier = Modifier.height(40.dp))
-
-            // الأيقونة المركزية (مربع بحواف دائرية مثل أيقونات التطبيقات الفخمة)
+            // علامة التطبيق: إطار متدرّج حول مربّع داكن
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .offset(y = iconOffset.dp)
-                    .size(130.dp)
+                    .offset(y = markOffset.dp)
+                    .size(112.dp)
                     .background(
-                        brush = Brush.linearGradient(
-                            colors = listOf(CinematixCyan, CinematixGradientGreen)
-                        ),
-                        shape = RoundedCornerShape(32.dp)
-                    )
-                    // طبقة تظليل داخلية لزيادة الفخامة
-                    .padding(3.dp)
-                    .background(
-                        color = surfaceDark,
+                        brush = Brush.linearGradient(listOf(CinematixCyan, CinematixGradientGreen)),
                         shape = RoundedCornerShape(30.dp)
                     )
+                    .padding(2.dp)
+                    .background(color = surfaceDark, shape = RoundedCornerShape(28.dp))
             ) {
                 Icon(
                     imageVector = CupIcons.RocketLaunch,
                     contentDescription = stringResource(R.string.update_icon_desc),
-                    modifier = Modifier.size(60.dp),
+                    modifier = Modifier.size(50.dp),
                     tint = CinematixCyan
                 )
             }
 
-            Spacer(modifier = Modifier.height(48.dp))
+            Spacer(modifier = Modifier.height(30.dp))
 
-            // النصوص (واضحة، مباشرة، جريئة)
             Text(
                 text = stringResource(R.string.update_available_title),
-                fontSize = 28.sp,
+                fontSize = 26.sp,
                 fontWeight = FontWeight.Black,
                 color = Color.White,
                 textAlign = TextAlign.Center
             )
+
+            if (versionName.isNotBlank()) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = stringResource(R.string.update_version_chip, versionName),
+                    color = CinematixCyan,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(CinematixCyan.copy(alpha = 0.12f))
+                        .padding(horizontal = 14.dp, vertical = 6.dp)
+                )
+            }
 
             Spacer(modifier = Modifier.height(16.dp))
 
             Text(
                 text = stringResource(R.string.update_available_body),
                 fontSize = 15.sp,
-                color = Color.White.copy(alpha = 0.6f),
+                color = Color.White.copy(alpha = 0.62f),
                 textAlign = TextAlign.Center,
                 lineHeight = 24.sp,
-                modifier = Modifier.padding(horizontal = 16.dp)
+                modifier = Modifier.padding(horizontal = 8.dp)
             )
 
             if (errorMessage != null) {
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(14.dp))
                 Text(
                     text = errorMessage,
                     color = Color(0xFFFF6B6B),
                     fontSize = 14.sp,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 16.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFFFF6B6B).copy(alpha = 0.10f))
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
                 )
             }
 
-            Spacer(modifier = Modifier.weight(1f))
+            Spacer(modifier = Modifier.height(32.dp))
 
-            // قسم شريط التحميل أو زر الإجراء (أسفل الشاشة)
             if (isDownloading) {
                 Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(Color.White.copy(alpha = 0.04f))
+                        .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(20.dp))
+                        .padding(18.dp)
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 12.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = stringResource(R.string.update_downloading),
                             color = Color.White.copy(alpha = 0.8f),
-                            fontSize = 15.sp,
+                            fontSize = 14.sp,
                             fontWeight = FontWeight.Medium
                         )
                         Text(
@@ -177,66 +205,71 @@ fun UpdateScreen(
                             fontWeight = FontWeight.Bold
                         )
                     }
-
-                    // نفس شريط التنزيلات: مسار ثم تعبئة من جهة واحدة، بلا
-                    // نقطة في النهاية — شريط واحد في التطبيق لا شكلان
+                    Spacer(modifier = Modifier.height(12.dp))
                     CinematixProgressLine(
                         progress = progress,
                         modifier = Modifier.fillMaxWidth(),
                         height = 8.dp,
                         color = CinematixCyan,
-                        trackColor = surfaceDark
+                        trackColor = Color.White.copy(alpha = 0.10f)
                     )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Text(
-                        text = sizeInfo,
-                        color = Color.White.copy(alpha = 0.5f),
-                        fontSize = 13.sp
-                    )
+                    if (sizeInfo.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = sizeInfo,
+                            color = Color.White.copy(alpha = 0.5f),
+                            fontSize = 12.sp
+                        )
+                    }
                 }
             } else {
-                // زر التحديث الضخم (أسلوب شاهد VIP)
                 Button(
                     onClick = onUpdateClick,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(64.dp),
-                    shape = RoundedCornerShape(16.dp),
+                        .height(58.dp),
+                    shape = RoundedCornerShape(18.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = CinematixCyan,
-                        contentColor = Color.Black // نص أسود على زر سماوي لتباين أعلى
-                    )
+                        containerColor = Color.Transparent,
+                        contentColor = Color.Black
+                    ),
+                    contentPadding = PaddingValues(0.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.horizontalGradient(listOf(CinematixCyan, CinematixGradientGreen)),
+                                RoundedCornerShape(18.dp)
+                            ),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = if (isComplete) CupIcons.SystemUpdate else CupIcons.Download,
-                            contentDescription = null,
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text(
-                            text = stringResource(if (isComplete) R.string.update_install_now else R.string.update_app),
-                            fontSize = 19.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = if (isComplete) CupIcons.SystemUpdate else CupIcons.Download,
+                                contentDescription = null,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = stringResource(
+                                    if (isComplete) R.string.update_install_now else R.string.update_app
+                                ),
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(18.dp))
 
-            // قسم الدعم הפשוט (بدون حواف أو تعقيد)
             Text(
                 text = stringResource(R.string.update_problem),
-                color = Color.White.copy(alpha = 0.5f),
-                fontSize = 14.sp
+                color = Color.White.copy(alpha = 0.45f),
+                fontSize = 13.sp
             )
-
             TextButton(
                 onClick = {
                     try {
@@ -250,7 +283,7 @@ fun UpdateScreen(
                 Text(
                     text = stringResource(R.string.update_contact_telegram),
                     color = CinematixCyan,
-                    fontSize = 15.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.Bold
                 )
             }

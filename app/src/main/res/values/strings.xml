@@ -818,6 +818,7 @@
     <string name="update_icon_desc">تحديث</string>
     <string name="update_available_title">تحديث جديد بانتظارك!</string>
     <string name="update_available_body">استمتع بتجربة مشاهدة لا مثيل لها. قمنا بتحسين الأداء وإضافة مزايا جديدة لنجعل سهرتك السينمائية أفضل.</string>
+    <string name="update_version_chip">الإصدار %1$s</string>
     <string name="update_downloading">جاري التحميل...</string>
     <string name="update_install_now">تثبيت التحديث الآن</string>
     <string name="update_app">تحديث التطبيق</string>
