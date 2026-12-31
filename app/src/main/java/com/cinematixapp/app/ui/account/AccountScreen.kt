@@ -192,6 +192,8 @@ fun AccountScreen(
     }
     // رمز الخروج من ملف أطفال، من المنتقي
     if (pendingExitId != null) {
+        // مخزن الخروج: هذا المستوى خارج نطاق prefs الداخلي
+        val exitPrefs = remember { com.cinematixapp.app.PreferencesManager.getInstance(context) }
         androidx.compose.ui.window.Dialog(
             onDismissRequest = { pendingExitId = null; exitPinError = "" },
             properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
@@ -203,14 +205,14 @@ fun AccountScreen(
                     onBack = { pendingExitId = null; exitPinError = "" },
                     onPinComplete = { pin ->
                         val current = activeProfile
-                        val ok = prefs.verifyParentalPin(pin) ||
-                            (current != null && prefs.verifyProfileExitPin(current.id, pin))
+                        val ok = exitPrefs.verifyParentalPin(pin) ||
+                            (current != null && exitPrefs.verifyProfileExitPin(current.id, pin))
                         if (ok) {
                             val target = pendingExitId
                             pendingExitId = null
                             exitPinError = ""
                             if (target != null) {
-                                prefs.setActiveProfile(target)
+                                exitPrefs.setActiveProfile(target)
                                 com.cinematixapp.app.data.ContentRepository.getInstance().refreshKidsMode()
                                 (context as? android.app.Activity)?.recreate()
                             }
