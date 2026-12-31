@@ -899,4 +899,6 @@
     <string name="sessions_signed_out_other">This session was ended from another device. Sign in again.</string>
     <string name="kids_profile_default_name">kids</string>
     <string name="account_sessions">Devices and sessions</string>
+    <string name="home_refresh_done">Content refreshed</string>
+    <string name="home_refresh_failed">Could not refresh, check your connection</string>
 </resources>

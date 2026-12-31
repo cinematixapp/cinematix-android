@@ -169,14 +169,23 @@ fun HomeScreen(
                             val startedAt = System.currentTimeMillis()
                             // سقف: مؤشر لا ينطفئ أسوأ من تحديث لم يبدأ. الطلب
                             // يُترك يعمل، والمؤشر يُطفأ بعد ثماني ثوانٍ حتماً
-                            runCatching {
+                            val finished = runCatching {
                                 kotlinx.coroutines.withTimeoutOrNull(8_000L) {
                                     viewModel.refreshContentAndWait()
+                                    true
                                 }
-                            }
+                            }.getOrNull() == true
                             val elapsed = System.currentTimeMillis() - startedAt
                             if (elapsed < 400L) delay(400L - elapsed)
                             isRefreshing = false
+                            // نتيجة مرئية: سحب بلا جواب يبدو عطلاً، وهو ما رآه
+                            Toast.makeText(
+                                context,
+                                context.getString(
+                                    if (finished) R.string.home_refresh_done else R.string.home_refresh_failed
+                                ),
+                                Toast.LENGTH_SHORT
+                            ).show()
                         }
                     }
                 },

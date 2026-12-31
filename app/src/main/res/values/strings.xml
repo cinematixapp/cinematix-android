@@ -904,4 +904,6 @@
     <string name="sessions_signed_out_other">تم إنهاء هذه الجلسة من جهاز آخر. سجّل الدخول من جديد.</string>
     <string name="kids_profile_default_name">أطفال</string>
     <string name="account_sessions">الأجهزة والجلسات</string>
+    <string name="home_refresh_done">تم تحديث المحتوى</string>
+    <string name="home_refresh_failed">تعذّر التحديث، تحقق من الاتصال</string>
 </resources>

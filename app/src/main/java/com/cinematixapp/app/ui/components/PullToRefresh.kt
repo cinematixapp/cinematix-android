@@ -72,10 +72,10 @@ fun CinematixPullToRefresh(
     val density = LocalDensity.current
     val screenHeightDp = LocalConfiguration.current.screenHeightDp.dp
 
-    // مسافة التفعيل: نحو ثلث الشاشة. ٦٤ نقطة كانت تُسلِّح التحديث بأي حركة،
-    // فصار السكرول العادي يفتح مؤشر التحديث
+    // مسافة التفعيل: سدس الشاشة تقريباً. ثلث الشاشة كان يعني أن السحب العادي
+    // لا يبلغها أبداً، فيبقى المؤشر في منتصف طريقه بلا تحديث ولا رجوع
     val thresholdPx = with(density) {
-        (screenHeightDp * 0.28f).coerceIn(120.dp, 220.dp).toPx()
+        (screenHeightDp * 0.16f).coerceIn(80.dp, 140.dp).toPx()
     }
     val maxPullPx = thresholdPx * 1.25f
     val showAfterPx = with(density) { 24.dp.toPx() }
@@ -103,6 +103,17 @@ fun CinematixPullToRefresh(
             pull = 0f
         } else if (phase == PullPhase.Refreshing) {
             phase = PullPhase.Settling
+        }
+    }
+
+    // حرس السحب: إصبع يُرفع بلا نداء fling كان يترك المؤشر واقفاً في منتصف
+    // طريقه إلى الأبد - وهو ما رآه. إذا مرّت لحظة بلا حركة والسحب ما زال
+    // مفتوحاً، يُكمَل ما كان سيُكمَل عند الإفلات: تحديث إن بلغ المسافة، ورجوع إن لم يبلغ
+    LaunchedEffect(phase, pull) {
+        if (phase != PullPhase.Dragging && phase != PullPhase.Armed) return@LaunchedEffect
+        kotlinx.coroutines.delay(320)
+        if (phase == PullPhase.Dragging || phase == PullPhase.Armed) {
+            if (pull >= thresholdPx) startRefresh() else phase = PullPhase.Settling
         }
     }
 
