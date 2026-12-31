@@ -57,7 +57,7 @@ class FirestoreContentDataSource(
 
     override fun getContentByIdFlow(id: String, isAdmin: Boolean): Flow<Content?> = repo.getContentByIdFlow(id, isAdmin)
 
-    override fun getHeroContentFlow(pageKey: String, isAdmin: Boolean): Flow<DataWithMetadata<List<Content>>> = repo.getHeroContentFlow(pageKey, isAdmin)
+    override fun getHeroContentFlow(pageKey: String, isAdmin: Boolean, requireEpisodic: Boolean?): Flow<DataWithMetadata<List<Content>>> = repo.getHeroContentFlow(pageKey, isAdmin, requireEpisodic)
 
     override fun getTop10Flow(pageKey: String, kidsMode: Boolean, isAdmin: Boolean): Flow<DataWithMetadata<List<Content>>> = repo.getTop10Flow(pageKey, kidsMode, isAdmin)
 

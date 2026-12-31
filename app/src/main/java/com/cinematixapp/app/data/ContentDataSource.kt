@@ -106,7 +106,7 @@ interface ContentDataSource {
 
     fun getContentByIdFlow(id: String, isAdmin: Boolean = false): Flow<Content?>
 
-    fun getHeroContentFlow(pageKey: String, isAdmin: Boolean = false): Flow<DataWithMetadata<List<Content>>>
+    fun getHeroContentFlow(pageKey: String, isAdmin: Boolean = false, requireEpisodic: Boolean? = null): Flow<DataWithMetadata<List<Content>>>
 
     fun getTop10Flow(pageKey: String, kidsMode: Boolean = false, isAdmin: Boolean = false): Flow<DataWithMetadata<List<Content>>>
 
