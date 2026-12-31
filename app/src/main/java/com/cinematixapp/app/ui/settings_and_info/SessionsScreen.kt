@@ -8,15 +8,18 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -71,6 +74,12 @@ fun SessionsScreen(onBack: () -> Unit) {
         notice = SessionRegistry.takeEvictedDeviceName(context)
         reload()
     }
+
+    // الجهاز الذي يُسمّى الآن، ونصّه. الاسم يُحفظ على الصف لا على هذا الجهاز،
+    // فيراه من أي جهاز آخر باسمه
+    var renaming by remember { mutableStateOf<SessionRegistry.Session?>(null) }
+    var renameText by remember { mutableStateOf("") }
+    var renameBusy by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -168,6 +177,16 @@ fun SessionsScreen(onBack: () -> Unit) {
                                         fontWeight = FontWeight.SemiBold,
                                         fontSize = 15.sp
                                     )
+                                    // نوع الجهاز تحت الاسم الذي اختاره: «samsung SM-A165F» تحت «إسلام»
+                                    if (session.subtitle.isNotBlank()) {
+                                        Text(
+                                            text = session.subtitle,
+                                            color = Color.White.copy(alpha = 0.45f),
+                                            fontSize = 11.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                     Text(
                                         text = if (session.current) {
                                             stringResource(R.string.sessions_this_device)
@@ -176,6 +195,19 @@ fun SessionsScreen(onBack: () -> Unit) {
                                         },
                                         color = Color.White.copy(alpha = 0.55f),
                                         fontSize = 12.sp
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        renaming = session
+                                        renameText = session.customName
+                                    }
+                                ) {
+                                    Icon(
+                                        CupIcons.Edit,
+                                        contentDescription = stringResource(R.string.sessions_rename),
+                                        tint = Color.White.copy(alpha = 0.7f),
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
                                 if (!session.current) {
@@ -202,5 +234,59 @@ fun SessionsScreen(onBack: () -> Unit) {
                 }
             }
         }
+    }
+
+    // حوار التسمية: حقل واحد وزرّان. الفراغ يمسح الاسم فيعود نوع الجهاز
+    renaming?.let { target ->
+        AlertDialog(
+            onDismissRequest = { if (!renameBusy) renaming = null },
+            title = { Text(stringResource(R.string.sessions_rename), color = Color.White) },
+            text = {
+                Column {
+                    Text(
+                        text = target.subtitle.ifBlank { target.label },
+                        color = Color.White.copy(alpha = 0.6f),
+                        fontSize = 12.sp
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = renameText,
+                        onValueChange = { if (it.length <= 60) renameText = it },
+                        singleLine = true,
+                        placeholder = {
+                            Text(
+                                stringResource(R.string.sessions_rename_hint),
+                                color = Color.White.copy(alpha = 0.4f)
+                            )
+                        }
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !renameBusy,
+                    onClick = {
+                        scope.launch {
+                            renameBusy = true
+                            val ok = SessionRegistry.rename(context, target.id, renameText.trim())
+                            renameBusy = false
+                            if (ok) {
+                                renaming = null
+                                notice = null
+                                reload()
+                            } else {
+                                notice = context.getString(R.string.sessions_rename_failed)
+                            }
+                        }
+                    }
+                ) { Text(stringResource(R.string.profile_save), color = CinematixCyan) }
+            },
+            dismissButton = {
+                TextButton(onClick = { if (!renameBusy) renaming = null }) {
+                    Text(stringResource(R.string.common_cancel), color = Color.White.copy(alpha = 0.7f))
+                }
+            },
+            containerColor = Color(0xFF141416)
+        )
     }
 }

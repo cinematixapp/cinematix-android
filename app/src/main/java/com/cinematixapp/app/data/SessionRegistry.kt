@@ -36,10 +36,14 @@ object SessionRegistry {
         val platform: String,
         val appVersion: String,
         val lastActiveAt: String,
-        val current: Boolean
+        val current: Boolean,
+        val customName: String = ""
     ) {
-        /** ما يُعرض للجهاز: الاسم، وإلا نوعه، وإلا شيء عام. لا فراغ ولا null. */
-        val label: String get() = deviceName.ifBlank { platform }.ifBlank { "Android" }
+        /** الاسم الذي سمّاه صاحبه، وإلا ما يقوله الجهاز عن نفسه. */
+        val label: String get() = customName.ifBlank { deviceName }.ifBlank { platform }.ifBlank { "Android" }
+
+        /** سطر النوع تحت الاسم، ويظهر فقط عندما يكون الاسم ليس هو النوع. */
+        val subtitle: String get() = deviceName.ifBlank { platform }.takeIf { it.isNotBlank() && it != label } ?: ""
     }
 
     /**
@@ -206,6 +210,7 @@ object SessionRegistry {
                         Session(
                             id = row.optString("id"),
                             deviceName = cleanName(row.optString("deviceName")),
+                            customName = cleanName(row.optString("customName")),
                             platform = row.optString("platform"),
                             appVersion = row.optString("appVersion"),
                             lastActiveAt = row.optString("lastActiveAt"),
@@ -220,6 +225,23 @@ object SessionRegistry {
             android.util.Log.w("SessionRegistry", "list failed: ${e.message}")
             null
         }
+    }
+
+    /**
+     * تسمية جهاز: الاسم الذي يختاره صاحبه، ويبقى مع الصف لا مع الجهاز، فيراه
+     * من أي جهاز آخر. الفراغ يمسح الاسم فيعود اسم الجهاز نفسه.
+     */
+    suspend fun rename(context: Context, sessionId: String, name: String): Boolean = try {
+        val response = GatewayClient.call(
+            "session_rename",
+            mapOf("sessionId" to sessionId, "name" to name.take(60))
+        )
+        response.optBoolean("ok", false)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        android.util.Log.w("SessionRegistry", "rename failed: ${e.message}")
+        false
     }
 
     suspend fun end(context: Context, sessionId: String): Boolean = try {
