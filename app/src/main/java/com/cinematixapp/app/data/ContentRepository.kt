@@ -1503,6 +1503,7 @@ class ContentRepository private constructor() {
                 wrapper.data.filter { it.shouldDisplay(false) && (!_kidsOnly.value || it.isKidsSafe()) },
                 wrapper.isFromCache
             )
+            // (البحث يعيد البناء عند كل استعلام، فلا يحتاج ربطاً بالراية)
         }.flowOn(Dispatchers.Default)
     }
 
@@ -1532,12 +1533,17 @@ class ContentRepository private constructor() {
     }
 
     private val liveActiveContentFlow: Flow<DataWithMetadata<List<Content>>> by lazy {
-        catalogFlow.flatMapLatest { metadataWrapper ->
+        // التدفق يعتمد على راية الأطفال لا على قيمة تُقرأ عند الانبعاث: تبديل
+        // الملف كان يغيّر الراية ولا يعيد الرسم، فتبقى الشبكة على محتوى الملف
+        // السابق حتى وصول تحديث لاحق
+        combine(catalogFlow, _kidsOnly) { metadataWrapper, kids ->
+            metadataWrapper to kids
+        }.flatMapLatest { (metadataWrapper, kids) ->
             val rawList = metadataWrapper.data
             flow {
                 while (true) {
                     val visible = rawList.filter {
-                        it.shouldDisplay(false) && (!_kidsOnly.value || it.isKidsSafe())
+                        it.shouldDisplay(false) && (!kids || it.isKidsSafe())
                     }
                     Diagnostics.visible = visible.size
                     ErrorReporter.noteData(
