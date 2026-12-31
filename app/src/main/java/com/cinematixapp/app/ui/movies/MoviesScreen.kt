@@ -70,6 +70,11 @@ fun MoviesScreen(
         Box(
             modifier = Modifier.fillMaxSize()
         ) {
+                CinematixRefreshable(
+                    atTop = { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 },
+                    // الشاشة تستخدم HomeViewModel نفسه: تحديثه يعرف صفحته
+                    onRefreshWork = { viewModel.refreshContentAndWait() }
+                ) {
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
@@ -123,6 +128,7 @@ fun MoviesScreen(
                             }
                         }
                     )
+                }
                 }
 
                 // Floating Header
