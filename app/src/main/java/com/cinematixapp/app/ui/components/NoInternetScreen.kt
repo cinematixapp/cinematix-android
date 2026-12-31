@@ -76,15 +76,20 @@ fun NoInternetScreen(
                 )
             }
 
-            if (downloadedCount > 0 && onOpenDownloads != null) {
+            // مخرج التنزيلات ظاهر دائماً: من قطع بياناته ليتفرّج على ما حمّله
+            // يحتاج طريقاً إلى الصفحة، لا زر «أعد المحاولة» وحده. الرقم يظهر
+            // حين يكون هناك ما يُشاهد فعلاً
+            if (onOpenDownloads != null) {
                 Spacer(modifier = Modifier.height(28.dp))
-                Text(
-                    text = stringResource(R.string.no_internet_offline_lead),
-                    color = Color.White.copy(alpha = 0.55f),
-                    fontSize = 13.sp,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(modifier = Modifier.height(12.dp))
+                if (downloadedCount > 0) {
+                    Text(
+                        text = stringResource(R.string.no_internet_offline_lead),
+                        color = Color.White.copy(alpha = 0.55f),
+                        fontSize = 13.sp,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
                 // زر ثانٍ بلا إطار ثقيل: الأساس هنا هو «أعد المحاولة»، وهذا مخرج
                 Button(
                     onClick = onOpenDownloads,
@@ -98,7 +103,9 @@ fun NoInternetScreen(
                         .height(52.dp)
                 ) {
                     Text(
-                        text = stringResource(R.string.no_internet_offline_button, com.cinematixapp.app.util.num(downloadedCount)),
+                        text = if (downloadedCount > 0)
+                            stringResource(R.string.no_internet_offline_button, com.cinematixapp.app.util.num(downloadedCount))
+                        else stringResource(R.string.no_internet_downloads_button),
                         fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold
                     )
