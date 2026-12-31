@@ -62,11 +62,10 @@ class HomeCatalogCache(context: Context) {
                 drop("cardCount $declared != ${items.size}")
                 return null
             }
-            // كل كرت يحمل إصدار الإسقاط الذي فُحص به عند الوصول؛ كرت واحد
-            // بإصدار آخر يعني ملفاً من بناء سابق أو كتابة اقتُطعت
-            val stale = items.count { it.v != version }
-            if (stale > 0) {
-                drop("$stale cards at another projection")
+            // كل كرت يحمل معرّفاً: كرت بلا معرّف يعني ملفاً كُتب ناقصاً أو
+            // تحويلاً فسد، فلا يُرسم
+            if (items.any { it.safeId.isBlank() }) {
+                drop("cards without an id")
                 return null
             }
             Payload(items, root.get("savedAtMs")?.asLong ?: file.lastModified(), version)
