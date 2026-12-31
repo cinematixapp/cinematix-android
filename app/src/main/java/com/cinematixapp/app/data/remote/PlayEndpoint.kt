@@ -58,7 +58,10 @@ object PlayEndpoint {
         if (episode != null && episode > 0) builder.append("&ep=").append(episode)
         // جلسة الجهاز: الخادم يرفض التشغيل على جلسة أُنهيت. تُرسل حين تُعرف،
         // وغيابها لا يمنع شيئاً — بناء قديم لا يعرف الجلسات يعمل كما هو
-        appContext?.let { ctx ->
+        // فقط حين توجد جلسة: معرّف يُنشأ عند القراءة كان يُرسل قبل الدخول
+        // أصلاً، والخادم لا يعرف صفاً له — والسماح هو الصواب، لكن إرسال
+        // معرّف لا وجود له في كل تشغيل أول ليس نظافة
+        appContext?.takeIf { GatewayClient.hasSession() }?.let { ctx ->
             runCatching { com.cinematixapp.app.data.SessionRegistry.sessionId(ctx) }
                 .getOrNull()
                 ?.takeIf { it.isNotBlank() }
