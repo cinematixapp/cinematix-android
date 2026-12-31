@@ -1266,6 +1266,12 @@ fun CinematixApp(
                                     onBack = { navController.popBackStack() }
                                 )
                             }
+                            // الأجهزة والجلسات: الشاشة كانت موجودة بلا مدخل
+                            composable("sessions") {
+                                com.cinematixapp.app.ui.settings_and_info.SessionsScreen(
+                                    onBack = { navController.popBackStack() }
+                                )
+                            }
                             composable("parental_control") {
                                 ParentalControlScreen(
                                     onBack = { navController.popBackStack() },

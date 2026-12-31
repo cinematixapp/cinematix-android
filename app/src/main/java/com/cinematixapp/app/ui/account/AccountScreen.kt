@@ -1429,6 +1429,10 @@ fun AccountSettingsContent(
             HorizontalDivider(color = ShahidDividerColor, thickness = 0.5.dp, modifier = Modifier.padding(start = 56.dp))
             SettingItemRow(icon = CupIcons.Password, title = stringResource(R.string.account_parental)) { onNavigate("parental_control") }
             HorizontalDivider(color = ShahidDividerColor, thickness = 0.5.dp, modifier = Modifier.padding(start = 56.dp))
+            // الأجهزة والجلسات: كانت الشاشة موجودة بلا مدخل إطلاقاً. مكانها
+            // هنا، بين الوضع الآمن والتنزيلات، حيث يبحث صاحب الحساب عن أمنه
+            SettingItemRow(icon = CupIcons.Shield, title = stringResource(R.string.account_sessions)) { onNavigate("sessions") }
+            HorizontalDivider(color = ShahidDividerColor, thickness = 0.5.dp, modifier = Modifier.padding(start = 56.dp))
             SettingItemRow(icon = CupIcons.Download, title = stringResource(R.string.account_downloads)) { onNavigate("downloads") }
         }
 
