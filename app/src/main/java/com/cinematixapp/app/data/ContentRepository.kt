@@ -1643,6 +1643,34 @@ class ContentRepository private constructor() {
         )
     )
 
+    /**
+     * صفوف البانل محفوظة على الجهاز، لكل صفحة.
+     *
+     * لا تُعرض بدل الشبكة: تُعرض حتى تصل الشبكة. ما يُحفظ هو ما قرأه الخادم
+     * فعلاً (صفوف البانل وحدها)، والصفوف القياسية تُدمج فوقها كما تُدمج مع
+     * رد الشبكة — فلا يظهر إطار أول بصفوف مختلفة عن الأخير.
+     */
+    private fun writePanelSections(pageKey: String, sections: List<HomeSection>) {
+        runCatching {
+            val prefs = catalogPrefs ?: return
+            val json = com.google.gson.Gson().toJson(sections)
+            prefs.edit()
+                .putString("panel_sections_$pageKey", json)
+                .putLong("panel_sections_at_$pageKey", System.currentTimeMillis())
+                .apply()
+        }
+    }
+
+    private fun readPanelSections(pageKey: String): List<HomeSection>? = runCatching {
+        val prefs = catalogPrefs ?: return null
+        val age = System.currentTimeMillis() - prefs.getLong("panel_sections_at_$pageKey", 0L)
+        // أسبوع: أقدم من ذلك قد يحمل صفوفاً حُذفت من البانل، فلا يُعرض
+        if (age > 7L * 24 * 60 * 60 * 1000) return null
+        val raw = prefs.getString("panel_sections_$pageKey", null) ?: return null
+        val type = object : com.google.gson.reflect.TypeToken<List<HomeSection>>() {}.type
+        com.google.gson.Gson().fromJson<List<HomeSection>>(raw, type)
+    }.getOrNull()
+
     // آخر أقسام قرأها المستمع وآخر صفوف رُسمت، لكل صفحة: مصدر الانبعاث الأول
     // عند العودة إلى الشاشة، فلا يبدأ التنقّل بقائمة فارغة
     private val lastSectionsByPage = java.util.concurrent.ConcurrentHashMap<String, List<HomeSection>>()
@@ -1655,6 +1683,15 @@ class ContentRepository private constructor() {
         // دام أحد يستمع. كان مستمعاً على Firestore، أي على المرآة لا على المصدر
         val firestoreSectionsFlow: Flow<DataWithMetadata<List<HomeSection>>> = flow {
             var last: List<HomeSection> = lastSectionsByPage[pageKey].orEmpty()
+            // صفوف البانل من القرص أولاً: قراءتها من الشبكة وحدها كانت تعني أن
+            // الإطار الأول على اتصال بطيء لا يملك أي صف. الكتالوج كان محفوظاً
+            // ولم تكن صفوفه، فينتظر المستخدم شريط التحميل بلا سبب
+            if (last.isEmpty()) {
+                readPanelSections(pageKey)?.let { cached ->
+                    last = cached
+                    lastSectionsByPage[pageKey] = cached
+                }
+            }
             emit(DataWithMetadata(last, true))
             while (true) {
                 // سوبابيز وحدها. فشل قراءة واحدة كان يُحوّل الشاشة إلى نسخة
@@ -1668,6 +1705,7 @@ class ContentRepository private constructor() {
                 if (!fresh.isNullOrEmpty()) {
                     last = fresh
                     lastSectionsByPage[pageKey] = fresh
+                    writePanelSections(pageKey, fresh)
                     // تشخيص: أي الأقسام وصلت وبأي أسماء، مرة عند كل قراءة —
                     // كان الاسم يتغيّر بلا أثر يُقرأ، فنعرف من أين جاء
                     ErrorReporter.noteData(
