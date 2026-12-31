@@ -2,40 +2,74 @@ package com.cinematixapp.app.data.local
 
 import android.content.Context
 import com.cinematixapp.app.data.Content
+import com.cinematixapp.app.data.ContentCard
 import com.google.gson.Gson
+import com.google.gson.JsonObject
 import com.google.gson.reflect.TypeToken
 import java.io.File
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 
 /**
- * نسخة الكتالوج على الجهاز: **بديل عند فشل الطلب، لا أول إطار**.
+ * نسخة الكتالوج على الجهاز: **أول إطار يُرسم**، لا بديل عند الفشل فقط.
  *
- * الترتيب الذي طلبه صاحب الحساب: يُطلب الكتالوج كله من الشبكة أولاً، ويُعرض
- * أثناء الطلب مؤشر قصير. وإن فشل الطلب أو انتهت مهلته تُعرض هذه النسخة مع
- * تنبيه صريح بأن المحتوى لم يُحدَّث — ولا تُعرض نسخة قديمة قبل المحاولة أبداً.
+ * الترتيب المعتمد: تُرسم النسخة المقبولة من التشغيل السابق فوراً عند الإقلاع،
+ * ثم يحلّ محلها رد الشبكة حين يصل. النسخة **غير مرشَّحة**: تُخزَّن كما وصلت من
+ * الحمولة، والترشيح (الإظهار، الأطفال، البروفايل) يجري عند الرسم، فتبديل
+ * البروفايل لا يحتاج نسخة ثانية على القرص.
  *
- * التخزين ملف واحد مضغوط في مجلد التطبيق الخاص (`home_catalog_v1.json.gz`)،
+ * ولا يُخزَّن إلا ما مرّ بكل الفحوص: الحمولة المقبولة وحدها تصل إلى
+ * [com.cinematixapp.app.data.ContentRepository] وهي التي تنادي الكتابة. ويُوسم
+ * الملف بإصدار الإسقاط ([ContentCard.PROJECTION_VERSION]) وعدد الكروت، فنسخة
+ * كُتبت قبل رفع الإصدار أو ملف اقتُطع في منتصف الكتابة يُرفضان عند القراءة
+ * ولا يُرسمان — الشاشات تنتظر الشبكة بدل أن ترسم أصفاراً.
+ *
+ * التخزين ملف واحد مضغوط في مجلد التطبيق الخاص (`home_catalog_v2.json.gz`)،
  * لا Room ولا هجرة قاعدة بيانات. الكتابة ذرّية: ملف مؤقت ثم إعادة تسمية،
  * فانقطاع في منتصف الكتابة لا يترك ملفاً نصف صالح.
  */
 class HomeCatalogCache(context: Context) {
 
-    data class Payload(val items: List<Content>, val savedAtMs: Long)
+    data class Payload(val items: List<Content>, val savedAtMs: Long, val version: Int)
 
     private val gson = Gson()
     private val file = File(context.filesDir, FILE_NAME)
     private val tempFile = File(context.filesDir, "$FILE_NAME.tmp")
+    private val legacyFile = File(context.filesDir, LEGACY_FILE_NAME)
 
     fun read(): Payload? {
+        // ملف الإصدار الأول كان قائمة عارية بلا وسم: لا يُقرأ ولا يُترك على القرص
+        if (legacyFile.exists()) legacyFile.delete()
         if (!file.exists()) return null
         return try {
             val type = object : TypeToken<List<Content>>() {}.type
-            val items: List<Content> = GZIPInputStream(file.inputStream().buffered()).use { input ->
-                val json = input.readBytes().toString(Charsets.UTF_8)
-                gson.fromJson<List<Content>>(json, type) ?: emptyList()
+            val json = GZIPInputStream(file.inputStream().buffered()).use { input ->
+                input.readBytes().toString(Charsets.UTF_8)
             }
-            if (items.isEmpty()) null else Payload(items, file.lastModified())
+            val root = gson.fromJson(json, JsonObject::class.java) ?: return null
+            val version = root.get("v")?.asInt ?: -1
+            if (version != ContentCard.PROJECTION_VERSION) {
+                drop("projection $version != ${ContentCard.PROJECTION_VERSION}")
+                return null
+            }
+            val itemsJson = root.get("items") ?: run {
+                drop("no items")
+                return null
+            }
+            val items: List<Content> = gson.fromJson(itemsJson, type) ?: emptyList()
+            val declared = root.get("cardCount")?.asInt ?: -1
+            if (items.isEmpty() || items.size != declared) {
+                drop("cardCount $declared != ${items.size}")
+                return null
+            }
+            // كل كرت يحمل إصدار الإسقاط الذي فُحص به عند الوصول؛ كرت واحد
+            // بإصدار آخر يعني ملفاً من بناء سابق أو كتابة اقتُطعت
+            val stale = items.count { it.v != version }
+            if (stale > 0) {
+                drop("$stale cards at another projection")
+                return null
+            }
+            Payload(items, root.get("savedAtMs")?.asLong ?: file.lastModified(), version)
         } catch (e: Exception) {
             // ملف تالف (بناء سابق، أو كتابة انقطعت) يُحذف بدل أن يعطّل الإقلاع
             android.util.Log.w("HomeCatalogCache", "Cache unreadable, dropping it: ${e.message}")
@@ -44,13 +78,18 @@ class HomeCatalogCache(context: Context) {
         }
     }
 
-    fun write(items: List<Content>) {
+    fun write(items: List<Content>, version: Int = ContentCard.PROJECTION_VERSION) {
         if (items.isEmpty()) return
         try {
             val type = object : TypeToken<List<Content>>() {}.type
-            val json = gson.toJson(items, type)
+            val envelope = JsonObject().apply {
+                addProperty("v", version)
+                addProperty("savedAtMs", System.currentTimeMillis())
+                addProperty("cardCount", items.size)
+                add("items", gson.toJsonTree(items, type))
+            }
             GZIPOutputStream(tempFile.outputStream().buffered()).use { output ->
-                output.write(json.toByteArray(Charsets.UTF_8))
+                output.write(gson.toJson(envelope).toByteArray(Charsets.UTF_8))
             }
             if (!tempFile.renameTo(file)) {
                 tempFile.copyTo(file, overwrite = true)
@@ -58,7 +97,7 @@ class HomeCatalogCache(context: Context) {
             }
             android.util.Log.d(
                 "HomeCatalogCache",
-                "Catalog cached: ${items.size} items, ${file.length() / 1024} KB on disk"
+                "Catalog cached: ${items.size} items v$version, ${file.length() / 1024} KB on disk"
             )
         } catch (e: Exception) {
             android.util.Log.w("HomeCatalogCache", "Cache write failed: ${e.message}")
@@ -68,9 +107,16 @@ class HomeCatalogCache(context: Context) {
     fun clear() {
         file.delete()
         tempFile.delete()
+        legacyFile.delete()
+    }
+
+    private fun drop(reason: String) {
+        android.util.Log.w("HomeCatalogCache", "Cache rejected ($reason), dropping it")
+        file.delete()
     }
 
     private companion object {
-        const val FILE_NAME = "home_catalog_v1.json.gz"
+        const val FILE_NAME = "home_catalog_v2.json.gz"
+        const val LEGACY_FILE_NAME = "home_catalog_v1.json.gz"
     }
 }

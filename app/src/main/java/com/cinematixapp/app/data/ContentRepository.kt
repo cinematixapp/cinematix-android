@@ -374,8 +374,8 @@ class ContentRepository private constructor() {
 
     /**
      * يملأ نسخة الطوارئ من مخزن Firestore المحلي على القرص — بلا أي طلب
-     * شبكة وبلا رسم. لا يُعرض شيء من هنا: الترتيب المطلوب أن يُطلب الكتالوج
-     * من الشبكة أولاً، ولا تظهر نسخة قديمة قبل المحاولة.
+     * شبكة وبلا رسم. لا يُعرض شيء من هنا: النسخة التي تُرسم أولاً هي نسخة
+     * الحمولة على القرص ([HomeCatalogCache])، وهذه لا تُلمس إلا إن غابت.
      */
     private suspend fun seedCatalogFromDisk() {
         if (cachedCatalog?.isNotEmpty() == true) return
@@ -529,11 +529,13 @@ class ContentRepository private constructor() {
         }
     }
 
-    /** يحفظ الكتالوج على الجهاز بعد نجاح الطلب، ويجعله نسخة الطوارئ. */
+    /** يحفظ الكتالوج على الجهاز بعد نجاح الطلب، ويجعله أول إطار في التشغيل التالي. */
     private fun rememberCatalog(items: List<Content>) {
         if (items.isEmpty()) return
         cachedCatalog = items
-        repositoryScope.launch { catalogCache?.write(items) }
+        // لا يُكتب إلا كتالوج وصل من مصدر مرّ بفحوصه: الحمولة المقبولة أو لقطة
+        // المجموعة. الوسم بإصدار الإسقاط يمنع نسخة قديمة من أن تُرسم بعد رفعه
+        repositoryScope.launch { catalogCache?.write(items, ContentCard.PROJECTION_VERSION) }
     }
 
     private fun markHadSnapshot() {
@@ -1382,7 +1384,19 @@ class ContentRepository private constructor() {
         Diagnostics.attach(context.applicationContext)
         Diagnostics.note("warmup", "start")
         catalogCache = HomeCatalogCache(context.applicationContext)
-        cachedCatalog = catalogCache?.read()?.items
+        // النسخة المقبولة من التشغيل السابق تُرسم أولاً، قبل أي محاولة شبكة:
+        // قراءة الملف متزامنة ومحلية، فلا تقف خلف مهلة أول نتيجة (٣٠ ثانية).
+        // وهي غير مرشَّحة، فالترشيح يجري عند الرسم كما يجري على رد الشبكة.
+        val deviceCopy = catalogCache?.read()
+        cachedCatalog = deviceCopy?.items
+        if (deviceCopy != null && deviceCopy.items.isNotEmpty()) {
+            _catalog.value = DataWithMetadata(deviceCopy.items, true)
+            Diagnostics.note(
+                "warmup",
+                "device copy painted ${deviceCopy.items.size} items v${deviceCopy.version} " +
+                    "age=${(System.currentTimeMillis() - deviceCopy.savedAtMs) / 60_000L}m"
+            )
+        }
         catalogWindowed = catalogPrefs?.getBoolean(KEY_WINDOWED, false) ?: false
 
         // مصدران لا ثالث: الحمولة، وإلا مستندات المحتوى. القرار يُتخذ في
