@@ -176,8 +176,7 @@ object DownloadsRepository {
                             exportIfNeeded(download.request.id)
                             DownloadNotifications.completed(
                                 ctx,
-                                metadata[download.request.id]?.title
-                                    ?: download.request.notificationTitle?.toString().orEmpty()
+                                metadata[download.request.id]?.title.orEmpty()
                             )
                         } else {
                             requeueBrokenDownload(download)
@@ -186,8 +185,7 @@ object DownloadsRepository {
                     if (download.state == Download.STATE_FAILED) {
                         DownloadNotifications.failed(
                             ctx,
-                            metadata[download.request.id]?.title
-                                ?: download.request.notificationTitle?.toString().orEmpty()
+                            metadata[download.request.id]?.title.orEmpty()
                         )
                     }
                     refresh()
@@ -210,10 +208,7 @@ object DownloadsRepository {
 
     /** كاش التنزيلات، يستخدمه المشغل ليقرأ ما لم يُصدَّر بعد. */
     /** عنوان العمل لإشعار التقدّم: الإشعار يحمل اسماً لا معرّفاً. */
-    fun titleFor(id: String): String =
-        metadata[id]?.title ?: manager?.currentDownloads
-            ?.firstOrNull { it.request.id == id }
-            ?.request?.notificationTitle?.toString().orEmpty()
+    fun titleFor(id: String): String = metadata[id]?.title.orEmpty()
 
     fun getCache(): Cache? {
         if (cache == null) appContext?.let { manager(it) }
@@ -351,8 +346,6 @@ object DownloadsRepository {
         val request = DownloadRequest.Builder(id, Uri.parse(meta.url))
             .setMimeType(mimeFor(meta.url))
             .setCustomCacheKey(meta.url)
-            // اسم العمل في الإشعار: بلا هذا يظهر معرّف المحتوى الخام
-            .setNotificationTitle(meta.title)
             .build()
         // الخدمة أولاً (تكمل في الخلفية). على أندرويد 12+ قد يرفض النظام تشغيل خدمة
         // أمامية من الخلفية، فنضيف الطلب إلى المدير مباشرة بدلاً من أن يضيع.
