@@ -300,7 +300,8 @@ class ContentRepository private constructor() {
      */
     fun kidsSafeContentIdsFlow(isAdmin: Boolean = false): Flow<Set<String>> =
         getAllActiveContentFlow(isAdmin).map { wrapper ->
-            wrapper.data.asSequence().filter { it.isKidsSafe() }.map { it.id }.toSet()
+            wrapper.data.asSequence().filter { it.isKidsSafe() }
+                .mapNotNull { it.id }.toSet()
         }
 
     /**
