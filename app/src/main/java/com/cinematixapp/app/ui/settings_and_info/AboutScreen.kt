@@ -30,6 +30,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -170,23 +174,48 @@ fun AboutScreen(
 
                     Spacer(Modifier.height(22.dp))
 
-                    Text(
-                        text = buildAnnotatedString {
-                            withStyle(SpanStyle(color = Color.White)) {
-                                append(stringResource(R.string.brand_first))
-                            }
-                            withStyle(
-                                SpanStyle(
-                                    brush = Brush.horizontalGradient(
-                                        listOf(CinematixCyan, CinematixGradientGreen)
-                                    )
+                    // الشعار كلمة واحدة لا سطران: كان ينكسر قبل الحرف الأخير
+                    // فيسقط «س» وحده بحجم ٤٠، وهو ما قُرئ هرجاً. يُقاس النص
+                    // الفعلي ويُصغَّر ليلائم العرض، فلا ينكسر على أي جهاز ولا
+                    // مع تكبير خط النظام
+                    val wordmark = buildAnnotatedString {
+                        withStyle(SpanStyle(color = Color.White)) {
+                            append(stringResource(R.string.brand_first))
+                        }
+                        withStyle(
+                            SpanStyle(
+                                brush = Brush.horizontalGradient(
+                                    listOf(CinematixCyan, CinematixGradientGreen)
                                 )
-                            ) { append(stringResource(R.string.brand_second)) }
-                        },
+                            )
+                        ) { append(stringResource(R.string.brand_second)) }
+                    }
+                    val measurer = rememberTextMeasurer()
+                    val wordmarkStyle = TextStyle(
                         fontSize = 40.sp,
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = (-1).sp
                     )
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        val measured = measurer.measure(
+                            text = wordmark,
+                            style = wordmarkStyle,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        val available = with(LocalDensity.current) { maxWidth.toPx() }
+                        val fit = if (measured.size.width > available && measured.size.width > 0) {
+                            (40f * available / measured.size.width).coerceAtLeast(18f)
+                        } else {
+                            40f
+                        }
+                        Text(
+                            text = wordmark,
+                            style = wordmarkStyle.copy(fontSize = fit.sp),
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
 
                     Spacer(Modifier.height(10.dp))
 
