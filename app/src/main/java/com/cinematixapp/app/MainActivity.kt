@@ -39,8 +39,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -794,19 +792,7 @@ fun CinematixApp(
                         }
                     }
                 ) { innerPadding ->
-                    // مكان شريط التنقل يُحجز مرة واحدة لكل الشاشات: آخر صف في
-                    // أي قائمة كان يمرّ تحت الشريط ولا يمكن الوصول إليه. الحجز
-                    // هنا يعني أن أي شاشة تُضاف لاحقاً ترثه بلا أن تتذكره
-                    val navBarSpace = if (showBottomBar) {
-                        // ارتفاع الشريط 74 + مساحة الفقاعة فوقه وتحته + حافة النظام
-                        98.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-                    } else 0.dp
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(innerPadding)
-                            .padding(bottom = navBarSpace)
-                    ) {
+                    Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
                         val topTabs = listOf("home", "movies", "series", "search", "account")
                         NavHost(
                             navController = navController,
