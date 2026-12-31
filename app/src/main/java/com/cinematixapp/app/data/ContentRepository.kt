@@ -295,6 +295,13 @@ class ContentRepository private constructor() {
 
     fun kidsOnlyActive(): Boolean = _kidsOnly.value
 
+    /**
+     * إعادة قراءة راية الأطفال بعد تغييرها من داخل التطبيق (PIN دخل أو خرج).
+     * كانت تُقرأ عند الإقلاع وحده، فمن فعّل الوضع الآمن من الشاشة بقي يرى
+     * الكتالوج كاملاً حتى يعيد تشغيل التطبيق.
+     */
+    fun refreshKidsMode() = refreshKidsOnly()
+
     private fun refreshKidsOnly() {
         val context = appContext ?: return
         val manager = PreferencesManager.getInstance(context)

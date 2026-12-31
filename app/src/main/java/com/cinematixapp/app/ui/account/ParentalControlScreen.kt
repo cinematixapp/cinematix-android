@@ -109,6 +109,9 @@ fun ParentalControlScreen(
                             if (it.trim() == tempPin.trim()) {
                                 prefs.saveParentalPin(it.trim())
                                 prefs.setKidsModeActive(true)
+                                // الفلترة تسري الآن لا بعد إعادة التشغيل
+                                com.cinematixapp.app.data.ContentRepository.getInstance()
+                                    .refreshKidsMode()
                                 currentState = ParentalState.KidsHome
                             } else {
                                 errorMessage = pinMismatchMsg
@@ -128,6 +131,8 @@ fun ParentalControlScreen(
                         onPinComplete = {
                             if (prefs.verifyParentalPin(it.trim())) {
                                 prefs.setKidsModeActive(false)
+                                com.cinematixapp.app.data.ContentRepository.getInstance()
+                                    .refreshKidsMode()
                                 onBack()
                             } else {
                                 errorMessage = pinWrongMsg
