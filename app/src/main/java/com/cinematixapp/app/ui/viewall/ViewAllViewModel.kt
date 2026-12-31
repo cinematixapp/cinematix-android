@@ -48,6 +48,11 @@ class ViewAllViewModel(
     private var currentLimit = 21
     private var contentJob: kotlinx.coroutines.Job? = null
 
+    // فراغ الكتالوج نفسه، لا فراغ نتيجة الترشيح: به تصير UiState.Empty حالة
+    // يمكن الوصول إليها بدل أن تبقى فرعاً ميتاً
+    @Volatile
+    private var catalogIsEmpty = false
+
     init {
         if (baseInitialContent.isNotEmpty()) {
             _pagedContent.value = baseInitialContent
@@ -63,6 +68,10 @@ class ViewAllViewModel(
             }
         }
         
+        viewModelScope.launch {
+            repository.catalogEmptyFlow().collect { catalogIsEmpty = it }
+        }
+
         observeContent()
     }
 
@@ -101,7 +110,11 @@ class ViewAllViewModel(
                 
                 _isLastPage.value = pagedList.size >= filteredList.size
                 _pagedContent.value = pagedList
-                _uiState.value = UiState.Success(pagedList)
+                _uiState.value = if (pagedList.isEmpty() && catalogIsEmpty) {
+                    UiState.Empty
+                } else {
+                    UiState.Success(pagedList)
+                }
                 _isLoadingNextPage.value = false
                 isNextPageLoading = false
             }
