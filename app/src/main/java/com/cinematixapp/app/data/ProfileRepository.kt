@@ -191,6 +191,11 @@ class ProfileRepository private constructor(private val remote: ProfilesDataSour
             val fetched = raw.map { server ->
                 val local = cachedById[server.id] ?: return@map server
                 server.copy(
+                    // صورة اختارها على الجهاز لا يمحوها تحديثٌ لا يحمل صورة:
+                    // كانت الصورة المحلية تُستبدل بحقل الخادم الفارغ، فيعود
+                    // الحرف الأول بعد كل تحديث ولو أن الاختيار حُفظ
+                    avatarUrl = server.avatarUrl.ifEmpty { local.avatarUrl },
+                    name = server.name.ifBlank { local.name },
                     gender = server.gender.ifEmpty { local.gender },
                     birthYear = server.birthYear.ifEmpty { local.birthYear },
                     birthMonth = server.birthMonth.ifEmpty { local.birthMonth },
