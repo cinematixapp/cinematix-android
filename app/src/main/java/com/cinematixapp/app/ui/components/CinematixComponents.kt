@@ -1319,3 +1319,67 @@ fun CinematixBottomNavigation(
         }
     }
 }
+
+/** عرض الشريط الجانبي، ويُقرأ من الشاشة لحجز مساحته من المحتوى. */
+val NavigationRailWidth: Dp = 96.dp
+
+/**
+ * الشريط الجانبي للشاشات العريضة: تابلت، فولدابل مفتوح، أو نافذة عريضة.
+ *
+ * نفس الوجهات الخمس وبنفس الترتيب، عمودياً على حافة البداية. بلا سطح خلفه،
+ * كشريط الأسفل بعد 179: الأيقونات والملصقات على الصفحة مباشرة، والمختار وحده
+ * يُضاء. شريط الأسفل لا يُرسم في هذا العرض إطلاقاً، فالهاتف لا يتغيّر سلوكه.
+ */
+@Composable
+fun CinematixNavigationRail(
+    currentRoute: String,
+    onNavigate: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val items = listOf(
+        Triple(R.string.nav_home, "home", CinematixIcons.NavHouseFill to CinematixIcons.NavHouse),
+        Triple(R.string.nav_movies, "movies", CinematixIcons.NavFilmFill to CinematixIcons.NavFilm),
+        Triple(R.string.nav_series, "series", CinematixIcons.NavTvFill to CinematixIcons.NavTv),
+        Triple(R.string.nav_search, "search", CinematixIcons.NavMagnifier to CinematixIcons.NavMagnifier),
+        Triple(R.string.nav_account, "account", CinematixIcons.NavPersonFill to CinematixIcons.NavPerson)
+    )
+    Column(
+        modifier = modifier
+            .fillMaxHeight()
+            .width(NavigationRailWidth)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        items.forEach { (labelRes, route, icons) ->
+            val selected = currentRoute == route
+            val tint = if (selected) Color.White else Color.White.copy(alpha = 0.62f)
+            Column(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable { if (!selected) onNavigate(route) }
+                    .padding(horizontal = 8.dp, vertical = 10.dp)
+                    .width(64.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Icon(
+                    imageVector = if (selected) icons.first else icons.second,
+                    contentDescription = null,
+                    tint = tint,
+                    modifier = Modifier.size(24.dp)
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = stringResource(labelRes),
+                    color = tint,
+                    fontSize = 11.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    maxLines = 1,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+    }
+}

@@ -79,6 +79,8 @@ import com.cinematixapp.app.ui.auth.LoginScreen
 import com.cinematixapp.app.ui.auth.SignupScreen
 import com.cinematixapp.app.ui.coming_soon.ComingSoonScreen
 import com.cinematixapp.app.ui.components.CinematixBottomNavigation
+import com.cinematixapp.app.ui.components.CinematixNavigationRail
+import com.cinematixapp.app.ui.components.NavigationRailWidth
 import com.cinematixapp.app.ui.components.DiagnosticsOverlay
 import com.cinematixapp.app.ui.components.ErrorSurfaceHost
 import com.cinematixapp.app.ui.navigation.Routes
@@ -750,6 +752,14 @@ fun CinematixApp(
                 !isProfileOrSubPage &&
                 !isProfileSetupActive
 
+        // الشاشات العريضة تأخذ شريطاً جانبياً بدل شريط الأسفل، والمحتوى يُزاح
+        // بعرضه فلا يغطي أول بطاقة. العتبة ٨٤٠dp: تابلت بالوضع الأفقي أو
+        // عمودي، وفولدابل مفتوح. الهاتف لا يمرّ من هنا أبداً
+        val windowWidthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+        val wideLayout = windowWidthDp >= 840
+        val showRail = showBottomBar && wideLayout
+        val railSpace = if (showRail) NavigationRailWidth else 0.dp
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -799,7 +809,7 @@ fun CinematixApp(
                             startDestination = "home",
                             // تشخيص: بلا hazeSource على الـNavHost وحده. الشريط
                             // لا يزال يستخدم hazeState كما هو. عكسيّ بسطر واحد
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier.fillMaxSize().padding(start = railSpace),
                             // بلا انتقالات مخصّصة: وجهة واحدة مركَّبة في أي
                             // لحظة. الشفافية هنا مقصودة
                             enterTransition = { EnterTransition.None },
@@ -1596,7 +1606,7 @@ fun CinematixApp(
                         // يذيب محتوى بل يرسم شريطاً بلون الصفحة فوق تدرّجها
                         // — وهو «الخلفية العالية» التي رآها. الرئيسية تحتاجه
                         // لأن صفوفها تصل إلى الحافة
-                        val fadeBehindNav = showBottomBar &&
+                        val fadeBehindNav = showBottomBar && !wideLayout &&
                             currentRoute in setOf("home", "movies", "series", "search")
                         AnimatedVisibility(
                             visible = fadeBehindNav,
@@ -1622,8 +1632,22 @@ fun CinematixApp(
                             )
                         }
 
+                        // الشريط الجانبي: نفس الوجهات، على حافة البداية، ومكان
+                        // شريط الأسفل يبقى فارغاً في هذا العرض
                         AnimatedVisibility(
-                            visible = showBottomBar,
+                            visible = showRail,
+                            modifier = Modifier.align(Alignment.CenterStart),
+                            enter = fadeIn(),
+                            exit = fadeOut()
+                        ) {
+                            CinematixNavigationRail(
+                                currentRoute = currentRoute,
+                                onNavigate = onNavigateToDestination
+                            )
+                        }
+
+                        AnimatedVisibility(
+                            visible = showBottomBar && !wideLayout,
                             modifier = Modifier.align(Alignment.BottomCenter),
                             // بلا انزلاق: الشريط كان يهبط من خارج الشاشة عند كل
                             // ظهور، وهو ما قُرئ «البقعة بتيجي من بره الشاشة».
