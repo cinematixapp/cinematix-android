@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -17,6 +18,14 @@ import kotlinx.coroutines.withContext
 
 class SearchViewModel : ViewModel() {
     private val repository: ContentDataSource = DataSource.get()
+
+    /** تحديث نتائج البحث: كتالوج جديد فعلاً، ثم انتظار إجابة ليست من النسخة المحفوظة. */
+    suspend fun refreshCatalog(timeoutMs: Long = 3_000L) {
+        repository.retryCatalog()
+        kotlinx.coroutines.withTimeoutOrNull(timeoutMs) {
+            repository.getAllActiveContentFlow().first { !it.isFromCache }
+        }
+    }
 
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()

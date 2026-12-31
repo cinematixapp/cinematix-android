@@ -49,6 +49,7 @@ import com.cinematixapp.app.ui.components.StandardMediaCard
 import com.cinematixapp.app.ui.theme.CairoFontFamily
 import com.cinematixapp.app.ui.theme.CinematixBackground
 import com.cinematixapp.app.ui.theme.CinematixCyan
+import com.cinematixapp.app.ui.components.CinematixRefreshable
 import com.cinematixapp.app.ui.components.CupIcons
 
 @Composable
@@ -172,6 +173,7 @@ fun SearchScreen(
                         suggestions = suggestions,
                         onTabSelect = { viewModel.onTabSelect(it) },
                         onQueryChange = { viewModel.onSearchQueryChange(it) },
+                        onRefreshWork = { viewModel.refreshCatalog() },
                         onItemClick = { content ->
                             viewModel.addRecentSearch(content.title)
                             onItemClick(content.safeId, content.type)
@@ -422,8 +424,12 @@ fun SearchContentExact(
     suggestions: List<String>,
     onTabSelect: (String) -> Unit,
     onQueryChange: (String) -> Unit,
-    onItemClick: (com.cinematixapp.app.data.Content) -> Unit
+    onItemClick: (com.cinematixapp.app.data.Content) -> Unit,
+    onRefreshWork: suspend () -> Unit = {}
 ) {
+    // حالتا تمرير: القائمة في تبويب «الكل»، والشبكة في بقية التبويبات
+    val resultsColumnState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val resultsGridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
     Column(modifier = Modifier.fillMaxSize()) {
 
         // 1. الاقتراحات
@@ -528,10 +534,27 @@ fun SearchContentExact(
                 else -> results
             }
 
+            CinematixRefreshable(
+                atTop = {
+                    if (selectedTab == "الكل") {
+                        resultsColumnState.firstVisibleItemIndex == 0 &&
+                            resultsColumnState.firstVisibleItemScrollOffset == 0
+                    } else {
+                        resultsGridState.firstVisibleItemIndex == 0 &&
+                            resultsGridState.firstVisibleItemScrollOffset == 0
+                    }
+                },
+                onRefreshWork = onRefreshWork
+            ) {
             if (selectedTab == "الكل") {
-                CategorizedResultsExact(results = filteredResults, onItemClick = onItemClick)
+                CategorizedResultsExact(
+                    results = filteredResults,
+                    onItemClick = onItemClick,
+                    listState = resultsColumnState
+                )
             } else {
                 LazyVerticalGrid(
+                    state = resultsGridState,
                     columns = GridCells.Fixed(3),
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 140.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -549,6 +572,7 @@ fun SearchContentExact(
                     }
                 }
             }
+            }
         }
     }
 }
@@ -556,7 +580,9 @@ fun SearchContentExact(
 @Composable
 fun CategorizedResultsExact(
     results: List<com.cinematixapp.app.data.Content>,
-    onItemClick: (com.cinematixapp.app.data.Content) -> Unit
+    onItemClick: (com.cinematixapp.app.data.Content) -> Unit,
+    listState: androidx.compose.foundation.lazy.LazyListState =
+        androidx.compose.foundation.lazy.rememberLazyListState()
 ) {
     // التأكد من فلترة الأقسام عشان لو مفيش نتائج متظهرش كعناوين فارغة
     val series = results.filter { it.type == "series" }
@@ -564,6 +590,7 @@ fun CategorizedResultsExact(
     val programs = results.filter { it.type == "program" }
 
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 140.dp)
     ) {
