@@ -141,6 +141,16 @@ object DownloadsRepository {
     private val _downloads = MutableStateFlow<List<DownloadItemUi>>(emptyList())
     val downloads: StateFlow<List<DownloadItemUi>> = _downloads.asStateFlow()
 
+    /**
+     * هل أجاب فهرس التنزيلات مرة واحدة؟
+     *
+     * القائمة تبدأ فارغة بالبناء، فالشاشة كانت تقرأ «لا توجد تنزيلات» قبل أن
+     * يُقرأ الفهرس، ثم تظهر العناصر — وميض «لا شيء هنا» على شاشة فيها أشياء.
+     * الفراغ لا يُعلن قبل أن يجيب الطلب.
+     */
+    private val _indexRead = MutableStateFlow(false)
+    val indexRead: StateFlow<Boolean> = _indexRead.asStateFlow()
+
     // ------------------------------------------------------------------ setup
 
     fun init(context: Context) {
@@ -581,6 +591,8 @@ object DownloadsRepository {
             _downloads.value = items.sortedWith(
                 compareByDescending<DownloadItemUi> { it.isActive }.thenByDescending { it.contentLength }
             )
+            // الفهرس أجاب: الفراغ بعد هذا صار خبراً لا انتظاراً
+            _indexRead.value = true
 
             // بعد أول قراءة للفهرس: أكمل أي نسخ إلى مجلد الأفلام لم يتم قبل إغلاق التطبيق
             if (!pendingExportChecked) {

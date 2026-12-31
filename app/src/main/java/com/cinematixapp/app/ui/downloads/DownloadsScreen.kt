@@ -123,7 +123,17 @@ fun DownloadsScreen(
                 },
                 containerColor = Color.Transparent
             ) { innerPadding ->
-                if (downloads.isEmpty()) {
+                // الفراغ يُقال بعد أن يجيب الفهرس فقط
+                val indexAnswered by DownloadsRepository.indexRead.collectAsState()
+                if (downloads.isEmpty() && !indexAnswered) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CinematixProgressLine(
+                            progress = 0f,
+                            modifier = Modifier.width(120.dp),
+                            height = 4.dp
+                        )
+                    }
+                } else if (downloads.isEmpty()) {
                     DownloadsEmptyState(
                         onBrowse = onBrowse,
                         modifier = Modifier
