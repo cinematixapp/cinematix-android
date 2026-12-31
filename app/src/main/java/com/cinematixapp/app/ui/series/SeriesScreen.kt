@@ -70,13 +70,6 @@ fun SeriesScreen(
         Box(
             modifier = Modifier.fillMaxSize()
         ) {
-            CinematixRefreshable(
-                atTop = { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 },
-                onRefreshWork = {
-                    // الصفحتان تستخدمان HomeViewModel نفسه: تحديثه يعرف صفحته الحالية
-                    viewModel.refreshContentAndWait()
-                }
-            ) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
@@ -138,7 +131,6 @@ fun SeriesScreen(
                 onSearchClick = { onNavigate("search") },
                 scrollState = listState
             )
-        }
         }
     }
 
