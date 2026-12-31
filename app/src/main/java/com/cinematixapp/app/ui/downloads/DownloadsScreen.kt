@@ -290,31 +290,54 @@ private fun DownloadCard(
 ) {
     val context = LocalContext.current
     val failed = item.state == Download.STATE_FAILED
+    val accent = if (failed) Color(0xFFFF6B6B) else CinematixCyan
+    val percent = item.progress.coerceIn(0f, 100f)
 
-    GlassSurface(corner = 22.dp) {
-        Row(
+    // البطاقة صورة أولاً: الملصق هو البطاقة، والعنوان والحالة فوقه بانحدار
+    // داكن، والشريط والأزرار تحته. كانت صفاً بملصق صغير وشريط ملتصق به
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(Color.White.copy(alpha = 0.04f))
+            .border(
+                1.dp,
+                Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = 0.14f), Color.Transparent)
+                ),
+                RoundedCornerShape(24.dp)
+            )
+    ) {
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .aspectRatio(16f / 9f)
         ) {
             AsyncImage(
                 model = ImageRequest.Builder(context).data(item.poster).crossfade(true).build(),
                 contentDescription = item.title,
-                modifier = Modifier
-                    .width(74.dp)
-                    .height(108.dp)
-                    .clip(RoundedCornerShape(14.dp)),
+                modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop
             )
-
-            Spacer(Modifier.width(14.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0.35f to Color.Transparent,
+                            1f to Color(0xFF0B1220)
+                        )
+                    )
+            )
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+            ) {
                 Text(
                     item.title,
                     color = Color.White,
-                    fontSize = 15.sp,
+                    fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
@@ -325,69 +348,114 @@ private fun DownloadCard(
                         modifier = Modifier
                             .size(6.dp)
                             .clip(CircleShape)
-                            .background(
-                                when {
-                                    failed -> Color(0xFFFF6B6B)
-                                    item.isComplete -> CinematixCyan
-                                    item.isActive -> CinematixCyan.copy(alpha = 0.6f)
-                                    else -> Color.White.copy(alpha = 0.3f)
-                                }
-                            )
+                            .background(accent)
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
                         stateLabel(context, item),
-                        color = if (failed) Color(0xFFFF6B6B) else Color.White.copy(0.65f),
+                        color = if (failed) accent else Color.White.copy(alpha = 0.72f),
                         fontSize = 12.sp
                     )
                 }
-                if (item.isActive) {
-                    Spacer(Modifier.height(10.dp))
-                    LinearProgressIndicator(
-                        progress = { (item.progress / 100f).coerceIn(0f, 1f) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(4.dp)
-                            .clip(RoundedCornerShape(2.dp)),
-                        color = CinematixCyan,
-                        trackColor = Color.White.copy(0.12f)
+            }
+        }
+
+        Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 14.dp)) {
+            if (item.isActive) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CinematixProgressLine(
+                        progress = percent / 100f,
+                        modifier = Modifier.weight(1f),
+                        height = 6.dp,
+                        color = accent
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        text = "${percent.toInt()}%",
+                        color = accent,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
                     )
                 }
+                Spacer(Modifier.height(12.dp))
             }
 
-            Spacer(Modifier.width(10.dp))
-
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                RoundAction(
-                    icon = when {
-                        item.isComplete -> CupIcons.PlayArrow
-                        item.state == Download.STATE_DOWNLOADING || item.state == Download.STATE_QUEUED -> CupIcons.Pause
-                        else -> CupIcons.PlayArrow
-                    },
-                    description = when {
-                        item.isComplete -> stringResource(R.string.downloads_play)
-                        item.state == Download.STATE_DOWNLOADING || item.state == Download.STATE_QUEUED ->
-                            stringResource(R.string.downloads_pause)
-                        else -> stringResource(R.string.downloads_resume)
-                    },
-                    tint = if (item.isComplete) CinematixCyan else Color.White,
-                    onClick = when {
-                        item.isComplete -> onPlay
-                        item.state == Download.STATE_DOWNLOADING || item.state == Download.STATE_QUEUED -> onPause
-                        else -> onResume
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // الزر الأساسي: تشغيل لما اكتمل، وإيقاف/استئناف أثناء التنزيل
+                val primaryLabel = when {
+                    item.isComplete -> stringResource(R.string.downloads_play)
+                    item.isActive -> if (item.isPaused) {
+                        stringResource(R.string.downloads_resume)
+                    } else {
+                        stringResource(R.string.downloads_pause)
                     }
-                )
-                Spacer(Modifier.height(8.dp))
-                RoundAction(
-                    icon = CupIcons.Delete,
-                    description = stringResource(R.string.downloads_cancel),
-                    tint = Color.White.copy(0.6f),
-                    onClick = onRemove
-                )
+                    else -> stringResource(R.string.downloads_resume)
+                }
+                val primaryIcon = when {
+                    item.isComplete -> CupIcons.PlayArrow
+                    item.isActive && !item.isPaused -> CupIcons.Pause
+                    else -> CupIcons.PlayArrow
+                }
+                val primaryOnClick = when {
+                    item.isComplete -> onPlay
+                    item.isActive && !item.isPaused -> onPause
+                    else -> onResume
+                }
+                Surface(
+                    onClick = primaryOnClick,
+                    shape = RoundedCornerShape(50),
+                    color = if (item.isComplete) CinematixCyan else Color.White.copy(alpha = 0.10f)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            primaryIcon,
+                            contentDescription = null,
+                            tint = if (item.isComplete) Color.Black else Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            primaryLabel,
+                            color = if (item.isComplete) Color.Black else Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                Spacer(Modifier.weight(1f))
+
+                Surface(
+                    onClick = onRemove,
+                    shape = RoundedCornerShape(50),
+                    color = Color.White.copy(alpha = 0.06f)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            CupIcons.Delete,
+                            contentDescription = null,
+                            tint = Color.White.copy(alpha = 0.7f),
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            stringResource(R.string.downloads_cancel),
+                            color = Color.White.copy(alpha = 0.7f),
+                            fontSize = 12.sp
+                        )
+                    }
+                }
             }
         }
     }
 }
+
 
 /** زر دائري زجاجي: نفس وزن الأزرار في بقية الشاشات، بلا صناديق رمادية */
 @Composable

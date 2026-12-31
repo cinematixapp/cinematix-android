@@ -21,6 +21,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
+import com.cinematixapp.app.ui.components.CinematixProgressLine
 import com.cinematixapp.app.ui.theme.CinematixCyan
 import com.cinematixapp.app.ui.theme.CinematixGradientGreen
 import com.cinematixapp.app.ui.components.CupIcons
@@ -177,13 +178,12 @@ fun UpdateScreen(
                         )
                     }
 
-                    // شريط تحميل سميك نسبياً وواضح
-                    LinearProgressIndicator(
+                    // نفس شريط التنزيلات: مسار ثم تعبئة من جهة واحدة، بلا
+                    // نقطة في النهاية — شريط واحد في التطبيق لا شكلان
+                    CinematixProgressLine(
                         progress = progress,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(8.dp)
-                            .clip(RoundedCornerShape(4.dp)),
+                        modifier = Modifier.fillMaxWidth(),
+                        height = 8.dp,
                         color = CinematixCyan,
                         trackColor = surfaceDark
                     )
