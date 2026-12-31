@@ -48,6 +48,11 @@ class CinematixApplication : Application() {
                 ContentRepository.getInstance().warmUp(this@CinematixApplication)
             }
             step("coil") { setupCoil() }
+            // انهيارات الإقلاع السابق: تُرسل مرة واحدة هنا، وما لا يُرسل يبقى
+            // في الملف حتى الإقلاع التالي
+            step("crashes") {
+                com.cinematixapp.app.data.CrashUploader.flush(this@CinematixApplication)
+            }
             // تسجيل هذا الجهاز في جلسات الحساب أو نبضه. لا يمنع شيئاً ولا
             // يُعطّل الإقلاع: الخادم قد يكون غير متاح، والدخول لا يمرّ من هنا
             step("session") {

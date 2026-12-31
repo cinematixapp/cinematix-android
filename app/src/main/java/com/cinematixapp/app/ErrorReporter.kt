@@ -134,6 +134,11 @@ internal object ErrorReporter {
                 val model = build(error, "خطأ غير ملتقط في الخيط ${thread.name}")
                 appContext?.let { writeLog(it, model) }
                 FirebaseCrashlytics.getInstance().recordException(error)
+                // سجل الأخطاء في اللوحة: طابور في ملف يُرسل في الإقلاع التالي،
+                // لأن العملية تموت الآن وطلب الشبكة من هنا لا يُضمن
+                appContext?.let {
+                    com.cinematixapp.app.data.CrashUploader.enqueue(it, error, route, backStack)
+                }
             } catch (inner: Throwable) {
                 Log.e(TAG, "reporter failed: ${inner.message}")
             } finally {

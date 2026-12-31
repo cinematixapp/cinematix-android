@@ -76,6 +76,13 @@ android {
             "\"${localValue("ANALYTICS_URL", "https://www.cinematix.watch/api/app-analytics")}\""
         )
         buildConfigField("String", "ANALYTICS_KEY", "\"${localValue("ANALYTICS_KEY")}\"")
+        // سجل الأخطاء في لوحة التحكم: عنوانه ثابت ولا يُشتق من مضيف التحليلات،
+        // لأن التحليلات تُقرأ من نطاق لا يخدم هذه النقطة
+        buildConfigField(
+            "String",
+            "CRASH_URL",
+            "\"${localValue("CRASH_URL", "https://cinematixnow.vercel.app/api/app-errors")}\""
+        )
     }
 
     signingConfigs {
