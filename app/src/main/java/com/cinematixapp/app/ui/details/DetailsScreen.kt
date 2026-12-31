@@ -66,6 +66,8 @@ fun DetailsScreen(
      * ولا تعليقات ولا دعوة لتسجيل الدخول، فباب الخروج من الحماية لا يُفتح من هنا.
      */
     kidsMode: Boolean = false,
+    /** راية الجلسة: طفل يفتح عملاً بالمعرّف لا يمرّ من مسار يحمل kidsMode */
+    sessionKids: Boolean = false,
     /**
      * إشعار يشير إلى حلقة: تفتح الصفحة على موسمها. الرقم لا يوجد أو حُذف
      * الموسم؟ تبقى الصفحة على موسمها الافتراضي، فلا صفحة فارغة.
@@ -118,6 +120,7 @@ fun DetailsScreen(
     val comments by viewModel.comments.collectAsStateWithLifecycle()
     val isSubmittingComment by viewModel.isSubmittingComment.collectAsStateWithLifecycle()
     val autoOpenComments by viewModel.autoOpenComments.collectAsStateWithLifecycle()
+    val kidsModeActive = kidsMode || sessionKids
     val commentsAllowed by viewModel.commentsAllowed.collectAsStateWithLifecycle()
     val initialParentCommentId by viewModel.initialParentCommentId.collectAsStateWithLifecycle()
 
@@ -418,7 +421,7 @@ fun DetailsScreen(
                                 },
                                 onMoreInfoClick = { showMoreInfoSheet = true },
                                 onMyListClick = { viewModel.toggleMyList(state.content) },
-                                onCommentsClick = if (kidsMode || !commentsAllowed) null else { { showCommentsSheet = true } },
+                                onCommentsClick = if (kidsModeActive || !commentsAllowed) null else { { showCommentsSheet = true } },
                                 isAddedToMyList = isAddedToMyList,
                                 hasProgress = hasProgress,
                                 onDownloadClick = { _ ->
@@ -490,7 +493,7 @@ fun DetailsScreen(
                                 },
                                 onMoreInfoClick = { showMoreInfoSheet = true },
                                 onMyListClick = { viewModel.toggleMyList(state.content) },
-                                onCommentsClick = if (kidsMode || !commentsAllowed) null else { { showCommentsSheet = true } },
+                                onCommentsClick = if (kidsModeActive || !commentsAllowed) null else { { showCommentsSheet = true } },
                                 onReportClick = { episode ->
                                     if (episode != null) {
                                         selectedEpisodeForSheet = episode
@@ -644,7 +647,7 @@ fun DetailsScreen(
                         }
                     }
 
-                    if (showProfilePrompt && !kidsMode) {
+                    if (showProfilePrompt && !kidsModeActive) {
                         ProfilePromptBottomSheet(
                             onDismiss = { viewModel.dismissProfilePrompt() },
                             onCreateProfile = {

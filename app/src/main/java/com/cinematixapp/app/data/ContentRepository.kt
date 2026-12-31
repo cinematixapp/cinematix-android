@@ -2221,7 +2221,12 @@ class ContentRepository private constructor() {
             if (error != null) { trySend(null); return@addSnapshotListener }
             try {
                 val c = snapshot?.toObject(Content::class.java)?.apply { this.id = snapshot.id }
-                if (c != null && c.shouldDisplay(isAdmin)) trySend(c) else trySend(null)
+                // بالمعرّف أيضاً: طفل يفتح إشعاراً أو رابطاً عميقاً لِعمَل غير
+                // مسموح كان يرى صفحته كاملة. القراءة تعيد null فتظهر حالة
+                // «لا يوجد محتوى» القائمة، لا صفحة عادية
+                if (c != null && c.shouldDisplay(isAdmin) &&
+                    (!_kidsOnly.value || c.isKidsSafe())
+                ) trySend(c) else trySend(null)
             } catch (e: Exception) {
                 android.util.Log.e("ContentRepository", "Content mapping error for $id: ${e.message}")
                             Diagnostics.note(
@@ -2583,7 +2588,10 @@ class ContentRepository private constructor() {
             .addSnapshotListener { snapshot, _ ->
                 val list = snapshot?.documents?.mapNotNull { doc ->
                     runCatching { doc.toObject(Content::class.java)?.apply { id = doc.id } }.getOrNull()
-                }?.filter { it.safeId != currentId && it.shouldDisplay(isAdmin) }?.take(limit) ?: emptyList()
+                }?.filter {
+                    it.safeId != currentId && it.shouldDisplay(isAdmin) &&
+                        (!_kidsOnly.value || it.isKidsSafe())
+                }?.take(limit) ?: emptyList()
                 trySend(list)
             }
         awaitClose { listener.remove() }
@@ -2609,7 +2617,10 @@ class ContentRepository private constructor() {
                 .await()
             snap.documents
                 .mapNotNull { doc -> doc.toObject(Content::class.java)?.apply { id = doc.id } }
-                .filter { it.safeId != currentId && it.shouldDisplay(isAdmin) }
+                .filter {
+                    it.safeId != currentId && it.shouldDisplay(isAdmin) &&
+                        (!_kidsOnly.value || it.isKidsSafe())
+                }
                 .take(limit)
         } catch (e: Exception) {
             // null لا emptyList: الفراغ كان يقول «لا يوجد مشابه» على قراءة فشلت

@@ -1419,6 +1419,9 @@ fun CinematixApp(
                                     contentId = contentId,
                                     viewModel = detailsViewModel,
                                     contentType = contentType,
+                                    // جلسة الطفل لا مسار الشاشة: رابط عميق أو
+                                    // إشعار إلى عمل غير مسموح لا يحمل الوسيط
+                                    sessionKids = kidsOnly,
                                     initialSeasonNumber = seasonArg.takeIf { it > 0 },
                                     initialEpisodeNumber = episodeArg.takeIf { it > 0 },
                                     onBackClick = { navController.popBackStack() },
@@ -1481,6 +1484,9 @@ fun CinematixApp(
                                     contentId = contentId,
                                     viewModel = detailsViewModel,
                                     contentType = contentType,
+                                    // جلسة الطفل لا مسار الشاشة: رابط عميق أو
+                                    // إشعار إلى عمل غير مسموح لا يحمل الوسيط
+                                    sessionKids = kidsOnly,
                                     onBackClick = { navController.popBackStack() },
                                     onContentClick = { id, type ->
                                         val encodedId = Uri.encode(id)
