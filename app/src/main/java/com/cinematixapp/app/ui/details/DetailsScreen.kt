@@ -297,7 +297,22 @@ fun DetailsScreen(
                             }
                         } else {
                             // التحميل أصبح داخل التطبيق عبر Media3
-                            val poster = (uiState as? DetailsUiState.Success)?.content?.poster ?: ""
+                            // صورة البطاقة تحكي ما يُنزَّل: الحلقة بصورتها المصغّرة،
+                            // والفيلم بخلفيته. البوستر كان يُستخدم للجميع، فظهر
+                            // بوستر المسلسل على حلقة، وبوستر الفيلم بدل خلفيته
+                            val shownContent = (uiState as? DetailsUiState.Success)?.content
+                            val shownEpisode = selectedEpisodeForSheet
+                            val poster = when {
+                                shownEpisode != null && shownEpisode.thumbnail.isNotBlank() ->
+                                    shownEpisode.thumbnail
+                                shownEpisode == null && shownContent != null &&
+                                    shownContent.mobileBackdropUrl.isNotBlank() ->
+                                    shownContent.mobileBackdropUrl
+                                shownEpisode == null && shownContent != null &&
+                                    shownContent.backdrop.isNotBlank() ->
+                                    shownContent.backdrop
+                                else -> shownContent?.poster ?: ""
+                            }
                             val headers = serversToDisplay
                                 .firstOrNull { it.downloadUrl == url || it.url == url }
                                 ?.headers

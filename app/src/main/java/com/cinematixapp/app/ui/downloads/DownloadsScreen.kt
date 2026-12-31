@@ -312,54 +312,82 @@ private fun StatTile(
 
 @Composable
 private fun DownloadsEmptyState(onBrowse: () -> Unit, modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier.padding(24.dp),
-        contentAlignment = Alignment.Center
+    // بلا حاوية زجاجية: الشاشة الفارغة تُكتب على الصفحة نفسها. الحاوية كانت
+    // تجعلها بطاقة داخل شاشة فارغة، وهي أسوأ من الفراغ الذي تشرحه
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
     ) {
-        GlassSurface(corner = 28.dp) {
-            Column(
+        // علامة التطبيق بلونه: قرص متدرّج رقيق حول أيقونة التنزيل
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(96.dp)
+                .background(
+                    Brush.linearGradient(
+                        listOf(CinematixCyan.copy(alpha = 0.22f), Color(0xFF00FFB0).copy(alpha = 0.14f))
+                    ),
+                    CircleShape
+                )
+        ) {
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 28.dp, vertical = 36.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .size(78.dp)
+                    .background(CinematixBackground, CircleShape),
+                contentAlignment = Alignment.Center
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(76.dp)
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(CinematixCyan.copy(alpha = 0.10f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        CupIcons.Download,
-                        contentDescription = null,
-                        modifier = Modifier.size(34.dp),
-                        tint = CinematixCyan
-                    )
-                }
-                Spacer(Modifier.height(18.dp))
-                Text(
-                    stringResource(R.string.downloads_empty_title),
-                    color = Color.White,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold
+                Icon(
+                    CupIcons.Download,
+                    contentDescription = null,
+                    tint = CinematixCyan,
+                    modifier = Modifier.size(34.dp)
                 )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    stringResource(R.string.downloads_empty_body),
-                    color = Color.White.copy(alpha = 0.6f),
-                    fontSize = 13.sp,
-                    lineHeight = 21.sp,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            }
+        }
+
+        Spacer(Modifier.height(26.dp))
+        Text(
+            text = stringResource(R.string.downloads_empty_title),
+            color = Color.White,
+            fontSize = 22.sp,
+            fontWeight = FontWeight.Black,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
+        Spacer(Modifier.height(10.dp))
+        Text(
+            text = stringResource(R.string.downloads_empty_body),
+            color = Color.White.copy(alpha = 0.55f),
+            fontSize = 14.sp,
+            lineHeight = 23.sp,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 8.dp)
+        )
+        Spacer(Modifier.height(30.dp))
+        // الزر بعرض المحتوى لا بعرض الشاشة: أقل ثقلاً من بطاقة بيضاء ضخمة
+        Surface(
+            onClick = onBrowse,
+            shape = RoundedCornerShape(50),
+            color = CinematixCyan
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 26.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    CupIcons.Search,
+                    contentDescription = null,
+                    tint = Color.Black,
+                    modifier = Modifier.size(18.dp)
                 )
-                Spacer(Modifier.height(22.dp))
-                // حالة فارغة بلا مخرج تُقرأ كعطل: زر واحد يفتح المحتوى
-                CinematixPrimaryButton(
+                Spacer(Modifier.width(10.dp))
+                Text(
                     text = stringResource(R.string.downloads_empty_cta),
-                    onClick = onBrowse,
-                    modifier = Modifier.fillMaxWidth(),
-                    icon = CupIcons.Search,
-                    fontSize = 16.sp
+                    color = Color.Black,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold
                 )
             }
         }
