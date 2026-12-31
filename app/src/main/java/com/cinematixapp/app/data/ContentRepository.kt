@@ -1702,7 +1702,12 @@ class ContentRepository private constructor() {
                     delay(400)
                     fresh = com.cinematixapp.app.data.remote.SupabaseSettings.homeSections(pageLocation)
                 }
-                if (!fresh.isNullOrEmpty()) {
+                // إجابة غير null هي الحكم ولو كانت فارغة: صفحة حُذفت صفوفها من
+                // البانل يجب أن تُمحى من الذاكرة ومن القرص. كان الفارغ يُعامل
+                // كفشل قراءة، فتبقى الصفوف المحذوفة تُعرض — ومنذ حفظها على
+                // القرص، تبقى أسبوعاً. الصفوف القياسية تُدمج دائماً بعد هذا،
+                // فصفحة بلا صفوف بانل ترسم صفوفها القياسية لا شاشة فارغة
+                if (fresh != null) {
                     last = fresh
                     lastSectionsByPage[pageKey] = fresh
                     writePanelSections(pageKey, fresh)
