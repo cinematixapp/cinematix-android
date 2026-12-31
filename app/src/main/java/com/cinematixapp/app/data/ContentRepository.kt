@@ -2277,8 +2277,20 @@ class ContentRepository private constructor() {
                 val content = findContent(allContent, pinned.safeContentId)
                     ?: extras[pinned.safeContentId]
                 content?.applyLatestSeasonData(pinned.bannerNote)
+            }.filter { !_kidsOnly.value || it.isKidsSafe() }
+
+            // البانر المثبّت لغير الأطفال لا يُعرض لطفل. وإن لم يبقَ بانر مناسب
+            // يختار التطبيق بنفسه من محتوى الطفل بدل أن يعرض فراغاً أو عملاً
+            // غير مناسب: الأحدث تحديثاً، وهو ما يُظهر شيئاً جديداً في كل مرة
+            if (_kidsOnly.value && resolved.isEmpty()) {
+                val chosen = allContent
+                    .filter { it.isKidsSafe() }
+                    .sortedByDescending { it.effectiveUpdateDate }
+                    .take(5)
+                    .map { it.applyLatestSeasonData() }
+                return@combine DataWithMetadata(chosen, isFromCache)
             }
-            
+
             // إذا كانت القائمة الناتجة فارغة رغم وجود pinnedItems، قد يكون المحتوى خارج الـ 300 الأوائل
             // في هذه الحالة نترك الحالة كما هي حتى يحدث تحديث أو نعتمد على ما تم حله
             DataWithMetadata(resolved, isFromCache)
