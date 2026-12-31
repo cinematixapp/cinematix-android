@@ -38,8 +38,13 @@ class HomeCatalogCache(context: Context) {
     private val legacyFile = File(context.filesDir, LEGACY_FILE_NAME)
 
     fun read(): Payload? {
-        // ملف الإصدار الأول كان قائمة عارية بلا وسم: لا يُقرأ ولا يُترك على القرص
-        if (legacyFile.exists()) legacyFile.delete()
+        // ملف 171 وما قبله: قائمة عارية بلا وسم. لا يُهمل، لأن من يحدّث من
+        // 171 إلى 172 يستحق أن يرسم من نسخته بدل أن ينتظر الشبكة في أول
+        // تشغيل. الكروت فيه مرّت بفحوص الحمولة نفسها (الإصدار ٢ لكل كرت)،
+        // فيُقرأ ويُحوَّل إلى الصيغة الموسومة ثم يُحذف
+        if (legacyFile.exists()) {
+            readLegacy()?.let { return it }
+        }
         if (!file.exists()) return null
         return try {
             val type = object : TypeToken<List<Content>>() {}.type
@@ -73,6 +78,30 @@ class HomeCatalogCache(context: Context) {
             // ملف تالف (بناء سابق، أو كتابة انقطعت) يُحذف بدل أن يعطّل الإقلاع
             android.util.Log.w("HomeCatalogCache", "Cache unreadable, dropping it: ${e.message}")
             file.delete()
+            null
+        }
+    }
+
+    /** نسخة 171: قائمة بلا وسم. تُقبل بشرط أن كل كرت يحمل معرّفاً. */
+    private fun readLegacy(): Payload? {
+        return try {
+            val type = object : TypeToken<List<Content>>() {}.type
+            val json = GZIPInputStream(legacyFile.inputStream().buffered()).use { input ->
+                input.readBytes().toString(Charsets.UTF_8)
+            }
+            val items: List<Content> = gson.fromJson(json, type) ?: emptyList()
+            if (items.isEmpty() || items.any { it.safeId.isBlank() }) {
+                legacyFile.delete()
+                return null
+            }
+            val savedAt = legacyFile.lastModified()
+            write(items, ContentCard.PROJECTION_VERSION)
+            legacyFile.delete()
+            android.util.Log.d("HomeCatalogCache", "Legacy copy adopted: ${items.size} items")
+            Payload(items, savedAt, ContentCard.PROJECTION_VERSION)
+        } catch (e: Exception) {
+            android.util.Log.w("HomeCatalogCache", "Legacy copy unreadable: ${e.message}")
+            legacyFile.delete()
             null
         }
     }
