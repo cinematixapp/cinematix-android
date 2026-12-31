@@ -159,13 +159,24 @@ fun AccountScreen(
             activeId = profileRepo.activeProfileId(prefs),
             deviceAvatar = userAvatarPrefs,
             onPick = { id ->
-                prefs.setActiveProfile(id)
-                // هذا المسار يكتب المفتاح مباشرة ولا يمرّ بـswitchTo، فالراية
-                // تُقرأ هنا. recreate لا يعيد تشغيل Application، فبلاها بقي
-                // الملف الجديد على محتوى السابق
-                com.cinematixapp.app.data.ContentRepository.getInstance().refreshKidsMode()
-                showProfilesSheet = false
-                (context as? android.app.Activity)?.recreate()
+                // الخروج من ملف أطفال برمز: نفس البوابة التي في شاشة الإدارة.
+                // بلا هذا كان المنتقي باباً خلفياً بلا رمز
+                val leavingKids = activeProfile?.isKids == true &&
+                    id != activeProfile?.id
+                val gated = prefs.hasParentalPin() ||
+                    (activeProfile != null && prefs.hasProfileExitPin(activeProfile.id))
+                if (leavingKids && gated) {
+                    showProfilesSheet = false
+                    pendingExitId = id
+                } else {
+                    prefs.setActiveProfile(id)
+                    // هذا المسار يكتب المفتاح مباشرة ولا يمرّ بـswitchTo، فالراية
+                    // تُقرأ هنا. recreate لا يعيد تشغيل Application، فبلاها بقي
+                    // الملف الجديد على محتوى السابق
+                    com.cinematixapp.app.data.ContentRepository.getInstance().refreshKidsMode()
+                    showProfilesSheet = false
+                    (context as? android.app.Activity)?.recreate()
+                }
             },
             onAdd = {
                 // المسار الوحيد للملفات هو صفحة الإدارة، وفيها زر الإضافة
@@ -179,6 +190,41 @@ fun AccountScreen(
             onDismiss = { showProfilesSheet = false }
         )
     }
+    // رمز الخروج من ملف أطفال، من المنتقي
+    if (pendingExitId != null) {
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { pendingExitId = null; exitPinError = "" },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(modifier = Modifier.fillMaxSize().background(PremiumBackgroundGradient)) {
+                PinEntryScreen(
+                    title = stringResource(R.string.pp_pin_title),
+                    subtitle = stringResource(R.string.pp_pin_subtitle, activeProfile?.name.orEmpty()),
+                    onBack = { pendingExitId = null; exitPinError = "" },
+                    onPinComplete = { pin ->
+                        val current = activeProfile
+                        val ok = prefs.verifyParentalPin(pin) ||
+                            (current != null && prefs.verifyProfileExitPin(current.id, pin))
+                        if (ok) {
+                            val target = pendingExitId
+                            pendingExitId = null
+                            exitPinError = ""
+                            if (target != null) {
+                                prefs.setActiveProfile(target)
+                                com.cinematixapp.app.data.ContentRepository.getInstance().refreshKidsMode()
+                                (context as? android.app.Activity)?.recreate()
+                            }
+                        } else {
+                            exitPinError = context.getString(R.string.parental_pin_wrong)
+                        }
+                    },
+                    error = exitPinError,
+                    onDigitInput = { exitPinError = "" }
+                )
+            }
+        }
+    }
+
     if (showLanguageSheet) {
         LanguageSheet(
             onDismiss = { showLanguageSheet = false },
@@ -291,6 +337,8 @@ fun AccountScreen(
     var showAvatarSheet by remember { mutableStateOf(false) }
 
     var showMoreInfoSheet by remember { mutableStateOf(false) }
+    var pendingExitId by remember { mutableStateOf<String?>(null) }
+    var exitPinError by remember { mutableStateOf("") }
     var selectedContentForSheet by remember { mutableStateOf<Content?>(null) }
     var selectedSeasonForSheet by remember { mutableStateOf<com.cinematixapp.app.data.Season?>(null) }
 
