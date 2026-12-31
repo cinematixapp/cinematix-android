@@ -74,6 +74,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 /** سقف تصوير العدسة: بعده تُترك اللقطة وتعود الفقاعة الشفافة. */
 private const val LENS_CAPTURE_TIMEOUT_MS = 500L
