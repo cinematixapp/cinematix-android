@@ -611,24 +611,28 @@ private fun ProfileTile(
                     )
                 }
 
-                // شارة الأطفال داخل الدائرة وبهامش، فلا يُقصّ نصفها
-                if (profile.isKids) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(4.dp)
-                            .size(24.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFF16243D)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = CupIcons.Lock,
-                            contentDescription = stringResource(R.string.profile_kids_badge),
-                            tint = CinematixGradientGreen,
-                            modifier = Modifier.size(13.dp)
-                        )
-                    }
+            }
+
+            // شارة القفل فوق الدائرة لا داخلها: كانت ابناً للصندوق المقصوص
+            // فقصّتها الدائرة عند حافتها. تُرسم الآن في الصندوق الخارجي بلا
+            // قصّ، مثل القلم تماماً
+            if (profile.isKids) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .offset(x = 2.dp, y = 2.dp)
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF16243D))
+                        .border(2.dp, Color(0xFF0B1220), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = CupIcons.Lock,
+                        contentDescription = stringResource(R.string.profile_kids_badge),
+                        tint = CinematixGradientGreen,
+                        modifier = Modifier.size(13.dp)
+                    )
                 }
             }
 
