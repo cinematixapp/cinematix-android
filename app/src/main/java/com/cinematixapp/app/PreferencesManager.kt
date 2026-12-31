@@ -187,6 +187,39 @@ class PreferencesManager private constructor(private val context: Context) {
         return false
     }
 
+    // --- رمز الخروج من ملف طفل (اختياري، لكل ملف على حدة) ---
+    // ملف الطفل قد يحمل رمزاً خاصاً به يمنع الخروج منه، منفصل عن رمز الوضع
+    // الآمن. اختياري: ملف بلا رمز يعمل كما هو.
+
+    fun saveProfileExitPin(profileId: String, pin: String) {
+        val salt = UUID.randomUUID().toString()
+        sharedPreferences.edit()
+            .putString(exitPinKey(profileId, KEY_PARENTAL_PIN_SALT), salt)
+            .putString(exitPinKey(profileId, KEY_PARENTAL_PIN_HASH), hashPin(pin, salt))
+            .apply()
+    }
+
+    fun clearProfileExitPin(profileId: String) {
+        sharedPreferences.edit()
+            .remove(exitPinKey(profileId, KEY_PARENTAL_PIN_SALT))
+            .remove(exitPinKey(profileId, KEY_PARENTAL_PIN_HASH))
+            .apply()
+    }
+
+    fun hasProfileExitPin(profileId: String): Boolean =
+        !sharedPreferences.getString(exitPinKey(profileId, KEY_PARENTAL_PIN_HASH), null).isNullOrEmpty()
+
+    fun verifyProfileExitPin(profileId: String, pin: String): Boolean {
+        val salt = sharedPreferences.getString(exitPinKey(profileId, KEY_PARENTAL_PIN_SALT), null) ?: return false
+        val stored = sharedPreferences.getString(exitPinKey(profileId, KEY_PARENTAL_PIN_HASH), null) ?: return false
+        return MessageDigest.isEqual(
+            hashPin(pin, salt).toByteArray(Charsets.UTF_8),
+            stored.toByteArray(Charsets.UTF_8)
+        )
+    }
+
+    private fun exitPinKey(profileId: String, base: String) = "${base}__profile__$profileId"
+
     private fun hashPin(pin: String, salt: String): String {
         val digest = MessageDigest.getInstance("SHA-256")
         digest.update(salt.toByteArray(Charsets.UTF_8))

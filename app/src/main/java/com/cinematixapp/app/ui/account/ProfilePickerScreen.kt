@@ -272,7 +272,10 @@ fun ProfilePickerScreen(
                                     editingProfile = profile
                                 } else if (profile.id != activeId) {
                                     val leavingKids = activeProfile?.isKids == true && !profile.isKids
-                                    if (leavingKids && prefs.hasParentalPin()) {
+                                    // رمز ولي الأمر العام أو رمز هذا الملف، أيهما موجود
+                                    val gated = prefs.hasParentalPin() ||
+                                        (activeProfile != null && prefs.hasProfileExitPin(activeProfile.id))
+                                    if (leavingKids && gated) {
                                         pendingSwitch = profile
                                     } else {
                                         performSwitch(profile)
@@ -465,7 +468,10 @@ fun ProfilePickerScreen(
                     subtitle = stringResource(R.string.pp_pin_subtitle, target.name),
                     onBack = { pendingSwitch = null; pinError = "" },
                     onPinComplete = { pin ->
-                        if (prefs.verifyParentalPin(pin)) {
+                        val current = activeProfile
+                        val ok = prefs.verifyParentalPin(pin) ||
+                            (current != null && prefs.verifyProfileExitPin(current.id, pin))
+                        if (ok) {
                             performSwitch(target)
                         } else {
                             pinError = pinWrongMsg
