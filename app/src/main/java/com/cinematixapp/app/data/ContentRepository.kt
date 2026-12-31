@@ -1849,10 +1849,23 @@ class ContentRepository private constructor() {
                     section.filterCategory.any { SearchUtils.normalize(it).contains("قريب") }
                 if (isSoonSection) {
                     val now = System.currentTimeMillis()
-                    val upcoming = allContent.filter {
-                        it.cardHasUpcomingSeason || it.cardNextEpisodeAt > now
+                    // «قريباً» يعني لا شيء يُشاهد بعد. كان الشرط «موسم قادم أو
+                    // حلقة قادمة»، فدخل العمل الذي يُعرض الآن وله حلقة الأسبوع
+                    // القادم — وهو ما رآه في «حب أسود»: عمل بحلقات على صفحة
+                    // قريباً. الشرط الآن: لا حلقة منشورة، ثم سبب للانتظار
+                    fun releasedEpisodes(item: Content): Int =
+                        (item.firestoreMaxEpisodeNumber as? Number)?.toInt()
+                            ?: item.firestoreMaxEpisodeNumber?.toString()?.toIntOrNull()
+                            ?: 0
+                    val upcoming = allContent.filter { item ->
+                        releasedEpisodes(item) <= 0 && (
+                            item.isUpcoming ||
+                                item.cardHasUpcomingSeason ||
+                                item.cardNextEpisodeAt > now
+                            )
                     }
-                    filtered = (filtered + upcoming).distinctBy { it.safeId }
+                    filtered = (filtered.filter { releasedEpisodes(it) <= 0 } + upcoming)
+                        .distinctBy { it.safeId }
                 }
 
                 if (pageKey == "kids") filtered = filtered.filter { it.visibility == "kids" || it.categories.any { cat -> SearchUtils.normalize(cat).let { n -> n.contains("اطفال") || n.contains("انيميشن") || n.contains("كرتون") } } }
