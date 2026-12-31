@@ -264,9 +264,10 @@ class ProfileRepository private constructor(private val remote: ProfilesDataSour
                     ?: merged.firstOrNull()
                 val name = fromAccount?.name.orEmpty().trim()
                 if (name.isNotBlank()) {
-                    val parts = name.split(' ', limit = 2)
-                    prefs.saveUserName(parts.first())
-                    if (parts.size > 1) prefs.saveUserLastName(parts[1])
+                    // الاسم كاملاً في المفتاح الذي يقرأه رأس الصفحة: التقسيم
+                    // إلى أول كلمة + الباقي كان يعرض «محمد» لاسم من ثلاث كلمات
+                    prefs.saveUserName(name)
+                    prefs.saveUserLastName("")
                 }
             }
             Result.success(merged)

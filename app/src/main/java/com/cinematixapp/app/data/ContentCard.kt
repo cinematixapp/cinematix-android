@@ -126,7 +126,7 @@ data class ContentCard(
 
     companion object {
         /** النسخة التي بُني لها هذا التطبيق. كارت بنسخة أخرى يعني مساراً قديماً. */
-        const val PROJECTION_VERSION = 1
+        const val PROJECTION_VERSION = 2
 
         fun fromSnapshot(doc: DocumentSnapshot): ContentCard =
             fromData(doc.id, doc.data.orEmpty())
