@@ -1,0 +1,167 @@
+package com.cinematixapp.app.data
+
+import android.content.Context
+import android.os.Build
+import com.cinematixapp.app.data.remote.GatewayClient
+import kotlinx.coroutines.CancellationException
+import java.util.UUID
+
+/**
+ * الجلسات المفتوحة على الحساب: تسجيل هذا الجهاز، ونبضه، وقائمة الأجهزة.
+ *
+ * المعرّفات:
+ *  - `deviceId` معرّف عشوائي يُكتب في تفضيلات التطبيق أول مرة. ليس ANDROID_ID:
+ *    لا يخصّنا ولا يثبت.
+ *  - `sessionId` معرّف الجلسة على هذا الجهاز، يُنشأ مع أول تسجيل ويُمحى مع
+ *    الخروج. الخادم يربط الصف به، فيعرف الجهاز أي صف له ولا يُنهي صفَّ غيره.
+ *
+ * الفشل: لا شيء هنا يمنع الدخول. الخادم قد يكون غير متاح، والدخول نفسه لا
+ * يمرّ من هذا الملف. يُعاد التسجيل عند أول فرصة تالية (إقلاع، عودة للتطبيق).
+ */
+object SessionRegistry {
+
+    private const val PREFS = "session_registry"
+    private const val KEY_DEVICE_ID = "device_id"
+    private const val KEY_SESSION_ID = "session_id"
+    private const val KEY_EVICTED = "evicted_device_name"
+
+    /** نتيجة نبضة: الجلسة حيّة، أو أُنهيت من جهاز آخر، أو تعذّر السؤال. */
+    enum class State { ACTIVE, REVOKED, UNKNOWN }
+
+    data class Session(
+        val id: String,
+        val deviceName: String,
+        val platform: String,
+        val appVersion: String,
+        val lastActiveAt: String,
+        val current: Boolean
+    )
+
+    private fun prefs(context: Context) =
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    fun deviceId(context: Context): String {
+        val p = prefs(context)
+        p.getString(KEY_DEVICE_ID, null)?.let { return it }
+        val created = UUID.randomUUID().toString()
+        p.edit().putString(KEY_DEVICE_ID, created).apply()
+        return created
+    }
+
+    fun sessionId(context: Context): String {
+        val p = prefs(context)
+        p.getString(KEY_SESSION_ID, null)?.let { return it }
+        val created = UUID.randomUUID().toString()
+        p.edit().putString(KEY_SESSION_ID, created).apply()
+        return created
+    }
+
+    /** خروج: الجلسة التالية جهازٌ جديد، فلا يُعاد استخدام معرّف جلسة أُنهيت. */
+    fun forgetSession(context: Context) {
+        prefs(context).edit().remove(KEY_SESSION_ID).apply()
+    }
+
+    /** اسم آخر جهاز أُنهيت جلسته، مرة واحدة: تقرأه الشاشة ثم يُمحى. */
+    fun takeEvictedDeviceName(context: Context): String? {
+        val p = prefs(context)
+        val name = p.getString(KEY_EVICTED, null)
+        if (name != null) p.edit().remove(KEY_EVICTED).apply()
+        return name
+    }
+
+    fun deviceName(): String {
+        val maker = Build.MANUFACTURER.orEmpty().trim()
+        val model = Build.MODEL.orEmpty().trim()
+        val name = when {
+            maker.isEmpty() -> model
+            model.startsWith(maker, ignoreCase = true) -> model
+            else -> "$maker $model"
+        }
+        return name.trim().ifEmpty { "Android" }.take(80)
+    }
+
+    private fun payload(context: Context): Map<String, Any?> = mapOf(
+        "sessionId" to sessionId(context),
+        "deviceId" to deviceId(context),
+        "deviceName" to deviceName(),
+        "platform" to "android ${Build.VERSION.SDK_INT}",
+        "appVersion" to runCatching {
+            val pm = context.packageManager
+            val info = pm.getPackageInfo(context.packageName, 0)
+            "${info.versionName} (${info.longVersionCode})"
+        }.getOrDefault("")
+    )
+
+    /**
+     * تسجيل أو نبضة. نفس النداء: الخادم ينشئ الصف إن لم يجده، وهذه هي الطريقة
+     * التي يحصل بها حساب قديم على صفه بلا أن يُطرد أحد.
+     */
+    suspend fun heartbeat(context: Context): State {
+        if (!GatewayClient.hasSession()) return State.UNKNOWN
+        return try {
+            val response = GatewayClient.call("session_heartbeat", payload(context))
+            when (response.optString("state")) {
+                "active" -> {
+                    // اسم الجهاز الذي أُنهيت جلسته ليفتح هذا مكانه. يُقرأ مرة
+                    // واحدة في شاشة الحساب ثم يُمحى
+                    response.optString("evictedDeviceName")
+                        .takeIf { it.isNotBlank() }
+                        ?.let { name ->
+                            prefs(context).edit().putString(KEY_EVICTED, name).apply()
+                        }
+                    State.ACTIVE
+                }
+                "revoked" -> {
+                    // جلسة أُنهيت: معرّفها لا يُعاد استخدامه، وإلا صار كل
+                    // دخول جديد يورث صفاً مرفوضاً ويُطرد صاحبه في الحال
+                    forgetSession(context)
+                    State.REVOKED
+                }
+                else -> State.UNKNOWN
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.w("SessionRegistry", "heartbeat failed: ${e.message}")
+            State.UNKNOWN
+        }
+    }
+
+    suspend fun list(context: Context): List<Session>? {
+        if (!GatewayClient.hasSession()) return null
+        return try {
+            val response = GatewayClient.call("session_list", mapOf("sessionId" to sessionId(context)))
+            val rows = response.optJSONArray("sessions") ?: return emptyList()
+            buildList {
+                for (i in 0 until rows.length()) {
+                    val row = rows.optJSONObject(i) ?: continue
+                    add(
+                        Session(
+                            id = row.optString("id"),
+                            deviceName = row.optString("deviceName"),
+                            platform = row.optString("platform"),
+                            appVersion = row.optString("appVersion"),
+                            lastActiveAt = row.optString("lastActiveAt"),
+                            current = row.optBoolean("current", false)
+                        )
+                    )
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.w("SessionRegistry", "list failed: ${e.message}")
+            null
+        }
+    }
+
+    suspend fun end(context: Context, sessionId: String): Boolean = try {
+        GatewayClient.call("session_revoke", mapOf("sessionId" to sessionId))
+        true
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        android.util.Log.w("SessionRegistry", "revoke failed: ${e.message}")
+        false
+    }
+}

@@ -68,6 +68,9 @@ class AuthViewModel : ViewModel() {
             _authState.value = AuthState.Loading
             try {
                 SupabaseAuth.signIn(email, pass)
+                // دخول جديد = جلسة جديدة: معرّف جلسة سابق (أُنهي أو خرج منه)
+                // لا يُورَّث، وإلا وُلدت الجلسة مرفوضة
+                com.cinematixapp.app.data.SessionRegistry.forgetSession(context)
                 // الباب الذي أُغلق عند الخروج يُفتح هنا فقط: دخول ناجح واحد
                 AccountSession.markSignedIn()
                 try { PreferencesManager.getInstance(context).setSignedOutMarker(false) } catch (_: Exception) {}
@@ -265,6 +268,9 @@ class AuthViewModel : ViewModel() {
             // tapping sign out did nothing at all while the screen said it had.
             try {
                 SupabaseAuth.signOut()
+                // الخروج يُسقط معرّف الجلسة المحلي: الصف على الخادم يُنهى
+                // بنداء الخروج، والمعرّف لا يُعاد استخدامه بعدها
+                context?.let { com.cinematixapp.app.data.SessionRegistry.forgetSession(it) }
             } catch (e: Exception) {
                 android.util.Log.w("AuthViewModel", "Supabase sign-out failed: ${e.message}")
             }
