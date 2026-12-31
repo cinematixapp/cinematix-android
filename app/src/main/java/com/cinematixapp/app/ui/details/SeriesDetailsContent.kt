@@ -211,9 +211,12 @@ fun SeriesDetailsContent(
                                     .fillMaxSize()
                                     .background(
                                         Brush.verticalGradient(
-                                            0.0f to Color(0xFF16202B),
-                                            0.55f to Color(0xFF0B1116),
-                                            1.0f to CinematixBackground
+                                            // نفس خلفية الصفحة: الطبقة التي تظهر
+                                            // قبل الغلاف كانت أغمق منها فتُقرأ
+                                            // مستطيلاً أسود منفصلاً
+                                            0.0f to CinematixBackground,
+                                            0.72f to CinematixBackground.copy(alpha = 0.86f),
+                                            1.0f to Color.Transparent
                                         )
                                     )
                             )

@@ -50,6 +50,7 @@ import com.cinematixapp.app.ui.details.components.rememberComingSoonReminder
 import com.cinematixapp.app.data.DetailsUiState
 import com.cinematixapp.app.ui.components.*
 import com.cinematixapp.app.ui.details.components.*
+import com.cinematixapp.app.ui.theme.CinematixBackground
 import com.cinematixapp.app.ui.theme.CinematixCyan
 import com.cinematixapp.app.ui.components.CupIcons
 
@@ -105,6 +106,22 @@ fun MovieDetailsContent(
                             .fillMaxWidth()
                             .aspectRatio(16f / 9f)
                     ) {
+                        // خلفية الصفحة نفسها خلف الغلاف: كان الصندوق فارغاً حتى
+                        // يصل الغلاف، فيظهر أسودَ غير مدموج. الآن ما يظهر قبل
+                        // الوصول — أو عند فشله — هو لون الصفحة متلاشياً، فلا
+                        // مستطيل ولا حدّ، والصورة تتلاشى فوقه (crossfade)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        0.0f to CinematixBackground,
+                                        0.72f to CinematixBackground.copy(alpha = 0.86f),
+                                        1.0f to Color.Transparent
+                                    )
+                                )
+                        )
+
                         val backdropRequest = remember(content.backdrop) {
                             ImageRequest.Builder(context)
                                 .data(content.backdrop)
