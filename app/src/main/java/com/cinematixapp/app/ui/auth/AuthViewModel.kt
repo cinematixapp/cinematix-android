@@ -79,6 +79,9 @@ class AuthViewModel : ViewModel() {
                 // أساس قاعدة الاستحواذ: جهاز دخل بحسابين لا يُنسب سجل مشاهدة
                 // واحد منهما لأول ملف أُنشئ عليه
                 prefs.markAccountSeen(uid)
+                // البريد الذي دخل به يُحفظ على الجهاز: صفحة المعلومات الشخصية
+                // كانت تُفتح وبريدها فارغ لأن أحداً لم يكتبه هنا
+                runCatching { prefs.saveUserEmail(email) }
 
                 // ملفات الحساب من الجدول الذي يكتب فيه الموقع. وثيقة الحساب في
                 // Firestore لم تُقرأ هنا: صفّ الحساب والملف الأول يكتبهما
@@ -167,6 +170,15 @@ class AuthViewModel : ViewModel() {
                 val prefs = PreferencesManager.getInstance(context)
                 prefs.saveAdminStatus(false)
                 prefs.markAccountSeen(uid)
+
+                // الاسم والبريد من التسجيل يُكتبان كما يُكتبان عند الدخول،
+                // فتفتح صفحة المعلومات الشخصية على ما نعرفه بدل حقول فارغة.
+                // الجنس لا يُجمَع في التسجيل أصلاً، فيبقى فارغاً حتى يختاره
+                runCatching {
+                    prefs.saveUserEmail(email)
+                    prefs.saveUserName(first)
+                    prefs.saveUserLastName(last)
+                }
 
                 val profiles = ProfileRepository.getInstance()
                 val listed = profiles.refresh(context, uid).getOrDefault(emptyList())
