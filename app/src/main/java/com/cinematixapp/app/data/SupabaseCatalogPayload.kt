@@ -56,13 +56,7 @@ object SupabaseCatalogPayload {
      */
     class PayloadException(
         message: String,
-        val transient: Boolean = false,
-        /**
-         * الحمولة موجودة لكن بإصدار إسقاط آخر: هذه ليست «لا حمولة»، بل
-         * «بانتظار إعادة بناء». تُفرَّق عن غيرها لأن السقوط إلى مستندات
-         * المحتوى (١٠٫٩ ميجا) بسببها هو ما يجب ألا يحدث.
-         */
-        val schemaMismatch: Boolean = false
+        val transient: Boolean = false
     ) : Exception(message)
 
     /** الحمولة كما تصل بعد التحقق: البطاقات ووقت بنائها وحجمها وزمنها. */
@@ -209,8 +203,7 @@ object SupabaseCatalogPayload {
         val schemaVersion = data.optInt("schemaVersion", -1)
         if (schemaVersion != ContentCard.PROJECTION_VERSION) {
             throw PayloadException(
-                "schemaVersion $schemaVersion != ${ContentCard.PROJECTION_VERSION}",
-                schemaMismatch = true
+                "schemaVersion $schemaVersion != ${ContentCard.PROJECTION_VERSION}"
             )
         }
 
@@ -241,10 +234,7 @@ object SupabaseCatalogPayload {
                 )
             }
             if (card.v != ContentCard.PROJECTION_VERSION) {
-                throw PayloadException(
-                    "card ${card.id} carries v=${card.v}",
-                    schemaMismatch = true
-                )
+                throw PayloadException("card ${card.id} carries v=${card.v}")
             }
             cards.add(card)
         }

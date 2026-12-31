@@ -273,13 +273,7 @@ class ContentRepository private constructor() {
      * بعده. [TRANSIENT] عطل عارض (شبكة، مهلة، 429): يُعاد بعد تراجع، ولا
      * يُنزل إلى مستمع المجموعة — عطل شبكة ليس سبباً لدفع ٦٢٩ قراءة.
      */
-    private enum class SourceOutcome {
-        SERVED,
-        TRANSIENT,
-        ABSENT,
-        /** حمولة بإصدار إسقاط آخر: انتظار إعادة بناء، لا قراءة مستندات. */
-        SCHEMA_MISMATCH
-    }
+    private enum class SourceOutcome { SERVED, TRANSIENT, ABSENT }
 
     @Volatile
     private var catalogMode = CatalogMode.UNKNOWN
@@ -672,11 +666,6 @@ class ContentRepository private constructor() {
         } catch (e: SupabaseCatalogPayload.PayloadException) {
             val text = e.message ?: "unknown"
             Diagnostics.error("supabase", text)
-            if (e.schemaMismatch) {
-                // الحمولة موجودة لكن بإصدار آخر: الشاشات تنتظر إعادة البناء،
-                // ولا تُقرأ ٦٣٤ وثيقة (١٠٫٩ ميجا) بدلاً منها
-                return SourceOutcome.SCHEMA_MISMATCH
-            }
             if (e.transient) {
                 Diagnostics.catalogProblem(catalogProblemFor(text))
                 return SourceOutcome.TRANSIENT
@@ -1216,7 +1205,6 @@ class ContentRepository private constructor() {
                 attempt++
                 awaitingNetwork = false
                 Diagnostics.catalogAttempts = attempt
-                var schemaMismatch = false
 
                 // ٢. Supabase أولاً
                 when (trySupabaseOnce()) {
@@ -1241,26 +1229,6 @@ class ContentRepository private constructor() {
                             SourceOutcome.TRANSIENT -> Unit
                         }
                     }
-                    SourceOutcome.SCHEMA_MISMATCH -> {
-                        // وثيقة فايربيز تحمل الحقل نفسه: محاولة واحدة، ثم انتظار.
-                        // لا سقوط إلى مستندات المحتوى بسبب إصدار
-                        schemaMismatch = true
-                        if (tryFirestorePayloadOnce() == SourceOutcome.SERVED) return
-                    }
-                }
-
-                if (schemaMismatch) {
-                    firstAttemptSettled = true
-                    Diagnostics.error(
-                        "payload",
-                        "schema mismatch: waiting for a rebuild, not reading documents"
-                    )
-                    if (attempt >= RETRY_MAX_ATTEMPTS) {
-                        markCatalogFailedIfEmpty()
-                        return
-                    }
-                    awaitRetry(attempt)
-                    continue
                 }
 
                 // أول محاولة انتهت بنتيجة: من هنا يجوز للمراقب أن يعرض
