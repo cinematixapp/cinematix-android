@@ -7,9 +7,11 @@ on:
         description: Also build the debug APK (fallback only; off by default)
         type: boolean
         default: false
+  # لا بناء على دفع إلى main: كل دفع كان يشغّل بناءً كاملاً ويدفع apk-latest
+  # بالقوة، فيستبدل الـAPK الذي بين يدي المستخدم بآخر من فرع قديم. البناء
+  # يُشغَّل يدوياً على وسم build-*، وهناك شرط ثانٍ على خطوة النشر نفسها
   push:
     branches:
-      - main
       - fix/trailer-youtube
       - feat/all-in-one
 
@@ -216,7 +218,9 @@ jobs:
           if-no-files-found: warn
 
       - name: Publish APK to apk-latest branch
-        if: success() && github.ref == 'refs/heads/main'
+        # apk-latest لا يتحرك إلا لوسم build-*: هو الرابط الذي يُعطى للناس،
+        # فلا يجوز أن يستبدله بناء من فرع
+        if: success() && startsWith(github.ref, 'refs/tags/build-')
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
