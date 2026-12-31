@@ -1655,7 +1655,19 @@ fun CinematixApp(
 
             val isPlayerRoute = currentRoute.startsWith("player")
             if (showNoInternetScreen && !isPlayerRoute) {
+                // ما على الجهاز يُشاهد بلا شبكة: الزر يظهر بعدد التنزيلات
+                // الجاهزة، ولا يظهر أصلاً إن لم يكن هناك شيء
+                val offlineReadyCount by com.cinematixapp.app.data.DownloadsRepository
+                    .downloads
+                    .collectAsState()
                 NoInternetScreen(
+                    downloadedCount = offlineReadyCount.count { it.isReady },
+                    onOpenDownloads = {
+                        showNoInternetScreen = false
+                        runCatching {
+                            navController.navigate("downloads") { launchSingleTop = true }
+                        }
+                    },
                     onRetry = {
                         if (connectivityObserver.isCurrentlyConnected()) {
                             val disconnectionDurationSeconds = (System.currentTimeMillis() - lastDisconnectTime) / 1000

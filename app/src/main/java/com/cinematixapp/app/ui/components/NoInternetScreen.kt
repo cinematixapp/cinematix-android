@@ -20,7 +20,11 @@ import com.cinematixapp.app.ui.theme.CinematixBackground
 
 @Composable
 fun NoInternetScreen(
-    onRetry: () -> Unit
+    onRetry: () -> Unit,
+    // مدخل التنزيلات: يظهر فقط إن كان على الجهاز شيء يُشاهد. رابط إلى صفحة
+    // فارغة أسوأ من لا رابط
+    downloadedCount: Int = 0,
+    onOpenDownloads: (() -> Unit)? = null
 ) {
     Box(
         modifier = Modifier
@@ -70,6 +74,35 @@ fun NoInternetScreen(
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold
                 )
+            }
+
+            if (downloadedCount > 0 && onOpenDownloads != null) {
+                Spacer(modifier = Modifier.height(28.dp))
+                Text(
+                    text = stringResource(R.string.no_internet_offline_lead),
+                    color = Color.White.copy(alpha = 0.55f),
+                    fontSize = 13.sp,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                // زر ثانٍ بلا إطار ثقيل: الأساس هنا هو «أعد المحاولة»، وهذا مخرج
+                Button(
+                    onClick = onOpenDownloads,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color.White.copy(alpha = 0.10f),
+                        contentColor = Color.White
+                    ),
+                    shape = RoundedCornerShape(32.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.no_internet_offline_button, downloadedCount),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
             }
         }
     }

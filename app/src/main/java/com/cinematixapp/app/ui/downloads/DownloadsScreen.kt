@@ -406,6 +406,8 @@ private fun DownloadCard(
     val failed = item.state == Download.STATE_FAILED
     val accent = if (failed) Color(0xFFFF6B6B) else CinematixCyan
     val percent = item.progress.coerceIn(0f, 100f)
+    // مصدر لا يرسل طولاً لا يعطي نسبة: «0%» كاذبة تُقرأ كتنزيل متوقف
+    val percentKnown = item.contentLength > 0L
 
     // البطاقة صورة أولاً: الملصق هو البطاقة، والعنوان والحالة فوقه بانحدار
     // داكن، والشريط والأزرار تحته. كانت صفاً بملصق صغير وشريط ملتصق به
@@ -485,7 +487,7 @@ private fun DownloadCard(
                     )
                     Spacer(Modifier.width(12.dp))
                     Text(
-                        text = "${percent.toInt()}%",
+                        text = if (percentKnown) "${percent.toInt()}%" else stringResource(R.string.downloads_percent_unknown),
                         color = accent,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold

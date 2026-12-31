@@ -73,17 +73,19 @@ class CinematixDownloadService : DownloadService(
             else -> 0
         }.coerceIn(0, 100)
 
-        val text = if (list.size > 1) {
-            getString(R.string.downloads_notif_many, percent)
-        } else {
-            getString(R.string.downloads_notif_one, percent)
+        val hasLength = totalBytes > 0
+        val text = when {
+            !hasLength -> getString(R.string.downloads_percent_unknown)
+            list.size > 1 -> getString(R.string.downloads_notif_many, percent)
+            else -> getString(R.string.downloads_notif_one, percent)
         }
 
         return androidx.core.app.NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setContentText(text)
-            .setProgress(100, percent, false)
+            // بلا طول معروف: شريط بلا نسبة بدل صفر ثابت
+            .setProgress(100, percent, !hasLength)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
