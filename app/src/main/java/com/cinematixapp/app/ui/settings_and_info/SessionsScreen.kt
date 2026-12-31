@@ -123,9 +123,11 @@ fun SessionsScreen(onBack: () -> Unit) {
                 val rows = sessions.orEmpty()
                 notice?.let { name ->
                     // سطر واحد كان يُقصّ في منتصف الاسم على هاتف عادي، فصار
-                    // بطاقة بسطرين كحد أقصى وهامش مثل بطاقات الأجهزة
+                    // بطاقة بسطرين كحد أقصى وهامش مثل بطاقات الأجهزة.
+                    // وبلا اسم صالح تُقال الجملة عامة بدل «على null»
                     Text(
-                        text = stringResource(R.string.sessions_evicted, name),
+                        text = if (name.isBlank()) stringResource(R.string.sessions_evicted_unnamed)
+                        else stringResource(R.string.sessions_evicted, name),
                         color = Color.White.copy(alpha = 0.8f),
                         fontSize = 13.sp,
                         lineHeight = 19.sp,
@@ -161,7 +163,7 @@ fun SessionsScreen(onBack: () -> Unit) {
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = session.deviceName.ifBlank { session.platform },
+                                        text = session.label,
                                         color = Color.White,
                                         fontWeight = FontWeight.SemiBold,
                                         fontSize = 15.sp

@@ -37,7 +37,25 @@ object SessionRegistry {
         val appVersion: String,
         val lastActiveAt: String,
         val current: Boolean
-    )
+    ) {
+        /** ما يُعرض للجهاز: الاسم، وإلا نوعه، وإلا شيء عام. لا فراغ ولا null. */
+        val label: String get() = deviceName.ifBlank { platform }.ifBlank { "Android" }
+    }
+
+    /**
+     * اسم جهاز قابل للعرض أو لا شيء.
+     *
+     * الصفوف القديمة كُتبت قبل أن يُرسل الاسم، فبعضها يحمل النص «null» حرفياً
+     * لأن نداءً سابقاً حوّل غياب الاسم إلى نص. عرضُه أعطى «تم إنهاء الجلسة
+     * على null»، وهو ما قرأه المستخدم اسم جهاز.
+     */
+    private fun cleanName(raw: String?): String {
+        val v = raw?.trim().orEmpty()
+        if (v.isEmpty()) return ""
+        val lowered = v.lowercase()
+        if (lowered == "null" || lowered == "undefined" || lowered == "unknown") return ""
+        return v.take(80)
+    }
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -77,7 +95,8 @@ object SessionRegistry {
         val p = prefs(context)
         val name = p.getString(KEY_EVICTED, null)
         if (name != null) p.edit().remove(KEY_EVICTED).apply()
-        return name
+        // "" يعني: جلسة أُنهيت ولا اسم صالح لها، فتُقال الجملة عامة
+        return name?.let { cleanName(it) }
     }
 
     fun deviceName(): String {
@@ -119,11 +138,10 @@ object SessionRegistry {
                 "active" -> {
                     // اسم الجهاز الذي أُنهيت جلسته ليفتح هذا مكانه. يُقرأ مرة
                     // واحدة في شاشة الحساب ثم يُمحى
-                    response.optString("evictedDeviceName")
-                        .takeIf { it.isNotBlank() }
-                        ?.let { name ->
-                            prefs(context).edit().putString(KEY_EVICTED, name).apply()
-                        }
+                    // يُخزَّن دائماً: اسم فارغ يعني «أُنهيت جلسة» بلا اسم،
+                    // والغياب التام يعني «لم تُنهَ جلسة»
+                    val evictedName = cleanName(response.optString("evictedDeviceName"))
+                    prefs(context).edit().putString(KEY_EVICTED, evictedName).apply()
                     State.ACTIVE
                 }
                 "revoked" -> {
@@ -187,7 +205,7 @@ object SessionRegistry {
                     add(
                         Session(
                             id = row.optString("id"),
-                            deviceName = row.optString("deviceName"),
+                            deviceName = cleanName(row.optString("deviceName")),
                             platform = row.optString("platform"),
                             appVersion = row.optString("appVersion"),
                             lastActiveAt = row.optString("lastActiveAt"),
