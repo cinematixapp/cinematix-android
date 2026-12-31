@@ -250,6 +250,20 @@ class ProfileRepository private constructor(private val remote: ProfilesDataSour
             } else if (merged.none { it.id == prefs.activeProfileId() }) {
                 prefs.setActiveProfile(merged.first().id)
             }
+
+            // اسم الحساب نفسه يصير اسم الجهاز حين لا اسم على الجهاز.
+            // رأس صفحة الحساب يقرأ مفتاحاً محلياً (userNameFlow)، ولم يكن
+            // يكتبه أحد على جهاز جديد، فيظهر «مستخدم» لحساب اسمه على الموقع.
+            if (prefs.userNameFlow.first().isNullOrBlank()) {
+                val fromAccount = merged.firstOrNull { it.id == prefs.activeProfileId() }
+                    ?: merged.firstOrNull()
+                val name = fromAccount?.name.orEmpty().trim()
+                if (name.isNotBlank()) {
+                    val parts = name.split(' ', limit = 2)
+                    prefs.saveUserName(parts.first())
+                    if (parts.size > 1) prefs.saveUserLastName(parts[1])
+                }
+            }
             Result.success(merged)
         }
 
