@@ -20,8 +20,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.scale // تم إضافة هذا الاستيراد
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -29,35 +30,18 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cinematixapp.app.R
-import com.cinematixapp.app.ui.components.CupIcons
 import com.cinematixapp.app.ui.theme.CinematixBackground
 import com.cinematixapp.app.ui.theme.CinematixCyan
-import com.cinematixapp.app.ui.theme.CinematixGradientGreen
+import com.cinematixapp.app.ui.components.CupIcons
 import com.cinematixapp.app.util.appLayoutDirection
+import androidx.compose.ui.res.stringResource
 
-/**
- * «عن التطبيق» — صفحة المنتج، لا قائمة إعدادات.
- *
- * ثلاثة تغييرات عن النسخة السابقة:
- *  - الهالة صارت تدرّجاً شعاعياً ينتهي إلى الشفافية داخل حدوده. كانت صندوقاً
- *    بتأثير blur، وblur يُقصّ عند حدود الطبقة، فظهر حدّ رأسي في الخلفية.
- *  - الوصف انقسم إلى ثلاث جمل بعنوان لكل واحدة، بلا صناديق: المسافات
- *    والوزن الطباعي يحملانها.
- *  - الصفّان صارا بطاقتين زجاجيتين لهما أيقونة في مربع ملوّن وسهم في الطرف.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AboutScreen(
@@ -87,21 +71,14 @@ fun AboutScreen(
                 .fillMaxSize()
                 .background(CinematixBackground)
         ) {
-            // هالة علوية: تدرّج شعاعي، لا blur، فلا حدّ يُقصّ
+            // Background artistic glow
             Box(
                 modifier = Modifier
-                    .size(520.dp)
-                    .align(Alignment.TopCenter)
-                    .offset(y = (-220).dp)
-                    .background(
-                        Brush.radialGradient(
-                            listOf(
-                                CinematixCyan.copy(alpha = 0.16f),
-                                CinematixCyan.copy(alpha = 0.05f),
-                                Color.Transparent
-                            )
-                        )
-                    )
+                    .size(400.dp)
+                    .align(Alignment.TopStart)
+                    .offset(x = (-150).dp, y = (-100).dp)
+                    .blur(120.dp)
+                    .background(CinematixCyan.copy(alpha = 0.12f), CircleShape)
             )
 
             Scaffold(
@@ -125,7 +102,7 @@ fun AboutScreen(
                             ) {
                                 Icon(
                                     CupIcons.ArrowBack,
-                                    contentDescription = stringResource(R.string.common_back),
+                                    contentDescription = "Back",
                                     tint = Color.White
                                 )
                             }
@@ -142,229 +119,156 @@ fun AboutScreen(
                         .fillMaxSize()
                         .padding(innerPadding)
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                        .padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(24.dp)
                 ) {
-                    Spacer(Modifier.height(8.dp))
-
-                    // البطل: الشعار كبير، ثم الشعار النصي بوزن العرض، ثم الإصدار كتفصيل هادئ
-                    Box(
-                        modifier = Modifier
-                            .size(132.dp)
-                            .clip(RoundedCornerShape(34.dp))
-                            .background(Color.White.copy(alpha = 0.04f))
-                            .border(
-                                1.dp,
-                                Brush.verticalGradient(
-                                    listOf(Color.White.copy(alpha = 0.18f), Color.Transparent)
-                                ),
-                                RoundedCornerShape(34.dp)
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.mipmap.cinematix_logo_foreground),
-                            contentDescription = "Cinematix Logo",
+                    // App Header
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(
                             modifier = Modifier
-                                .fillMaxSize()
-                                .scale(1.45f),
-                            contentScale = ContentScale.Crop
-                        )
-                    }
-
-                    Spacer(Modifier.height(22.dp))
-
-                    // الشعار كلمة واحدة لا سطران: كان ينكسر قبل الحرف الأخير
-                    // فيسقط «س» وحده بحجم ٤٠، وهو ما قُرئ هرجاً. يُقاس النص
-                    // الفعلي ويُصغَّر ليلائم العرض، فلا ينكسر على أي جهاز ولا
-                    // مع تكبير خط النظام
-                    val wordmark = buildAnnotatedString {
-                        withStyle(SpanStyle(color = Color.White)) {
-                            append(stringResource(R.string.brand_first))
-                        }
-                        withStyle(
-                            SpanStyle(
-                                brush = Brush.horizontalGradient(
-                                    listOf(CinematixCyan, CinematixGradientGreen)
-                                )
+                                .size(100.dp)
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(Color.White.copy(alpha = 0.05f))
+                                .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(24.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Image(
+                                painter = painterResource(id = R.mipmap.cinematix_logo_foreground),
+                                contentDescription = "Cinematix Logo",
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .scale(1.5f), // <-- تم التعديل هنا لتكبير الصورة وإلغاء الهوامش الشفافة لتملأ المربع 100%
+                                contentScale = ContentScale.Crop
                             )
-                        ) { append(stringResource(R.string.brand_second)) }
-                    }
-                    val measurer = rememberTextMeasurer()
-                    val wordmarkStyle = TextStyle(
-                        fontSize = 40.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = (-1).sp
-                    )
-                    BoxWithConstraints(Modifier.fillMaxWidth()) {
-                        val measured = measurer.measure(
-                            text = wordmark,
-                            style = wordmarkStyle,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                        val available = with(LocalDensity.current) { maxWidth.toPx() }
-                        val fit = if (measured.size.width > available && measured.size.width > 0) {
-                            (40f * available / measured.size.width).coerceAtLeast(18f)
-                        } else {
-                            40f
                         }
+
+                        Spacer(modifier = Modifier.height(16.dp))
+
                         Text(
-                            text = wordmark,
-                            style = wordmarkStyle.copy(fontSize = fit.sp),
-                            maxLines = 1,
-                            softWrap = false
+                            text = "Cinematix",
+                            color = Color.White,
+                            fontSize = 32.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+
+                        Text(
+                            text = stringResource(R.string.about_version, versionName),
+                            color = Color.Gray,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium
                         )
                     }
 
-                    Spacer(Modifier.height(10.dp))
+                    // Card 1: App Description
+                    AboutGlassCard(title = stringResource(R.string.about_card_about)) {
+                        Text(
+                            text = stringResource(R.string.about_body),
+                            color = Color.White.copy(alpha = 0.7f),
+                            fontSize = 15.sp,
+                            lineHeight = 26.sp,
+                            textAlign = TextAlign.Justify
+                        )
+                    }
 
-                    Text(
-                        text = stringResource(R.string.about_version, versionName),
-                        color = Color.White.copy(alpha = 0.42f),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        letterSpacing = 0.4.sp
-                    )
-
-                    Spacer(Modifier.height(34.dp))
-
-                    // ثلاث جمل، كل واحدة بعنوانها: بلا صناديق، المسافة هي الفاصل
-                    AboutStatement(
-                        title = stringResource(R.string.about_hero_1_title),
-                        body = stringResource(R.string.about_hero_1_body)
-                    )
-                    Spacer(Modifier.height(22.dp))
-                    AboutStatement(
-                        title = stringResource(R.string.about_hero_2_title),
-                        body = stringResource(R.string.about_hero_2_body)
-                    )
-                    Spacer(Modifier.height(22.dp))
-                    AboutStatement(
-                        title = stringResource(R.string.about_hero_3_title),
-                        body = stringResource(R.string.about_hero_3_body)
-                    )
-
-                    Spacer(Modifier.height(34.dp))
-
-                    AboutActionCard(
-                        icon = CupIcons.Send,
-                        title = stringResource(R.string.about_contact),
-                        subtitle = stringResource(R.string.about_contact_sub),
-                        onClick = {
-                            try {
-                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/+S99o789SRZJmYmI0"))
-                                context.startActivity(intent)
-                            } catch (e: Exception) {
-                                Toast.makeText(
-                                    context,
-                                    context.getString(R.string.about_cannot_open_link),
-                                    Toast.LENGTH_SHORT
-                                ).show()
+                    // Card 2: Action Buttons
+                    AboutGlassCard {
+                        AboutActionItem(
+                            icon = CupIcons.Email,
+                            title = stringResource(R.string.about_contact),
+                            onClick = {
+                                try {
+                                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/+S99o789SRZJmYmI0"))
+                                    context.startActivity(intent)
+                                } catch (e: Exception) {
+                                    Toast.makeText(context, context.getString(R.string.about_cannot_open_link), Toast.LENGTH_SHORT).show()
+                                }
                             }
-                        }
-                    )
+                        )
+                        HorizontalDivider(
+                            modifier = Modifier.padding(vertical = 4.dp),
+                            color = Color.White.copy(alpha = 0.05f)
+                        )
+                        AboutActionItem(
+                            icon = CupIcons.Star,
+                            title = stringResource(R.string.about_rate),
+                            onClick = {
+                                Toast.makeText(context, context.getString(R.string.hero_coming_soon), Toast.LENGTH_SHORT).show()
+                            }
+                        )
+                    }
 
-                    Spacer(Modifier.height(12.dp))
-
-                    AboutActionCard(
-                        icon = CupIcons.Star,
-                        title = stringResource(R.string.about_rate),
-                        subtitle = stringResource(R.string.about_rate_sub),
-                        onClick = {
-                            Toast.makeText(
-                                context,
-                                context.getString(R.string.hero_coming_soon),
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        }
-                    )
-
-                    Spacer(Modifier.height(36.dp))
+                    Spacer(modifier = Modifier.height(20.dp))
                 }
             }
         }
     }
 }
 
-/** سطر واحد من صفحة المنتج: عنوان بوزن واضح، وسطر تحته هادئ */
 @Composable
-private fun AboutStatement(title: String, body: String) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = title,
-            color = Color.White,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.Bold,
-            lineHeight = 26.sp
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = body,
-            color = Color.White.copy(alpha = 0.62f),
-            fontSize = 14.sp,
-            lineHeight = 23.sp
-        )
-    }
-}
-
-/** بطاقة إجراء: أيقونة في مربع ملوّن، عنوان وسطر، وسهم في الطرف */
-@Composable
-private fun AboutActionCard(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    onClick: () -> Unit
+fun AboutGlassCard(
+    title: String? = null,
+    content: @Composable ColumnScope.() -> Unit
 ) {
-    Row(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(Color.White.copy(alpha = 0.045f))
+            .clip(RoundedCornerShape(24.dp))
+            .background(Color.White.copy(alpha = 0.04f))
             .border(
                 1.dp,
                 Brush.verticalGradient(
                     listOf(Color.White.copy(alpha = 0.12f), Color.Transparent)
                 ),
-                RoundedCornerShape(20.dp)
+                RoundedCornerShape(24.dp)
             )
+    ) {
+        Column(modifier = Modifier.padding(24.dp)) {
+            if (title != null) {
+                Text(
+                    text = title,
+                    color = Color.White,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+            content()
+        }
+    }
+}
+
+@Composable
+fun AboutActionItem(
+    icon: ImageVector,
+    title: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(CinematixCyan.copy(alpha = 0.12f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = CinematixCyan,
-                modifier = Modifier.size(20.dp)
-            )
-        }
-        Spacer(Modifier.width(14.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                color = Color.White,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(Modifier.height(3.dp))
-            Text(
-                text = subtitle,
-                color = Color.White.copy(alpha = 0.5f),
-                fontSize = 12.sp
-            )
-        }
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = CinematixCyan,
+            modifier = Modifier.size(24.dp)
+        )
+        Spacer(modifier = Modifier.width(16.dp))
+        Text(
+            text = title,
+            color = Color.White,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.weight(1f)
+        )
         Icon(
             imageVector = CupIcons.KeyboardArrowLeft,
             contentDescription = null,
-            tint = Color.White.copy(alpha = 0.35f),
+            tint = Color.Gray,
             modifier = Modifier.size(20.dp)
         )
     }
