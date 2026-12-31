@@ -43,6 +43,9 @@ fun DynamicSection(
     onItemClick: (String, String) -> Unit,
     onViewAllClick: (List<Content>) -> Unit
 ) {
+    // قسم بلا عناصر لا يُرسم: كان يظهر عنوانه وبطاقة فارغة تحته، فيقرأ
+    // المستخدم عنواناً لقسم لا شيء فيه
+    if (section.items.isEmpty()) return
     when (section.displayType) {
         "top10_ranking" -> {
             Top10CarouselSection(
