@@ -52,17 +52,15 @@ class CinematixApplication : Application() {
             // يُعطّل الإقلاع: الخادم قد يكون غير متاح، والدخول لا يمرّ من هنا
             step("session") {
                 com.cinematixapp.app.data.remote.PlayEndpoint.attach(this@CinematixApplication)
-                if (com.cinematixapp.app.data.remote.GatewayClient.hasSession()) {
-                    applicationScope.launch {
+                // الإطلاق خارج أي شرط: من يدخل أثناء التشغيل يجب أن يلحق بالحلقة
+                applicationScope.launch {
+                    com.cinematixapp.app.data.SessionRegistry.heartbeat(this@CinematixApplication)
+                    // نبضة دورية بنفس إيقاع تجديد الرمز تقريباً. تعمل ما دامت
+                    // العملية حيّة، وتتخطى النبضة حين لا جلسة
+                    while (true) {
+                        kotlinx.coroutines.delay(45 * 60 * 1000L)
+                        if (!com.cinematixapp.app.data.remote.GatewayClient.hasSession()) continue
                         com.cinematixapp.app.data.SessionRegistry.heartbeat(this@CinematixApplication)
-                        // نبضة دورية بنفس إيقاع تجديد الرمز تقريباً. تعمل ما
-                        // دامت العملية حيّة: من دخل بعد الإقلاع يدخل الحلقة
-                        // عند نبضته التالية بدل أن ينتظر تشغيلاً جديداً
-                        while (true) {
-                            kotlinx.coroutines.delay(45 * 60 * 1000L)
-                            if (!com.cinematixapp.app.data.remote.GatewayClient.hasSession()) continue
-                            com.cinematixapp.app.data.SessionRegistry.heartbeat(this@CinematixApplication)
-                        }
                     }
                 }
             }

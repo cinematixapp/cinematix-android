@@ -266,19 +266,19 @@ class AuthViewModel : ViewModel() {
             // one unwrapped call and it is the first: offline it throws, and the throw left the
             // rest of the block unrun - no Firebase sign-out, no FCM detach, no local wipe - so
             // tapping sign out did nothing at all while the screen said it had.
+            // الصف يُنهى أولاً وبالرمز الحالي: بعد signOut لا رمز، فيرد الخادم
+            // 401 ويبقى الصف حياً في قائمة بقية الأجهزة
+            context?.let { ctx ->
+                runCatching {
+                    com.cinematixapp.app.data.SessionRegistry.end(
+                        ctx,
+                        com.cinematixapp.app.data.SessionRegistry.sessionId(ctx)
+                    )
+                }
+                com.cinematixapp.app.data.SessionRegistry.forgetSession(ctx)
+            }
             try {
                 SupabaseAuth.signOut()
-                // الصف على الخادم يُنهى فعلاً: بلا هذا بقي الجهاز في قائمة
-                // الأجهزة على كل جهاز آخر. والفشل لا يمنع الخروج
-                context?.let { ctx ->
-                    runCatching {
-                        com.cinematixapp.app.data.SessionRegistry.end(
-                            ctx,
-                            com.cinematixapp.app.data.SessionRegistry.sessionId(ctx)
-                        )
-                    }
-                    com.cinematixapp.app.data.SessionRegistry.forgetSession(ctx)
-                }
             } catch (e: Exception) {
                 android.util.Log.w("AuthViewModel", "Supabase sign-out failed: ${e.message}")
             }
