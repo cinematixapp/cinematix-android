@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import com.cinematixapp.app.ui.theme.CinematixGradientGreen
 import kotlinx.coroutines.delay
 
 /**
@@ -248,7 +249,9 @@ fun CinematixPullToRefresh(
                     // القوس في كل حالة كامل الشكل: لا نصف قوس في أي مسافة
                     val sweep = if (refreshing) 100f else 40f + progress * 230f
                     drawArc(
-                        color = if (phase == PullPhase.Armed) Color(0xFF1DB954) else Color(0xFF12203A),
+                        // قرص أبيض وقوس بلون التطبيق الأخضر في كل حالة: كان
+                        // اللون يتبدّل بين الكحلي والأخضر، فيظهر المؤشر بلونين
+                        color = CinematixGradientGreen,
                         startAngle = -90f,
                         sweepAngle = sweep,
                         useCenter = false,
