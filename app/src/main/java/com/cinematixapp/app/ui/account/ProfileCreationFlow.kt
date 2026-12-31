@@ -694,7 +694,11 @@ fun ProfileCreationFlow(
                         // ويُطلب فقط عند مغادرة الملف
                         if (mode == ProfileFlowMode.EditProfile && editing?.isKids == true) {
                             Spacer(modifier = Modifier.height(16.dp))
-                            val hasPin = prefs.hasProfileExitPin(editing.id)
+                            // يُقرأ داخل التركيب ومع رمز الحالة: بدونه لا يُعاد رسم
+                            // الصف بعد الضبط أو الإزالة، فيبقى نصه على حاله
+                            val hasPin = remember(exitPinState, editing.id) {
+                                prefs.hasProfileExitPin(editing.id)
+                            }
                             Row(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(12.dp))
