@@ -32,6 +32,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -1517,6 +1518,29 @@ fun CinematixApp(
                                     onBack = { navController.popBackStack() }
                                 )
                             }
+                        }
+
+                        // تلاشٍ أسفل الشاشة: المحتوى يذوب تحت الشريط العائم بدل
+                        // أن يُقطع بحدّه. الشريط يبقى زجاجاً، والنصف الظاهر من
+                        // بوستر خلفه يتلاشى في لون الصفحة فلا يُقرأ عطلاً
+                        AnimatedVisibility(
+                            visible = showBottomBar,
+                            modifier = Modifier.align(Alignment.BottomCenter),
+                            enter = fadeIn(),
+                            exit = fadeOut()
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(196.dp)
+                                    .background(
+                                        Brush.verticalGradient(
+                                            0f to Color.Transparent,
+                                            0.42f to CinematixBackground.copy(alpha = 0.55f),
+                                            1f to CinematixBackground
+                                        )
+                                    )
+                            )
                         }
 
                         AnimatedVisibility(
