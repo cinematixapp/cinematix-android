@@ -1225,6 +1225,9 @@ fun CinematixApp(
                                                 launchSingleTop = true
                                             }
                                         }
+                                    },
+                                    onBrowse = {
+                                        navController.navigate("search") { launchSingleTop = true }
                                     }
                                 )
                             }

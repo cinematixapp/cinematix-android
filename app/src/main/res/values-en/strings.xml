@@ -901,4 +901,5 @@
     <string name="account_sessions">Devices and sessions</string>
     <string name="home_refresh_done">Content refreshed</string>
     <string name="home_refresh_failed">Could not refresh, check your connection</string>
+    <string name="downloads_empty_cta">Browse content</string>
 </resources>

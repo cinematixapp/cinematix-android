@@ -34,6 +34,7 @@ import com.cinematixapp.app.data.DownloadsRepository.DownloadItemUi
 import com.cinematixapp.app.ui.theme.CinematixBackground
 import com.cinematixapp.app.ui.theme.CinematixCyan
 import com.cinematixapp.app.ui.components.CupIcons
+import com.cinematixapp.app.ui.components.CinematixPrimaryButton
 import com.cinematixapp.app.util.appLayoutDirection
 import com.cinematixapp.app.util.num
 
@@ -46,7 +47,8 @@ import com.cinematixapp.app.util.num
 @Composable
 fun DownloadsScreen(
     onBack: () -> Unit,
-    onPlay: (String, String) -> Unit
+    onPlay: (String, String) -> Unit,
+    onBrowse: () -> Unit = {}
 ) {
     val context = LocalContext.current
     LaunchedEffect(Unit) {
@@ -122,6 +124,7 @@ fun DownloadsScreen(
             ) { innerPadding ->
                 if (downloads.isEmpty()) {
                     DownloadsEmptyState(
+                        onBrowse = onBrowse,
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(innerPadding)
@@ -222,7 +225,7 @@ private fun DownloadsSummary(downloads: List<DownloadItemUi>) {
 }
 
 @Composable
-private fun DownloadsEmptyState(modifier: Modifier = Modifier) {
+private fun DownloadsEmptyState(onBrowse: () -> Unit, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier.padding(24.dp),
         contentAlignment = Alignment.Center
@@ -260,7 +263,17 @@ private fun DownloadsEmptyState(modifier: Modifier = Modifier) {
                     stringResource(R.string.downloads_empty_body),
                     color = Color.White.copy(alpha = 0.6f),
                     fontSize = 13.sp,
-                    lineHeight = 21.sp
+                    lineHeight = 21.sp,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
+                Spacer(Modifier.height(22.dp))
+                // حالة فارغة بلا مخرج تُقرأ كعطل: زر واحد يفتح المحتوى
+                CinematixPrimaryButton(
+                    text = stringResource(R.string.downloads_empty_cta),
+                    onClick = onBrowse,
+                    modifier = Modifier.fillMaxWidth(),
+                    icon = CupIcons.Search,
+                    fontSize = 16.sp
                 )
             }
         }

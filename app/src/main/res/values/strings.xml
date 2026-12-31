@@ -906,4 +906,5 @@
     <string name="account_sessions">الأجهزة والجلسات</string>
     <string name="home_refresh_done">تم تحديث المحتوى</string>
     <string name="home_refresh_failed">تعذّر التحديث، تحقق من الاتصال</string>
+    <string name="downloads_empty_cta">تصفّح المحتوى</string>
 </resources>
