@@ -51,6 +51,7 @@ class CinematixApplication : Application() {
             // تسجيل هذا الجهاز في جلسات الحساب أو نبضه. لا يمنع شيئاً ولا
             // يُعطّل الإقلاع: الخادم قد يكون غير متاح، والدخول لا يمرّ من هنا
             step("session") {
+                com.cinematixapp.app.data.remote.PlayEndpoint.attach(this@CinematixApplication)
                 if (com.cinematixapp.app.data.remote.GatewayClient.hasSession()) {
                     applicationScope.launch {
                         com.cinematixapp.app.data.SessionRegistry.heartbeat(this@CinematixApplication)

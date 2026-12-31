@@ -56,7 +56,23 @@ object PlayEndpoint {
             .append("&sid=").append(Uri.encode(sid))
         if (season != null && season > 0) builder.append("&season=").append(season)
         if (episode != null && episode > 0) builder.append("&ep=").append(episode)
+        // جلسة الجهاز: الخادم يرفض التشغيل على جلسة أُنهيت. تُرسل حين تُعرف،
+        // وغيابها لا يمنع شيئاً — بناء قديم لا يعرف الجلسات يعمل كما هو
+        appContext?.let { ctx ->
+            runCatching { com.cinematixapp.app.data.SessionRegistry.sessionId(ctx) }
+                .getOrNull()
+                ?.takeIf { it.isNotBlank() }
+                ?.let { builder.append("&session=").append(Uri.encode(it)) }
+        }
         return builder.toString()
+    }
+
+    /** سياق التطبيق لقراءة معرّف الجلسة؛ يُضبط مرة عند الإقلاع. */
+    @Volatile
+    private var appContext: android.content.Context? = null
+
+    fun attach(context: android.content.Context) {
+        appContext = context.applicationContext
     }
 
     /**
