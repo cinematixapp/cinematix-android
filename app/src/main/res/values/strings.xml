@@ -910,6 +910,12 @@
     <string name="sessions_rename">اسم الجهاز</string>
     <string name="sessions_rename_hint">مثال: موبايل إسلام</string>
     <string name="sessions_rename_failed">تعذّر حفظ الاسم، جرّب مرة أخرى</string>
+    <string name="downloads_notif_one">جارٍ التنزيل · %1$d%%</string>
+    <string name="downloads_notif_many">%1$d%% · تنزيلات جارية</string>
+    <string name="downloads_notif_done">جاهز للمشاهدة — افتح التنزيلات</string>
+    <string name="downloads_notif_failed">تعذّر التنزيل — اضغط للمحاولة</string>
+    <string name="downloads_done_channel_name">التنزيلات</string>
+    <string name="downloads_done_channel_description">يخبرك عند اكتمال تنزيل أو تعثّره</string>
     <string name="retry">إعادة المحاولة</string>
     <string name="sessions_end_failed">تعذّر إنهاء الجلسة، حاول مرة أخرى</string>
     <string name="sessions_signed_out_other">تم إنهاء هذه الجلسة من جهاز آخر. سجّل الدخول من جديد.</string>

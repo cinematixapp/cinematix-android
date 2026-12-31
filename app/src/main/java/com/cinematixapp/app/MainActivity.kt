@@ -415,6 +415,13 @@ fun CinematixApp(
 
     LaunchedEffect(deepLinkIntent) {
         deepLinkIntent?.let { intent ->
+            // إشعار التنزيل يفتح التنزيلات لا الرئيسية: الإشعار يخصّ عملاً على
+            // الجهاز، وفتحه على الرئيسية يجعل المستخدم يبحث عن مكان آخر
+            if (intent.getBooleanExtra("open_downloads", false)) {
+                navController.navigate("downloads") { launchSingleTop = true }
+                onDeepLinkConsumed()
+                return@let
+            }
             // مفتاحان: إشعاراتنا المحلية تكتب CONTENT_ID، وإشعار النظام (خلفية أو
             // تطبيق مغلق) يسلّم بيانات FCM بأسمائها كما أُرسلت: contentId. بلا
             // هذا الاحتياط كان الضغط على إشعار النظام يفتح التطبيق ولا يفتح العمل

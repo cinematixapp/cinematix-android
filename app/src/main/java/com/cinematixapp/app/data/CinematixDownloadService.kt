@@ -5,7 +5,6 @@ import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadManager
-import androidx.media3.exoplayer.offline.DownloadNotificationHelper
 import androidx.media3.exoplayer.offline.DownloadService
 import androidx.media3.exoplayer.scheduler.Scheduler
 import com.cinematixapp.app.R
@@ -51,19 +50,46 @@ class CinematixDownloadService : DownloadService(
         }
     }
 
+    /**
+     * إشعار التقدّم بصيغة المنصّة: اسم العمل، ونسبة، وشريط. كان الإشعار يأتي
+     * من مساعد media3 بنصّه الإنجليزي وبمعرّف العمل بدل اسمه، وبلا فتحٍ على
+     * التنزيلات. الحالة تُحسب من البايتات الفعلية لا من تقدير.
+     */
     override fun getForegroundNotification(
         downloads: MutableList<Download>,
         notMetRequirements: Int
     ): Notification {
-        return DownloadNotificationHelper(this, CHANNEL_ID)
-            .buildProgressNotification(
-                this,
-                R.drawable.ic_notification,
-                null,
-                null,
-                downloads,
-                notMetRequirements
-            )
+        val list = downloads.ifEmpty { emptyList() }
+        val primary = list.firstOrNull()
+        val title = primary?.let { DownloadsRepository.titleFor(it.request.id) }
+            .orEmpty()
+            .ifBlank { getString(R.string.downloads_title) }
+
+        val totalBytes = list.sumOf { maxOf(0L, it.contentLength) }
+        val doneBytes = list.sumOf { maxOf(0L, it.bytesDownloaded) }
+        val percent = when {
+            list.size > 1 && totalBytes > 0 -> ((doneBytes * 100) / totalBytes).toInt()
+            primary != null -> primary.percentDownloaded.toInt()
+            else -> 0
+        }.coerceIn(0, 100)
+
+        val text = if (list.size > 1) {
+            getString(R.string.downloads_notif_many, percent)
+        } else {
+            getString(R.string.downloads_notif_one, percent)
+        }
+
+        return androidx.core.app.NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setProgress(100, percent, false)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setPriority(androidx.core.app.NotificationCompat.PRIORITY_LOW)
+            .setContentIntent(DownloadNotifications.openDownloads(this))
+            .build()
     }
 
     companion object {
