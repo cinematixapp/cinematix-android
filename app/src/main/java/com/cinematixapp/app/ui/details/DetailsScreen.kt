@@ -118,6 +118,7 @@ fun DetailsScreen(
     val comments by viewModel.comments.collectAsStateWithLifecycle()
     val isSubmittingComment by viewModel.isSubmittingComment.collectAsStateWithLifecycle()
     val autoOpenComments by viewModel.autoOpenComments.collectAsStateWithLifecycle()
+    val commentsAllowed by viewModel.commentsAllowed.collectAsStateWithLifecycle()
     val initialParentCommentId by viewModel.initialParentCommentId.collectAsStateWithLifecycle()
 
     var showEpisodeSheet by remember { mutableStateOf(false) }
@@ -343,7 +344,7 @@ fun DetailsScreen(
     }
 
     LaunchedEffect(autoOpenComments) {
-        if (autoOpenComments) {
+        if (autoOpenComments && commentsAllowed) {
             showCommentsSheet = true
             viewModel.onCommentsOpened()
         }
@@ -417,7 +418,7 @@ fun DetailsScreen(
                                 },
                                 onMoreInfoClick = { showMoreInfoSheet = true },
                                 onMyListClick = { viewModel.toggleMyList(state.content) },
-                                onCommentsClick = if (kidsMode) null else { { showCommentsSheet = true } },
+                                onCommentsClick = if (kidsMode || !commentsAllowed) null else { { showCommentsSheet = true } },
                                 isAddedToMyList = isAddedToMyList,
                                 hasProgress = hasProgress,
                                 onDownloadClick = { _ ->
@@ -489,7 +490,7 @@ fun DetailsScreen(
                                 },
                                 onMoreInfoClick = { showMoreInfoSheet = true },
                                 onMyListClick = { viewModel.toggleMyList(state.content) },
-                                onCommentsClick = if (kidsMode) null else { { showCommentsSheet = true } },
+                                onCommentsClick = if (kidsMode || !commentsAllowed) null else { { showCommentsSheet = true } },
                                 onReportClick = { episode ->
                                     if (episode != null) {
                                         selectedEpisodeForSheet = episode

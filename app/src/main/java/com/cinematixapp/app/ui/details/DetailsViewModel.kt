@@ -107,6 +107,11 @@ class DetailsViewModel(
     private val _isLoadingComments = MutableStateFlow(true)
     val isLoadingComments: StateFlow<Boolean> = _isLoadingComments.asStateFlow()
 
+    // مفتاح اللوحة «إظهار التعليقات في صفحة التفاصيل»: كان يُقرأ ويُهمَل،
+    // فالمفتاح لا يفعل شيئاً. الآن يصل إلى الشاشة ويُخفى مدخل التعليقات
+    private val _commentsAllowed = MutableStateFlow(true)
+    val commentsAllowed: StateFlow<Boolean> = _commentsAllowed.asStateFlow()
+
     private val _commentError = MutableStateFlow<String?>(null)
     val commentError: StateFlow<String?> = _commentError.asStateFlow()
 
@@ -306,6 +311,7 @@ class DetailsViewModel(
 
             viewModelScope.launch {
                 repository.getSiteSettingsFlow().collect { settings ->
+                    _commentsAllowed.value = settings?.appConfig?.showDetailPageComments ?: true
                     val remoteEnabled = settings?.appConfig?.enableDynamicColors ?: settings?.enableDynamicColors ?: true
                     val userOverride = preferencesManager?.isDynamicColorsUserOverride() ?: false
                     val localEnabled = preferencesManager?.isDynamicColorsEnabled() ?: true
