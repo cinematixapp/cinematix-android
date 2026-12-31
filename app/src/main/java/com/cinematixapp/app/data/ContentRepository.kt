@@ -293,6 +293,14 @@ class ContentRepository private constructor() {
     private val _kidsOnly = kotlinx.coroutines.flow.MutableStateFlow(false)
     val kidsOnlyFlow: kotlinx.coroutines.flow.StateFlow<Boolean> = _kidsOnly
 
+    /**
+     * الوضع الآمن وحده (PIN)، لا ملف الطفل. الاثنان يفلتران المحتوى، لكن
+     * الوضع الآمن وحده هو الذي يُقفل الهيكل: شريطه وشاشته وحارسه. ملف طفل
+     * داخل التطبيق العادي يستخدم التطبيق كله بحرية، والمحتوى وحده يختلف.
+     */
+    private val _kidsLocked = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val kidsLockedFlow: kotlinx.coroutines.flow.StateFlow<Boolean> = _kidsLocked
+
     fun kidsOnlyActive(): Boolean = _kidsOnly.value
 
     /**
@@ -310,6 +318,7 @@ class ContentRepository private constructor() {
         }.getOrDefault(false)
         val pinMode = runCatching { manager.isKidsModeActive() }.getOrDefault(false)
         _kidsOnly.value = profileKids || pinMode
+        _kidsLocked.value = pinMode
     }
 
     @Volatile

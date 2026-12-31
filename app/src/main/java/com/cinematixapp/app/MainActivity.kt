@@ -540,6 +540,28 @@ fun CinematixApp(
         // شاشة نهائية لا خروج منها
         val kidsOnly by com.cinematixapp.app.data.ContentRepository.getInstance()
             .kidsOnlyFlow.collectAsStateWithLifecycle()
+        // الوضع الآمن (PIN) وحده يحجز الملاحة. ملف الطفل ليس وضعاً: يبقى في
+        // التطبيق العادي ويصل حسابه ويبدّل الملفات، والمحتوى هو ما يُفلتر
+        val kidsLocked by com.cinematixapp.app.data.ContentRepository.getInstance()
+            .kidsLockedFlow.collectAsStateWithLifecycle()
+        LaunchedEffect(kidsLocked, currentRoute) {
+            if (!kidsLocked) return@LaunchedEffect
+            val allowed = currentRoute.startsWith("kids") ||
+                currentRoute.startsWith("details_screen") ||
+                currentRoute.startsWith("player") ||
+                currentRoute == "maintenance" ||
+                currentRoute == "login" ||
+                currentRoute == "signup" ||
+                currentRoute == "onboarding"
+            if (!allowed) {
+                navController.navigate("kids") {
+                    // في الوضع الآمن وحده: الرئيسية تُزال من المكدس، فالرجوع
+                    // من شاشة الطفل لا يعود إلى الكتالوج الكامل
+                    popUpTo("home") { inclusive = true }
+                    launchSingleTop = true
+                }
+            }
+        }
 
         // الاستطلاع الدوري يعمل في المقدمة فقط: لا يحمل حالة تُبنى من جديد،
         // فإيقافه في الخلفية توفير صافٍ بلا كلفة إعادة ربط
