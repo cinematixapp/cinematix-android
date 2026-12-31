@@ -1692,15 +1692,16 @@ class ContentRepository private constructor() {
             val firestoreSections = firestoreSectionsWrapper.data
             val isFromCache = firestoreSectionsWrapper.isFromCache || allContentWrapper.isFromCache
             
-            if (allContent.isEmpty()) return@combine DataWithMetadata(emptyList<ResolvedCarousel>(), isFromCache)
-            // الصفوف المدمجة احتياطٌ حين لا أقسام من الخادم أصلاً، لا حشوٌ
-            // للفراغ أثناء الانتظار. كانت تُدمج في أول انبعاث (النسخة المحفوظة،
-            // وغالباً فارغة) فتُرسم صفوفٌ بأسماء المنصات ثم تختفي حين يصل
-            // الجواب — وهو ما رآه في الريفريش
-            val serverAnswered = !firestoreSectionsWrapper.isFromCache
-            val defaults = if (serverAnswered && firestoreSections.isEmpty()) {
-                DEFAULT_SECTIONS_CACHE[pageKey] ?: emptyList()
-            } else emptyList()
+            // كتالوج فارغ في منتصف تحديث ليس «لا صفوف»: إعلانه يُفرغ الشاشة
+            // ثم يعيد بناءها بقائمة أخرى، وهو الوميض. ما على الشاشة يبقى
+            if (allContent.isEmpty()) {
+                return@combine DataWithMetadata(lastResolvedByPage[pageKey].orEmpty(), isFromCache)
+            }
+            // الصفوف القياسية جزء من الشاشة بالتصميم، لا احتياطاً: تُدمج دائماً
+            // وصفوف البانل تُضاف فوقها بموضعها. حجبُها حتى يجيب الخادم أسقط
+            // «أحدث الإضافات» ومسلسلات عربية وتركية وأجنبية كلها، فلم يبق
+            // إلا صفّ البانل وحده
+            val defaults = DEFAULT_SECTIONS_CACHE[pageKey] ?: emptyList()
             val visibleDynamic = firestoreSections.filter { it.isVisible }
             val dynamicTitlesNormalized = visibleDynamic.map { SearchUtils.normalize(it.title) }
 
