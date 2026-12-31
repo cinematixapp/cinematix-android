@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cinematixapp.app.R
@@ -74,11 +76,14 @@ fun SessionsScreen(onBack: () -> Unit) {
         modifier = Modifier
             .fillMaxSize()
             .background(CinematixBackground)
+            // نفس هامش شريط الحالة الذي تحمله بقية الشاشات: كانت الشاشة
+            // الوحيدة التي يلتصق عنوانها بالشريط
+            .statusBarsPadding()
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
+                .padding(horizontal = 8.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack) {
@@ -117,11 +122,20 @@ fun SessionsScreen(onBack: () -> Unit) {
             else -> {
                 val rows = sessions.orEmpty()
                 notice?.let { name ->
+                    // سطر واحد كان يُقصّ في منتصف الاسم على هاتف عادي، فصار
+                    // بطاقة بسطرين كحد أقصى وهامش مثل بطاقات الأجهزة
                     Text(
                         text = stringResource(R.string.sessions_evicted, name),
-                        color = Color.White.copy(alpha = 0.75f),
+                        color = Color.White.copy(alpha = 0.8f),
                         fontSize = 13.sp,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
+                        lineHeight = 19.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                            .background(Color.White.copy(alpha = 0.05f), RoundedCornerShape(14.dp))
+                            .padding(horizontal = 14.dp, vertical = 12.dp)
                     )
                 }
                 if (rows.isEmpty()) {
@@ -132,7 +146,9 @@ fun SessionsScreen(onBack: () -> Unit) {
                     )
                 } else {
                     LazyColumn(
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                            start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp
+                        ),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         items(rows, key = { it.id }) { session ->

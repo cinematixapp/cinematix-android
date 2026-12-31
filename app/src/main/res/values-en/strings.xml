@@ -893,7 +893,7 @@
     <string name="sessions_end">End</string>
     <string name="sessions_empty">No other devices are signed in</string>
     <string name="sessions_failed">Could not read your devices</string>
-    <string name="sessions_evicted">Signed out on %1$s to make room for this device</string>
+    <string name="sessions_evicted">Signed out on %1$s</string>
     <string name="retry">Retry</string>
     <string name="sessions_end_failed">Could not end the session, try again</string>
     <string name="sessions_signed_out_other">This session was ended from another device. Sign in again.</string>
