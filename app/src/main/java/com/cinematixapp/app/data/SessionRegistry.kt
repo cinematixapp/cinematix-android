@@ -25,6 +25,7 @@ object SessionRegistry {
     private const val KEY_SESSION_ID = "session_id"
     private const val KEY_EVICTED = "evicted_device_name"
     private const val KEY_REVOKED = "session_revoked"
+    private const val KEY_SIGNED_OUT_REASON = "signed_out_by_revoke"
 
     /** نتيجة نبضة: الجلسة حيّة، أو أُنهيت من جهاز آخر، أو تعذّر السؤال. */
     enum class State { ACTIVE, REVOKED, UNKNOWN }
@@ -102,7 +103,10 @@ object SessionRegistry {
      */
     suspend fun heartbeat(context: Context): State {
         if (!GatewayClient.hasSession()) return State.UNKNOWN
-        if (isRevoked(context)) return State.REVOKED
+        if (isRevoked(context)) {
+            applyRevoked(context)
+            return State.REVOKED
+        }
         return try {
             val response = GatewayClient.call("session_heartbeat", payload(context))
             when (response.optString("state")) {
@@ -117,6 +121,7 @@ object SessionRegistry {
                     State.ACTIVE
                 }
                 "revoked" -> {
+                    applyRevoked(context)
                     // الجلسة مرفوضة: المعرّف يبقى والراية تُرفع. الخادم يرفض
                     // على deviceId في كل الأحوال، فتبديل المعرّف لا يهرّب
                     // أحداً - والمحافظة عليه تجعل الطرفين متفقين
@@ -131,6 +136,32 @@ object SessionRegistry {
             android.util.Log.w("SessionRegistry", "heartbeat failed: ${e.message}")
             State.UNKNOWN
         }
+    }
+
+    private val revokeHandled = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /**
+     * جلسة مرفوضة: الخروج مرة واحدة، بالسبب، ولا شيء غير ذلك.
+     *
+     * الراية وحدها كانت تُكتب ولا يقرأها أحد، فجهاز أُنهي من هاتف آخر بقي
+     * يعمل ويبدو طبيعياً، وكل ما يراه أن التشغيل يُرفض. هذا ينفّذ الخروج.
+     */
+    suspend fun applyRevoked(context: Context) {
+        if (!revokeHandled.compareAndSet(false, true)) return
+        runCatching { com.cinematixapp.app.data.remote.SupabaseAuth.signOut() }
+        runCatching {
+            com.cinematixapp.app.PreferencesManager.getInstance(context)
+                .setSignedOutMarker(true)
+        }
+        runCatching { prefs(context).edit().putBoolean(KEY_SIGNED_OUT_REASON, true).apply() }
+    }
+
+    /** هل خرج الجهاز بسبب جلسة أُنهيت؟ تُقرأ مرة واحدة في شاشة الدخول. */
+    fun takeSignedOutReason(context: Context): Boolean {
+        val p = prefs(context)
+        val had = p.getBoolean(KEY_SIGNED_OUT_REASON, false)
+        if (had) p.edit().remove(KEY_SIGNED_OUT_REASON).apply()
+        return had
     }
 
     suspend fun list(context: Context): List<Session>? {

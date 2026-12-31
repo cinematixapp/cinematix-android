@@ -55,6 +55,14 @@ fun LoginScreen(
     val resetMessage by viewModel.resetMessage.collectAsState()
     val context = LocalContext.current
 
+    // خرج الجهاز لأن جلسته أُنهيت من جهاز آخر: يُقال السبب مرة واحدة هنا،
+    // بدل أن يجد نفسه على شاشة الدخول بلا تفسير
+    var signedOutByRevoke by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        signedOutByRevoke = com.cinematixapp.app.data.SessionRegistry
+            .takeSignedOutReason(context)
+    }
+
     LaunchedEffect(authState) {
         if (authState is AuthState.Success) {
             onLoginSuccess()
@@ -69,6 +77,15 @@ fun LoginScreen(
             Spacer(modifier = Modifier.height(24.dp))
 
             AuthEntrance {
+                if (signedOutByRevoke) {
+                    Text(
+                        text = stringResource(R.string.sessions_signed_out_other),
+                        color = Color(0xFFFFB4AB),
+                        fontSize = 13.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
+                    )
+                }
                 AuthWordmark(size = 30.sp)
 
                 Spacer(modifier = Modifier.height(28.dp))
