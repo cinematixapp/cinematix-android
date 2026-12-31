@@ -1230,6 +1230,8 @@ class ContentRepository private constructor() {
                                 SourceOutcome.SERVED -> return
                                 SourceOutcome.ABSENT -> break
                                 SourceOutcome.TRANSIENT -> Unit
+                                // إصدار آخر: لا سقوط إلى المستندات، بل انتظار
+                                SourceOutcome.SCHEMA_MISMATCH -> Unit
                             }
                         }
                     }
@@ -1239,6 +1241,7 @@ class ContentRepository private constructor() {
                             SourceOutcome.SERVED -> return
                             SourceOutcome.ABSENT -> break
                             SourceOutcome.TRANSIENT -> Unit
+                            SourceOutcome.SCHEMA_MISMATCH -> Unit
                         }
                     }
                     SourceOutcome.SCHEMA_MISMATCH -> {
