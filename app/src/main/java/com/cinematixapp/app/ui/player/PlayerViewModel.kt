@@ -178,15 +178,25 @@ class PlayerViewModel : ViewModel() {
             }
 
             try {
-                if (handleLocalFilePlayback(id, savedProgress)) {
-                    return@launch
+                // سقف زمني للتحميل: كان طلب لا ينتهي يترك اللودر إلى الأبد
+                // بلا خطأ ولا زر، والمخرج الوحيد زر الرجوع
+                val handled = kotlinx.coroutines.withTimeoutOrNull(20_000L) {
+                    if (handleLocalFilePlayback(id, savedProgress)) {
+                        return@withTimeoutOrNull true
+                    }
+
+                    if (handleRepositoryPlayback(id, type, videoUrl, isResume, isAdmin, savedProgress)) {
+                        return@withTimeoutOrNull true
+                    }
+                    false
                 }
 
-                if (handleRepositoryPlayback(id, type, videoUrl, isResume, isAdmin, savedProgress)) {
-                    return@launch
+                if (handled == null) {
+                    Log.w("PlayerViewModel", "Load timed out after 20s")
+                    _uiState.value = PlayerUiState.Error("", messageRes = R.string.player_error_loading)
+                } else if (!handled) {
+                    _uiState.value = PlayerUiState.Error("", messageRes = R.string.player_error_content_not_found)
                 }
-
-                _uiState.value = PlayerUiState.Error("", messageRes = R.string.player_error_content_not_found)
 
             } catch (e: CancellationException) {
                 throw e
