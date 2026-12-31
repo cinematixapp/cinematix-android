@@ -65,10 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.cinematixapp.app.ui.theme.*
-import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.blur.HazeBlurStyle
-import dev.chrisbanes.haze.blur.hazeBlur
 import com.cinematixapp.app.utils.ultraGlassMorphism
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -789,16 +786,6 @@ fun CinematixBottomNavigation(
     val currentRouteLatest = rememberUpdatedState(currentRoute)
     val onNavigateLatest = rememberUpdatedState(onNavigate)
 
-    // nav.dart:235 — BackdropFilter(ImageFilter.blur(sigmaX: 28, sigmaY: 28))
-    val blurStyle = remember {
-        HazeBlurStyle {
-            blurEnabled(true)
-            blurRadius(28.dp)
-            noiseFactor(0f)
-            backgroundColor(Color.Transparent)
-        }
-    }
-
     // تشخيص الزجاج على الجهاز نفسه بلا بناء جديد:
     //   adb shell setprop log.tag.CinematixNav DEBUG
     androidx.compose.runtime.SideEffect {
@@ -1149,49 +1136,11 @@ fun CinematixBottomNavigation(
             // صف. الشريط الآن مسطّح على المساحة المحجوزة له، والفصل عن المحتوى
             // يحققه الفراغ لا سطح يُرسم فوقه
 
-            // (ب) الكبسولة: قصّ بنصف قطر ٣٧، ثم بلور الخلفية، ثم الصبغة
-            // #B9BCC6 ٢٦٪ ← #7C7F8A ٣٠٪ (nav.dart:235-238)
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .fillMaxWidth()
-                    .height(h)
-                    .absoluteOffset(y = rise)
-                    .clip(RoundedCornerShape(capsuleRadius))
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                Color(0xFFB9BCC6).copy(alpha = 0.26f),
-                                Color(0xFF7C7F8A).copy(alpha = 0.30f)
-                            )
-                        )
-                    )
-            )
-
-            // (ج) الحدّ: خطّ ١.٢ على RRect مصغّر ٠.٦، بتدرّج أبيض
-            // ٥٥٪ ← ١٠٪ عند المنتصف ← ٣٠٪ (nav.dart:229-233)
-            Canvas(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .fillMaxWidth()
-                    .height(h)
-                    .absoluteOffset(y = rise)
-            ) {
-                val deflate = 0.6.dp.toPx()
-                drawRoundRect(
-                    brush = Brush.linearGradient(
-                        colorStops = arrayOf(
-                            0.0f to Color.White.copy(alpha = 0.55f),
-                            0.5f to Color.White.copy(alpha = 0.10f),
-                            1.0f to Color.White.copy(alpha = 0.30f)
-                        )
-                    ),
-                    topLeft = Offset(deflate, deflate),
-                    size = Size(size.width - 2 * deflate, size.height - 2 * deflate),
-                    cornerRadius = CornerRadius(capsuleRadius.toPx() - deflate),
-                    style = Stroke(width = 1.2.dp.toPx())
-                )
-            }
+            // لا سطح خلف الشريط إطلاقاً: لا صبغة، ولا بلور، ولا حدّ، ولا ظل.
+            // الأيقونات والملصقات تُرسم على الصفحة مباشرة، والمؤشر النشط وحده
+            // هو ما يظهر. الطبقة الرمادية التي رآها خلف الشريط في «حسابي»
+            // كانت صبغة الكبسولة نفسها (B9BCC6 ٢٦٪ ← ٧C7F8A ٣٠٪)، أُزيلت
+            // من هنا، من المكوّن الواحد الذي يرسم الشريط في كل الشاشات.
 
             // (د) الصف: حشو أفقي ٦، خمس فتحات متساوية، وكل فتحة تأخذ
             // تبويبها بعكس الرقم في العربية
