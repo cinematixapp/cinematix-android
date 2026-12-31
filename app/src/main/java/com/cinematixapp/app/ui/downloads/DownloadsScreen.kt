@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,6 +35,7 @@ import com.cinematixapp.app.data.DownloadsRepository.DownloadItemUi
 import com.cinematixapp.app.ui.theme.CinematixBackground
 import com.cinematixapp.app.ui.theme.CinematixCyan
 import com.cinematixapp.app.ui.components.CinematixProgressLine
+import com.cinematixapp.app.ui.components.CinematixRefreshable
 import com.cinematixapp.app.ui.components.CupIcons
 import com.cinematixapp.app.ui.components.CinematixPrimaryButton
 import com.cinematixapp.app.util.appLayoutDirection
@@ -141,7 +143,17 @@ fun DownloadsScreen(
                             .padding(innerPadding)
                     )
                 } else {
+                    val downloadListState = rememberLazyListState()
+                    CinematixRefreshable(
+                        atTop = {
+                            downloadListState.firstVisibleItemIndex == 0 &&
+                                downloadListState.firstVisibleItemScrollOffset == 0
+                        },
+                        // إعادة قراءة فهرس التنزيلات: القائمة تُحدَّث من نفس المصدر
+                        onRefreshWork = { DownloadsRepository.refreshNow() }
+                    ) {
                     LazyColumn(
+                        state = downloadListState,
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(innerPadding),
@@ -219,6 +231,7 @@ fun DownloadsScreen(
                                 }
                             )
                         }
+                    }
                     }
                 }
             }
