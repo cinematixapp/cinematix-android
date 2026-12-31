@@ -1342,6 +1342,16 @@ class ContentRepository private constructor() {
             // كل جامع للكتالوج كان ينتظر هذه المحاولة يصله الإذن الآن
             gate.complete(Unit)
             Diagnostics.nextRetryAt = 0L
+            // كل خروج من هذه الدالة ينهي المحاولة، بما فيه استثناء لم يمسكه
+            // أحد (تحليل ١٫٢ ميجابايت، OOM، خطأ في الخدمة نفسها). بلا هذا
+            // بقي المراقب ينتظر علماً لا يُرفع أبداً، فبقيت الشاشة على الهيكل
+            // بلا شريط ولا إعادة محاولة إلى آخر عمر العملية.
+            // والشرط على catalogSnapshots لا على مسار النجاح: الصفّ الذي خُدم
+            // يرفع العدّاد، فلا يُعلَن فشل على تحميل نجح
+            if (!firstAttemptSettled) {
+                firstAttemptSettled = true
+                if (catalogSnapshots == 0) markCatalogFailedIfEmpty()
+            }
         }
     }
 
