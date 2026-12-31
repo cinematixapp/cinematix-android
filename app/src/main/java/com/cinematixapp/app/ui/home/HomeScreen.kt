@@ -235,7 +235,9 @@ fun HomeScreen(
                 // 2. Dynamic Sections (Includes merged original sections)
                 standardDynamicSections(
                     dynamicSections = dynamicSections,
-                    isDynamicLoading = isDynamicLoading && !nothingToShow,
+                    // ولا مع مؤشر السحب: الترتيب مؤشر يدور، ثم يختفي، ثم
+                    // هيكل، ثم محتوى. اجتماعهما كان يقرأ مؤشرين
+                    isDynamicLoading = isDynamicLoading && !nothingToShow && !isRefreshing,
                     onItemClick = onItemClick,
                     onViewAllClick = onViewAllClick,
                     onSectionInjected = { section, _ ->

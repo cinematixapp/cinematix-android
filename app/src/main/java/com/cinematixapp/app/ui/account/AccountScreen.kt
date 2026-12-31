@@ -2004,8 +2004,13 @@ fun ProfilesSheet(
                             val shown = profile.avatarUrl.takeIf { it.isNotBlank() }
                                 ?: deviceAvatar?.takeIf { it.isNotBlank() && profile.id == activeId }
                                 ?: ProfileAvatars.default
-                            AsyncImage(
-                                model = shown,
+                            // BundledImage لا AsyncImage: الصورة المحفوظة معرّف
+                            // نصي (res:avatar_male_4) يحلّه BundledImages إلى
+                            // ملف محزوم. تمريره إلى AsyncImage كان يعني طلباً
+                            // لصورة اسمها res:... لا وجود لها، فدائرة فارغة -
+                            // وهو ما رآه في «اختر من يشاهد الآن» مرتين
+                            BundledImage(
+                                value = shown,
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
