@@ -10,6 +10,9 @@ on:
   push:
     branches:
       - play-endpoint
+      # 174: هذا الفرع لا يطابق أي مُشغّل، فلا يمكن إثبات أنه يُترجم قبل
+      # المراجعة. السطر يضيف الفرع نفسه فقط، ولا ينتج APK بأي حال
+      - kids-profile
 
 permissions:
   contents: read
