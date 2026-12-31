@@ -892,4 +892,12 @@
     <string name="parental_forgot_warning_body">إذا نسيت الرمز، فالطريق الوحيد لاستعادة الوصول هو مسح بيانات التطبيق من إعدادات النظام.</string>
     <string name="parental_pin_hint">أدخل أربعة أرقام</string>
     <string name="account_info_prompt_cta">إكمال</string>
+    <string name="sessions_title">الأجهزة والجلسات</string>
+    <string name="sessions_this_device">هذا الجهاز</string>
+    <string name="sessions_last_active">آخر نشاط: %1$s</string>
+    <string name="sessions_end">إنهاء</string>
+    <string name="sessions_empty">لا توجد أجهزة أخرى مفتوحة</string>
+    <string name="sessions_failed">تعذّر قراءة الأجهزة</string>
+    <string name="sessions_evicted">تم إنهاء الجلسة على %1$s لفتح هذا الجهاز</string>
+    <string name="retry">إعادة المحاولة</string>
 </resources>

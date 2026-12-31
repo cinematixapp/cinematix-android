@@ -1259,7 +1259,9 @@ fun CinematixApp(
                                 SettingsScreen(onBack = { navController.popBackStack() })
                             }
                             composable("device_management") {
-                                DeviceManagementScreen(onBack = { navController.popBackStack() })
+                                com.cinematixapp.app.ui.settings_and_info.SessionsScreen(
+                                    onBack = { navController.popBackStack() }
+                                )
                             }
                             composable("parental_control") {
                                 ParentalControlScreen(

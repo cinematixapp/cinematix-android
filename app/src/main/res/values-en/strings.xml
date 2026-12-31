@@ -887,4 +887,12 @@
     <string name="parental_forgot_warning_body">If you forget your PIN, the only way to regain access is to clear app data from system settings.</string>
     <string name="parental_pin_hint">Enter four digits</string>
     <string name="account_info_prompt_cta">Complete</string>
+    <string name="sessions_title">Devices &amp; sessions</string>
+    <string name="sessions_this_device">This device</string>
+    <string name="sessions_last_active">Last active: %1$s</string>
+    <string name="sessions_end">End</string>
+    <string name="sessions_empty">No other devices are signed in</string>
+    <string name="sessions_failed">Could not read your devices</string>
+    <string name="sessions_evicted">Signed out on %1$s to make room for this device</string>
+    <string name="retry">Retry</string>
 </resources>
