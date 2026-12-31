@@ -61,10 +61,8 @@ object PlayEndpoint {
         // فقط حين توجد جلسة: معرّف يُنشأ عند القراءة كان يُرسل قبل الدخول
         // أصلاً، والخادم لا يعرف صفاً له — والسماح هو الصواب، لكن إرسال
         // معرّف لا وجود له في كل تشغيل أول ليس نظافة
-        appContext?.takeIf { GatewayClient.hasSession() }?.let { ctx ->
-            runCatching { com.cinematixapp.app.data.SessionRegistry.sessionId(ctx) }
-                .getOrNull()
-                ?.takeIf { it.isNotBlank() }
+        appContext?.let { ctx ->
+            com.cinematixapp.app.data.SessionRegistry.storedSessionId(ctx)
                 ?.let { builder.append("&session=").append(Uri.encode(it)) }
         }
         return builder.toString()

@@ -55,11 +55,12 @@ class CinematixApplication : Application() {
                 if (com.cinematixapp.app.data.remote.GatewayClient.hasSession()) {
                     applicationScope.launch {
                         com.cinematixapp.app.data.SessionRegistry.heartbeat(this@CinematixApplication)
-                        // نبضة دورية بنفس إيقاع تجديد الرمز تقريباً: جهاز بلا
-                        // نبضة لا يلاحظ أنه أُنهي. تتوقف وحدها حين لا جلسة
-                        while (com.cinematixapp.app.data.remote.GatewayClient.hasSession()) {
+                        // نبضة دورية بنفس إيقاع تجديد الرمز تقريباً. تعمل ما
+                        // دامت العملية حيّة: من دخل بعد الإقلاع يدخل الحلقة
+                        // عند نبضته التالية بدل أن ينتظر تشغيلاً جديداً
+                        while (true) {
                             kotlinx.coroutines.delay(45 * 60 * 1000L)
-                            if (!com.cinematixapp.app.data.remote.GatewayClient.hasSession()) break
+                            if (!com.cinematixapp.app.data.remote.GatewayClient.hasSession()) continue
                             com.cinematixapp.app.data.SessionRegistry.heartbeat(this@CinematixApplication)
                         }
                     }

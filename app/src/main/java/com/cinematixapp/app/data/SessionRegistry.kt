@@ -50,6 +50,10 @@ object SessionRegistry {
         return created
     }
 
+    /** المعرّف المخزَّن فقط، بلا إنشاء: يُقرأ من مسار غير معطِّل. */
+    fun storedSessionId(context: Context): String? =
+        prefs(context).getString(KEY_SESSION_ID, null)?.takeIf { it.isNotBlank() }
+
     fun sessionId(context: Context): String {
         val p = prefs(context)
         p.getString(KEY_SESSION_ID, null)?.let { return it }
@@ -61,6 +65,8 @@ object SessionRegistry {
     /** خروج: الجلسة التالية جهازٌ جديد، فلا يُعاد استخدام معرّف جلسة أُنهيت. */
     fun forgetSession(context: Context) {
         prefs(context).edit().remove(KEY_SESSION_ID).remove(KEY_REVOKED).apply()
+        // الحارس مرة واحدة لكل جلسة لا لكل عملية: بدونه لا يُنهى جهاز ثانٍ
+        revokeHandled.set(false)
     }
 
     /** هل أُنهيت جلسة هذا الجهاز؟ تُقرأ عند الإقلاع قبل أي نداء. */
