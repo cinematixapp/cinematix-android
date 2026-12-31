@@ -550,6 +550,11 @@ class HomeViewModel : ViewModel() {
                 if (items.isNotEmpty()) {
                     sessionTop10Cache[pageKey] = items
                     _top10State.value = items
+                } else {
+                    // أُوقف من البانل: تُمسح النسخة المحفوظة أيضاً، وإلا بقي
+                    // القسم معروضاً من الكاش بعد إيقافه
+                    sessionTop10Cache.remove(pageKey)
+                    _top10State.value = emptyList()
                 }
             }
         }
@@ -724,6 +729,19 @@ class HomeViewModel : ViewModel() {
                 // Process site (Top 10) as soon as it's ready
                 launch {
                     val top10Doc = siteTask.await()
+                    // علم «أفضل 10» يُقرأ من إعدادات الموقع قبل بناء القسم. هذا
+                    // المسار كان يبني القسم من وثيقة التوب 10 وحدها، فيظهر على
+                    // الرئيسية رغم إيقافه من البانل — وهو ما رآه صاحب الحساب.
+                    // غياب الإعداد أو تعذّر قراءته يعني الإخفاء، لا الظهور.
+                    val top10Enabled = runCatching {
+                        com.cinematixapp.app.data.remote.SupabaseSettings.site()
+                            ?.isTop10EnabledForPage("home") == true
+                    }.getOrDefault(false)
+                    if (!top10Enabled) {
+                        sessionTop10Cache.remove("home")
+                        _top10State.value = emptyList()
+                        return@launch
+                    }
                     val top10Ids = top10Doc?.getItemsForPage("home")?.map { it.safeContentId } ?: emptyList()
                     
                     if (top10Ids.isNotEmpty() && allContent.isNotEmpty()) {
