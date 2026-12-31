@@ -47,6 +47,7 @@ fun NotificationsScreen(
     viewModel: NotificationsViewModel = viewModel()
 ) {
     val notifications by viewModel.notifications.collectAsState()
+    val notificationsLoaded by viewModel.isLoaded.collectAsState()
     val unreadCount = notifications.count { !it.isRead }
 
     CompositionLocalProvider(LocalLayoutDirection provides appLayoutDirection) {
@@ -113,7 +114,15 @@ fun NotificationsScreen(
                     .fillMaxSize()
                     .background(PremiumBackgroundGradient)
             ) {
-                if (notifications.isEmpty()) {
+                if (!notificationsLoaded) {
+                    // لم تُقرأ القاعدة بعد: لا نعلن «لا توجد إشعارات» قبل أن نعرف
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(color = CinematixCyan)
+                    }
+                } else if (notifications.isEmpty()) {
                     EmptyNotifications(
                         modifier = Modifier
                             .fillMaxSize()

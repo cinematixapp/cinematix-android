@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.cinematixapp.app.data.local.AppDatabase
 import com.cinematixapp.app.data.local.NotificationEntity
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,7 +32,13 @@ class NotificationsViewModel(application: Application) : AndroidViewModel(applic
     private val _selectedNotification = MutableStateFlow<NotificationEntity?>(null)
     val selectedNotification = _selectedNotification.asStateFlow()
 
+    // القائمة تبدأ فارغة من stateIn، فكانت الشاشة تعرض «لا توجد إشعارات» قبل
+    // أن تقرأ القاعدة شيئاً. هذه العلامة تفصل «لم تُقرأ بعد» عن «لا شيء»
+    private val _isLoaded = MutableStateFlow(false)
+    val isLoaded: StateFlow<Boolean> = _isLoaded.asStateFlow()
+
     val notifications: StateFlow<List<NotificationEntity>> = notificationDao.getAllNotifications()
+        .onEach { _isLoaded.value = true }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
