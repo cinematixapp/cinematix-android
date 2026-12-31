@@ -33,6 +33,7 @@ import com.cinematixapp.app.data.DownloadsRepository
 import com.cinematixapp.app.data.DownloadsRepository.DownloadItemUi
 import com.cinematixapp.app.ui.theme.CinematixBackground
 import com.cinematixapp.app.ui.theme.CinematixCyan
+import com.cinematixapp.app.ui.components.CinematixProgressLine
 import com.cinematixapp.app.ui.components.CupIcons
 import com.cinematixapp.app.ui.components.CinematixPrimaryButton
 import com.cinematixapp.app.util.appLayoutDirection
