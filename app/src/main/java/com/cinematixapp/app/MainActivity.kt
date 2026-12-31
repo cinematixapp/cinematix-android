@@ -1575,8 +1575,15 @@ fun CinematixApp(
                         // تلاشٍ أسفل الشاشة: المحتوى يذوب تحت الشريط العائم بدل
                         // أن يُقطع بحدّه. الشريط يبقى زجاجاً، والنصف الظاهر من
                         // بوستر خلفه يتلاشى في لون الصفحة فلا يُقرأ عطلاً
+                        // التلاشي لمن يمرّر محتواه تحت الشريط فقط. حسابي
+                        // (وغيره) يحجز مساحة سفلية للشريط، فالتلاشي عنده لا
+                        // يذيب محتوى بل يرسم شريطاً بلون الصفحة فوق تدرّجها
+                        // — وهو «الخلفية العالية» التي رآها. الرئيسية تحتاجه
+                        // لأن صفوفها تصل إلى الحافة
+                        val fadeBehindNav = showBottomBar &&
+                            currentRoute in setOf("home", "movies", "series", "search")
                         AnimatedVisibility(
-                            visible = showBottomBar,
+                            visible = fadeBehindNav,
                             modifier = Modifier.align(Alignment.BottomCenter),
                             enter = fadeIn(),
                             exit = fadeOut()
