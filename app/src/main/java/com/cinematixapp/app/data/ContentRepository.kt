@@ -2264,11 +2264,9 @@ class ContentRepository private constructor() {
     fun getSiteSettingsFlow(): Flow<SiteSettings?> = flow {
         var last: SiteSettings? = null
         while (true) {
+            // سوبابيز وحدها: الاحتياطي كان يقرأ settings/site في Firestore،
+            // وهي نسخة قديمة تُظهر إعدادات أوقفها البانل (نفس عطل «المنصات»)
             val fresh = com.cinematixapp.app.data.remote.SupabaseSettings.site()
-                ?: runCatching {
-                    firestore.collection("settings").document("site").get().await()
-                        .toObject(SiteSettings::class.java)
-                }.getOrNull()
             val value = fresh ?: last
             if (value != null) {
                 if (value.excludedDisplayCategories.isNotEmpty()) {
@@ -2334,10 +2332,6 @@ class ContentRepository private constructor() {
         // Firestore. كان هذا المسار يقرأ الوثيقتين مباشرة، فصار للـtop10 طريقان
         // مختلفان: أحدهما من Supabase والآخر من Firestore
         val s = com.cinematixapp.app.data.remote.SupabaseSettings.site()
-            ?: runCatching {
-                firestore.collection("settings").document("site").get().await()
-                    .toObject(SiteSettings::class.java)
-            }.getOrNull()
         if (s?.isTop10EnabledForPage(pageKey) != true) return emptyList()
         val ids = fetchTop10DocumentFromServer()?.getItemsForPage(pageKey)?.map { it.safeContentId } ?: emptyList()
         if (ids.isEmpty()) return emptyList()
