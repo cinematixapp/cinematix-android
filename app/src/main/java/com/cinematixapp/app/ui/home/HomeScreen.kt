@@ -169,9 +169,13 @@ fun HomeScreen(
                             val startedAt = System.currentTimeMillis()
                             // سقف: مؤشر لا ينطفئ أسوأ من تحديث لم يبدأ. الطلب
                             // يُترك يعمل، والمؤشر يُطفأ بعد ثماني ثوانٍ حتماً
+                            // العمل نفسه على IO: على الخيط الرئيسي كان تحليل
+                            // الكتالوج يقطع الإطارات، فيبدو المؤشر واقفاً
                             val finished = runCatching {
                                 kotlinx.coroutines.withTimeoutOrNull(8_000L) {
-                                    viewModel.refreshContentAndWait()
+                                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                        viewModel.refreshContentAndWait()
+                                    }
                                     true
                                 }
                             }.getOrNull() == true

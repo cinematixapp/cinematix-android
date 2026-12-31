@@ -331,6 +331,8 @@ class HomeViewModel : ViewModel() {
     private val _top10State = MutableStateFlow<List<Content>>(emptyList())
     val top10State: StateFlow<List<Content>> = _top10State.asStateFlow()
 
+    /** تاب الأفلام أو المسلسلات داخل ملف طفل: يحكم نوع الصفوف، أو null */
+    private val _kidsScope = MutableStateFlow<String?>(null)
     private val _dynamicSections = MutableStateFlow<List<com.cinematixapp.app.data.ResolvedCarousel>>(emptyList())
     val dynamicSections: StateFlow<List<com.cinematixapp.app.data.ResolvedCarousel>> = _dynamicSections.asStateFlow()
 
@@ -394,11 +396,14 @@ class HomeViewModel : ViewModel() {
         // ملف الأطفال: نفس التطبيق ونفس الشاشة، لكن الصفوف هي صفوف صفحة
         // الأطفال لا صفوف البالغين منقّاة. رمضان يبقى صفحته ويُرشَّح محتواه
         // في مكان آخر، فلا يُحوَّل هنا
-        val pageKey = if (
-            requestedPage != "ramadan" &&
-            com.cinematixapp.app.data.ContentRepository.getInstance().kidsOnlyFlow.value
-        ) "kids" else requestedPage
-        val isNewPage = _pageKey.value != pageKey
+        val kidsMode = com.cinematixapp.app.data.ContentRepository.getInstance().kidsOnlyFlow.value
+        val pageKey = if (requestedPage != "ramadan" && kidsMode) "kids" else requestedPage
+        // التاب نفسه يحكم النوع: في الأفلام لا يظهر صف مسلسلات، وفي المسلسلات
+        // لا يظهر صف أفلام. كانت التابات الثلاثة تعرض صفوف صفحة الأطفال كلها
+        val scope = if (kidsMode && (requestedPage == "movies" || requestedPage == "series")) {
+            requestedPage
+        } else null
+        val isNewPage = _pageKey.value != pageKey || _kidsScope.value != scope
 
         // Check if observers are already active for THIS page
         val observersAlreadyActive = heroObserveJob?.isActive == true && dynamicSectionsJob?.isActive == true
@@ -406,6 +411,12 @@ class HomeViewModel : ViewModel() {
         if (!isNewPage && _isReady.value && observersAlreadyActive) return
 
         _pageKey.value = pageKey // Set immediately
+        if (_kidsScope.value != scope) {
+            // الصفوف المعروضة الآن تُرشَّح فوراً، فلا تبقى صفوف النوع الآخر
+            // على الشاشة حتى يصل أول نتيجة من المستمع الجديد
+            _kidsScope.value = scope
+            _dynamicSections.value = scopeToKidsTab(_dynamicSections.value, scope)
+        }
         GlobalPriorityManager.setActiveScreen(pageKey)
 
         // تحسين: استئناف أحدث حالة سابقة متواجدة في الذاكرة لمنع الشاشة البيضاء أو إعادة جلب البيانات عند العودة
@@ -429,6 +440,23 @@ class HomeViewModel : ViewModel() {
         }
     }
 
+    /**
+     * صفوف التاب في ملف طفل: الأفلام تحمل الأفلام وحدها، والمسلسلات المسلسلات
+     * وحدها — وكذلك «أحدث الإضافات» في كل تاب، لأن الترشيح على العناصر نفسها.
+     * الصف الذي يفرغ بعد ذلك يُسقط عند الاستلام لا يُرسم رفاً فارغاً.
+     */
+    private fun scopeToKidsTab(
+        sections: List<com.cinematixapp.app.data.ResolvedCarousel>,
+        scope: String?
+    ): List<com.cinematixapp.app.data.ResolvedCarousel> {
+        if (scope == null) return sections
+        val wantSeries = scope == "series"
+        return sections.mapNotNull { section ->
+            val items = section.items.filter { if (wantSeries) it.isEpisodic else !it.isEpisodic }
+            if (items.isEmpty()) null else section.copy(items = items)
+        }
+    }
+
     private fun observeDynamicSections(pageKey: String) {
         dynamicSectionsJob?.cancel()
         if (_dynamicSections.value.isEmpty()) {
@@ -449,7 +477,9 @@ class HomeViewModel : ViewModel() {
                                 prefs?.saveLastCacheMaxUpdatedAt(currentMax)
                             }
                             // صفٌّ فرغ بعد الترشيح لا يُرسم كرفٍ فارغ
-                            _dynamicSections.value = sections.filter { it.items.isNotEmpty() }
+                            _dynamicSections.value =
+                                scopeToKidsTab(sections, _kidsScope.value)
+                                    .filter { it.items.isNotEmpty() }
                             _isDynamicLoading.value = false
                         }
                         is Load.Empty, is Load.Failed -> _isDynamicLoading.value = false

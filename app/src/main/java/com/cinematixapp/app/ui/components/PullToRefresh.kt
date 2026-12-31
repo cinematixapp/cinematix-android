@@ -1,8 +1,6 @@
 package com.cinematixapp.app.ui.components
 
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -20,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -77,13 +76,14 @@ fun CinematixPullToRefresh(
     val thresholdPx = with(density) {
         (screenHeightDp * 0.16f).coerceIn(80.dp, 140.dp).toPx()
     }
-    val maxPullPx = thresholdPx * 1.25f
+    // سحب مقيَّد: المسافة تُقارَن بالحدّ للتفعيل، لكن الحركة نفسها لا تبلغ
+    // زر «شاهد الآن» أسفل الصفحة
+    val maxPullPx = thresholdPx * 1.05f
     val showAfterPx = with(density) { 24.dp.toPx() }
 
     var phase by remember { mutableStateOf(PullPhase.Idle) }
     var pull by remember { mutableFloatStateOf(0f) }
     val settle = remember { Animatable(0f) }
-    val spin = remember { Animatable(0f) }
     val currentAtTop by rememberUpdatedState(atTop)
     val currentOnRefresh by rememberUpdatedState(onRefresh)
     val currentRefreshing by rememberUpdatedState(isRefreshing)
@@ -117,23 +117,23 @@ fun CinematixPullToRefresh(
         }
     }
 
-    // الدوران في Refreshing وحده، ويقوده هذا التأثير لا إعادة التركيب
-    LaunchedEffect(phase) {
-        if (phase != PullPhase.Refreshing) {
-            spin.snapTo(0f)
+    // الدوران يقوده إطار العرض نفسه: الزاوية تُحسب من الزمن المنقضي، لا من
+    // سلسلة animateTo كانت تتوقف في منتصف الدورة إذا تأخّر الإطار التالي
+    // أثناء التحديث. الزاوية دالة في الزمن، فلا يمكن أن تجمد في منتصفها
+    val spinAngle = remember { mutableFloatStateOf(0f) }
+    val spinning = phase == PullPhase.Refreshing
+    LaunchedEffect(spinning) {
+        if (!spinning) {
+            spinAngle.floatValue = 0f
             return@LaunchedEffect
         }
-        var elapsed = 0L
+        var startNs = 0L
         while (true) {
-            spin.animateTo(
-                targetValue = spin.value + 360f,
-                animationSpec = tween(durationMillis = 900, easing = LinearEasing)
-            )
-            elapsed += 900L
-            // سقف: لا يبقى المؤشر دائراً إلى ما لا نهاية لو لم يصل جواب
-            if (elapsed >= REFRESH_CEILING_MS) {
-                phase = PullPhase.Settling
-                return@LaunchedEffect
+            withFrameNanos { now ->
+                if (startNs == 0L) startNs = now
+                val elapsedMs = (now - startNs) / 1_000_000f
+                spinAngle.floatValue = (elapsedMs * (360f / 900f)) % 360f
+                if (elapsedMs >= REFRESH_CEILING_MS) phase = PullPhase.Settling
             }
         }
     }
@@ -207,7 +207,13 @@ fun CinematixPullToRefresh(
         val refreshing = phase == PullPhase.Refreshing
         val visible = refreshing || (phase == PullPhase.Dragging || phase == PullPhase.Armed)
         val progress = (pull / thresholdPx).coerceIn(0f, 1f)
-        val drop = if (refreshing) with(density) { 12.dp.toPx() } else pull * 0.9f
+        // المسافة المرئية محدودة: القرص يتبع الإصبع قليلاً ثم يقف، والقائمة
+        // لا تُسحب إلى منتصف الشاشة
+        val drop = if (refreshing) {
+            with(density) { 12.dp.toPx() }
+        } else {
+            (pull * 0.5f).coerceAtMost(with(density) { 56.dp.toPx() })
+        }
 
         val indicatorAlpha by androidx.compose.animation.core.animateFloatAsState(
             targetValue = if (visible) 1f else 0f,
@@ -235,7 +241,7 @@ fun CinematixPullToRefresh(
                 Canvas(
                     modifier = Modifier
                         .fillMaxSize()
-                        .rotate(if (refreshing) spin.value else progress * 270f)
+                        .rotate(if (refreshing) spinAngle.floatValue else progress * 270f)
                 ) {
                     val stroke = 2.5.dp.toPx()
                     // القوس في كل حالة كامل الشكل: لا نصف قوس في أي مسافة
