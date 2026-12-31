@@ -70,6 +70,17 @@ fun SeriesScreen(
         Box(
             modifier = Modifier.fillMaxSize()
         ) {
+            CinematixRefreshable(
+                atTop = { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 },
+                onRefreshWork = {
+                    // نفس قواعد الرئيسية: كتالوج جديد فعلاً، ثم انتظار إجابة غير محفوظة
+                    viewModel.retryCatalog()
+                    viewModel.refreshSeries()
+                    kotlinx.coroutines.withTimeoutOrNull(3_000L) {
+                        viewModel.repository.getAllActiveContentFlow().first { !it.isFromCache }
+                    }
+                }
+            ) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
@@ -131,6 +142,7 @@ fun SeriesScreen(
                 onSearchClick = { onNavigate("search") },
                 scrollState = listState
             )
+        }
         }
     }
 

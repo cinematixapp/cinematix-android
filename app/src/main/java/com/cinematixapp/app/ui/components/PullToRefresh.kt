@@ -274,3 +274,63 @@ private const val REFRESH_CEILING_MS = 8_000L
 
 /** لا يظهر المؤشر قبل هذه المسافة، فلا تومض حركة عابرة مؤشراً. */
 private val SHOW_AFTER_DP = 24.dp
+
+/**
+ * المضيف المشترك للسحب-للتحديث: واحد لكل الشاشات.
+ *
+ * منطق السحب كان مكتوباً داخل الرئيسية وحدها (سقف ثماني ثوانٍ، عمل على IO،
+ * ونتيجة مرئية)، فأي شاشة ثانية كانت تحتاج نسخة. هنا مرة واحدة: الشاشة
+ * تمرّر عملها فقط، والقواعد تُطبَّق عليها كلها بالشكل نفسه.
+ */
+@Composable
+fun CinematixRefreshable(
+    atTop: () -> Boolean,
+    onRefreshWork: suspend () -> Unit,
+    modifier: Modifier = Modifier,
+    showResultToast: Boolean = false,
+    onRefreshingChange: (Boolean) -> Unit = {},
+    content: @Composable () -> Unit
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var isRefreshing by remember { mutableStateOf(false) }
+
+    fun startRefresh() {
+        if (isRefreshing) return
+        isRefreshing = true
+        onRefreshingChange(true)
+        scope.launch {
+            val startedAt = System.currentTimeMillis()
+            // سقف: مؤشر لا ينطفئ أسوأ من تحديث لم يبدأ
+            val finished = runCatching {
+                kotlinx.coroutines.withTimeoutOrNull(8_000L) {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        onRefreshWork()
+                    }
+                    true
+                }
+            }.getOrNull() == true
+            val elapsed = System.currentTimeMillis() - startedAt
+            if (elapsed < 400L) delay(400L - elapsed)
+            isRefreshing = false
+            onRefreshingChange(false)
+            if (showResultToast) {
+                android.widget.Toast.makeText(
+                    context,
+                    context.getString(
+                        if (finished) com.cinematixapp.app.R.string.home_refresh_done
+                        else com.cinematixapp.app.R.string.home_refresh_failed
+                    ),
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
+
+    CinematixPullToRefresh(
+        isRefreshing = isRefreshing,
+        onRefresh = { startRefresh() },
+        atTop = atTop,
+        modifier = modifier
+    ) { content() }
+}

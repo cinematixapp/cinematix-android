@@ -13,6 +13,7 @@ import com.cinematixapp.app.data.UiState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -115,6 +116,16 @@ class SeriesViewModel : ViewModel() {
                     }
                 }
             }
+        }
+    }
+
+    /**
+     * انتظار إجابة كتالوج غير محفوظة، بسقف: الريفريش لا يُعلن انتهاءه على نسخة
+     * قديمة، ولا يترك المؤشر معلّقاً إن لم تجب الشبكة.
+     */
+    suspend fun awaitFreshCatalog(timeoutMs: Long = 3_000L) {
+        kotlinx.coroutines.withTimeoutOrNull(timeoutMs) {
+            repository.getAllActiveContentFlow().first { !it.isFromCache }
         }
     }
 

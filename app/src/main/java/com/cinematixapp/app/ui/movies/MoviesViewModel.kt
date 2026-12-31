@@ -132,6 +132,16 @@ class MoviesViewModel : ViewModel() {
         return prefs?.isInMyList(contentId) ?: false
     }
 
+    /**
+     * انتظار إجابة كتالوج غير محفوظة، بسقف: الريفريش لا يُعلن انتهاءه على نسخة
+     * قديمة، ولا يترك المؤشر معلّقاً إن لم تجب الشبكة.
+     */
+    suspend fun awaitFreshCatalog(timeoutMs: Long = 3_000L) {
+        kotlinx.coroutines.withTimeoutOrNull(timeoutMs) {
+            repository.getAllActiveContentFlow().first { !it.isFromCache }
+        }
+    }
+
     fun refreshMovies() {
         repository.clearCache()
         observeMovies()

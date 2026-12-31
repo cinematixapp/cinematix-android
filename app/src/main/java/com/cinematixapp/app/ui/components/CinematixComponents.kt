@@ -1144,22 +1144,10 @@ fun CinematixBottomNavigation(
             val lensTop = rise + (h - lensH) / 2
 
 
-            // (أ) ظل الكبسولة وحده: أسود ٣٥٪، ضباب ٢٨، إزاحة (0,10)،
-            // وspread −4 يُترجم بتصغير الصندوق ٤ نقاط (nav.dart:227)
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .fillMaxWidth()
-                    .height(h)
-                    .absoluteOffset(y = rise + 10.dp)
-                    .padding(4.dp)
-                    .shadow(
-                        elevation = 28.dp,
-                        shape = RoundedCornerShape(capsuleRadius - 4.dp),
-                        ambientColor = Color.Black.copy(alpha = 0.35f),
-                        spotColor = Color.Black.copy(alpha = 0.35f)
-                    )
-            )
+            // لا ظل ولا طبقة عائمة حول الكبسولة: الظل الكبير على كبسولة بعرض
+            // الشاشة كان يُقرأ «خلفية بلون الصفحة» تمتد فوق الشريط وتغطي آخر
+            // صف. الشريط الآن مسطّح على المساحة المحجوزة له، والفصل عن المحتوى
+            // يحققه الفراغ لا سطح يُرسم فوقه
 
             // (ب) الكبسولة: قصّ بنصف قطر ٣٧، ثم بلور الخلفية، ثم الصبغة
             // #B9BCC6 ٢٦٪ ← #7C7F8A ٣٠٪ (nav.dart:235-238)
@@ -1170,7 +1158,6 @@ fun CinematixBottomNavigation(
                     .height(h)
                     .absoluteOffset(y = rise)
                     .clip(RoundedCornerShape(capsuleRadius))
-                    .hazeBlur(input = HazeInput.Sources(hazeState), style = blurStyle)
                     .background(
                         Brush.verticalGradient(
                             listOf(

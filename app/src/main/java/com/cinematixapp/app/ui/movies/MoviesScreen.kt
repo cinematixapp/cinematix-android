@@ -70,6 +70,15 @@ fun MoviesScreen(
         Box(
             modifier = Modifier.fillMaxSize()
         ) {
+                CinematixRefreshable(
+                    atTop = { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 },
+                    onRefreshWork = {
+                        // نفس قواعد الرئيسية: كتالوج جديد فعلاً، ثم انتظار إجابة غير محفوظة
+                        viewModel.retryCatalog()
+                        viewModel.refreshMovies()
+                        viewModel.awaitFreshCatalog()
+                    }
+                ) {
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
@@ -131,6 +140,7 @@ fun MoviesScreen(
                     onSearchClick = { onNavigate("search") },
                     scrollState = listState
                 )
+            }
             }
         }
 
