@@ -151,6 +151,9 @@ fun AccountScreen(
     // ورقة اختيار اللغة: العربية أو الإنجليزية، والعربية هي الافتراضي
     var showLanguageSheet by remember { mutableStateOf(false) }
     var showProfilesSheet by remember { mutableStateOf(false) }
+    // رمز الخروج من ملف أطفال: معرّف الملف المطلوب الانتقال إليه، ونص الخطأ
+    var pendingExitId by remember { mutableStateOf<String?>(null) }
+    var exitPinError by remember { mutableStateOf("") }
     if (showProfilesSheet) {
         val prefs = remember { com.cinematixapp.app.PreferencesManager.getInstance(context) }
         val profileRepo = com.cinematixapp.app.data.ProfileRepository.getInstance()
@@ -160,11 +163,13 @@ fun AccountScreen(
             deviceAvatar = userAvatarPrefs,
             onPick = { id ->
                 // الخروج من ملف أطفال برمز: نفس البوابة التي في شاشة الإدارة.
-                // بلا هذا كان المنتقي باباً خلفياً بلا رمز
-                val leavingKids = activeProfile?.isKids == true &&
-                    id != activeProfile?.id
+                // بلا هذا كان المنتقي باباً خلفياً بلا رمز. الملف الحالي يُقرأ
+                // من المخزن هنا، لأن activeProfile في هذه الشاشة يُعلَن بعدها
+                val currentProfile = profileRepo.cachedProfiles(prefs)
+                    .firstOrNull { it.id == profileRepo.activeProfileId(prefs) }
+                val leavingKids = currentProfile?.isKids == true && id != currentProfile?.id
                 val gated = prefs.hasParentalPin() ||
-                    (activeProfile != null && prefs.hasProfileExitPin(activeProfile.id))
+                    (currentProfile != null && prefs.hasProfileExitPin(currentProfile.id))
                 if (leavingKids && gated) {
                     showProfilesSheet = false
                     pendingExitId = id
@@ -201,10 +206,16 @@ fun AccountScreen(
             Box(modifier = Modifier.fillMaxSize().background(PremiumBackgroundGradient)) {
                 PinEntryScreen(
                     title = stringResource(R.string.pp_pin_title),
-                    subtitle = stringResource(R.string.pp_pin_subtitle, activeProfile?.name.orEmpty()),
+                    subtitle = stringResource(
+                        R.string.pp_pin_subtitle,
+                        exitPrefs.getProfiles().firstOrNull {
+                            it.id == exitPrefs.activeProfileId()
+                        }?.name.orEmpty()
+                    ),
                     onBack = { pendingExitId = null; exitPinError = "" },
                     onPinComplete = { pin ->
-                        val current = activeProfile
+                        val current = exitPrefs.getProfiles()
+                            .firstOrNull { it.id == exitPrefs.activeProfileId() }
                         val ok = exitPrefs.verifyParentalPin(pin) ||
                             (current != null && exitPrefs.verifyProfileExitPin(current.id, pin))
                         if (ok) {
@@ -339,8 +350,6 @@ fun AccountScreen(
     var showAvatarSheet by remember { mutableStateOf(false) }
 
     var showMoreInfoSheet by remember { mutableStateOf(false) }
-    var pendingExitId by remember { mutableStateOf<String?>(null) }
-    var exitPinError by remember { mutableStateOf("") }
     var selectedContentForSheet by remember { mutableStateOf<Content?>(null) }
     var selectedSeasonForSheet by remember { mutableStateOf<com.cinematixapp.app.data.Season?>(null) }
 
