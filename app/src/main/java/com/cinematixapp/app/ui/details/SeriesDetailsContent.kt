@@ -134,8 +134,10 @@ fun SeriesDetailsContent(
         stateEpisodes.filter { it.safeSeasonNumber == seasonNumber }
     }
     // العدد معلوم فقط بعد جواب فعلي: لا رقم ولا رسالة فراغ والقراءة جارية
-    val episodesKnown = !episodesLoadingNow &&
-        (seasonEpisodes.isNotEmpty() || stateEpisodes.isNotEmpty() || detailsState != null)
+    // معلوم إذا كانت الحلقات بين أيدينا، أو إذا انتهت القراءة فعلاً (فيكون
+    // الصفر جواباً لا غياباً). وإعادة قراءة وحلقات معروضة تُبقي الرقم ظاهراً
+    val episodesKnown = episodes.isNotEmpty() ||
+        (!episodesLoadingNow && detailsState != null)
     val sortedEpisodes = remember(episodes, episodeSortOrder) {
         try {
             if (episodeSortOrder == "ASC") {
