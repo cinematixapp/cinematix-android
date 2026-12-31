@@ -538,7 +538,9 @@ fun MyListGrid3(items: List<Content>, onItemClick: (String, String) -> Unit, onR
         columns = GridCells.Fixed(3),
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 48.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        // صفّ ناقص (عمل واحد أو اثنان) كان يلتصق بحافة البداية ويترك فراغاً
+        // كبيراً إلى جانبه؛ التوسيط يجعله يبدو مقصوداً
+        horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
         verticalArrangement = Arrangement.spacedBy(22.dp)
     ) {
         items(items, key = { it.safeId }) { content ->
