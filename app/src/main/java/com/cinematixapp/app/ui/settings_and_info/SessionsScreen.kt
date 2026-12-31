@@ -164,8 +164,11 @@ fun SessionsScreen(onBack: () -> Unit) {
                                     TextButton(
                                         onClick = {
                                             scope.launch {
-                                                SessionRegistry.end(context, session.id)
-                                                reload()
+                                                val ended = SessionRegistry.end(context, session.id)
+                                                // فشل الإنهاء لا يُترك صامتاً: زر يبدو
+                                                // ميتاً أسوأ من رسالة تقول لم يحدث شيء
+                                                notice = if (ended) null else context.getString(R.string.sessions_end_failed)
+                                                if (ended) reload()
                                             }
                                         }
                                     ) {

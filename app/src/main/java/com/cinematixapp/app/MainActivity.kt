@@ -108,7 +108,6 @@ import com.cinematixapp.app.ui.search.SearchViewModel
 import com.cinematixapp.app.ui.series.SeriesScreen
 import com.cinematixapp.app.ui.settings_and_info.AboutScreen
 import com.cinematixapp.app.ui.settings_and_info.ContactUsScreen
-import com.cinematixapp.app.ui.settings_and_info.DeviceManagementScreen
 import com.cinematixapp.app.ui.settings_and_info.DisclaimerScreen
 import com.cinematixapp.app.ui.settings_and_info.HelpCenterScreen
 import com.cinematixapp.app.ui.settings_and_info.PrivacyPolicyScreen

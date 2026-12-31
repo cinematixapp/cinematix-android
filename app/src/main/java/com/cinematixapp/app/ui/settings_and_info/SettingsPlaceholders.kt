@@ -47,6 +47,4 @@ fun SettingsPlaceholderScreen(titleRes: Int, onBack: () -> Unit) {
 }
 
 @Composable
-
-@Composable
 fun ContactUsScreen(onBack: () -> Unit) = SettingsPlaceholderScreen(R.string.settings_contact_us, onBack)

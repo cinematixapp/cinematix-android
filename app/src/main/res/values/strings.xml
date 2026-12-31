@@ -900,4 +900,5 @@
     <string name="sessions_failed">تعذّر قراءة الأجهزة</string>
     <string name="sessions_evicted">تم إنهاء الجلسة على %1$s لفتح هذا الجهاز</string>
     <string name="retry">إعادة المحاولة</string>
+    <string name="sessions_end_failed">تعذّر إنهاء الجلسة، حاول مرة أخرى</string>
 </resources>

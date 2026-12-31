@@ -168,9 +168,12 @@ object SessionRegistry {
     }
 
     suspend fun end(context: Context, sessionId: String): Boolean = try {
-        // الجسم يُقرأ لا الحالة وحدها: 200 بخطأ داخلها كان يمرّ كنجاح
+        // الجسم يُقرأ لا الحالة وحدها: 200 بخطأ داخلها كان يمرّ كنجاح.
+        // الخادم يرد { ok: true, revokedId, deviceName }، ويُقبل أي منهما
+        // فاختلاف الاسم في نسخة أخرى لا يجعل الإنهاء يبدو ميتاً
         val response = GatewayClient.call("session_revoke", mapOf("sessionId" to sessionId))
-        response.optBoolean("ok", false)
+        response.optBoolean("ok", false) ||
+            !response.optString("revokedId").isNullOrBlank()
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
