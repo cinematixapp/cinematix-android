@@ -98,7 +98,7 @@ fun NoInternetScreen(
                         .height(52.dp)
                 ) {
                     Text(
-                        text = stringResource(R.string.no_internet_offline_button, downloadedCount),
+                        text = stringResource(R.string.no_internet_offline_button, com.cinematixapp.app.util.num(downloadedCount)),
                         fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold
                     )

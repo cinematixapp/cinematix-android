@@ -76,8 +76,8 @@ class CinematixDownloadService : DownloadService(
         val hasLength = totalBytes > 0
         val text = when {
             !hasLength -> getString(R.string.downloads_percent_unknown)
-            list.size > 1 -> getString(R.string.downloads_notif_many, percent)
-            else -> getString(R.string.downloads_notif_one, percent)
+            list.size > 1 -> getString(R.string.downloads_notif_many, com.cinematixapp.app.util.num(percent))
+            else -> getString(R.string.downloads_notif_one, com.cinematixapp.app.util.num(percent))
         }
 
         return androidx.core.app.NotificationCompat.Builder(this, CHANNEL_ID)

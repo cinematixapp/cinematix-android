@@ -911,10 +911,10 @@
     <string name="sessions_rename_hint">مثال: موبايل إسلام</string>
     <string name="sessions_rename_failed">تعذّر حفظ الاسم، جرّب مرة أخرى</string>
     <string name="no_internet_offline_lead">لديك ما يُشاهد بدون إنترنت</string>
-    <string name="no_internet_offline_button">التنزيلات · %1$d</string>
+    <string name="no_internet_offline_button">التنزيلات · %1$s</string>
     <string name="downloads_percent_unknown">جارٍ التنزيل</string>
-    <string name="downloads_notif_one">جارٍ التنزيل · %1$d%%</string>
-    <string name="downloads_notif_many">%1$d%% · تنزيلات جارية</string>
+    <string name="downloads_notif_one">جارٍ التنزيل · %1$s%%</string>
+    <string name="downloads_notif_many">%1$s%% · تنزيلات جارية</string>
     <string name="downloads_notif_done">جاهز للمشاهدة — افتح التنزيلات</string>
     <string name="downloads_notif_failed">تعذّر التنزيل — اضغط للمحاولة</string>
     <string name="downloads_done_channel_name">التنزيلات</string>
