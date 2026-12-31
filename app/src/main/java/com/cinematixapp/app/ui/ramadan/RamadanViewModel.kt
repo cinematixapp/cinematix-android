@@ -93,7 +93,9 @@ class RamadanViewModel : ViewModel() {
 
             // 2. Observe Top 10 Ramadan
             launch {
-                val isKidsMode = prefs?.isKidsModeActive() ?: false
+                // الوضع الآمن وحده لم يكن كافياً: ملف الطفل يرشّح أيضاً، وهو
+                // المصدر نفسه الذي ترشّح به بقية الشاشات
+                val isKidsMode = repository.kidsOnlyFlow.value
                 val firestoreTop10 = repository.fetchTop10Content(
                     pageKey = "ramadan",
                     kidsMode = isKidsMode,

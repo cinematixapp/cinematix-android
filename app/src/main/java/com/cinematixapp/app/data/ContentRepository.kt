@@ -2440,12 +2440,17 @@ class ContentRepository private constructor() {
         if (ids.isEmpty()) return emptyList()
         // Supabase أولاً (نفس جدول البانل)، وFirestore عند أي فشل
         val fromSupabase = com.cinematixapp.app.data.remote.SupabaseContent.fetchByIds(ids.take(30))
-        if (!fromSupabase.isNullOrEmpty()) {
+        val rows = if (!fromSupabase.isNullOrEmpty()) {
             val byId = fromSupabase.associateBy { it.safeId }
-            return ids.mapNotNull { byId[it] }.take(10)
+            ids.mapNotNull { byId[it] }
+        } else {
+            val snap = firestore.collection("content").whereIn(FieldPath.documentId(), ids.take(30)).get().await()
+            ids.mapNotNull { id -> snap.documents.find { it.id == id }?.toObject(Content::class.java)?.apply { this.id = id } }
         }
-        val snap = firestore.collection("content").whereIn(FieldPath.documentId(), ids.take(30)).get().await()
-        return ids.mapNotNull { id -> snap.documents.find { it.id == id }?.toObject(Content::class.java)?.apply { this.id = id } }.take(10)
+        // الوسيط كان يُمرَّر ولا يُقرأ: صفّ التوب 10 كان يعرض أعمالاً غير
+        // مسموحة لملف طفل لأن أحداً لم يرشّحه
+        val visible = if (kidsMode) rows.filter { it.isKidsSafe() } else rows
+        return visible.take(10)
     }
 
     suspend fun fetchContentById(id: String, isAdmin: Boolean = false): Content? {
