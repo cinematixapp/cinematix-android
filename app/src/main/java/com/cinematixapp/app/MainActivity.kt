@@ -704,7 +704,7 @@ fun CinematixApp(
         LaunchedEffect(Unit) {
             try {
                 val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
-                homeViewModel.checkForAppUpdate(packageInfo.versionName ?: "")
+                homeViewModel.checkForAppUpdate(context, packageInfo.versionName ?: "")
             } catch (e: Exception) {
                 Log.e("CinematixApp", "Error checking for update: ${e.message}")
             }

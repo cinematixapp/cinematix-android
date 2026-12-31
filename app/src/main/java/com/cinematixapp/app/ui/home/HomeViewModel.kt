@@ -179,7 +179,38 @@ class HomeViewModel : ViewModel() {
     // معرّف نص لا نص: الطبقة لا تعرف لغة التطبيق
     var updateErrorRes by mutableStateOf<Int?>(null)
 
-    fun checkForAppUpdate(currentAppVersion: String) {
+    /** اسم الإصدار المنشور، لعرضه في شاشة التحديث */
+    var updateVersionName by mutableStateOf("")
+
+    /**
+     * فحص التحديث: صفّ `app_release` في Supabase أولاً، والمقارنة برقم البناء.
+     * Firebase Remote Config يبقى احتياطاً حين لا صفّ بعد، فلا تتعطّل الميزة
+     * بين نشر الكود وملء الصف.
+     */
+    fun checkForAppUpdate(context: Context, currentAppVersion: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val release = runCatching {
+                com.cinematixapp.app.data.AppReleaseRepository.fetch(context)
+            }.getOrNull()
+            withContext(Dispatchers.Main) {
+                if (release != null) {
+                    val current = com.cinematixapp.app.BuildConfig.VERSION_CODE
+                    updateUrl = if (release.apkUrl.startsWith("https://", ignoreCase = true)) {
+                        release.apkUrl
+                    } else {
+                        ""
+                    }
+                    updateVersionName = release.versionName
+                    isForceUpdate = release.isForced(current)
+                    showUpdateUI = release.isUpdateAvailable(current)
+                    return@withContext
+                }
+                legacyRemoteConfigUpdate(currentAppVersion)
+            }
+        }
+    }
+
+    private fun legacyRemoteConfigUpdate(currentAppVersion: String) {
         val remoteConfig = Firebase.remoteConfig
         remoteConfig.setConfigSettingsAsync(remoteConfigSettings { minimumFetchIntervalInSeconds = 3600 })
         remoteConfig.fetchAndActivate().addOnCompleteListener { task ->
