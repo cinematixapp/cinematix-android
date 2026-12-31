@@ -151,6 +151,15 @@ class ProfileViewModel : ViewModel() {
         viewModelScope.launch {
             val prefs = PreferencesManager.getInstance(context)
             prefs.saveUserAvatar(url)
+            // السجل يُكتب على الجهاز أولاً: update() يكتب عند الخادم قبل
+            // المحلي، فرفضٌ هناك كان يُبقي الصورة القديمة بلا أن يقول أحد
+            runCatching {
+                val active = ProfileRepository.getInstance().activeProfile(prefs)
+                if (active != null) {
+                    val edited = active.copy(avatarUrl = url)
+                    prefs.saveProfiles(prefs.getProfiles().map { if (it.id == edited.id) edited else it })
+                }
+            }
             syncActiveProfile(prefs) { it.copy(avatarUrl = url) }
         }
     }

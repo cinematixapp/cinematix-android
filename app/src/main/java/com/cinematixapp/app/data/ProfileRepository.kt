@@ -2,6 +2,7 @@ package com.cinematixapp.app.data
 
 import android.content.Context
 import com.cinematixapp.app.PreferencesManager
+import com.cinematixapp.app.ui.account.ProfileAvatars
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -273,8 +274,45 @@ class ProfileRepository private constructor(private val remote: ProfilesDataSour
                     prefs.saveUserLastName("")
                 }
             }
-            Result.success(merged)
+            // الحساب الجديد يحصل على ملفين بلا تدخّل: ملف صاحبه كما هو، وملف
+            // أطفال باسمه الافتراضي وصورته المتدرّجة. مرة واحدة لكل حساب
+            ensureKidsProfile(context, uid, prefs)
+            Result.success(prefs.getProfiles())
         }
+
+    /**
+     * ملف الأطفال التلقائي: يُزرع مرة واحدة لكل حساب، بعد أن يصبح له ملف.
+     * لا يلمس ملف صاحبه، ولا يُنشئ شيئاً لحساب بلا ملفات، ولا يعيد ملفاً
+     * حذفه صاحبه بيده (العلامة محفوظة للحساب نفسه).
+     */
+    private suspend fun ensureKidsProfile(
+        context: Context,
+        uid: String?,
+        prefs: PreferencesManager
+    ) {
+        if (uid.isNullOrEmpty()) return
+        if (prefs.kidsProfileSeededFor() == uid) return
+        val profiles = prefs.getProfiles()
+        if (profiles.isEmpty()) return
+        if (profiles.any { it.isKids }) {
+            prefs.setKidsProfileSeededFor(uid)
+            return
+        }
+        val name = runCatching {
+            prefs.getContext().getString(R.string.kids_profile_default_name)
+        }.getOrDefault("kids")
+        val created = create(
+            context = context,
+            uid = uid,
+            name = name,
+            avatarUrl = ProfileAvatars.kids,
+            gender = "",
+            birthYear = "",
+            birthMonth = "",
+            isKids = true
+        )
+        if (created.isSuccess) prefs.setKidsProfileSeededFor(uid)
+    }
 
     /**
      * ملفات الموقع كما هي، بلا كتابة: تُستخدم عند التسجيل قبل إنشاء ملف.

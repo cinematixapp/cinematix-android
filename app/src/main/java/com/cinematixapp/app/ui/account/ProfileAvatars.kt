@@ -43,6 +43,12 @@ object ProfileAvatars {
 
     val all: List<String> get() = male + female
 
+    /**
+     * صورة ملف الأطفال الافتراضية: نفس الشكل المتدرّج الذي يظهر في «اختر من
+     * يشاهد الآن»، لا صورة بالغ. تبقى حتى يغيّرها صاحب الجهاز بنفسه.
+     */
+    val kids: String get() = BundledImages.token("discover_kids")
+
     /** ملف بلا اختيار لا يبقى بلا صورة: أول صورة هي الافتراضية. */
     val default: String get() = male.first()
 }

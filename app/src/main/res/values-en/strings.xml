@@ -897,4 +897,5 @@
     <string name="retry">Retry</string>
     <string name="sessions_end_failed">Could not end the session, try again</string>
     <string name="sessions_signed_out_other">This session was ended from another device. Sign in again.</string>
+    <string name="kids_profile_default_name">kids</string>
 </resources>

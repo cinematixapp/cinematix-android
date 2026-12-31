@@ -448,8 +448,11 @@ fun AccountScreen(
                         // مصدر واحد للصورة: الملف النشط أولاً ثم مفتاح الجهاز.
                         // الدائرة الكبيرة كانت تقرأ مفتاح الجهاز وحده، فبقيت
                         // رمادية بينما الصورة موجودة على الملف
+                        // مفتاح الجهاز أولاً: هو الذي يتغيّر لحظة الاختيار،
+                        // والملف يُنسخ إليه عند كل تبديل ملف. العكس كان يجعل
+                        // الصورة الجديدة تنتظر حتى يُغلق الحساب ويُفتح
                         val profileAvatar = activeProfile?.avatarUrl?.takeIf { it.isNotBlank() }
-                        val shownAvatar = profileAvatar ?: userAvatarPrefs
+                        val shownAvatar = userAvatarPrefs?.takeIf { it.isNotBlank() } ?: profileAvatar
                         if (shownAvatar != null) {
                             BundledImage(
                                 value = shownAvatar,
@@ -610,7 +613,8 @@ fun AccountScreen(
 
     if (showAvatarSheet) {
         AvatarSelectionSheet(
-            selectedUrl = activeProfile?.avatarUrl?.takeIf { it.isNotBlank() } ?: userAvatarPrefs ?: "",
+            selectedUrl = userAvatarPrefs?.takeIf { it.isNotBlank() }
+                ?: activeProfile?.avatarUrl?.takeIf { it.isNotBlank() } ?: "",
             onAvatarSelect = { url ->
                 viewModel.updateUserAvatar(context, url)
                 showAvatarSheet = false

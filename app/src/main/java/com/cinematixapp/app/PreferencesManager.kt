@@ -102,6 +102,7 @@ class PreferencesManager private constructor(private val context: Context) {
         private val KEY_USER_NAME = stringPreferencesKey("user_name")
         private val KEY_USER_LAST_NAME = stringPreferencesKey("user_last_name")
         private val KEY_USER_AVATAR = stringPreferencesKey("user_avatar")
+        private const val KEY_KIDS_SEEDED_FOR = "kids_profile_seeded_for"
         private val KEY_USER_GENDER = stringPreferencesKey("user_gender")
         private val KEY_USER_AGE_RANGE = stringPreferencesKey("user_age_range")
         private val KEY_SERIES_GENRES = stringPreferencesKey("user_series_genres")
@@ -346,6 +347,17 @@ class PreferencesManager private constructor(private val context: Context) {
     }
 
     fun hasEverHadProfile(): Boolean = sharedPreferences.getBoolean(KEY_PROFILE_EVER, false)
+
+    /**
+     * لأي حساب زُرع ملف الأطفال التلقائي. مرة واحدة لكل حساب: من حذفه بيده
+     * لا يعود إليه في كل إقلاع.
+     */
+    fun kidsProfileSeededFor(): String =
+        sharedPreferences.getString(KEY_KIDS_SEEDED_FOR, "").orEmpty()
+
+    fun setKidsProfileSeededFor(uid: String) {
+        sharedPreferences.edit().putString(KEY_KIDS_SEEDED_FOR, uid).apply()
+    }
 
     /**
      * تفعيل ملف: المعرّف أولاً لأن كل مفتاح يخصّ الشخص يتغيّر معه، ثم يُسقط

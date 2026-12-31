@@ -902,4 +902,5 @@
     <string name="retry">إعادة المحاولة</string>
     <string name="sessions_end_failed">تعذّر إنهاء الجلسة، حاول مرة أخرى</string>
     <string name="sessions_signed_out_other">تم إنهاء هذه الجلسة من جهاز آخر. سجّل الدخول من جديد.</string>
+    <string name="kids_profile_default_name">أطفال</string>
 </resources>

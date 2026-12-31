@@ -55,6 +55,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -491,70 +492,78 @@ private fun ProfileTile(
             .fillMaxWidth()
             .clickable { onClick() }
     ) {
-        Box(
-            modifier = Modifier
-                .size(96.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.06f))
-                .then(
-                    if (isActive) Modifier.border(2.dp, CinematixCyan, CircleShape)
-                    else Modifier.border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            if (profile.avatarUrl.isNotEmpty()) {
-                BundledImage(
-                    value = profile.avatarUrl,
-                    contentDescription = null,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clip(CircleShape),
-                    contentScale = ContentScale.Crop
-                )
-            } else {
-                Icon(
-                    imageVector = CupIcons.Person,
-                    contentDescription = null,
-                    tint = Color.White.copy(alpha = 0.5f),
-                    modifier = Modifier.size(44.dp)
-                )
-            }
-
-            if (profile.isKids) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .size(26.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFF16243D)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = CupIcons.Lock,
-                        contentDescription = stringResource(R.string.profile_kids_badge),
-                        tint = CinematixGradientGreen,
-                        modifier = Modifier.size(14.dp)
+        // الصندوق الخارجي بلا قصّ: القلم يجلس فوق الدائرة، خارجها. كان
+        // داخل الدائرة المقصوصة فظهر مقطوعاً في حافتها
+        Box(contentAlignment = Alignment.Center) {
+            Box(
+                modifier = Modifier
+                    .size(96.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.06f))
+                    .then(
+                        if (isActive) Modifier.border(2.dp, CinematixCyan, CircleShape)
+                        else Modifier.border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                if (profile.avatarUrl.isNotEmpty()) {
+                    BundledImage(
+                        value = profile.avatarUrl,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(CircleShape)
+                            .graphicsLayer(alpha = if (managing) 0.62f else 1f),
+                        contentScale = ContentScale.Crop
                     )
+                } else {
+                    Icon(
+                        imageVector = CupIcons.Person,
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.5f),
+                        modifier = Modifier.size(44.dp)
+                    )
+                }
+
+                // شارة الأطفال داخل الدائرة وبهامش، فلا يُقصّ نصفها
+                if (profile.isKids) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(4.dp)
+                            .size(24.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF16243D)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = CupIcons.Lock,
+                            contentDescription = stringResource(R.string.profile_kids_badge),
+                            tint = CinematixGradientGreen,
+                            modifier = Modifier.size(13.dp)
+                        )
+                    }
                 }
             }
 
-            // في الإدارة تحمل الصورة شارة تعديل، كما في اللقطات: الضغط عليها
-            // يفتح شاشة الملف، والحذف صار من داخلها
+            // في الإدارة: قلم فوق الصورة، والصورة باهتة تحته. الضغط يفتح
+            // شاشة الملف، والحذف من داخلها
             if (managing) {
                 Box(
                     modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .offset(y = 2.dp)
-                        .size(28.dp)
+                        .align(Alignment.TopCenter)
+                        .offset(y = (-10).dp)
+                        .size(30.dp)
                         .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.45f)),
+                        .background(CinematixCyan)
+                        .border(2.dp, Color(0xFF0B1220), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = CupIcons.Edit,
                         contentDescription = stringResource(R.string.pp_edit_cd),
                         tint = Color.White,
-                        modifier = Modifier.size(14.dp)
+                        modifier = Modifier.size(15.dp)
                     )
                 }
             }
