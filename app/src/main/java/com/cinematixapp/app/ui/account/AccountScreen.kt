@@ -93,7 +93,7 @@ fun AccountScreen(
     val myList by viewModel.myList.collectAsState()
     val watchHistory by viewModel.watchHistory.collectAsState()
     val userName by viewModel.userName.collectAsState()
-    val userAvatar by viewModel.userAvatar.collectAsState()
+    val userAvatarPrefs by viewModel.userAvatar.collectAsState()
     // حقول صفحة معلوماتي الشخصية: تُقرأ هنا لعرض تنبيه الإكمال في حسابي
     val userLastName by viewModel.userLastName.collectAsState()
     val userGender by viewModel.userGender.collectAsState()
@@ -330,6 +330,9 @@ fun AccountScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .statusBarsPadding()
+                    // الشريط العائم يغطي آخر الصفوف: مساحة سفلية تساوي الشريط
+                    // زائد منطقة الإيماء، فلا يبقى صف تحته لا يُلمس
+                    .padding(bottom = 150.dp)
                     .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -426,9 +429,14 @@ fun AccountScreen(
                             .glassMorphism(CircleShape, baseAlpha = 0.2f),
                         contentAlignment = Alignment.Center
                     ) {
-                        if (userAvatar != null) {
+                        // مصدر واحد للصورة: الملف النشط أولاً ثم مفتاح الجهاز.
+                        // الدائرة الكبيرة كانت تقرأ مفتاح الجهاز وحده، فبقيت
+                        // رمادية بينما الصورة موجودة على الملف
+                        val profileAvatar = activeProfile?.avatarUrl?.takeIf { it.isNotBlank() }
+                        val shownAvatar = profileAvatar ?: userAvatarPrefs
+                        if (shownAvatar != null) {
                             BundledImage(
-                                value = userAvatar,
+                                value = shownAvatar,
                                 contentDescription = null,
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -586,7 +594,7 @@ fun AccountScreen(
 
     if (showAvatarSheet) {
         AvatarSelectionSheet(
-            selectedUrl = userAvatar ?: "",
+            selectedUrl = activeProfile?.avatarUrl?.takeIf { it.isNotBlank() } ?: userAvatarPrefs ?: "",
             onAvatarSelect = { url ->
                 viewModel.updateUserAvatar(context, url)
                 showAvatarSheet = false
