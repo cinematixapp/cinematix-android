@@ -199,6 +199,19 @@ fun ProfilePickerScreen(
         }
     }
 
+    // إنشاء ملف من ملف أطفال مقفول يطلب الرمز أولاً: الإنشاء ينشّط الملف
+    // الجديد، فكان هذا طريقاً ثالثاً للخروج من ملف الطفل بلا رمز
+    fun requestCreate() {
+        val locked = activeProfile?.let { it.isKids && prefs.hasProfileExitPin(it.id) } == true
+        if (locked) {
+            pinGateTarget = activeProfile?.id
+            pinGateError = ""
+            pinGate = { showCreate = true }
+        } else {
+            showCreate = true
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -268,7 +281,7 @@ fun ProfilePickerScreen(
             if (profiles.isEmpty()) {
                 EmptyProfilesState(
                     modifier = Modifier.weight(1f),
-                    onCreate = { showCreate = true }
+                    onCreate = { requestCreate() }
                 )
             } else {
                 LazyVerticalGrid(
@@ -307,7 +320,7 @@ fun ProfilePickerScreen(
 
                     if (canAdd) {
                         item {
-                            AddProfileTile(onClick = { showCreate = true })
+                            AddProfileTile(onClick = { requestCreate() })
                         }
                     }
                 }

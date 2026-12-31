@@ -215,6 +215,14 @@ fun ProfileCreationFlow(
     val exitPinWrongMsg = stringResource(R.string.parental_pin_wrong)
     var exitPinError by remember { mutableStateOf("") }
     var exitPinState by remember { mutableIntStateOf(0) }
+    // الملف النشط ملف أطفال مقفول؟ الإنشاء حينها لا ينشّط الملف الجديد:
+    // الرمز يُطلب قبل الإدارة، وهذه حماية ثانية لو كانت الشاشة مفتوحة قبلها
+    val activeLockedKids = remember(mode) {
+        val activeId = repository.activeProfileId(prefs)
+        activeId != null && repository.cachedProfiles(prefs).any {
+            it.id == activeId && it.isKids && prefs.hasProfileExitPin(it.id)
+        }
+    }
     val editing = remember(mode, target) {
         if (mode == ProfileFlowMode.EditProfile) target ?: repository.activeProfile(prefs)
         else null
@@ -387,6 +395,7 @@ fun ProfileCreationFlow(
                     birthYear = "",
                     birthMonth = "",
                     isKids = isKids,
+                    activateProfile = !activeLockedKids,
                     ageRange = chosenAge,
                     seriesGenres = chosenSeries,
                     filmGenres = chosenFilms,
@@ -853,7 +862,15 @@ fun ProfileCreationFlow(
                     subtitle = stringResource(R.string.pp_pin_title),
                     onBack = { askExitPinToClear = false; exitPinError = "" },
                     onPinComplete = { pin ->
-                        if (current != null && prefs.verifyProfileExitPin(current.id, pin)) {
+                        // نفس مجموعة البوابات الأخرى: رمز ولي الأمر، أو رمز
+                        // الملف النشط، أو رمز هذا الملف
+                        val activeId = repository.activeProfileId(prefs)
+                        val ok = current != null && (
+                            prefs.verifyParentalPin(pin) ||
+                                prefs.verifyProfileExitPin(current.id, pin) ||
+                                (activeId != null && prefs.verifyProfileExitPin(activeId, pin))
+                            )
+                        if (ok && current != null) {
                             prefs.clearProfileExitPin(current.id)
                             exitPinState = exitPinState + 1
                             askExitPinToClear = false
