@@ -589,9 +589,9 @@ fun SeriesDetailsContent(
                         }
                     } else {
                         // Standard Button
-                        CinematixPrimaryButton(
+                        CinematixDetailsActionButton(
                             text = if (effectiveIsSoon) stringResource(R.string.details_action_soon) else stringResource(R.string.details_action_watch_now),
-                            icon = if (effectiveIsSoon) CupIcons.CalendarMonth else CupIcons.PlayArrow,
+                            isSoon = effectiveIsSoon,
                             onClick = {
                                 if (effectiveIsSoon) {
                                     onComingSoonTap()
@@ -605,8 +605,6 @@ fun SeriesDetailsContent(
                                     }
                                 }
                             },
-                            containerColor = if (effectiveIsSoon) Color(0xFF2D3748).copy(alpha = 0.8f) else Color.White,
-                            contentColor = if (effectiveIsSoon) Color.White.copy(alpha = 0.9f) else Color.Black,
                             modifier = Modifier.weight(1f)
                         )
                     }

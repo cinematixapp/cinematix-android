@@ -396,9 +396,9 @@ fun MovieDetailsContent(
                     }
 
                     // Center: Watch Now
-                    CinematixPrimaryButton(
+                    CinematixDetailsActionButton(
                         text = buttonText,
-                        icon = if (effectiveIsSoon) CupIcons.CalendarMonth else CupIcons.PlayArrow,
+                        isSoon = effectiveIsSoon,
                         onClick = {
                             if (effectiveIsSoon) {
                                 onComingSoonTap()
@@ -410,10 +410,7 @@ fun MovieDetailsContent(
                                 }
                             }
                         },
-                        containerColor = if (effectiveIsSoon) Color(0xFF2D3748).copy(alpha = 0.8f) else Color.White,
-                        contentColor = if (effectiveIsSoon) Color.White.copy(alpha = 0.9f) else Color.Black,
-                        modifier = Modifier.weight(1f),
-                        fontSize = 18.sp
+                        modifier = Modifier.weight(1f)
                     )
 
                     Spacer(modifier = Modifier.width(16.dp))

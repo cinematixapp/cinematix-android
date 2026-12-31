@@ -556,7 +556,8 @@ fun CinematixPrimaryButton(
     containerColor: Color = Color.White,
     contentColor: Color = Color.Black,
     border: BorderStroke? = null,
-    fontSize: TextUnit = 18.sp
+    fontSize: TextUnit = 18.sp,
+    iconTint: Color? = null
 ) {
     var lastClickTime by remember { mutableLongStateOf(0L) }
     Button(
@@ -577,12 +578,38 @@ fun CinematixPrimaryButton(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (icon != null) {
-                Icon(icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(24.dp))
+                Icon(icon, contentDescription = null, tint = iconTint ?: contentColor, modifier = Modifier.size(24.dp))
                 Spacer(modifier = Modifier.width(8.dp))
             }
             Text(text = text, color = contentColor, fontWeight = FontWeight.ExtraBold, fontSize = fontSize)
         }
     }
+}
+
+/**
+ * زر الإجراء في صفحة العمل — تعريف واحد لـ«شاهد الآن» و«قريباً».
+ *
+ * «قريباً» كان كتلة رمادية مسطّحة (0xFF2D3748) بجانب زر أبيض، فيبدو قطعة من
+ * تطبيق آخر. الآن نفس الحبّة ونفس الوزن ونفس الحشو، لكنه زجاجي هادئ بحدّ رقيق
+ * وأيقونة بلون التطبيق: زر ثانوي واضح، لا زر معطّل.
+ */
+@Composable
+fun CinematixDetailsActionButton(
+    text: String,
+    isSoon: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    CinematixPrimaryButton(
+        text = text,
+        onClick = onClick,
+        modifier = modifier,
+        icon = if (isSoon) CupIcons.CalendarMonth else CupIcons.PlayArrow,
+        containerColor = if (isSoon) Color.White.copy(alpha = 0.14f) else Color.White,
+        contentColor = if (isSoon) Color.White else Color.Black,
+        border = if (isSoon) BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)) else null,
+        iconTint = if (isSoon) CinematixCyan else null
+    )
 }
 
 @Composable
