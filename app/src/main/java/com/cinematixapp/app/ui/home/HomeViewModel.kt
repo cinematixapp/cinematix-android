@@ -390,7 +390,14 @@ class HomeViewModel : ViewModel() {
         }
     }
 
-    fun prioritizePage(pageKey: String) {
+    fun prioritizePage(requestedPage: String) {
+        // ملف الأطفال: نفس التطبيق ونفس الشاشة، لكن الصفوف هي صفوف صفحة
+        // الأطفال لا صفوف البالغين منقّاة. رمضان يبقى صفحته ويُرشَّح محتواه
+        // في مكان آخر، فلا يُحوَّل هنا
+        val pageKey = if (
+            requestedPage != "ramadan" &&
+            com.cinematixapp.app.data.ContentRepository.getInstance().kidsOnlyFlow.value
+        ) "kids" else requestedPage
         val isNewPage = _pageKey.value != pageKey
 
         // Check if observers are already active for THIS page
@@ -441,7 +448,8 @@ class HomeViewModel : ViewModel() {
                             if (currentMax > lastSavedMax) {
                                 prefs?.saveLastCacheMaxUpdatedAt(currentMax)
                             }
-                            _dynamicSections.value = sections
+                            // صفٌّ فرغ بعد الترشيح لا يُرسم كرفٍ فارغ
+                            _dynamicSections.value = sections.filter { it.items.isNotEmpty() }
                             _isDynamicLoading.value = false
                         }
                         is Load.Empty, is Load.Failed -> _isDynamicLoading.value = false
