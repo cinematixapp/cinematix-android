@@ -68,7 +68,8 @@ interface ContentDataSource {
 
     suspend fun fetchHomeSectionsFromServer(pageLocation: String): List<HomeSection>
 
-    suspend fun fetchContentItemsFromServer(ids: List<String>): List<Content>
+    /** null يعني أن القراءة فشلت، وقائمة فارغة تعني أنه لا يوجد شيء فعلاً */
+    suspend fun fetchContentItemsFromServer(ids: List<String>): List<Content>?
 
     suspend fun fetchAllContentFromServer(): List<Content>
 
@@ -140,9 +141,10 @@ interface ContentDataSource {
 
     suspend fun fetchAllActiveContent(isAdmin: Boolean = false): List<Content>
 
-    suspend fun fetchSimilarContent(categories: List<String>, currentId: String, limit: Int = 12, isAdmin: Boolean = false): List<Content>
+    /** null يعني أن القراءة فشلت، وقائمة فارغة تعني أنه لا يوجد مشابه فعلاً */
+    suspend fun fetchSimilarContent(categories: List<String>, currentId: String, limit: Int = 12, isAdmin: Boolean = false): List<Content>?
 
-    suspend fun fetchSimilarContentEnriched(categories: List<String>, currentId: String, isAdmin: Boolean = false): List<Content>
+    suspend fun fetchSimilarContentEnriched(categories: List<String>, currentId: String, isAdmin: Boolean = false): List<Content>?
 
     fun incrementViews(id: String)
 

@@ -611,10 +611,15 @@ class DetailsViewModel(
 
                     val currentState = _uiState.value
                     if (currentState is DetailsUiState.Success) {
-                        _uiState.value = currentState.copy(
-                            similarContent = result.take(initialSimilarSize),
-                            isSimilarLoading = false
-                        )
+                        // فشل القراءة (null) لا يمحو ما هو معروض ولا يدّعي فراغاً
+                        _uiState.value = if (result == null) {
+                            currentState.copy(isSimilarLoading = false)
+                        } else {
+                            currentState.copy(
+                                similarContent = result.take(initialSimilarSize),
+                                isSimilarLoading = false
+                            )
+                        }
                     }
                 } catch (e: Exception) {
                     Log.e("DetailsViewModel", "Error fetching similar content: ${e.message}", e)

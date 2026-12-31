@@ -25,7 +25,7 @@ class FirestoreContentDataSource(
 
     override suspend fun fetchHomeSectionsFromServer(pageLocation: String): List<HomeSection> = repo.fetchHomeSectionsFromServer(pageLocation)
 
-    override suspend fun fetchContentItemsFromServer(ids: List<String>): List<Content> = repo.fetchContentItemsFromServer(ids)
+    override suspend fun fetchContentItemsFromServer(ids: List<String>): List<Content>? = repo.fetchContentItemsFromServer(ids)
 
     override suspend fun fetchAllContentFromServer(): List<Content> = repo.fetchAllContentFromServer()
 
@@ -95,9 +95,9 @@ class FirestoreContentDataSource(
 
     override suspend fun fetchAllActiveContent(isAdmin: Boolean): List<Content> = repo.fetchAllActiveContent(isAdmin)
 
-    override suspend fun fetchSimilarContent(categories: List<String>, currentId: String, limit: Int, isAdmin: Boolean): List<Content> = repo.fetchSimilarContent(categories, currentId, limit, isAdmin)
+    override suspend fun fetchSimilarContent(categories: List<String>, currentId: String, limit: Int, isAdmin: Boolean): List<Content>? = repo.fetchSimilarContent(categories, currentId, limit, isAdmin)
 
-    override suspend fun fetchSimilarContentEnriched(categories: List<String>, currentId: String, isAdmin: Boolean): List<Content> = repo.fetchSimilarContentEnriched(categories, currentId, isAdmin)
+    override suspend fun fetchSimilarContentEnriched(categories: List<String>, currentId: String, isAdmin: Boolean): List<Content>? = repo.fetchSimilarContentEnriched(categories, currentId, isAdmin)
 
     override fun incrementViews(id: String) { repo.incrementViews(id) }
 

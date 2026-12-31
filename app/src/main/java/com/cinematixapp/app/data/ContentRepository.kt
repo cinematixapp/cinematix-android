@@ -218,7 +218,7 @@ class ContentRepository private constructor() {
     /**
      * Fetch multiple content items by ID from the server.
      */
-    suspend fun fetchContentItemsFromServer(ids: List<String>): List<Content> {
+    suspend fun fetchContentItemsFromServer(ids: List<String>): List<Content>? {
         if (ids.isEmpty()) return emptyList()
         return try {
             // Firestore whereIn limit is 30
@@ -235,7 +235,7 @@ class ContentRepository private constructor() {
             list
         } catch (e: Exception) {
             android.util.Log.e("ContentRepository", "fetchContentItemsFromServer failed: ${e.message}")
-            emptyList()
+            null
         }
     }
 
@@ -2513,7 +2513,7 @@ class ContentRepository private constructor() {
         currentId: String,
         limit: Int = 12,
         isAdmin: Boolean = false
-    ): List<Content> {
+    ): List<Content>? {
         if (categories.isEmpty()) return emptyList()
         return try {
             val snap = firestore.collection("content")
@@ -2526,12 +2526,13 @@ class ContentRepository private constructor() {
                 .filter { it.safeId != currentId && it.shouldDisplay(isAdmin) }
                 .take(limit)
         } catch (e: Exception) {
+            // null لا emptyList: الفراغ كان يقول «لا يوجد مشابه» على قراءة فشلت
             android.util.Log.e("ContentRepository", "fetchSimilarContent failed: ${e.message}")
-            emptyList()
+            null
         }
     }
 
-    suspend fun fetchSimilarContentEnriched(categories: List<String>, currentId: String, isAdmin: Boolean = false): List<Content> = fetchSimilarContent(categories, currentId, isAdmin = isAdmin)
+    suspend fun fetchSimilarContentEnriched(categories: List<String>, currentId: String, isAdmin: Boolean = false): List<Content>? = fetchSimilarContent(categories, currentId, isAdmin = isAdmin)
 
     fun incrementViews(id: String) {
         if (id.isEmpty()) return
