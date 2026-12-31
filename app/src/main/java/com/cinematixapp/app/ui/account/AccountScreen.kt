@@ -1288,7 +1288,10 @@ fun ProfileTabContent(
             // البطاقة التي كانت في صفحة قائمتي: صورة خلفية صفحة الدخول على
             // اليسار، والنص وزر + عليها. صفحة قائمتي نفسها صارت نصاً بلا بطاقة
             com.cinematixapp.app.ui.mylist.MyListEmptyCollageCard(
-                onExploreClick = { onNavigate("mylist") }
+                // «mylist» لم يكن مساراً في الرسم إطلاقاً (المسار اسمه my_list)،
+                // فكانت اللمسة ترمي IllegalArgumentException. والبطاقة نفسها
+                // دعوة لإضافة عمل، فوجهتها التصفح لا صفحة قائمة فارغة أخرى
+                onExploreClick = { onNavigate("home") }
             )
         } else {
             LazyRow(
