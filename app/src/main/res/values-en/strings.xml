@@ -914,4 +914,15 @@
     <string name="downloads_empty_cta">Browse content</string>
     <string name="profile_exit_pin_set">Lock leaving with a PIN</string>
     <string name="profile_exit_pin_clear">Remove the exit PIN</string>
+    <string name="downloads_done_channel_description">Tells you when a download finishes or fails</string>
+    <string name="downloads_done_channel_name">Downloads</string>
+    <string name="downloads_notif_done">Ready to watch - open Downloads</string>
+    <string name="downloads_notif_failed">Download failed - tap to try again</string>
+    <string name="downloads_notif_many">%1$s%% · downloads running</string>
+    <string name="downloads_notif_one">Downloading · %1$s%%</string>
+    <string name="downloads_percent_unknown">Downloading</string>
+    <string name="sessions_evicted_unnamed">The session on another device was ended</string>
+    <string name="sessions_rename">Device name</string>
+    <string name="sessions_rename_failed">Could not save the name, try again</string>
+    <string name="sessions_rename_hint">For example: Eslam\'s phone</string>
 </resources>
