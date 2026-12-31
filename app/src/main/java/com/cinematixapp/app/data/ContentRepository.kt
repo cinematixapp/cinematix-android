@@ -190,30 +190,15 @@ class ContentRepository private constructor() {
     suspend fun fetchPinnedDocumentFromServer(): PinnedDocument? {
         // Supabase أولاً: نفس الجدول الذي تكتب فيه اللوحة، وقراءة واحدة.
         // أي فشل أو وثيقة فارغة يعيد المسار القديم كما هو.
-        com.cinematixapp.app.data.remote.SupabaseSettings.pinned()?.let { return it }
-        return try {
-            firestore.collection("settings").document("pinned")
-                .get(Source.DEFAULT).await()
-                .toObject(PinnedDocument::class.java)
-        } catch (e: Exception) {
-            android.util.Log.e("ContentRepository", "Pinned document fetch failed: ${e.message}")
-            null
-        }
+        // سوبابيز وحدها: الاحتياطي كان settings/pinned في Firestore، وهي المرآة
+        // القديمة نفسها التي أظهرت قسماً مخفياً على الرئيسية
+        return com.cinematixapp.app.data.remote.SupabaseSettings.pinned()
     }
 
     /** قائمة Top 10 للصفحة بدون تسريب أنواع Firestore للواجهة. */
     suspend fun fetchTop10DocumentFromServer(): Top10Document? {
-        com.cinematixapp.app.data.remote.SupabaseSettings.top10()?.let { return it }
-        return try {
-            // الوثيقة الصحيحة هي settings/top10: كان يقرأ settings/site، وهي
-            // تحمل أعلام الظهور لا القوائم، فيعود دائماً بقوائم فارغة
-            firestore.collection("settings").document("top10")
-                .get(Source.DEFAULT).await()
-                .toObject(Top10Document::class.java)
-        } catch (e: Exception) {
-            android.util.Log.e("ContentRepository", "Top10 document fetch failed: ${e.message}")
-            null
-        }
+        // سوبابيز وحدها، كما في الأقسام والإعدادات
+        return com.cinematixapp.app.data.remote.SupabaseSettings.top10()
     }
 
     /**
@@ -2211,28 +2196,34 @@ class ContentRepository private constructor() {
 
     fun getTop10Flow(pageKey: String, kidsMode: Boolean = false, isAdmin: Boolean = false): Flow<DataWithMetadata<List<Content>>> {
         val epk = if (kidsMode) "kids" else pageKey
-        // وثيقتا الإعدادات هنا كانتا تُسقطان combine الـtop10 كله بالفشل نفسه
-        val siteFlow = firestore.collection("settings").document("site")
-            .addDocumentSnapshotListenerFlow<SiteSettings>()
-            .onStart { emit(DataWithMetadata<SiteSettings?>(null, true)) }
-            .catch { e ->
-                Diagnostics.error("top10", "settings/site: ${e.javaClass.name}: ${e.message}")
-                emit(DataWithMetadata<SiteSettings?>(null, false))
+        // سوبابيز وحدها: المستمعان كانا على settings/site وsettings/top10 في
+        // Firestore، أي على المرآة القديمة لا على مصدر البانل، وهو نفس العطل
+        // الذي أظهر قسماً مخفياً على الرئيسية. الآن قراءة من سوبابيز، تُعاد
+        // كل [SETTINGS_REFRESH_MS]، وآخر ما عُرف يبقى عند أي فشل.
+        val settingsFlow: Flow<DataWithMetadata<Pair<SiteSettings?, Top10Document?>>> = flow {
+            var lastSite: SiteSettings? = null
+            var lastTop10: Top10Document? = null
+            while (true) {
+                val site = com.cinematixapp.app.data.remote.SupabaseSettings.site()
+                val top10 = com.cinematixapp.app.data.remote.SupabaseSettings.top10()
+                if (site != null) lastSite = site
+                if (top10 != null) lastTop10 = top10
+                emit(
+                    DataWithMetadata(
+                        Pair(lastSite, lastTop10),
+                        site == null || top10 == null
+                    )
+                )
+                awaitResumeOrTimeout()
             }
-        val top10Flow = firestore.collection("settings").document("top10")
-            .addDocumentSnapshotListenerFlow<Top10Document>()
-            .onStart { emit(DataWithMetadata<Top10Document?>(null, true)) }
-            .catch { e ->
-                Diagnostics.error("top10", "settings/top10: ${e.javaClass.name}: ${e.message}")
-                emit(DataWithMetadata<Top10Document?>(null, false))
-            }
+        }.flowOn(Dispatchers.IO)
         val allContentFlow = getAllActiveContentFlow(isAdmin)
 
-        return combine(siteFlow, top10Flow, allContentFlow) { siteWrapper, top10Wrapper, allContentWrapper ->
-            val siteSettings = siteWrapper.data
-            val top10Doc = top10Wrapper.data
+        return combine(settingsFlow, allContentFlow) { settingsWrapper, allContentWrapper ->
+            val siteSettings = settingsWrapper.data?.first
+            val top10Doc = settingsWrapper.data?.second
             val allContent = allContentWrapper.data
-            val isFromCache = siteWrapper.isFromCache || top10Wrapper.isFromCache || allContentWrapper.isFromCache
+            val isFromCache = settingsWrapper.isFromCache || allContentWrapper.isFromCache
 
             if (siteSettings?.isTop10EnabledForPage(epk) != true) {
                 return@combine DataWithMetadata(emptyList<Content>(), isFromCache)
