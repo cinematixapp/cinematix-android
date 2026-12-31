@@ -124,6 +124,13 @@ fun ProfilePickerScreen(
     var pendingSwitch by remember { mutableStateOf<ViewingProfile?>(null) }
     var pinError by remember { mutableStateOf("") }
 
+    // بوابة رمز ثانية: «إدارة» والحذف كانا زرّين حرّين، فالرمز يحمي تبديل
+    // الملف ولا يحمي حذفه ولا إزالة الرمز من داخله. الإجراء المعلَّق يُنفَّذ
+    // بعد الرمز فقط، ورمز الملف المستهدف يُقبل أيضاً
+    var pinGate by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var pinGateTarget by remember { mutableStateOf<String?>(null) }
+    var pinGateError by remember { mutableStateOf("") }
+
     val activeProfile = profiles.firstOrNull { it.id == activeId }
     // الحدّ يُحرس في ProfileRepository أيضاً؛ هنا لإخفاء الزر وإعادة الرسم فقط
     val canAdd = profiles.size < ProfileRepository.MAX_PROFILES
@@ -225,7 +232,20 @@ fun ProfilePickerScreen(
                 )
                 Spacer(modifier = Modifier.weight(1f))
                 if (profiles.isNotEmpty()) {
-                    TextButton(onClick = { managing = !managing }) {
+                    TextButton(onClick = {
+                        if (managing) {
+                            managing = false
+                        } else if (activeProfile?.isKids == true &&
+                            prefs.hasProfileExitPin(activeProfile.id)
+                        ) {
+                            // الدخول إلى الإدارة من ملف أطفال مقفول يطلب رمزه
+                            pinGateTarget = activeProfile.id
+                            pinGateError = ""
+                            pinGate = { managing = true }
+                        } else {
+                            managing = true
+                        }
+                    }) {
                         Text(
                             text = if (managing) stringResource(R.string.pp_done) else stringResource(R.string.pp_manage),
                             color = CinematixCyan,
@@ -438,7 +458,16 @@ fun ProfilePickerScreen(
                             )
                         }
                         Spacer(modifier = Modifier.width(20.dp))
-                        TextButton(onClick = { removeProfile(target) }) {
+                        TextButton(onClick = {
+                            if (prefs.hasProfileExitPin(target.id)) {
+                                deletingProfile = null
+                                pinGateTarget = target.id
+                                pinGateError = ""
+                                pinGate = { removeProfile(target) }
+                            } else {
+                                removeProfile(target)
+                            }
+                        }) {
                             Text(
                                 text = stringResource(R.string.common_delete),
                                 color = Color.White,
@@ -479,6 +508,44 @@ fun ProfilePickerScreen(
                     },
                     error = pinError,
                     onDigitInput = { pinError = "" }
+                )
+            }
+        }
+    }
+
+    // رمز قبل الإدارة أو الحذف: رمز ولي الأمر العام، أو رمز الملف النشط،
+    // أو رمز الملف المستهدف — أيهم أُدخل صحيحاً
+    pinGate?.let { action ->
+        Dialog(
+            onDismissRequest = { pinGate = null; pinGateError = "" },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(PremiumBackgroundGradient)
+            ) {
+                PinEntryScreen(
+                    title = stringResource(R.string.pp_pin_title),
+                    subtitle = stringResource(R.string.pp_pin_subtitle, activeProfile?.name ?: ""),
+                    onBack = { pinGate = null; pinGateError = "" },
+                    onPinComplete = { pin ->
+                        val target = pinGateTarget
+                        val ok = prefs.verifyParentalPin(pin) ||
+                            (activeProfile != null && prefs.verifyProfileExitPin(activeProfile.id, pin)) ||
+                            (target != null && prefs.verifyProfileExitPin(target, pin))
+                        if (ok) {
+                            val run = action
+                            pinGate = null
+                            pinGateTarget = null
+                            pinGateError = ""
+                            run()
+                        } else {
+                            pinGateError = pinWrongMsg
+                        }
+                    },
+                    error = pinGateError,
+                    onDigitInput = { pinGateError = "" }
                 )
             }
         }

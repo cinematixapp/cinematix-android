@@ -209,6 +209,10 @@ fun ProfileCreationFlow(
     // رمز الخروج من ملف طفل: حالة الحوار، ونص الخطأ، وعدّاد يُعيد رسم الصف
     // بعد الضبط أو الإزالة حتى يتغيّر نصه فوراً
     var showExitPin by remember { mutableStateOf(false) }
+    // إزالة الرمز تطلب الرمز أولاً: كانت ضغطة واحدة تُزيل الحماية
+    var askExitPinToClear by remember { mutableStateOf(false) }
+    // داخل lambda لا يمكن نداء stringResource، فتُقرأ هنا
+    val exitPinWrongMsg = stringResource(R.string.parental_pin_wrong)
     var exitPinError by remember { mutableStateOf("") }
     var exitPinState by remember { mutableIntStateOf(0) }
     val editing = remember(mode, target) {
@@ -704,8 +708,8 @@ fun ProfileCreationFlow(
                                     .clip(RoundedCornerShape(12.dp))
                                     .clickable(enabled = !saving && successMessage.isEmpty()) {
                                         if (hasPin) {
-                                            prefs.clearProfileExitPin(editing.id)
-                                            exitPinState = exitPinState + 1
+                                            askExitPinToClear = true
+                                            exitPinError = ""
                                         } else {
                                             showExitPin = true
                                             exitPinError = ""
@@ -833,6 +837,38 @@ fun ProfileCreationFlow(
     }
 
     // تأكيد الحذف: نافذة في الوسط، والاسم في السؤال نفسه
+    if (askExitPinToClear) {
+        val current = editing
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { askExitPinToClear = false; exitPinError = "" },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(com.cinematixapp.app.utils.PremiumBackgroundGradient)
+            ) {
+                PinEntryScreen(
+                    title = stringResource(R.string.profile_exit_pin_clear),
+                    subtitle = stringResource(R.string.pp_pin_title),
+                    onBack = { askExitPinToClear = false; exitPinError = "" },
+                    onPinComplete = { pin ->
+                        if (current != null && prefs.verifyProfileExitPin(current.id, pin)) {
+                            prefs.clearProfileExitPin(current.id)
+                            exitPinState = exitPinState + 1
+                            askExitPinToClear = false
+                            exitPinError = ""
+                        } else {
+                            exitPinError = exitPinWrongMsg
+                        }
+                    },
+                    error = exitPinError,
+                    onDigitInput = { exitPinError = "" }
+                )
+            }
+        }
+    }
+
     if (showExitPin) {
         val current = editing
         androidx.compose.ui.window.Dialog(

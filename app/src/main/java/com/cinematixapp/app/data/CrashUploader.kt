@@ -63,8 +63,10 @@ object CrashUploader {
             }.getOrDefault(emptyList())
             val kept = (existing + record).takeLast(MAX_QUEUE_LINES)
             var text = kept.joinToString("\n")
-            if (text.length > MAX_QUEUE_BYTES) {
-                text = kept.takeLast(5).joinToString("\n").takeLast(MAX_QUEUE_BYTES)
+            // بالبايت لا بالحرف: الطابور العربي يبلغ 256KB حرفاً وهو أكبر
+            // من ذلك بكثير بايتاً
+            if (text.toByteArray(Charsets.UTF_8).size > MAX_QUEUE_BYTES) {
+                text = takeLastUtf8(kept.takeLast(5).joinToString("\n"), MAX_QUEUE_BYTES)
             }
             file.writeText(text)
         } catch (t: Throwable) {
@@ -114,8 +116,10 @@ object CrashUploader {
         val key = BuildConfig.ANALYTICS_KEY
         if (url.isBlank() || key.isBlank()) return@withContext
 
-        val remaining = ArrayList<String>()
-        for (line in lines) {
+        // أول فشل يوقف المحاولة: العنوان واحد لكل سجل، فالشبكة الميتة أو
+        // الخادم الغائب يعطيان الفشل نفسه عشرين مرة بلا فائدة
+        var failedAt = -1
+        for ((index, line) in lines.withIndex()) {
             val ok = runCatching {
                 val request = Request.Builder()
                     .url(url)
@@ -124,12 +128,22 @@ object CrashUploader {
                     .build()
                 http.newCall(request).execute().use { response -> response.isSuccessful }
             }.getOrDefault(false)
-            if (!ok) remaining.add(line)
+            if (!ok) { failedAt = index; break }
         }
+        val remaining = if (failedAt >= 0) lines.subList(failedAt, lines.size) else emptyList<String>()
         runCatching {
             if (remaining.isEmpty()) file.delete() else file.writeText(remaining.joinToString("\n"))
         }
         if (remaining.isNotEmpty()) Log.w(TAG, "${remaining.size} crash record(s) not sent yet")
+    }
+
+    /** آخر ما يدخل في الحد بالبايت، ولا يقطع حرفاً عربياً في نصفه. */
+    private fun takeLastUtf8(text: String, maxBytes: Int): String {
+        val bytes = text.toByteArray(Charsets.UTF_8)
+        if (bytes.size <= maxBytes) return text
+        var start = bytes.size - maxBytes
+        while (start < bytes.size && (bytes[start].toInt() and 0xC0) == 0x80) start++
+        return String(bytes, start, bytes.size - start, Charsets.UTF_8)
     }
 
     /** عنوان سجل الأخطاء: ثابت من إعداد البناء، لا مشتقاً من مضيف آخر. */

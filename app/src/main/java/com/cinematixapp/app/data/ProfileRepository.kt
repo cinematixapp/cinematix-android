@@ -309,7 +309,8 @@ class ProfileRepository private constructor(private val remote: ProfilesDataSour
             gender = "",
             birthYear = "",
             birthMonth = "",
-            isKids = true
+            isKids = true,
+            activateProfile = false
         )
         if (created.isSuccess) prefs.setKidsProfileSeededFor(uid)
     }
@@ -337,6 +338,9 @@ class ProfileRepository private constructor(private val remote: ProfilesDataSour
         birthYear: String,
         birthMonth: String,
         isKids: Boolean,
+        // الزرع التلقائي ينشئ ولا يبدّل: كان create يفعّل الملف الجديد دائماً،
+        // فصار صاحب الحساب يُسقط في ملف أطفال باسم «أطفال» عند أول تحديث
+        activateProfile: Boolean = true,
         ageRange: String = "",
         seriesGenres: List<String> = emptyList(),
         filmGenres: List<String> = emptyList(),
@@ -408,7 +412,7 @@ class ProfileRepository private constructor(private val remote: ProfilesDataSour
             prefs.adoptLegacyStoresInto(stored.id, dropAmbiguous = prefs.hasMultipleAccountsSeen())
         }
 
-        activate(prefs, stored)
+        if (activateProfile) activate(prefs, stored)
 
         // الشبكة بعد ذلك وحده. بلا مهلة: الكتابة في طابور الـ SDK تُحسم حين
         // يتصل، ومهلة هنا لا تقيس شيئاً سوى اختراع فشل.
