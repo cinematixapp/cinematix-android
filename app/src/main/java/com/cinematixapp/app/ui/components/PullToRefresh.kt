@@ -172,7 +172,11 @@ fun CinematixPullToRefresh(
                 source: NestedScrollSource
             ): Offset {
                 if (phase == PullPhase.Refreshing || phase == PullPhase.Settling) return Offset.Zero
-                if (available.y > 0f && currentAtTop()) {
+                // السحب المباشر فقط: قفلة (fling) وصلت إلى أعلى القائمة بعد
+                // تمرير طويل من أسفلها كانت تُسلِّح التحديث — وهو ما فعله
+                // المستخدم بلا قصد حين رجع إلى الأعلى بضربة واحدة
+                val isDirectDrag = source == NestedScrollSource.UserInput
+                if (available.y > 0f && currentAtTop() && isDirectDrag) {
                     pull = (pull + available.y).coerceAtMost(maxPullPx)
                     phase = when {
                         pull >= thresholdPx -> PullPhase.Armed

@@ -1691,7 +1691,16 @@ class ContentRepository private constructor() {
             val allContent = allContentWrapper.data
             val firestoreSections = firestoreSectionsWrapper.data
             val isFromCache = firestoreSectionsWrapper.isFromCache || allContentWrapper.isFromCache
-            
+
+            // ما دامت هناك قراءة جارية، تُعرض آخر قائمة اكتمل بناؤها كما هي.
+            // إعادة دمج صفوف البانل وحدها أثناء التحديث كانت ترسم مجموعة
+            // وسيطة (المنصات، الأكثر مشاهدة، الآن في السينما) لثانيتين ثم
+            // تصحّح نفسها — وهي اللقطة التي رآها. لا حالة وسيطة تُرسم
+            val previousFinal = lastResolvedByPage[pageKey].orEmpty()
+            if (firestoreSectionsWrapper.isFromCache && previousFinal.isNotEmpty()) {
+                return@combine DataWithMetadata(previousFinal, true)
+            }
+
             // كتالوج فارغ في منتصف تحديث ليس «لا صفوف»: إعلانه يُفرغ الشاشة
             // ثم يعيد بناءها بقائمة أخرى، وهو الوميض. ما على الشاشة يبقى
             if (allContent.isEmpty()) {
