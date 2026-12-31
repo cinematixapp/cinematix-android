@@ -296,11 +296,12 @@ class ContentRepository private constructor() {
     fun kidsOnlyActive(): Boolean = _kidsOnly.value
 
     private fun refreshKidsOnly() {
-        val prefs = catalogPrefs ?: return
+        val context = appContext ?: return
+        val manager = PreferencesManager.getInstance(context)
         val profileKids = runCatching {
-            ProfileRepository.getInstance().activeProfile(prefs)?.isKids == true
+            ProfileRepository.getInstance().activeProfile(manager)?.isKids == true
         }.getOrDefault(false)
-        val pinMode = runCatching { prefs.isKidsModeActive() }.getOrDefault(false)
+        val pinMode = runCatching { manager.isKidsModeActive() }.getOrDefault(false)
         _kidsOnly.value = profileKids || pinMode
     }
 
