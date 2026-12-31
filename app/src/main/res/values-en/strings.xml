@@ -822,6 +822,7 @@
     <string name="update_downloading">Downloading...</string>
     <string name="update_install_now">Install the update now</string>
     <string name="update_app">Update the app</string>
+    <string name="update_later">Later</string>
     <string name="update_problem">Having trouble updating?</string>
     <string name="update_contact_telegram">Contact us on Telegram</string>
     <string name="guest_user">App guest</string>

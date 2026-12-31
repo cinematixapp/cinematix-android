@@ -827,6 +827,7 @@
     <string name="update_downloading">جاري التحميل...</string>
     <string name="update_install_now">تثبيت التحديث الآن</string>
     <string name="update_app">تحديث التطبيق</string>
+    <string name="update_later">لاحقاً</string>
     <string name="update_problem">هل تواجه مشكلة في التحديث؟</string>
     <string name="update_contact_telegram">تواصل معنا عبر تيلجرام</string>
     <string name="guest_user">زائر التطبيق</string>

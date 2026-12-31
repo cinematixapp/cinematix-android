@@ -1620,7 +1620,12 @@ fun CinematixApp(
                 }
             }
 
-            if (homeViewModel.showUpdateUI && canShowUpdate) {
+            // بلا رابط https صالح لا شاشة إطلاقاً: زر لا يفعل شيئاً يحجب
+            // التطبيق كله، وهذا أسوأ من ألا يُعرض التحديث
+            if (homeViewModel.showUpdateUI && canShowUpdate &&
+                !homeViewModel.updateDismissed &&
+                homeViewModel.updateUrl.isNotBlank()
+            ) {
                 UpdateScreen(
                     onUpdateClick = { homeViewModel.startApkDownload(context, homeViewModel.updateUrl) },
                     isDownloading = homeViewModel.isDownloading,
@@ -1628,7 +1633,9 @@ fun CinematixApp(
                     progress = homeViewModel.downloadProgress,
                     sizeInfo = homeViewModel.downloadSizeInfo,
                     errorMessage = homeViewModel.updateErrorRes?.let { stringResource(it) },
-                    versionName = homeViewModel.updateVersionName
+                    versionName = homeViewModel.updateVersionName,
+                    isForced = homeViewModel.isForceUpdate,
+                    onDismiss = { homeViewModel.dismissUpdate() }
                 )
             }
 

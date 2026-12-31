@@ -56,7 +56,10 @@ fun UpdateScreen(
     progress: Float = 0f,
     sizeInfo: String = "",
     errorMessage: String? = null,
-    versionName: String = ""
+    versionName: String = "",
+    /** تحديث إجباري: لا زر إغلاق. والاختياري يُغلق ويبقى التطبيق صالحاً */
+    isForced: Boolean = false,
+    onDismiss: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val surfaceDark = Color(0xFF12161F)
@@ -263,7 +266,19 @@ fun UpdateScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(18.dp))
+            if (!isForced) {
+                Spacer(modifier = Modifier.height(10.dp))
+                TextButton(onClick = onDismiss) {
+                    Text(
+                        text = stringResource(R.string.update_later),
+                        color = Color.White.copy(alpha = 0.7f),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
 
             Text(
                 text = stringResource(R.string.update_problem),

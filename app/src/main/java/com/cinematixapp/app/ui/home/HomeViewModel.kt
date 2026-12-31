@@ -171,6 +171,13 @@ class HomeViewModel : ViewModel() {
 
     var showUpdateUI by mutableStateOf(false)
     var isForceUpdate by mutableStateOf(false)
+    /** أُغلق شاشة التحديث يدوياً: التحديث الاختياري لا يحبس التطبيق */
+    var updateDismissed by mutableStateOf(false)
+
+    fun dismissUpdate() {
+        // الإجباري لا يُغلق. والاختياري يُغلق حتى نهاية الجلسة
+        if (!isForceUpdate) updateDismissed = true
+    }
     var updateUrl by mutableStateOf("")
     var isDownloading by mutableStateOf(false)
     var isDownloadComplete by mutableStateOf(false)
@@ -203,6 +210,7 @@ class HomeViewModel : ViewModel() {
                     updateVersionName = release.versionName
                     isForceUpdate = release.isForced(current)
                     showUpdateUI = release.isUpdateAvailable(current)
+                    updateDismissed = false
                     return@withContext
                 }
                 legacyRemoteConfigUpdate(currentAppVersion)
