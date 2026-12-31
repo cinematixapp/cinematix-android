@@ -1853,18 +1853,30 @@ class ContentRepository private constructor() {
                     // حلقة قادمة»، فدخل العمل الذي يُعرض الآن وله حلقة الأسبوع
                     // القادم — وهو ما رآه في «حب أسود»: عمل بحلقات على صفحة
                     // قريباً. الشرط الآن: لا حلقة منشورة، ثم سبب للانتظار
-                    fun releasedEpisodes(item: Content): Int =
-                        (item.firestoreMaxEpisodeNumber as? Number)?.toInt()
+                    // الحلقات من الكارت إن حملها، وإلا من المواسم نفسها: كارت
+                    // «حب أسود» لا يحمل maxEpisodeNumber وحلقاته في المواسم
+                    fun releasedEpisodes(item: Content): Int {
+                        val fromCard = (item.firestoreMaxEpisodeNumber as? Number)?.toInt()
                             ?: item.firestoreMaxEpisodeNumber?.toString()?.toIntOrNull()
                             ?: 0
+                        val fromSeasons = runCatching {
+                            item.seasons.sumOf { season -> season.episodes.size }
+                        }.getOrDefault(0)
+                        return maxOf(fromCard, fromSeasons)
+                    }
+                    // «يُعرض الآن» ليس «قريباً»: حالة المسلسل المستمر كانت
+                    // تدخله الصفحة لأن حلقة الأسبوع القادم موعدها في المستقبل
+                    fun isPlaying(item: Content): Boolean {
+                        val status = item.cardStatus.lowercase()
+                        return status.contains("ongoing") || status.contains("مستمر") ||
+                            status.contains("يعرض")
+                    }
                     val upcoming = allContent.filter { item ->
-                        releasedEpisodes(item) <= 0 && (
-                            item.isUpcoming ||
-                                item.cardHasUpcomingSeason ||
-                                item.cardNextEpisodeAt > now
+                        !isPlaying(item) && releasedEpisodes(item) <= 0 && (
+                            item.isUpcoming || item.cardHasUpcomingSeason
                             )
                     }
-                    filtered = (filtered.filter { releasedEpisodes(it) <= 0 } + upcoming)
+                    filtered = (filtered.filter { releasedEpisodes(it) <= 0 && !isPlaying(it) } + upcoming)
                         .distinctBy { it.safeId }
                 }
 
