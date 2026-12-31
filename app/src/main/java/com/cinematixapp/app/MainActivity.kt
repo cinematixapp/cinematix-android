@@ -1581,14 +1581,18 @@ fun CinematixApp(
                             enter = fadeIn(),
                             exit = fadeOut()
                         ) {
+                            // ارتفاع التلاشي بقدر الشريط لا أكثر: 196dp كانت
+                            // تغطي نصف شاشة حسابي بلون الصفحة، فتُقرأ خلفيةً
+                            // عاليةً تغطي المحتوى. الشريط 74dp، والتلاشي فوقه
+                            // 30dp، فينتهي حيث ينتهي الشريط
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(196.dp)
+                                    .height(104.dp)
                                     .background(
                                         Brush.verticalGradient(
                                             0f to Color.Transparent,
-                                            0.42f to CinematixBackground.copy(alpha = 0.55f),
+                                            0.55f to CinematixBackground.copy(alpha = 0.6f),
                                             1f to CinematixBackground
                                         )
                                     )
