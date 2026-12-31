@@ -621,7 +621,16 @@ class ContentRepository private constructor() {
             // منتصف الطلب هو بالضبط «القديم ثم الجديد» الذي يُشتكى منه، وسقف
             // الانتظار عشرون ثانية حتى لا يبقى الهيكل العظمي بلا نهاية.
             if (cachedCatalog == null) {
-                delay(4000)
+                // بلا نسخة على الجهاز: لا تُعلَن «قديمة» بعد أربع ثوانٍ بينما
+                // الطلب حيّ. حمولة ١٫٢ ميجابايت على ٤G تحتاج أكثر من ذلك،
+                // فكان كل إقلاع بارد يرفع الشريط ويترك الشاشة على الهيكل.
+                // الآن يُنتظر انتهاء المحاولة الأولى نفسها (نجحت أو فشلت)،
+                // بسقف ٢٥ ثانية يغطي مهلة الطلب
+                var waitedNoCache = 0L
+                while (!firstAttemptSettled && waitedNoCache < 25_000L && catalogSnapshots == 0) {
+                    delay(250)
+                    waitedNoCache += 250
+                }
             } else {
                 var waited = 0L
                 while (!firstAttemptSettled && waited < 20_000L && catalogSnapshots == 0) {

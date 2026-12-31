@@ -35,8 +35,10 @@ object SupabaseCatalogPayload {
     // المهلة على الطلب كله: ١.٢ ميجابايت من الحمولة. الشبكة البطيئة تُترك
     // تأخذ وقتها، لكن الطلب المعلّق لا يحجب أول إطار بلا نهاية
     private const val CONNECT_TIMEOUT_MS = 6_000L
-    private const val READ_TIMEOUT_MS = 15_000L
-    private const val CALL_TIMEOUT_MS = 15_000L
+    // ١٫٢ ميجابايت على شبكة موبايل بطيئة: ١٥ ثانية كانت تقطع التحميل
+    // فيُعلَن الفشل ويرى المستخدم شريط «قديم» بلا سبب
+    private const val READ_TIMEOUT_MS = 30_000L
+    private const val CALL_TIMEOUT_MS = 35_000L
 
     /** مشروع Supabase الخاص بالكتالوج. القيمة من local.properties عبر BuildConfig. */
     private val baseUrl: String get() = BuildConfig.CATALOG_SUPABASE_URL.trim().trimEnd('/')
