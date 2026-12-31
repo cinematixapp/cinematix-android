@@ -704,7 +704,11 @@ class DetailsViewModel(
                             _uiState.value = currentState.copy(
                                 content = updatedContent,
                                 episodes = processedEpisodes,
-                                isEpisodesLoading = false
+                                // لقطة مستمع فارغة ليست جواباً: كانت تُسقط
+                                // راية التحميل فتظهر «الحلقات (0)» و«لا توجد
+                                // حلقات» قبل أن تصل القراءة الحقيقية
+                                isEpisodesLoading = currentState.isEpisodesLoading &&
+                                    processedEpisodes.isEmpty()
                             )
                             Log.d("DetailsViewModel", "Real-time episodes updated and filtered for ${content.safeId}")
                         }

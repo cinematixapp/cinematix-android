@@ -121,7 +121,21 @@ fun SeriesDetailsContent(
 
     val coroutineScope = rememberCoroutineScope()
 
-    val episodes = selectedSeason?.episodes ?: emptyList()
+    // مصدر واحد للحلقات: حلقات الموسم المختار إن كانت قد وصلت، وإلا حلقات
+    // الحالة مفلترة على رقم الموسم. كانت الشاشة تقرأ كائن الموسم وحده، وكائن
+    // الموسم يصل من الكارت بلا حلقات، فيُقرأ الغياب كأنه جواب: «(0)» ثم
+    // «لا توجد حلقات» قبل أن تصل القراءة. هذه هي الشكوى نفسها أربع مرات.
+    val detailsState = uiState as? DetailsUiState.Success
+    val stateEpisodes = detailsState?.episodes.orEmpty()
+    val episodesLoadingNow = detailsState?.isEpisodesLoading == true
+    val seasonEpisodes = selectedSeason?.episodes.orEmpty()
+    val episodes = seasonEpisodes.ifEmpty {
+        val seasonNumber = selectedSeason?.safeSeasonNumber ?: 1
+        stateEpisodes.filter { it.safeSeasonNumber == seasonNumber }
+    }
+    // العدد معلوم فقط بعد جواب فعلي: لا رقم ولا رسالة فراغ والقراءة جارية
+    val episodesKnown = !episodesLoadingNow &&
+        (seasonEpisodes.isNotEmpty() || stateEpisodes.isNotEmpty() || detailsState != null)
     val sortedEpisodes = remember(episodes, episodeSortOrder) {
         try {
             if (episodeSortOrder == "ASC") {
@@ -625,7 +639,7 @@ fun SeriesDetailsContent(
                     val seasonYear = selectedSeason?.safeReleaseYear ?: 0
                     val yearToShow = if (seasonYear > 0) seasonYear else content.safeReleaseYear
                     val yearText = if (yearToShow > 0) yearToShow.toString() else ""
-                    val episodesCount = selectedSeason?.episodes?.size ?: 0
+                    val episodesCount = episodes.size
                     // النصان يُحسبان داخل التركيب، لأن buildString ليست @Composable
                     val seasonLabel = stringResource(R.string.details_season, num(selectedSeason?.safeSeasonNumber ?: 1))
                     val episodeCountLabel = stringResource(R.string.details_episode_count, num(episodesCount))
@@ -638,7 +652,7 @@ fun SeriesDetailsContent(
                             if (content.isEpisodic) {
                                 if (yearText.isNotEmpty()) append(" • ")
                                 append(seasonLabel)
-                                if (!effectiveIsSoon && episodesCount > 0) {
+                                if (!effectiveIsSoon && episodesKnown && episodesCount > 0) {
                                     append(" • $episodeCountLabel")
                                 }
                             }
@@ -751,13 +765,12 @@ fun SeriesDetailsContent(
             // 5. Series Tabs
             item(span = { GridItemSpan(3) }) {
                 // لا رقم قبل أن نعرف: «(0)» كانت تُقرأ كحقيقة قبل وصول الحلقات
-                val episodesLoadingNow = (uiState as? DetailsUiState.Success)?.isEpisodesLoading == true
-                val episodesCount = selectedSeason?.episodes?.size ?: 0
+                val episodesCount = episodes.size
                 val tabs = if (content.isEpisodic) {
                     val list = mutableListOf<String>()
 
                     if (!effectiveIsSoon) {
-                        list.add(if (episodesLoadingNow) "الحلقات" else "الحلقات ($episodesCount)")
+                        list.add(if (episodesKnown) "الحلقات ($episodesCount)" else "الحلقات")
                     }
 
                     if (content.trailers.isNotEmpty()) {
@@ -828,12 +841,9 @@ fun SeriesDetailsContent(
             } else {
                 when (cleanTab) {
                     "الحلقات", "المشاهدة" -> {
-                        val episodes = selectedSeason?.episodes ?: emptyList()
-                        val isGlobalEpisodesEmpty = (uiState as? DetailsUiState.Success)?.episodes?.isEmpty() ?: true
-                        // القراءة جارية: هيكل، لا «لا توجد حلقات»
-                        val episodesLoading = (uiState as? DetailsUiState.Success)?.isEpisodesLoading == true
-
-                        if (episodesLoading || (episodes.isEmpty() && isGlobalEpisodesEmpty && isSuccess)) {
+                        // الحلقات من المصدر الموحّد أعلاه، لا من كائن الموسم وحده
+                        // القراءة جارية أو العدد غير معلوم: هيكل، لا «لا توجد حلقات»
+                        if (!episodesKnown) {
                             items(count = 6, span = { GridItemSpan(3) }) {
                                 Row(
                                     modifier = Modifier
