@@ -1,11 +1,10 @@
 package com.cinematixapp.app.ui.components
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,9 +13,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -24,55 +26,129 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.Canvas
-import androidx.compose.ui.geometry.Size
-import kotlin.math.min
+import kotlinx.coroutines.delay
 
 /**
- * السحب من أعلى للتنزيل، بالحركة التي أرسلها صاحب الحساب في الفيديو.
+ * السحب من أعلى للتنزيل، بحالة صريحة لا بعوضات خام.
  *
- * ما يفترق عن مؤشر Material:
- *  - المحتوى لا يتحرك: الصفحة تبقى في مكانها، والمؤشر وحده يظهر فوقها.
- *  - المؤشر قرص صغير داكن بداخله قوس أبيض رفيع يدور، لا سهم ولا دائرة مفرغة.
- *  - يظهر تحت الشريط العلوي مباشرة، ويختفي بعد التنزيل.
+ * كان المؤشر يُرسم من [pull] وحده: يظهر عند أقل حركة، ويبقى نصف مرسوم حين
+ * ينتهي السحب بلا أن يبدأ شيء. الآن له خمس حالات، ولكل حالة ما ترسمه:
  *
- * السحب يُستهلك هنا حين تكون القائمة في أولها فقط، فالسكرول العادي لا يتأثر.
+ *  - [PullPhase.Idle] لا شيء.
+ *  - [PullPhase.Dragging] القرص يتبع الإصبع، والقوس يمتد مع المسافة. لا يظهر
+ *    قبل [SHOW_AFTER_DP] حتى لا تومض الحركة العابرة مؤشراً.
+ *  - [PullPhase.Armed] تجاوز السحب [thresholdPx]: القوس يكتمل لوناً وشكلاً،
+ *    والإفلات هنا يبدأ التحديث.
+ *  - [PullPhase.Refreshing] دوران يقوده مؤقّت لا الإصبع، ولا يُعاد الدخول إليه
+ *    ولا يُسلَّح مرة ثانية وهو جارٍ. يخرج منه عند اكتمال التحديث أو فشله أو
+ *    سقف [REFRESH_CEILING_MS]، فلا يبقى معلَّقاً أبداً.
+ *  - [PullPhase.Settling] عودة القرص إلى مكانه ثم Idle.
+ *
+ * ولا يُستهلك السحب إلا والقائمة في أولها، فالسكرول العادي — وسكرول الكاروسيل
+ * الأفقي — لا يُسلِّح التحديث.
  */
+enum class PullPhase { Idle, Dragging, Armed, Refreshing, Settling }
+
 @Composable
 fun CinematixPullToRefresh(
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
     atTop: () -> Boolean,
     modifier: Modifier = Modifier,
-    /**
-     * المسافة من أعلى منطقة المحتوى إلى أسفل الهيدر. المؤشر كان يُثبَّت عند
-     * أعلى المحتوى، والهيدر شعاره فوق ذلك الموضع، فكان يبدو خارجاً من تحت
-     * الشعار. المرجع: قرص أبيض صغير في وسط المحتوى تحت الهيدر مباشرة.
-     */
     topInset: androidx.compose.ui.unit.Dp = 72.dp,
     content: @Composable () -> Unit
 ) {
     val density = LocalDensity.current
-    val maxPullPx = with(density) { 96.dp.toPx() }
-    val thresholdPx = with(density) { 64.dp.toPx() }
+    val screenHeightDp = LocalConfiguration.current.screenHeightDp.dp
 
+    // مسافة التفعيل: نحو ثلث الشاشة. ٦٤ نقطة كانت تُسلِّح التحديث بأي حركة،
+    // فصار السكرول العادي يفتح مؤشر التحديث
+    val thresholdPx = with(density) {
+        (screenHeightDp * 0.28f).coerceIn(120.dp, 220.dp).toPx()
+    }
+    val maxPullPx = thresholdPx * 1.25f
+    val showAfterPx = with(density) { 24.dp.toPx() }
+
+    var phase by remember { mutableStateOf(PullPhase.Idle) }
     var pull by remember { mutableFloatStateOf(0f) }
+    val settle = remember { Animatable(0f) }
+    val spin = remember { Animatable(0f) }
+    val currentAtTop by rememberUpdatedState(atTop)
+    val currentOnRefresh by rememberUpdatedState(onRefresh)
+    val currentRefreshing by rememberUpdatedState(isRefreshing)
 
-    val connection = remember(isRefreshing) {
+    fun startRefresh() {
+        if (phase == PullPhase.Refreshing) return
+        phase = PullPhase.Refreshing
+        pull = 0f
+        currentOnRefresh()
+    }
+
+    // الحالة تُقاد من الخارج: ما دام [isRefreshing] صحيحاً فالمؤشر في Refreshing،
+    // وحين ينتهي يعود إلى Idle بعد Settling
+    LaunchedEffect(isRefreshing) {
+        if (isRefreshing) {
+            phase = PullPhase.Refreshing
+            pull = 0f
+        } else if (phase == PullPhase.Refreshing) {
+            phase = PullPhase.Settling
+        }
+    }
+
+    // الدوران في Refreshing وحده، ويقوده هذا التأثير لا إعادة التركيب
+    LaunchedEffect(phase) {
+        if (phase != PullPhase.Refreshing) {
+            spin.snapTo(0f)
+            return@LaunchedEffect
+        }
+        var elapsed = 0L
+        while (true) {
+            spin.animateTo(
+                targetValue = spin.value + 360f,
+                animationSpec = tween(durationMillis = 900, easing = LinearEasing)
+            )
+            elapsed += 900L
+            // سقف: لا يبقى المؤشر دائراً إلى ما لا نهاية لو لم يصل جواب
+            if (elapsed >= REFRESH_CEILING_MS) {
+                phase = PullPhase.Settling
+                return@LaunchedEffect
+            }
+        }
+    }
+
+    // Settling: عودة قصيرة ثم Idle
+    LaunchedEffect(phase) {
+        if (phase != PullPhase.Settling) return@LaunchedEffect
+        settle.snapTo(pull)
+        pull = 0f
+        settle.animateTo(0f, animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing))
+        phase = PullPhase.Idle
+    }
+
+    val connection = remember {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                // إصبع إلى أعلى: السحب يُغلق، والقائمة تتولى الباقي كما هي
+                if (phase == PullPhase.Refreshing || phase == PullPhase.Settling) return Offset.Zero
+                // إصبع إلى أعلى: السحب يُغلق، والقائمة تتولى الباقي
                 if (available.y < 0f && pull > 0f) {
                     val consumed = pull.coerceAtMost(-available.y)
                     pull -= consumed
+                    phase = if (pull >= thresholdPx) PullPhase.Armed else PullPhase.Dragging
+                    if (pull <= 0f) {
+                        pull = 0f
+                        phase = PullPhase.Idle
+                    }
                     return Offset(0f, -consumed)
                 }
                 return Offset.Zero
@@ -83,79 +159,80 @@ fun CinematixPullToRefresh(
                 available: Offset,
                 source: NestedScrollSource
             ): Offset {
-                if (isRefreshing) return Offset.Zero
-                // إصبع إلى أسفل والقائمة في أولها: هذا هو السحب
-                if (available.y > 0f && atTop()) {
-                    pull = min(pull + available.y * 0.5f, maxPullPx)
+                if (phase == PullPhase.Refreshing || phase == PullPhase.Settling) return Offset.Zero
+                if (available.y > 0f && currentAtTop()) {
+                    pull = (pull + available.y).coerceAtMost(maxPullPx)
+                    phase = when {
+                        pull >= thresholdPx -> PullPhase.Armed
+                        pull >= showAfterPx -> PullPhase.Dragging
+                        else -> PullPhase.Idle
+                    }
                     return Offset(0f, available.y)
                 }
-                if (pull > 0f && !atTop()) pull = 0f
+                // القائمة ليست في أولها: لا سحب
+                if (pull > 0f && !currentAtTop()) {
+                    pull = 0f
+                    phase = PullPhase.Idle
+                }
                 return Offset.Zero
             }
 
-            override suspend fun onPreFling(available: androidx.compose.ui.unit.Velocity): androidx.compose.ui.unit.Velocity {
-                if (!isRefreshing && pull >= thresholdPx) {
-                    pull = 0f
-                    onRefresh()
-                } else {
-                    pull = 0f
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (phase == PullPhase.Refreshing) return Velocity.Zero
+                if (phase == PullPhase.Armed && pull >= thresholdPx) {
+                    startRefresh()
+                } else if (pull > 0f || phase != PullPhase.Idle) {
+                    // إفلات دون المسافة: المؤشر يعود بلا تحديث
+                    phase = PullPhase.Settling
                 }
-                return androidx.compose.ui.unit.Velocity.Zero
+                return Velocity.Zero
             }
         }
     }
 
-    val spin = rememberInfiniteTransition(label = "pullSpinner")
-    val angle by spin.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 900, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "pullSpinnerAngle"
-    )
-
-    val pullProgress = (pull / maxPullPx).coerceIn(0f, 1f)
-    val visible = isRefreshing || pull > 0f
-    val drop = if (isRefreshing) with(density) { 12.dp.toPx() } else pull * 0.9f
-
     Box(modifier = modifier.nestedScroll(connection)) {
         content()
 
-        // الظهور والخروج: يختفي بتلاشٍ وارتفاع قصير، كما في المرجع، بدل أن
-        // يقفز من الشاشة في لحظة واحدة
+        val refreshing = phase == PullPhase.Refreshing
+        val visible = refreshing || (phase == PullPhase.Dragging || phase == PullPhase.Armed)
+        val progress = (pull / thresholdPx).coerceIn(0f, 1f)
+        val drop = if (refreshing) with(density) { 12.dp.toPx() } else pull * 0.9f
+
         val indicatorAlpha by androidx.compose.animation.core.animateFloatAsState(
             targetValue = if (visible) 1f else 0f,
-            animationSpec = androidx.compose.animation.core.tween(durationMillis = 180),
+            animationSpec = tween(durationMillis = 180),
             label = "pullIndicatorAlpha"
         )
         val exitRise by androidx.compose.animation.core.animateDpAsState(
             targetValue = if (visible) 0.dp else (-8).dp,
-            animationSpec = androidx.compose.animation.core.tween(durationMillis = 180),
+            animationSpec = tween(durationMillis = 180),
             label = "pullIndicatorRise"
         )
+
         if (visible || indicatorAlpha > 0.01f) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .offset(y = topInset + exitRise + with(density) { drop.toDp() })
-                    .alpha(indicatorAlpha * if (isRefreshing) 1f else (0.35f + pullProgress * 0.65f))
-                    // شكل واحد من أول السحب إلى نهاية التحديث: قرص أبيض وقوس
-                    // داكن رفيع. كان الشكل ينقلب عند الإفلات (قرص داكن ثم
-                    // أبيض)، فيبدو كعنصرين مختلفين
+                    .alpha(indicatorAlpha * if (refreshing) 1f else (0.35f + progress * 0.65f))
                     .size(44.dp)
                     .clip(CircleShape)
                     .background(Color.White.copy(alpha = 0.96f))
                     .padding(7.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Canvas(modifier = Modifier.fillMaxSize().rotate(if (isRefreshing) angle else pullProgress * 270f)) {
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .rotate(if (refreshing) spin.value else progress * 270f)
+                ) {
                     val stroke = 2.5.dp.toPx()
+                    // القوس في كل حالة كامل الشكل: لا نصف قوس في أي مسافة
+                    val sweep = if (refreshing) 100f else 40f + progress * 230f
                     drawArc(
-                        color = Color(0xFF12203A),
+                        color = if (phase == PullPhase.Armed) Color(0xFF1DB954) else Color(0xFF12203A),
                         startAngle = -90f,
-                        sweepAngle = if (isRefreshing) 100f else 40f + pullProgress * 230f,
+                        sweepAngle = sweep,
                         useCenter = false,
                         topLeft = Offset(stroke / 2f, stroke / 2f),
                         size = Size(size.width - stroke, size.height - stroke),
@@ -166,3 +243,9 @@ fun CinematixPullToRefresh(
         }
     }
 }
+
+/** سقف بقاء المؤشر في حالة التحديث: بعده يعود، ويُبلَّغ صاحب الشاشة بالفشل. */
+private const val REFRESH_CEILING_MS = 8_000L
+
+/** لا يظهر المؤشر قبل هذه المسافة، فلا تومض حركة عابرة مؤشراً. */
+private val SHOW_AFTER_DP = 24.dp
