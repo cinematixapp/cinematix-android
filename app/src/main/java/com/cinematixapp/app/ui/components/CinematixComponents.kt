@@ -223,17 +223,15 @@ fun CinematixSideMenu(
                     // رمضان: هلال بنجوم من الخط نفسه (moon_stars_fill) بدل الشكل المرسوم يدوياً
                     CinematixDrawerItemData(stringResource(R.string.nav_ramadan), "ramadan", CupIcons.MoonStars),
                     // الأطفال: وجه طفل من الحزمة نفسها (ChildCare) بدل الشرارات وصورة الكتكوت.
-                    // في ملف الأطفال لا تُعرض صفحة الأطفال: التطبيق كله صار
-                    // محتوى أطفال، فالصفحة صارت تكراراً. المسار يبقى، فأي
-                    // رابط آخر إليها ما زال يفتحها
-                    if (!kidsProfileActive)
-                        CinematixDrawerItemData(stringResource(R.string.nav_kids), "kids", CupIcons.ChildCare),
+                    CinematixDrawerItemData(stringResource(R.string.nav_kids), "kids", CupIcons.ChildCare),
                     CinematixDrawerItemData(stringResource(R.string.nav_coming_soon), "coming_soon", CupIcons.CalendarMonth),
                     CinematixDrawerItemData(stringResource(R.string.nav_account), "account", CinematixIcons.NavPerson, selectedIcon = CinematixIcons.NavPersonFill),
                     CinematixDrawerItemData(stringResource(R.string.nav_request_content), "request_content", CupIcons.PlusCircle),
                     CinematixDrawerItemData(stringResource(R.string.nav_notifications), "notifications", CupIcons.NotificationsNone),
                     CinematixDrawerItemData(stringResource(R.string.nav_my_list), "my_list", CupIcons.BookmarkBorder)
-                )
+                // في ملف الأطفال لا تُعرض صفحة الأطفال: التطبيق كله صار محتوى
+                // أطفال، فالصفحة تكرار. المسار يبقى، فأي رابط آخر إليها يفتحها
+                ).filterNot { it.route == "kids" && kidsProfileActive }
 
                 Column(modifier = Modifier.padding(horizontal = 12.dp)) {
                     menuItems.forEach { item ->
