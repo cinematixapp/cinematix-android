@@ -34,8 +34,12 @@ data class AppRelease(
      * رقم الإصدار المنشور، فلا شاشة تحديث إلى نسخة لا وجود لها.
      */
     fun isForced(currentVersionCode: Int): Boolean {
-        val floor = if (minVersionCode in 1..versionCode) minVersionCode else versionCode
-        return published && currentVersionCode < floor
+        if (!published) return false
+        // 0 يعني «اختياري». ولو كُتب الحدّ أكبر من رقم الإصدار المنشور يُقصّ
+        // إليه، فلا صفٌّ خاطئ يفرض تحديثاً إلى نسخة لا وجود لها
+        if (minVersionCode < 1) return false
+        val floor = minOf(minVersionCode, versionCode)
+        return currentVersionCode < floor
     }
 }
 
