@@ -269,11 +269,15 @@ class AuthViewModel : ViewModel() {
             // الصف يُنهى أولاً وبالرمز الحالي: بعد signOut لا رمز، فيرد الخادم
             // 401 ويبقى الصف حياً في قائمة بقية الأجهزة
             context?.let { ctx ->
+                // سقف قصير: الشبكة السيئة كانت تُبقي المستخدم منتظراً مهلة
+                // البوابة قبل أن يخرج. الخروج نفسه فوري، والنداء يُترك خلفه
                 runCatching {
-                    com.cinematixapp.app.data.SessionRegistry.end(
-                        ctx,
-                        com.cinematixapp.app.data.SessionRegistry.sessionId(ctx)
-                    )
+                    kotlinx.coroutines.withTimeoutOrNull(2_500L) {
+                        com.cinematixapp.app.data.SessionRegistry.end(
+                            ctx,
+                            com.cinematixapp.app.data.SessionRegistry.sessionId(ctx)
+                        )
+                    }
                 }
                 com.cinematixapp.app.data.SessionRegistry.forgetSession(ctx)
             }
