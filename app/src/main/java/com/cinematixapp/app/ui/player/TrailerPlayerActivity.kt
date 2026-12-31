@@ -354,7 +354,16 @@ class TrailerPlayerActivity : Activity() {
         thread(isDaemon = true) {
             var bmp: Bitmap? = null
             try {
-                val c = URL(url).openConnection() as HttpURLConnection
+                // نفس مسار بقية الصور: يُطلب المقاس الذي يُرسم به لا الأصل،
+                // ويُعلن WebP. كان هذا الموضع يقرأ الرابط الخام بلا مقاس
+                // وبلا ترويسة، فينزل ملصق المشغل بحجمه الكامل
+                val target = com.cinematixapp.app.data.ImageUrls.resolve(
+                    url,
+                    resources.displayMetrics.widthPixels.coerceAtLeast(720),
+                    allowProxy = false
+                ) ?: url
+                val c = URL(target).openConnection() as HttpURLConnection
+                c.setRequestProperty("Accept", "image/webp,image/*;q=0.9")
                 c.connectTimeout = 8000
                 c.readTimeout = 8000
                 c.instanceFollowRedirects = true
