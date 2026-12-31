@@ -11,6 +11,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -229,6 +230,9 @@ private fun SwipeableNotificationCard(
             } else false
         }
     )
+    // البطاقة زجاجية شبه شفافة، فخلفية السحب كانت تُرى من خلالها: سلة الحذف
+    // ظهرت فوق نص الرسالة. الآن تظهر بمقدار السحب فقط
+    val swipeProgress = state.progress
     SwipeToDismissBox(
         state = state,
         enableDismissFromStartToEnd = false,
@@ -237,7 +241,8 @@ private fun SwipeableNotificationCard(
                 modifier = Modifier
                     .fillMaxSize()
                     .clip(RoundedCornerShape(18.dp))
-                    .background(Color(0xFF3A1620)),
+                    .background(Color(0xFF3A1620))
+                    .alpha(swipeProgress),
                 contentAlignment = Alignment.CenterEnd
             ) {
                 Icon(
