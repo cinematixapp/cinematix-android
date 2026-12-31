@@ -281,6 +281,29 @@ class ContentRepository private constructor() {
         SCHEMA_MISMATCH
     }
 
+    /**
+     * راية الأطفال: قيمة واحدة يقرأها الرسم والملاحة معاً.
+     *
+     * مصدرها شيئان لا ثالث: الملف النشط إذا كان طفلاً، ومفتاح الوضع الآمن
+     * الذي يضبطه الـPIN. كانت الراية تُكتب في سجل الملف وتُقرأ للشارة فقط،
+     * ثم تُهمل: الطفل يدخل الرئيسية ويرى الكتالوج كاملاً. الفلترة هنا في
+     * طبقة الكتالوج، فتغطي الرئيسية والبحث وقائمتي والتفاصيل والمشغل
+     * والشبكة المرسومة من النسخة المحفوظة — كلها تمر من هذا الموضع.
+     */
+    private val _kidsOnly = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val kidsOnlyFlow: kotlinx.coroutines.flow.StateFlow<Boolean> = _kidsOnly
+
+    fun kidsOnlyActive(): Boolean = _kidsOnly.value
+
+    private fun refreshKidsOnly() {
+        val prefs = catalogPrefs ?: return
+        val profileKids = runCatching {
+            ProfileRepository.getInstance().activeProfile(prefs)?.isKids == true
+        }.getOrDefault(false)
+        val pinMode = runCatching { prefs.isKidsModeActive() }.getOrDefault(false)
+        _kidsOnly.value = profileKids || pinMode
+    }
+
     @Volatile
     private var catalogMode = CatalogMode.UNKNOWN
 
@@ -1418,6 +1441,7 @@ class ContentRepository private constructor() {
         // نسخة الجهاز تُقرأ للطوارئ فقط: لا تُعرض قبل محاولة الشبكة
         Diagnostics.attach(context.applicationContext)
         Diagnostics.note("warmup", "start")
+        refreshKidsOnly()
         catalogCache = HomeCatalogCache(context.applicationContext)
         // النسخة المقبولة من التشغيل السابق تُرسم أولاً، قبل أي محاولة شبكة:
         // قراءة الملف متزامنة ومحلية، فلا تقف خلف مهلة أول نتيجة (٣٠ ثانية).
@@ -1458,7 +1482,10 @@ class ContentRepository private constructor() {
     fun getAllContentForSearch(isAdmin: Boolean = false): Flow<DataWithMetadata<List<Content>>> {
         return catalogFlow.map { wrapper ->
             if (isAdmin) wrapper
-            else DataWithMetadata(wrapper.data.filter { it.shouldDisplay(false) }, wrapper.isFromCache)
+            else DataWithMetadata(
+                wrapper.data.filter { it.shouldDisplay(false) && (!_kidsOnly.value || it.isKidsSafe()) },
+                wrapper.isFromCache
+            )
         }.flowOn(Dispatchers.Default)
     }
 
@@ -1492,7 +1519,9 @@ class ContentRepository private constructor() {
             val rawList = metadataWrapper.data
             flow {
                 while (true) {
-                    val visible = rawList.filter { it.shouldDisplay(false) }
+                    val visible = rawList.filter {
+                        it.shouldDisplay(false) && (!_kidsOnly.value || it.isKidsSafe())
+                    }
                     Diagnostics.visible = visible.size
                     ErrorReporter.noteData(
                         "catalog raw=${rawList.size} visible=${visible.size} cache=${metadataWrapper.isFromCache}"
@@ -2918,3 +2947,15 @@ class ContentRepository private constructor() {
         awaitClose { listener.remove() }
     }
 }
+
+/**
+ * عمل يصلح لملف طفل: موسوم للأطفال صراحة، أو ضمن تصنيفاتهم. نفس الشرط
+ * الذي كان مكتوباً داخل getContentByCategoryFlow، مرفوعاً ليكون واحداً
+ * يستخدمه كل مسار رسم.
+ */
+private fun Content.isKidsSafe(): Boolean =
+    visibility == "kids" || categories.any { category ->
+        com.cinematixapp.app.utils.SearchUtils.normalize(category).let { normalized ->
+            normalized.contains("اطفال") || normalized.contains("انيميشن") || normalized.contains("كرتون")
+        }
+    }

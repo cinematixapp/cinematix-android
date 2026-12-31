@@ -534,6 +534,29 @@ fun CinematixApp(
         // خطأ الجلسة السابقة (قبل قيام الواجهة) يظهر مرة واحدة
         LaunchedEffect(Unit) { ErrorReporter.consumePending(context) }
 
+        // حارس الملاحة للأطفال: الفلترة في طبقة الكتالوج هي الحاملة، وهذا
+        // ظهرها لشاشات لا يجوز أن تُركَّب أصلاً (الحساب، الإعدادات،
+        // التنزيلات، الإشعارات). إشعار أو رابط عميق إلى المشغل يمر من هنا
+        // فلا يُتجاوز الفلتر بفتح شاشة لم تُطلب
+        val kidsOnly by com.cinematixapp.app.data.ContentRepository.getInstance()
+            .kidsOnlyFlow.collectAsStateWithLifecycle()
+        LaunchedEffect(kidsOnly, currentRoute) {
+            if (!kidsOnly) return@LaunchedEffect
+            val allowed = currentRoute.startsWith("kids") ||
+                currentRoute.startsWith("details_screen") ||
+                currentRoute.startsWith("player") ||
+                currentRoute == "maintenance" ||
+                currentRoute == "login" ||
+                currentRoute == "signup" ||
+                currentRoute == "onboarding"
+            if (!allowed) {
+                navController.navigate("kids") {
+                    popUpTo("home") { inclusive = false }
+                    launchSingleTop = true
+                }
+            }
+        }
+
         // الاستطلاع الدوري يعمل في المقدمة فقط: لا يحمل حالة تُبنى من جديد،
         // فإيقافه في الخلفية توفير صافٍ بلا كلفة إعادة ربط
         val lifecycleOwner = LocalLifecycleOwner.current
