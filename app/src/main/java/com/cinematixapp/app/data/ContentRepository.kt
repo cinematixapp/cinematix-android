@@ -218,42 +218,16 @@ class ContentRepository private constructor() {
 
     /**
      * Explicitly fetch home sections from the server.
+     *
+     * سوبابيز وحدها مصدراً. كان هنا احتياطي يقرأ مجموعة home_sections في
+     * Firestore عند فشل قراءة سوبابيز، وهي نسخة قديمة من الصفوف نفسها: تعرض
+     * صفوفاً محذوفة أو مخفية في المصدر. صاحب الحساب رأى «المنصات» مع أنها
+     * مخفية في سوبابيز، ولا طريق آخر يمكن أن تصل منه. الفشل الآن يعني فراغاً،
+     * فيبقى آخر ما عُرف معروضاً أو تُبنى الصفوف الافتراضية — لا مصدر ثانٍ.
      */
     suspend fun fetchHomeSectionsFromServer(pageLocation: String): List<HomeSection> {
-        com.cinematixapp.app.data.remote.SupabaseSettings.homeSections(pageLocation)?.let { return it }
-        return try {
-            val snapshot = firestore.collection("home_sections")
-                .whereEqualTo("pageLocation", pageLocation)
-                .get(Source.DEFAULT)
-                .await()
-            snapshot.documents.mapNotNull { doc ->
-                try {
-                    val obj = doc.toObject(HomeSection::class.java)
-                    if (obj != null) {
-                        obj.id = doc.id
-                        // Handle visibility and other fields as in addSnapshotListenerFlow
-                        val d = doc.data ?: emptyMap()
-                        if (d.containsKey("visible")) obj.isVisible = doc.getBoolean("visible") ?: true
-                        else if (d.containsKey("isVisible")) obj.isVisible = doc.getBoolean("isVisible") ?: true
-                        
-                        val catField = listOf("filterCategory", "filterCategories", "category", "categories")
-                            .find { d.containsKey(it) }
-                        if (catField != null) {
-                            val value = d[catField]
-                            obj.filterCategory = when (value) {
-                                is List<*> -> value.filterIsInstance<String>()
-                                is String -> value.split(",").map { it.trim() }.filter { it.isNotEmpty() }
-                                else -> obj.filterCategory
-                            }
-                        }
-                    }
-                    obj
-                } catch (e: Exception) { null }
-            }
-        } catch (e: Exception) {
-            android.util.Log.e("ContentRepository", "fetchContentItemsFromServer failed: ${e.message}")
-            emptyList()
-        }
+        return com.cinematixapp.app.data.remote.SupabaseSettings.homeSections(pageLocation)
+            ?: emptyList()
     }
 
     /**
@@ -1577,14 +1551,23 @@ class ContentRepository private constructor() {
             var last: List<HomeSection> = lastSectionsByPage[pageKey].orEmpty()
             emit(DataWithMetadata(last, true))
             while (true) {
-                val fresh = com.cinematixapp.app.data.remote.SupabaseSettings.homeSections(pageLocation)
-                    // سوبابيز عادت بلا شيء: قراءة Firestore واحدة كما كانت،
-                    // وهي تعيد نفسها بلا أقسام إن كان الصفّان فارغين فعلاً
-                    ?: runCatching { fetchHomeSectionsFromServer(pageLocation) }.getOrNull()
+                // سوبابيز وحدها. فشل قراءة واحدة كان يُحوّل الشاشة إلى نسخة
+                // Firestore القديمة (وفيها صفوف مخفية مثل «المنصات»)، فصار
+                // الفشل يُعاد مرتين قبل أن نكتفي بآخر ما عُرف — لا مصدر ثانٍ
+                var fresh = com.cinematixapp.app.data.remote.SupabaseSettings.homeSections(pageLocation)
+                if (fresh == null) {
+                    delay(400)
+                    fresh = com.cinematixapp.app.data.remote.SupabaseSettings.homeSections(pageLocation)
+                }
                 if (!fresh.isNullOrEmpty()) {
                     last = fresh
                     lastSectionsByPage[pageKey] = fresh
-                    ErrorReporter.noteData("sections[$pageLocation] n=${fresh.size} source=supabase")
+                    // تشخيص: أي الأقسام وصلت وبأي أسماء، مرة عند كل قراءة —
+                    // كان الاسم يتغيّر بلا أثر يُقرأ، فنعرف من أين جاء
+                    ErrorReporter.noteData(
+                        "sections[$pageLocation] n=${fresh.size} source=supabase titles=" +
+                            fresh.joinToString("|") { "${it.title}${if (it.isVisible) "" else "(hidden)"}" }
+                    )
                     emit(DataWithMetadata(fresh, false))
                 } else if (last.isEmpty()) {
                     // لا شيء معروف ولا شيء جديد: الفراغ يعني «لا أقسام من
