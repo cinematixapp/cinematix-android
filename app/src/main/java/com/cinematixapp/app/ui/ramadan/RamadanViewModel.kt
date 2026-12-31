@@ -5,6 +5,10 @@ import androidx.lifecycle.viewModelScope
 import com.cinematixapp.app.data.Content
 import com.cinematixapp.app.data.ContentDataSource
 import com.cinematixapp.app.data.DataSource
+import com.cinematixapp.app.data.Load
+import com.cinematixapp.app.data.LOAD_COLD_START_TIMEOUT_MS
+import com.cinematixapp.app.data.LOAD_FIRST_RESULT_TIMEOUT_MS
+import com.cinematixapp.app.data.asLoad
 import com.cinematixapp.app.data.UiState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -69,12 +73,22 @@ class RamadanViewModel : ViewModel() {
 
             // 1. Observe Hero Content
             launch {
-                repository.getHeroContentFlow("ramadan", _isAdmin.value).collect { wrapper ->
-                    val heroList = wrapper.data
-                    if (heroList.isNotEmpty()) {
-                        _heroState.value = UiState.Success(heroList)
+                // طلب انتهى بلا نتيجة ليس هيكلاً عائماً: محتوى أو فراغ أو فشل صريح
+                repository.getHeroContentFlow("ramadan", _isAdmin.value)
+                    .asLoad(
+                        timeoutMs = LOAD_FIRST_RESULT_TIMEOUT_MS,
+                        firstTimeoutMs = LOAD_COLD_START_TIMEOUT_MS
+                    )
+                    .collect { load ->
+                        when (load) {
+                            is Load.Content -> _heroState.value =
+                                if (load.data.isEmpty()) UiState.Empty else UiState.Success(load.data)
+                            is Load.Empty -> _heroState.value = UiState.Empty
+                            is Load.Failed -> _heroState.value = UiState.Error(load.message, load.messageRes)
+                            is Load.Loading ->
+                                if (_heroState.value !is UiState.Success) _heroState.value = UiState.Loading
+                        }
                     }
-                }
             }
 
             // 2. Observe Top 10 Ramadan

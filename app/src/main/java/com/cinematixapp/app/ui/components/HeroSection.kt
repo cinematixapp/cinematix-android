@@ -67,9 +67,12 @@ fun SharedHeroCarousel(
     showShimmer: Boolean = true
 ) {
     when (heroState) {
-        is UiState.Loading, is UiState.Error -> {
+        // الفشل ليس طلباً جارياً: الهيكل العظمي للتحميل وحده. خطأ هنا كان
+        // يُبقي الهيكل إلى الأبد على صفحة لم تجد بطلاً
+        is UiState.Loading -> {
             if (showShimmer) ShimmerHeroSection()
         }
+        is UiState.Error -> Unit
         // لا شيء مميّز: الواجهة الحاضنة تعرض حالتها الفارغة، فلا نرسم
         // هيكلاً عظمياً لطلب انتهى ولا صندوقاً فارغاً بلا كلام
         is UiState.Empty -> Unit

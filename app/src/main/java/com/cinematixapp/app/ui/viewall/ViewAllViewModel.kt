@@ -85,6 +85,7 @@ class ViewAllViewModel(
                 _uiState.value = UiState.Loading
             }
             
+            try {
             repository.getFilteredContentFlow(
                 type = type,
                 category = category,
@@ -103,6 +104,15 @@ class ViewAllViewModel(
                 _uiState.value = UiState.Success(pagedList)
                 _isLoadingNextPage.value = false
                 isNextPageLoading = false
+            }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // فشل صريح بدل هيكل لا ينتهي: الحالة كانت تبقى Loading للأبد
+                _uiState.value = UiState.Error(
+                    e.message.orEmpty(),
+                    com.cinematixapp.app.R.string.home_load_failed_title
+                )
             }
         }
     }
