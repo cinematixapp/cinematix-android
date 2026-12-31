@@ -174,10 +174,20 @@ class HomeViewModel : ViewModel() {
     /** أُغلق شاشة التحديث يدوياً: التحديث الاختياري لا يحبس التطبيق */
     var updateDismissed by mutableStateOf(false)
 
+    // الإصدار الذي أُغلق عرضه. الإغلاق يخصّ نسخةً بعينها: إعادة الفحص عند
+    // كل عودة للتطبيق كانت ستُعيد الشاشة التي أغلقها للتو
+    private var dismissedVersionCode = -1
+
     fun dismissUpdate() {
-        // الإجباري لا يُغلق. والاختياري يُغلق حتى نهاية الجلسة
-        if (!isForceUpdate) updateDismissed = true
+        // الإجباري لا يُغلق. والاختياري يُغلق حتى نهاية الجلسة أو حتى ينزل إصدار
+        if (!isForceUpdate) {
+            updateDismissed = true
+            dismissedVersionCode = updateVersionCodeSeen
+        }
     }
+
+    /** رقم الإصدار المنشور كما قرأه آخر فحص، لإغلاق العرض عليه لا على غيره. */
+    private var updateVersionCodeSeen = -1
     var updateUrl by mutableStateOf("")
     var isDownloading by mutableStateOf(false)
     var isDownloadComplete by mutableStateOf(false)
@@ -208,9 +218,12 @@ class HomeViewModel : ViewModel() {
                         ""
                     }
                     updateVersionName = release.versionName
+                    updateVersionCodeSeen = release.versionCode
                     isForceUpdate = release.isForced(current)
                     showUpdateUI = release.isUpdateAvailable(current)
-                    updateDismissed = false
+                    // إغلاق سابق يخصّ إصداراً آخر: الشاشة تعود لأن هناك جديداً.
+                    // نفس الإصدار: يبقى مغلقاً، وإلا عاد بعد كل عودة للتطبيق
+                    if (release.versionCode != dismissedVersionCode) updateDismissed = false
                     return@withContext
                 }
                 legacyRemoteConfigUpdate(currentAppVersion)

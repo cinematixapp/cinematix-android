@@ -708,13 +708,22 @@ fun CinematixApp(
             }
         }
 
-        LaunchedEffect(Unit) {
-            try {
-                val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
-                homeViewModel.checkForAppUpdate(context, packageInfo.versionName ?: "")
-            } catch (e: Exception) {
-                Log.e("CinematixApp", "Error checking for update: ${e.message}")
+        // الفحص عند الإقلاع وعند كل عودة إلى الواجهة، لا مرة واحدة لكل عملية:
+        // صفّ نُشر والتطبيق مفتوح لم يكن يُرى إلا بإغلاقه وإعادة فتحه
+        val lifecycleOwnerForUpdate = androidx.lifecycle.compose.LocalLifecycleOwner.current
+        DisposableEffect(lifecycleOwnerForUpdate) {
+            val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                    try {
+                        val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
+                        homeViewModel.checkForAppUpdate(context, packageInfo.versionName ?: "")
+                    } catch (e: Exception) {
+                        Log.e("CinematixApp", "Error checking for update: ${e.message}")
+                    }
+                }
             }
+            lifecycleOwnerForUpdate.lifecycle.addObserver(observer)
+            onDispose { lifecycleOwnerForUpdate.lifecycle.removeObserver(observer) }
         }
 
         val topLevelRoutes = listOf("home", "movies", "series", "search", "account")
