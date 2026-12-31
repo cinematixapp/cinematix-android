@@ -3,9 +3,11 @@ package com.cinematixapp.app.ui.notifications
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.cinematixapp.app.data.ContentRepository
 import com.cinematixapp.app.data.local.AppDatabase
 import com.cinematixapp.app.data.local.NotificationEntity
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -37,7 +39,20 @@ class NotificationsViewModel(application: Application) : AndroidViewModel(applic
     private val _isLoaded = MutableStateFlow(false)
     val isLoaded: StateFlow<Boolean> = _isLoaded.asStateFlow()
 
-    val notifications: StateFlow<List<NotificationEntity>> = notificationDao.getAllNotifications()
+    private val repo = ContentRepository.getInstance()
+
+    // في ملف الطفل: الإشعار الذي يقود إلى عمل لا يستطيع فتحه لا يُعرض له.
+    // إشعار بلا معرّف عمل خبر عام، فيبقى كما هو
+    val notifications: StateFlow<List<NotificationEntity>> = combine(
+        notificationDao.getAllNotifications(),
+        repo.kidsOnlyFlow,
+        repo.kidsSafeContentIdsFlow()
+    ) { all, kids, safeIds ->
+        if (!kids) all
+        else all.filter { notification ->
+            notification.contentId == null || notification.contentId in safeIds
+        }
+    }
         .onEach { _isLoaded.value = true }
         .stateIn(
             scope = viewModelScope,

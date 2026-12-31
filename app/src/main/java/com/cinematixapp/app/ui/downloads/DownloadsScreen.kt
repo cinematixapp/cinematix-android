@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.res.stringResource
 import com.cinematixapp.app.R
 import androidx.compose.ui.Alignment
@@ -52,7 +53,15 @@ fun DownloadsScreen(
         DownloadsRepository.init(context)
         DownloadsRepository.refreshNow()
     }
-    val downloads by DownloadsRepository.downloads.collectAsState()
+    val allDownloads by DownloadsRepository.downloads.collectAsState()
+    // في ملف الطفل: تنزيل سابق لعمل لا يُفتح له لا يظهر في قائمته، فلا يضغطه
+    // ثم يصطدم بـ«لا يوجد محتوى». الراية والترشيح من نفس مصدر الشبكة
+    val kidsOnly by com.cinematixapp.app.data.ContentRepository.getInstance()
+        .kidsOnlyFlow.collectAsStateWithLifecycle()
+    val kidsSafeIds by com.cinematixapp.app.data.ContentRepository.getInstance()
+        .kidsSafeContentIdsFlow().collectAsStateWithLifecycle(initialValue = emptySet())
+    val downloads = if (!kidsOnly) allDownloads
+        else allDownloads.filter { it.contentId in kidsSafeIds }
 
     CompositionLocalProvider(LocalLayoutDirection provides appLayoutDirection) {
         Box(

@@ -294,6 +294,16 @@ class ContentRepository private constructor() {
     val kidsOnlyFlow: kotlinx.coroutines.flow.StateFlow<Boolean> = _kidsOnly
 
     /**
+     * معرّفات ما يستطيع ملف الطفل فتحه الآن، من نفس الترشيح الذي يرسم الشبكة.
+     * شاشتا التنزيلات والإشعارات تستعملانها: عمل لا يُفتح لا يُعرض لطفل كأنه
+     * متاح، فلا يضغطه ثم يصطدم بصفحة «لا يوجد محتوى».
+     */
+    fun kidsSafeContentIdsFlow(isAdmin: Boolean = false): Flow<Set<String>> =
+        getAllActiveContentFlow(isAdmin).map { wrapper ->
+            wrapper.data.asSequence().filter { it.isKidsSafe() }.map { it.id }.toSet()
+        }
+
+    /**
      * الوضع الآمن وحده (PIN)، لا ملف الطفل. الاثنان يفلتران المحتوى، لكن
      * الوضع الآمن وحده هو الذي يُقفل الهيكل: شريطه وشاشته وحارسه. ملف طفل
      * داخل التطبيق العادي يستخدم التطبيق كله بحرية، والمحتوى وحده يختلف.
