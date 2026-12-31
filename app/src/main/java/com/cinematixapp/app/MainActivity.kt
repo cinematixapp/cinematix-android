@@ -1198,6 +1198,10 @@ fun CinematixApp(
                                     onBack = { navController.popBackStack() },
                                     onNotificationClick = { id ->
                                         navController.navigate("notification_detail/$id")
+                                    },
+                                    // إشعار يحمل عملاً يفتح العمل مباشرة، لا صفحة وسيطة
+                                    onOpenContent = { contentId ->
+                                        navController.navigate("details_screen/${Uri.encode(contentId)}")
                                     }
                                 )
                             }
@@ -1209,7 +1213,10 @@ fun CinematixApp(
                                 NotificationDetailScreen(
                                     notificationId = id,
                                     viewModel = notificationsViewModel,
-                                    onBack = { navController.popBackStack() }
+                                    onBack = { navController.popBackStack() },
+                                    onOpenContent = { contentId ->
+                                        navController.navigate("details_screen/${Uri.encode(contentId)}")
+                                    }
                                 )
                             }
                             composable("account_management") {

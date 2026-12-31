@@ -1,6 +1,7 @@
 package com.cinematixapp.app.ui.notifications
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -11,7 +12,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -45,6 +45,7 @@ import java.util.Calendar
 fun NotificationsScreen(
     onBack: () -> Unit,
     onNotificationClick: (Int) -> Unit,
+    onOpenContent: (String) -> Unit,
     viewModel: NotificationsViewModel = viewModel()
 ) {
     val notifications by viewModel.notifications.collectAsState()
@@ -155,10 +156,15 @@ fun NotificationsScreen(
                                 )
                             }
                             items(group.items, key = { it.id }) { item ->
-                                SwipeableNotificationCard(
+                                NotificationCard(
                                     item = item,
-                                    onClick = { onNotificationClick(item.id) },
-                                    onDelete = { viewModel.deleteNotification(item.id) }
+                                    // إشعار يحمل عملاً يفتح العمل مباشرة: صفحة
+                                    // تفاصيل بينه وبين المشاهدة كانت طريقاً مسدوداً
+                                    onClick = {
+                                        val contentId = item.contentId
+                                        if (!contentId.isNullOrBlank()) onOpenContent(contentId)
+                                        else onNotificationClick(item.id)
+                                    }
                                 )
                             }
                         }
@@ -217,50 +223,6 @@ private fun EmptyNotifications(modifier: Modifier = Modifier) {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SwipeableNotificationCard(
-    item: NotificationEntity,
-    onClick: () -> Unit,
-    onDelete: () -> Unit
-) {
-    val state = rememberSwipeToDismissBoxState(
-        confirmValueChange = { value ->
-            if (value == SwipeToDismissBoxValue.EndToStart) {
-                onDelete()
-                true
-            } else false
-        }
-    )
-    // البطاقة زجاجية شبه شفافة، فخلفية السحب كانت تُرى من خلالها: سلة الحذف
-    // ظهرت فوق نص الرسالة. الآن تظهر بمقدار السحب فقط
-    val swipeProgress = state.progress
-    SwipeToDismissBox(
-        state = state,
-        enableDismissFromStartToEnd = false,
-        backgroundContent = {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(Color(0xFF3A1620))
-                    .alpha(swipeProgress),
-                contentAlignment = Alignment.CenterEnd
-            ) {
-                Icon(
-                    CupIcons.Delete,
-                    contentDescription = stringResource(R.string.notif_delete),
-                    tint = Color.White.copy(0.8f),
-                    modifier = Modifier
-                        .padding(horizontal = 24.dp)
-                        .size(22.dp)
-                )
-            }
-        }
-    ) {
-        NotificationCard(item, onClick = onClick)
-    }
-}
-
-@Composable
 fun NotificationCard(item: NotificationEntity, onClick: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var currentTime by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -275,13 +237,13 @@ fun NotificationCard(item: NotificationEntity, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(20.dp))
             .ultraGlassMorphism(
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(20.dp),
                 baseAlpha = if (item.isRead) 0.06f else 0.13f
             )
             .clickable(onClick = onClick)
-            .padding(10.dp),
+            .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         // شريط جانبي رفيع بدل النقطة الصغيرة: يبان في لمحة على القائمة كلها
@@ -298,9 +260,14 @@ fun NotificationCard(item: NotificationEntity, onClick: () -> Unit) {
 
         Box(
             modifier = Modifier
-                .size(60.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color.White.copy(0.05f)),
+                .size(64.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(Color.White.copy(0.05f))
+                .border(
+                    1.dp,
+                    Color.White.copy(alpha = 0.08f),
+                    RoundedCornerShape(14.dp)
+                ),
             contentAlignment = Alignment.Center
         ) {
             if (!item.imageUrl.isNullOrEmpty()) {
@@ -340,13 +307,39 @@ fun NotificationCard(item: NotificationEntity, onClick: () -> Unit) {
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
-            Spacer(modifier = Modifier.height(5.dp))
-            Text(
-                text = formatTimestamp(context, item.timestamp, currentTime),
-                color = Color.White.copy(0.38f),
-                fontSize = 10.5.sp,
-                fontWeight = FontWeight.Medium
-            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = formatTimestamp(context, item.timestamp, currentTime),
+                    color = Color.White.copy(0.38f),
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                // إشعار يحمل عملاً: علامة صغيرة تقول إن اللمسة تفتح العمل نفسه
+                if (!item.contentId.isNullOrBlank()) {
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(3.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.25f))
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Icon(
+                        CupIcons.PlayArrow,
+                        contentDescription = null,
+                        tint = CinematixCyan,
+                        modifier = Modifier.size(12.dp)
+                    )
+                    Spacer(Modifier.width(3.dp))
+                    Text(
+                        text = stringResource(R.string.details_action_watch_now),
+                        color = CinematixCyan,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
         }
     }
 }
