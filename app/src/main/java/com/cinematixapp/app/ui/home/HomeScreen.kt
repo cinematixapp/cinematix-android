@@ -100,6 +100,10 @@ fun HomeScreen(
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     LaunchedEffect(lifecycleOwner) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            // العودة من الخلفية تعيد تشغيل المستمعين إن كانوا قد أُوقفوا،
+            // وإلا بقيت الشاشة على آخر حالة بلا طلب جديد. prioritizePage
+            // محروسة: لا تفعل شيئاً إن كانت المستمعات تعمل
+            viewModel.prioritizePage("home")
             viewModel.loadWatchHistory()
         }
     }

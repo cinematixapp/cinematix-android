@@ -1684,7 +1684,14 @@ class ContentRepository private constructor() {
             val isFromCache = firestoreSectionsWrapper.isFromCache || allContentWrapper.isFromCache
             
             if (allContent.isEmpty()) return@combine DataWithMetadata(emptyList<ResolvedCarousel>(), isFromCache)
-            val defaults = DEFAULT_SECTIONS_CACHE[pageKey] ?: emptyList()
+            // الصفوف المدمجة احتياطٌ حين لا أقسام من الخادم أصلاً، لا حشوٌ
+            // للفراغ أثناء الانتظار. كانت تُدمج في أول انبعاث (النسخة المحفوظة،
+            // وغالباً فارغة) فتُرسم صفوفٌ بأسماء المنصات ثم تختفي حين يصل
+            // الجواب — وهو ما رآه في الريفريش
+            val serverAnswered = !firestoreSectionsWrapper.isFromCache
+            val defaults = if (serverAnswered && firestoreSections.isEmpty()) {
+                DEFAULT_SECTIONS_CACHE[pageKey] ?: emptyList()
+            } else emptyList()
             val visibleDynamic = firestoreSections.filter { it.isVisible }
             val dynamicTitlesNormalized = visibleDynamic.map { SearchUtils.normalize(it.title) }
 

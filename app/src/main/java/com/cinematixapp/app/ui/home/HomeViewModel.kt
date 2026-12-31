@@ -380,8 +380,11 @@ class HomeViewModel : ViewModel() {
             // الشاشة. الراية تُقرأ من الطلب نفسه، والفراغ بعده جواب
             loading
         } else {
-            // توحيد مزامنة التحميل: عدم إظهار بيانات الـ Carousel إذا كان الـ Hero لا يزال في حالة التحميل من السيرفر
-            loading || (isHeroLoading && !_isOffline.value)
+            // صفوفٌ موجودة لا تصير هيكلاً لأن الهيرو يعيد التحميل: كان
+            // `isHeroLoading` يمسح الشاشة كلها، فإذا تعلّق طلب الهيرو بقي
+            // الهيكل أبداً حتى تُغادر الشاشة وتعود — وهو ما رآه بعد العودة
+            // من الخلفية. الهيرو له مكانه الفارغ، والقائمة تبقى
+            loading || (isHeroLoading && sections.isEmpty() && !_isOffline.value)
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
 
