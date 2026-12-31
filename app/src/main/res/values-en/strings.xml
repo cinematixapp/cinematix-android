@@ -736,6 +736,14 @@
     <string name="catalog_problem_generic">Couldn\'t load the catalog</string>
     <string name="catalog_problem_config">The content source is not configured in this build</string>
     <string name="catalog_problem_no_network">There is no internet connection</string>
+    <string name="about_hero_1_title">Films, series and shows</string>
+    <string name="about_hero_1_body">The newest arrivals, in one place.</string>
+    <string name="about_hero_2_title">Built for your screen</string>
+    <string name="about_hero_2_body">Smooth playback, and downloads for watching offline.</string>
+    <string name="about_hero_3_title">Find what you love, faster</string>
+    <string name="about_hero_3_body">Your list and your picks stay with you wherever you open the app.</string>
+    <string name="about_contact_sub">Message us on Telegram and we will answer</string>
+    <string name="about_rate_sub">Rate the app and help us improve</string>
     <string name="about_title">About the app</string>
     <string name="about_version">Version %1$s</string>
     <string name="about_card_about">About Cinematix</string>

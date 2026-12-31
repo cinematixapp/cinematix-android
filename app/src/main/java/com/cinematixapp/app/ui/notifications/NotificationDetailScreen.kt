@@ -12,7 +12,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -63,11 +62,18 @@ fun NotificationDetailScreen(
         ) {
             Box(
                 modifier = Modifier
-                    .size(400.dp)
-                    .align(Alignment.TopEnd)
-                    .offset(x = 150.dp, y = (-120).dp)
-                    .blur(120.dp)
-                    .background(CinematixCyan.copy(alpha = 0.12f), CircleShape)
+                    .size(520.dp)
+                    .align(Alignment.TopCenter)
+                    .offset(y = (-240).dp)
+                    .background(
+                        Brush.radialGradient(
+                            listOf(
+                                CinematixCyan.copy(alpha = 0.14f),
+                                CinematixCyan.copy(alpha = 0.04f),
+                                Color.Transparent
+                            )
+                        )
+                    )
             )
 
             Scaffold(

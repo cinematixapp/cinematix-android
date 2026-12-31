@@ -13,7 +13,6 @@ import androidx.compose.ui.res.stringResource
 import com.cinematixapp.app.R
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -62,13 +61,21 @@ fun DownloadsScreen(
                 .background(CinematixBackground)
         ) {
             // هالة خلفية كالتي في «عن التطبيق»، فلا تبدو الشاشة صفحة أخرى
+            // تدرّج شعاعي بدل blur: الـblur يُقصّ عند حدود الطبقة فيترك حدّاً
             Box(
                 modifier = Modifier
-                    .size(400.dp)
-                    .align(Alignment.TopStart)
-                    .offset(x = (-150).dp, y = (-100).dp)
-                    .blur(120.dp)
-                    .background(CinematixCyan.copy(alpha = 0.12f), CircleShape)
+                    .size(520.dp)
+                    .align(Alignment.TopCenter)
+                    .offset(y = (-240).dp)
+                    .background(
+                        Brush.radialGradient(
+                            listOf(
+                                CinematixCyan.copy(alpha = 0.14f),
+                                CinematixCyan.copy(alpha = 0.04f),
+                                Color.Transparent
+                            )
+                        )
+                    )
             )
 
             Scaffold(

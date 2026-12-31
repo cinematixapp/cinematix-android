@@ -738,6 +738,14 @@
     <string name="catalog_problem_generic">تعذّر تحميل الكتالوج</string>
     <string name="catalog_problem_config">إعداد مصدر المحتوى ناقص في هذه النسخة</string>
     <string name="catalog_problem_no_network">لا يوجد اتصال بالإنترنت</string>
+    <string name="about_hero_1_title">أفلام ومسلسلات وبرامج</string>
+    <string name="about_hero_1_body">أحدث ما وصل، في مكان واحد.</string>
+    <string name="about_hero_2_title">بجودة تليق بشاشتك</string>
+    <string name="about_hero_2_body">مشاهدة سلسة، وتحميل للمشاهدة بدون إنترنت.</string>
+    <string name="about_hero_3_title">تجد ما تحب أسرع</string>
+    <string name="about_hero_3_body">قائمتك وتوصياتك تبقى معك أينما فتحت التطبيق.</string>
+    <string name="about_contact_sub">راسلنا على تلغرام ونرد عليك</string>
+    <string name="about_rate_sub">قيّم التطبيق وساعدنا نتحسن</string>
     <string name="about_title">عن التطبيق</string>
     <string name="about_version">الإصدار %1$s</string>
     <string name="about_card_about">عن سينماتيكس</string>
