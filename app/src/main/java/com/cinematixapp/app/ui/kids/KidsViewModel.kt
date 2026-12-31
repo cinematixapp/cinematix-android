@@ -6,6 +6,7 @@ import com.cinematixapp.app.data.Content
 import com.cinematixapp.app.data.ContentDataSource
 import com.cinematixapp.app.data.DataSource
 import com.cinematixapp.app.data.UiState
+import com.cinematixapp.app.data.LOAD_COLD_START_TIMEOUT_MS
 import com.cinematixapp.app.data.LOAD_FIRST_RESULT_TIMEOUT_MS
 import com.cinematixapp.app.data.Load
 import com.cinematixapp.app.data.asLoad
@@ -72,7 +73,7 @@ class KidsViewModel : ViewModel() {
             // البطل: حالة نهائية مضمونة (محتوى أو فراغ أو فشل) لا هيكل عائم
             launch {
                 repository.getHeroContentFlow("kids", _isAdmin.value)
-                    .asLoad(timeoutMs = LOAD_FIRST_RESULT_TIMEOUT_MS)
+                    .asLoad(timeoutMs = LOAD_FIRST_RESULT_TIMEOUT_MS, firstTimeoutMs = LOAD_COLD_START_TIMEOUT_MS)
                     .collect { load -> _heroState.value = load.toUiState() }
             }
 

@@ -17,6 +17,7 @@ import com.cinematixapp.app.data.ContentDataSource
 import com.cinematixapp.app.data.DataSource
 import com.cinematixapp.app.data.ImageUrls
 import com.cinematixapp.app.data.UiState
+import com.cinematixapp.app.data.LOAD_COLD_START_TIMEOUT_MS
 import com.cinematixapp.app.data.LOAD_FIRST_RESULT_TIMEOUT_MS
 import com.cinematixapp.app.data.Load
 import com.cinematixapp.app.data.asLoad
@@ -426,7 +427,7 @@ class HomeViewModel : ViewModel() {
         dynamicSectionsJob = viewModelScope.launch(Dispatchers.IO) {
             repository.getHomeSectionsFlow(pageKey, isAdmin.value)
                 // الحمّل لا يبقى بعد نهاية الطلب: فراغاً كان أو فشلاً
-                .asLoad(timeoutMs = LOAD_FIRST_RESULT_TIMEOUT_MS)
+                .asLoad(timeoutMs = LOAD_FIRST_RESULT_TIMEOUT_MS, firstTimeoutMs = LOAD_COLD_START_TIMEOUT_MS)
                 .collect { load ->
                     when (load) {
                         is Load.Content -> {
@@ -469,7 +470,7 @@ class HomeViewModel : ViewModel() {
             try {
                 repository.getHeroContentFlow(pageKey, isAdmin.value)
                     // حالة نهائية مضمونة: محتوى أو فراغ أو فشل، ولا هيكل عائم
-                    .asLoad(timeoutMs = LOAD_FIRST_RESULT_TIMEOUT_MS)
+                    .asLoad(timeoutMs = LOAD_FIRST_RESULT_TIMEOUT_MS, firstTimeoutMs = LOAD_COLD_START_TIMEOUT_MS)
                     .collect { load ->
                         when (load) {
                             is Load.Content -> {

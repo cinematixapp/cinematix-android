@@ -2,6 +2,7 @@ package com.cinematixapp.app.data
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.launch
@@ -22,6 +23,12 @@ sealed class Load<out T> {
 
 /** أول نتيجة: سقف أوسع، فالإقلاع البارد على شبكة ضعيفة ليس فشلاً */
 const val LOAD_FIRST_RESULT_TIMEOUT_MS = 20_000L
+
+/**
+ * أول محاولة في إقلاع بارد: التطبيق يبني رسمه ويحلّ إشعاراً في اللحظة نفسها،
+ * فقياسها بسقف الإقلاع الدافئ كان يُنتج «انتهت المهلة» على طلب لم يفشل بعد.
+ */
+const val LOAD_COLD_START_TIMEOUT_MS = 30_000L
 
 /** بقية الشاشات */
 const val LOAD_TIMEOUT_MS = 15_000L
@@ -44,45 +51,60 @@ const val LOAD_TIMEOUT_MS = 15_000L
  */
 fun <T> Flow<DataWithMetadata<T>>.asLoad(
     timeoutMs: Long = LOAD_TIMEOUT_MS,
+    firstTimeoutMs: Long = timeoutMs,
+    retries: Int = 1,
     isEmpty: (T) -> Boolean = { it is Collection<*> && it.isEmpty() }
 ): Flow<Load<T>> = channelFlow {
     send(Load.Loading)
     var settled = false
-    val watchdog = launch {
-        delay(timeoutMs)
-        if (!settled) {
-            settled = true
-            send(Load.Failed("", R.string.load_timeout))
-        }
-    }
-    try {
-        collect { wrapper ->
-            val empty = isEmpty(wrapper.data)
-            if (!settled) {
-                settled = true
-                watchdog.cancel()
-                send(
-                    if (empty) Load.Empty
-                    else Load.Content(wrapper.data, wrapper.isFromCache)
-                )
-            } else if (!empty) {
-                // تحديث لاحق: لا يهبط بمحتوى معروض إلى فراغ
-                send(Load.Content(wrapper.data, wrapper.isFromCache))
+    var attempt = 0
+    while (!settled) {
+        val budget = if (attempt == 0) firstTimeoutMs else timeoutMs
+        val collector = launch {
+            try {
+                collect { wrapper ->
+                    val empty = isEmpty(wrapper.data)
+                    if (!settled) {
+                        settled = true
+                        send(
+                            if (empty) Load.Empty
+                            else Load.Content(wrapper.data, wrapper.isFromCache)
+                        )
+                    } else if (!empty) {
+                        // تحديث لاحق: لا يهبط بمحتوى معروض إلى فراغ
+                        send(Load.Content(wrapper.data, wrapper.isFromCache))
+                    }
+                }
+                if (!settled) {
+                    settled = true
+                    send(Load.Empty)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (!settled) {
+                    settled = true
+                    send(Load.Failed(e.message.orEmpty(), R.string.home_load_failed_title))
+                }
             }
         }
-        if (!settled) {
+        // مهلة المحاولة: تُقاس على المحاولة نفسها لا على عمر المستمع
+        val timedOut = withTimeoutOrNull(budget) { collector.join(); false } ?: true
+        if (timedOut) {
+            collector.cancel()
+            if (attempt < retries) {
+                // لا يُعلَن الفشل قبل أن تُجرَّب المحاولة الثانية تلقائياً:
+                // «انتهت المهلة» كان يظهر على طلب ما زال في الطريق
+                attempt++
+                send(Load.Loading)
+            } else {
+                settled = true
+                send(Load.Failed("", R.string.load_timeout))
+            }
+        } else if (!settled) {
             settled = true
             send(Load.Empty)
         }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        if (!settled) {
-            settled = true
-            send(Load.Failed(e.message.orEmpty(), R.string.home_load_failed_title))
-        }
-    } finally {
-        watchdog.cancel()
     }
 }
 
