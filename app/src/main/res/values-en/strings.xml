@@ -902,4 +902,6 @@
     <string name="home_refresh_done">Content refreshed</string>
     <string name="home_refresh_failed">Could not refresh, check your connection</string>
     <string name="downloads_empty_cta">Browse content</string>
+    <string name="profile_exit_pin_set">Lock leaving with a PIN</string>
+    <string name="profile_exit_pin_clear">Remove the exit PIN</string>
 </resources>

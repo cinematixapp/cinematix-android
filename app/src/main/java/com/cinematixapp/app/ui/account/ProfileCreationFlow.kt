@@ -206,6 +206,11 @@ fun ProfileCreationFlow(
     val scope = rememberCoroutineScope()
 
     // الملف الذي يُعدَّل: هو المطلوب من الإدارة، وإلا النشط كما كان
+    // رمز الخروج من ملف طفل: حالة الحوار، ونص الخطأ، وعدّاد يُعيد رسم الصف
+    // بعد الضبط أو الإزالة حتى يتغيّر نصه فوراً
+    var showExitPin by remember { mutableStateOf(false) }
+    var exitPinError by remember { mutableStateOf("") }
+    var exitPinState by remember { mutableIntStateOf(0) }
     val editing = remember(mode, target) {
         if (mode == ProfileFlowMode.EditProfile) target ?: repository.activeProfile(prefs)
         else null
@@ -685,6 +690,44 @@ fun ProfileCreationFlow(
                             loading = saving,
                             onClick = { finish() }
                         )
+                        // رمز الخروج: لملف طفل فقط، واختياري. يُضبط من هنا
+                        // ويُطلب فقط عند مغادرة الملف
+                        if (mode == ProfileFlowMode.EditProfile && editing?.isKids == true) {
+                            Spacer(modifier = Modifier.height(16.dp))
+                            val hasPin = prefs.hasProfileExitPin(editing.id)
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable(enabled = !saving && successMessage.isEmpty()) {
+                                        if (hasPin) {
+                                            prefs.clearProfileExitPin(editing.id)
+                                            exitPinState = exitPinState + 1
+                                        } else {
+                                            showExitPin = true
+                                            exitPinError = ""
+                                        }
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = CupIcons.Lock,
+                                    contentDescription = null,
+                                    tint = Color.White.copy(alpha = 0.7f),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = stringResource(
+                                        if (hasPin) R.string.profile_exit_pin_clear
+                                        else R.string.profile_exit_pin_set
+                                    ),
+                                    color = Color.White.copy(alpha = 0.85f),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
                         if (mode == ProfileFlowMode.EditProfile && onDeleteRequested != null) {
                             Spacer(modifier = Modifier.height(16.dp))
                             Row(
@@ -786,6 +829,38 @@ fun ProfileCreationFlow(
     }
 
     // تأكيد الحذف: نافذة في الوسط، والاسم في السؤال نفسه
+    if (showExitPin) {
+        val current = editing
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { showExitPin = false; exitPinError = "" },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(com.cinematixapp.app.utils.PremiumBackgroundGradient)
+            ) {
+                PinEntryScreen(
+                    title = stringResource(R.string.profile_exit_pin_set),
+                    subtitle = stringResource(R.string.pp_pin_title),
+                    onBack = { showExitPin = false; exitPinError = "" },
+                    onPinComplete = { pin ->
+                        if (current != null && pin.length >= 4) {
+                            prefs.saveProfileExitPin(current.id, pin)
+                            exitPinState = exitPinState + 1
+                            showExitPin = false
+                            exitPinError = ""
+                        } else {
+                            exitPinError = ""
+                        }
+                    },
+                    error = exitPinError,
+                    onDigitInput = { exitPinError = "" }
+                )
+            }
+        }
+    }
+
     if (confirmDelete) {
         Dialog(
             onDismissRequest = { confirmDelete = false },
