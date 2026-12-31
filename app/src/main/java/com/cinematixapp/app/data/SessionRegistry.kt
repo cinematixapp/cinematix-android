@@ -24,6 +24,7 @@ object SessionRegistry {
     private const val KEY_DEVICE_ID = "device_id"
     private const val KEY_SESSION_ID = "session_id"
     private const val KEY_EVICTED = "evicted_device_name"
+    private const val KEY_EVICTED_UNNAMED = "evicted_unnamed"
     private const val KEY_REVOKED = "session_revoked"
     private const val KEY_SIGNED_OUT_REASON = "signed_out_by_revoke"
 
@@ -97,10 +98,12 @@ object SessionRegistry {
     /** اسم آخر جهاز أُنهيت جلسته، مرة واحدة: تقرأه الشاشة ثم يُمحى. */
     fun takeEvictedDeviceName(context: Context): String? {
         val p = prefs(context)
-        val name = p.getString(KEY_EVICTED, null)
-        if (name != null) p.edit().remove(KEY_EVICTED).apply()
+        val name = cleanName(p.getString(KEY_EVICTED, null))
+        val unnamed = p.getBoolean(KEY_EVICTED_UNNAMED, false)
+        if (name.isEmpty() && !unnamed) return null
+        p.edit().remove(KEY_EVICTED).remove(KEY_EVICTED_UNNAMED).apply()
         // "" يعني: جلسة أُنهيت ولا اسم صالح لها، فتُقال الجملة عامة
-        return name?.let { cleanName(it) }
+        return name
     }
 
     fun deviceName(): String {
@@ -142,10 +145,19 @@ object SessionRegistry {
                 "active" -> {
                     // اسم الجهاز الذي أُنهيت جلسته ليفتح هذا مكانه. يُقرأ مرة
                     // واحدة في شاشة الحساب ثم يُمحى
-                    // يُخزَّن دائماً: اسم فارغ يعني «أُنهيت جلسة» بلا اسم،
-                    // والغياب التام يعني «لم تُنهَ جلسة»
-                    val evictedName = cleanName(response.optString("evictedDeviceName"))
-                    prefs(context).edit().putString(KEY_EVICTED, evictedName).apply()
+                    // الخادم يرسل الاسم في النبضة التي طردت فقط، وكل نبضة بعدها
+                    // تحمل null. كانت كل نبضة تكتب فوق الاسم فيُمحى قبل أن تُفتح
+                    // الشاشة. الآن: null لا يمحو شيئاً، و«طُرد بلا اسم» راية
+                    // مستقلة عن النص، فلا تختلط بالاسم المحفوظ
+                    val hasEvictionField = response.has("evictedDeviceName") &&
+                        !response.isNull("evictedDeviceName")
+                    if (hasEvictionField) {
+                        val evictedName = cleanName(response.optString("evictedDeviceName"))
+                        prefs(context).edit()
+                            .putString(KEY_EVICTED, evictedName)
+                            .putBoolean(KEY_EVICTED_UNNAMED, evictedName.isEmpty())
+                            .apply()
+                    }
                     State.ACTIVE
                 }
                 "revoked" -> {
