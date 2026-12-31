@@ -39,6 +39,12 @@ class SearchViewModel : ViewModel() {
     private val _recentSearches = MutableStateFlow<List<String>>(emptyList())
     val recentSearches: StateFlow<List<String>> = _recentSearches.asStateFlow()
 
+    // هل أجاب الكتالوج مرة واحدة على الأقل؟ بلا هذا كان البحث يفرّق بين
+    // «لا نتائج» و«لم يُقرأ الكتالوج بعد» بالفراغ نفسه، فيقول «لا توجد نتائج»
+    // على عنوان موجود لمجرد أن الكاش لم يصل
+    private val _isContentReady = MutableStateFlow(false)
+    val isContentReady: StateFlow<Boolean> = _isContentReady.asStateFlow()
+
     private var allContentCache: List<Content> = emptyList()
     private var allContentJob: Job? = null
     private var searchJob: Job? = null
@@ -78,6 +84,7 @@ class SearchViewModel : ViewModel() {
         allContentJob = viewModelScope.launch(Dispatchers.IO) {
             repository.getAllContentForSearch(_isAdmin.value).collect { wrapper ->
                 allContentCache = wrapper.data
+                _isContentReady.value = true
                 // Re-run search if query is not empty to update results live
                 if (_searchQuery.value.isNotEmpty()) {
                     performSearch(_searchQuery.value)

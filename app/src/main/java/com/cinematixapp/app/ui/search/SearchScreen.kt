@@ -62,6 +62,7 @@ fun SearchScreen(
     val searchQuery by viewModel.searchQuery.collectAsState()
     val searchResults by viewModel.searchResults.collectAsState()
     val isSearching by viewModel.isSearching.collectAsState()
+    val isContentReady by viewModel.isContentReady.collectAsState()
     val selectedTab by viewModel.selectedTab.collectAsState()
     val suggestions by viewModel.suggestions.collectAsState()
     val recentSearches by viewModel.recentSearches.collectAsState()
@@ -164,6 +165,7 @@ fun SearchScreen(
                     // 3. محتوى البحث (اقتراحات + تبويبات + نتائج)
                     SearchContentExact(
                         isSearching = isSearching,
+                        isContentReady = isContentReady,
                         query = searchQuery,
                         results = searchResults,
                         selectedTab = selectedTab,
@@ -413,6 +415,7 @@ fun SearchHeaderExact(
 @Composable
 fun SearchContentExact(
     isSearching: Boolean,
+    isContentReady: Boolean = true,
     query: String,
     results: List<com.cinematixapp.app.data.Content>,
     selectedTab: String,
@@ -503,7 +506,8 @@ fun SearchContentExact(
         }
 
         // 3. النتائج أو التحميل
-        if (isSearching) {
+        // الكتالوج لم يصل بعد: هذا تحميل لا «لا نتائج»
+        if (isSearching || (!isContentReady && query.isNotEmpty() && results.isEmpty())) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = CinematixCyan)
             }
