@@ -73,12 +73,8 @@ fun SeriesScreen(
             CinematixRefreshable(
                 atTop = { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 },
                 onRefreshWork = {
-                    // نفس قواعد الرئيسية: كتالوج جديد فعلاً، ثم انتظار إجابة غير محفوظة
-                    viewModel.retryCatalog()
-                    viewModel.refreshSeries()
-                    kotlinx.coroutines.withTimeoutOrNull(3_000L) {
-                        viewModel.repository.getAllActiveContentFlow().first { !it.isFromCache }
-                    }
+                    // الصفحتان تستخدمان HomeViewModel نفسه: تحديثه يعرف صفحته الحالية
+                    viewModel.refreshContentAndWait()
                 }
             ) {
             LazyColumn(
