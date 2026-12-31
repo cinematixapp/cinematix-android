@@ -297,6 +297,10 @@ fun AccountScreen(
     // الملف النشط هو مفتاح هذه الشاشة، لا اسم الجهاز: حساب مسجَّل بلا ملف
     // ليس زائراً، وزائر له ملف ليس حساباً. كلٌّ له شاشته.
     var profilesVersion by remember { mutableStateOf(0) }
+    // تبديل الملف من «إدارة الملفات» لا يغيّر الهوية ولا نسخة الملفات، فكان
+    // الاسم والصورة يبقيان على الملف السابق
+    val profileSwitchVersion by
+        ProfileRepository.getInstance().switchVersion.collectAsState()
     var activeProfile by remember {
         mutableStateOf(
             ProfileRepository.getInstance().activeProfile(PreferencesManager.getInstance(context))
@@ -312,7 +316,7 @@ fun AccountScreen(
     // reachable by leaving the tab and coming back. A value that outlives the thing it
     // describes is the same class of bug as a cached role: it is not stale data, it is a
     // different answer to the same question.
-    LaunchedEffect(sessionIdentity, profilesVersion) {
+    LaunchedEffect(sessionIdentity, profilesVersion, profileSwitchVersion) {
         activeProfile = if (sessionIdentity == null) null
         else ProfileRepository.getInstance().activeProfile(PreferencesManager.getInstance(context))
     }
@@ -320,7 +324,7 @@ fun AccountScreen(
     // بين عودة الدخول وانتهاء الجلب، فيُنشئ المستخدم ملفاً ثانياً بلا قصد
     var profilesLoaded by remember { mutableStateOf(false) }
 
-    LaunchedEffect(accountEmail, profilesVersion) {
+    LaunchedEffect(accountEmail, profilesVersion, profileSwitchVersion) {
         profilesLoaded = false
         // الهوية من نفس المصدر الذي يحكم الشاشة، لا من ذاكرة مؤقتة: جهاز خارج
         // الحساب يمرّر null بالبناء، فلا تُحدَّث ملفات الحساب السابق في

@@ -553,6 +553,17 @@ class ProfileRepository private constructor(private val remote: ProfilesDataSour
      * تفعيل ملف: يُكتب معرّفه أولاً (فيتغيّر مفتاح كل مخزن يخصّ الشخص)، ثم تُنسخ
      * حقوله إلى مفاتيح الجهاز التي تقرأها الشاشات القائمة، فلا تتغيّر شاشة واحدة.
      */
+    /**
+     * عدّاد تبديل الملف: يزيد مرة واحدة عند كل تفعيل.
+     *
+     * شاشة «حسابي» تقرأ الملف النشط قراءةً لقطة عند التكوين، وتعيد القراءة
+     * عند تغيّر الهوية أو نسخة الملفات. التبديل من «إدارة الملفات» لا يغيّر
+     * أياً منهما، فبقي الاسم والصورة على الملف السابق. هذا هو المصدر الذي
+     * يشترك فيه كل من يقرأ الملف النشط.
+     */
+    private val _switchVersion = kotlinx.coroutines.flow.MutableStateFlow(0)
+    val switchVersion: kotlinx.coroutines.flow.StateFlow<Int> = _switchVersion
+
     private suspend fun activate(prefs: PreferencesManager, profile: ViewingProfile) {
         prefs.setActiveProfile(profile.id)
 
@@ -572,5 +583,8 @@ class ProfileRepository private constructor(private val remote: ProfilesDataSour
         // كان التبديل من «إدارة الملفات» يغيّر الملف ولا يغيّر الترشيح، فيرى
         // الطفل الكتالوج كاملاً حتى إعادة التشغيل
         ContentRepository.getInstance().refreshKidsMode()
+
+        // بعد أن يصبح الملف الجديد هو النشط: من يقرأ الملف النشط يعيد القراءة
+        _switchVersion.value = _switchVersion.value + 1
     }
 }
