@@ -24,6 +24,7 @@ object SessionRegistry {
     private const val KEY_DEVICE_ID = "device_id"
     private const val KEY_SESSION_ID = "session_id"
     private const val KEY_EVICTED = "evicted_device_name"
+    private const val KEY_REVOKED = "session_revoked"
 
     /** نتيجة نبضة: الجلسة حيّة، أو أُنهيت من جهاز آخر، أو تعذّر السؤال. */
     enum class State { ACTIVE, REVOKED, UNKNOWN }
@@ -58,8 +59,11 @@ object SessionRegistry {
 
     /** خروج: الجلسة التالية جهازٌ جديد، فلا يُعاد استخدام معرّف جلسة أُنهيت. */
     fun forgetSession(context: Context) {
-        prefs(context).edit().remove(KEY_SESSION_ID).apply()
+        prefs(context).edit().remove(KEY_SESSION_ID).remove(KEY_REVOKED).apply()
     }
+
+    /** هل أُنهيت جلسة هذا الجهاز؟ تُقرأ عند الإقلاع قبل أي نداء. */
+    fun isRevoked(context: Context): Boolean = prefs(context).getBoolean(KEY_REVOKED, false)
 
     /** اسم آخر جهاز أُنهيت جلسته، مرة واحدة: تقرأه الشاشة ثم يُمحى. */
     fun takeEvictedDeviceName(context: Context): String? {
@@ -98,6 +102,7 @@ object SessionRegistry {
      */
     suspend fun heartbeat(context: Context): State {
         if (!GatewayClient.hasSession()) return State.UNKNOWN
+        if (isRevoked(context)) return State.REVOKED
         return try {
             val response = GatewayClient.call("session_heartbeat", payload(context))
             when (response.optString("state")) {
@@ -112,9 +117,10 @@ object SessionRegistry {
                     State.ACTIVE
                 }
                 "revoked" -> {
-                    // جلسة أُنهيت: معرّفها لا يُعاد استخدامه، وإلا صار كل
-                    // دخول جديد يورث صفاً مرفوضاً ويُطرد صاحبه في الحال
-                    forgetSession(context)
+                    // الجلسة مرفوضة: المعرّف يبقى والراية تُرفع. الخادم يرفض
+                    // على deviceId في كل الأحوال، فتبديل المعرّف لا يهرّب
+                    // أحداً - والمحافظة عليه تجعل الطرفين متفقين
+                    prefs(context).edit().putBoolean(KEY_REVOKED, true).apply()
                     State.REVOKED
                 }
                 else -> State.UNKNOWN
@@ -129,8 +135,14 @@ object SessionRegistry {
 
     suspend fun list(context: Context): List<Session>? {
         if (!GatewayClient.hasSession()) return null
+        // التسجيل قبل السؤال: قراءة القائمة كانت تُنشئ معرّف جلسة لم يُسجَّل
+        // قط، فيُعرض «هذا الجهاز» على صف لا وجود له
+        heartbeat(context)
         return try {
-            val response = GatewayClient.call("session_list", mapOf("sessionId" to sessionId(context)))
+            val response = GatewayClient.call(
+                "session_list",
+                mapOf("sessionId" to sessionId(context), "deviceId" to deviceId(context))
+            )
             val rows = response.optJSONArray("sessions") ?: return emptyList()
             buildList {
                 for (i in 0 until rows.length()) {
@@ -156,8 +168,9 @@ object SessionRegistry {
     }
 
     suspend fun end(context: Context, sessionId: String): Boolean = try {
-        GatewayClient.call("session_revoke", mapOf("sessionId" to sessionId))
-        true
+        // الجسم يُقرأ لا الحالة وحدها: 200 بخطأ داخلها كان يمرّ كنجاح
+        val response = GatewayClient.call("session_revoke", mapOf("sessionId" to sessionId))
+        response.optBoolean("ok", false)
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {

@@ -566,8 +566,14 @@ fun CinematixApp(
         DisposableEffect(lifecycleOwner) {
             val observer = LifecycleEventObserver { _, event ->
                 when (event) {
-                    Lifecycle.Event.ON_START ->
+                    Lifecycle.Event.ON_START -> {
                         com.cinematixapp.app.data.DataSource.get().setForeground(true)
+                        // نبضة الجلسة عند كل عودة إلى المقدمة: جهاز مفتوح
+                        // بلا نبضة لا يلاحظ أنه أُنهي من جهاز آخر
+                        kotlinx.coroutines.MainScope().launch(Dispatchers.IO) {
+                            com.cinematixapp.app.data.SessionRegistry.heartbeat(context)
+                        }
+                    }
                     Lifecycle.Event.ON_STOP ->
                         com.cinematixapp.app.data.DataSource.get().setForeground(false)
                     else -> Unit
