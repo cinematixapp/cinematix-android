@@ -342,7 +342,10 @@ class HomeViewModel : ViewModel() {
     ) { loading, sections, heroState ->
         val isHeroLoading = heroState is UiState.Loading
         if (sections.isEmpty()) {
-            true
+            // الأقسام الفارغة ليست تحميلاً دائماً: كانت تُقرأ هكذا، فمن
+            // انتهى طلبه بلا أقسام بقي على الهيكل العظمي حتى يعيد تركيب
+            // الشاشة. الراية تُقرأ من الطلب نفسه، والفراغ بعده جواب
+            loading
         } else {
             // توحيد مزامنة التحميل: عدم إظهار بيانات الـ Carousel إذا كان الـ Hero لا يزال في حالة التحميل من السيرفر
             loading || (isHeroLoading && !_isOffline.value)
@@ -723,7 +726,15 @@ class HomeViewModel : ViewModel() {
                             preloadHeroImages(heroItems)
                             _heroState.value = UiState.Success(heroItems)
                             _isReady.value = true
+                        } else if (_heroState.value !is UiState.Success) {
+                            // معرّفات الهيرو لم تُحلّ في هذه اللحظة: الطلب
+                            // انتهى، فلا يجوز أن يبقى البطل «تحميلاً» أبداً —
+                            // وهو ما كان يُبقي الشاشة كلها على الهيكل
+                            _heroState.value = UiState.Success(emptyList())
                         }
+                    } else if (_heroState.value !is UiState.Success) {
+                        // لا كتالوج بعد أو لا إعدادات: نهاية معلومة لا انتظار
+                        _heroState.value = UiState.Success(emptyList())
                     }
                 }
 
