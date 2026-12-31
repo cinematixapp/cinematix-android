@@ -208,6 +208,20 @@ fun FaqItem(question: String, answer: String) {
 fun ContactSection() {
     val context = LocalContext.current
 
+    // مفتاحا اللوحة: شارة تلغرام ورابط القناة. كانا يُقرآن في نموذج الإعدادات
+    // ولا يقرأهما أي مكان في التطبيق، فالرابط كان ثابتاً والمفتاح بلا أثر
+    val repository = remember { com.cinematixapp.app.data.DataSource.get() }
+    var telegramVisible by remember { mutableStateOf(true) }
+    var telegramUrl by remember { mutableStateOf("https://t.me/+S99o789SRZJmYmI0") }
+    LaunchedEffect(Unit) {
+        repository.getSiteSettingsFlow().collect { settings ->
+            val config = settings?.appConfig
+            telegramVisible = config?.showTelegramBadge ?: true
+            val remote = config?.telegramChannelUrl.orEmpty().trim()
+            if (remote.isNotEmpty()) telegramUrl = remote
+        }
+    }
+
     // داخل لامبدات: النصوص تُقرأ هنا
     val soonToast = stringResource(R.string.help_soon)
     val cannotOpenLink = stringResource(R.string.account_cannot_open_link)
@@ -243,19 +257,21 @@ fun ContactSection() {
                     Toast.makeText(context, soonToast, Toast.LENGTH_SHORT).show()
                 }
             )
-            ContactButton(
-                icon = CupIcons.Send,
-                text = stringResource(R.string.help_telegram),
-                modifier = Modifier.weight(1f),
-                onClick = {
-                    try {
-                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/+S99o789SRZJmYmI0"))
-                        context.startActivity(intent)
-                    } catch (e: Exception) {
-                        Toast.makeText(context, cannotOpenLink, Toast.LENGTH_SHORT).show()
+            if (telegramVisible) {
+                ContactButton(
+                    icon = CupIcons.Send,
+                    text = stringResource(R.string.help_telegram),
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        try {
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(telegramUrl))
+                            context.startActivity(intent)
+                        } catch (e: Exception) {
+                            Toast.makeText(context, cannotOpenLink, Toast.LENGTH_SHORT).show()
+                        }
                     }
-                }
-            )
+                )
+            }
         }
     }
 }
