@@ -629,7 +629,10 @@ class DetailsViewModel(
                     GlobalPriorityManager.isPlayerActive,
                     GlobalPriorityManager.activeScreen
                 ) { rawEpisodes, watchedIds, adminStatus, isPlayerActive, activeScreen ->
-                    if (isPlayerActive || activeScreen != "details_$contentId") {
+                    // عند الدخول من إشعار، activeScreen قد لا يكون قد صار details_$contentId
+                    // بعد، فكان أول انبعاث (حلقات موجودة) يُسقط، ثم يُعتمد الفراغ التالي
+                    // كجواب نهائي. قائمة غير فارغة تُقبل دائماً.
+                    if (isPlayerActive || (activeScreen != "details_$contentId" && rawEpisodes.isEmpty())) {
                         null
                     } else {
                         rawEpisodes.filter { it.shouldDisplay(adminStatus) }.map { ep ->

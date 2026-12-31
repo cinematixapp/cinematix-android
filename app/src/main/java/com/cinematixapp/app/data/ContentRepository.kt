@@ -2375,9 +2375,13 @@ class ContentRepository private constructor() {
         // الوثيقة أولاً لأن الحلقات فيها. وإرسالها هنا هو ما ينهي حالة التحميل بصدق:
         // موسم بلا حلقات يرسل قائمة فارغة تقول عنها الشاشة شيئاً، بدل مستمع لا ينتج
         // شيئاً فتبقى الهياكل العظمية إلى الأبد
+        // هل أجابت قراءة سوبابيز/الوثيقة بشيء؟ قائمة فارغة من المستمع لا تُعدّ
+        // جواباً إن كانت هناك حلقات مضمّنة: كانت تكتب فوقها فتُثبّت الشاشة على (0)
+        var embeddedAnsweredEmpty = false
         launch {
             val embedded = fetchEmbeddedEpisodes(seriesId, isAdmin)
             if (embedded.isNotEmpty()) episodesMemoryCache[seriesId] = embedded
+            embeddedAnsweredEmpty = embedded.isEmpty()
             trySend(embedded)
         }
         val listener = firestore.collection("episodes").whereEqualTo("seriesId", seriesId).orderBy("episodeNumber", Query.Direction.ASCENDING)
@@ -2389,7 +2393,10 @@ class ContentRepository private constructor() {
                 if (list.isNotEmpty()) {
                     episodesMemoryCache[seriesId] = list
                 }
-                trySend(list)
+                // فراغ المستمع لا يمحو حلقات مضمّنة وصلت بالفعل
+                if (list.isNotEmpty() || embeddedAnsweredEmpty) {
+                    trySend(list)
+                }
             }
         awaitClose { listener.remove() }
     }
