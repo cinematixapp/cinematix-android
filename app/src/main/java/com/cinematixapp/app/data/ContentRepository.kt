@@ -1423,18 +1423,18 @@ class ContentRepository private constructor() {
      * قارئ — والتكلفة عند إعادة الربط وثيقة واحدة.
      */
     private val pinnedSettingsFlow: Flow<DataWithMetadata<PinnedDocument?>> by lazy {
-        firestore.collection("settings").document("pinned")
-            .addDocumentSnapshotListenerFlow<PinnedDocument>()
-            .onStart { emit(DataWithMetadata<PinnedDocument?>(null, true)) }
-            // نفس علة الأقسام: وثيقة «pinned» فاشلة كانت تُسقط combine البطل
-            // كله، فلا يُصل إليه فرع الاحتياطي (أحدث خمسة من الكتالوج) أصلاً
-            .catch { e ->
-                Diagnostics.error(
-                    "hero",
-                    "settings/pinned: ${e.javaClass.name}: ${e.message}"
-                )
-                emit(DataWithMetadata<PinnedDocument?>(null, false))
+        // سوبابيز وحدها، بنفس دورة تحديث الإعدادات: المستمع كان على
+        // settings/pinned في Firestore، وهي مرآة قديمة تُظهر ترتيباً أوقفه البانل
+        flow {
+            var last: PinnedDocument? = null
+            while (true) {
+                val fresh = com.cinematixapp.app.data.remote.SupabaseSettings.pinned()
+                if (fresh != null) last = fresh
+                emit(DataWithMetadata(last, fresh == null))
+                awaitResumeOrTimeout()
             }
+        }
+            .flowOn(Dispatchers.IO)
             .shareIn(repositoryScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
     }
 
@@ -2282,41 +2282,24 @@ class ContentRepository private constructor() {
     }
 
 
-    fun getMaintenanceConfigFlow(): Flow<MaintenanceConfig?> = callbackFlow {
-        // الاستماع لمستند site بدلاً من mobile_settings لضمان المطابقة مع لوحة التحكم
-        val listener = firestore.collection("settings").document("site")
-            .addSnapshotListener { snapshot, error ->
-                if (error != null) {
-                    android.util.Log.e("ContentRepository", "Maintenance error: ${error.message}")
-                    trySend(null)
-                    return@addSnapshotListener
-                }
-                
-                if (snapshot != null && snapshot.exists()) {
-                    try {
-                        // قراءة الحقل بشكل يدوي مباشر لضمان أقصى درجات الموثوقية (Direct Map Access)
-                        val data = snapshot.data
-                        val appConfig = data?.get("appConfig") as? Map<*, *>
-                        val isMaintenance = appConfig?.get("isMaintenanceModeEnabled") as? Boolean ?: false
-                        
-                        // محاولة جلب النصوص المخصصة إذا وجدت، وإلا استخدام القيم الافتراضية
-                        val maintenanceConfig = MaintenanceConfig(
-                            isMaintenance = isMaintenance,
-                            // النص المعروض يأتي من موارد الشاشة؛ هذا الحقل لا يُرسم
-                            maintenanceTitle = "",
-                            maintenanceMessage = ""
-                        )
-                        trySend(maintenanceConfig)
-                    } catch (e: Exception) {
-                        android.util.Log.e("ContentRepository", "Maintenance mapping exception: ${e.message}")
-                        trySend(null)
-                    }
-                } else {
-                    trySend(null)
-                }
+    fun getMaintenanceConfigFlow(): Flow<MaintenanceConfig?> = flow {
+        // سوبابيز وحدها: المستمع كان على settings/site في Firestore، وهي المرآة
+        // القديمة. وضع الصيانة يُقرأ من نفس مصدر الإعدادات، ويُعاد كل دورة
+        var last: MaintenanceConfig? = null
+        while (true) {
+            val site = com.cinematixapp.app.data.remote.SupabaseSettings.site()
+            if (site != null) {
+                last = MaintenanceConfig(
+                    isMaintenance = site.appConfig.isMaintenanceModeEnabled,
+                    // النص المعروض يأتي من موارد الشاشة؛ هذا الحقل لا يُرسم
+                    maintenanceTitle = "",
+                    maintenanceMessage = ""
+                )
             }
-        awaitClose { listener.remove() }
-    }
+            emit(last)
+            awaitResumeOrTimeout()
+        }
+    }.flowOn(Dispatchers.IO)
 
     suspend fun fetchTop10Content(pageKey: String = "home", kidsMode: Boolean = false, isAdmin: Boolean = false): List<Content> {
         // نفس القراءتين اللتين تستخدمهما الصفحة الرئيسية: Supabase أولاً ثم
