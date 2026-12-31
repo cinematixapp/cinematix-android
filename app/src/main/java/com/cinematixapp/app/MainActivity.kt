@@ -552,7 +552,9 @@ fun CinematixApp(
                 currentRoute == "onboarding"
             if (!allowed) {
                 navController.navigate("kids") {
-                    popUpTo("home") { inclusive = false }
+                    // الرئيسية تُزال من المكدس لا تُترك تحته: زر الرجوع من
+                    // شاشة الطفل كان يعيده إلى الرئيسية الكاملة
+                    popUpTo("home") { inclusive = true }
                     launchSingleTop = true
                 }
             }
