@@ -73,10 +73,8 @@ fun MoviesScreen(
                 CinematixRefreshable(
                     atTop = { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 },
                     onRefreshWork = {
-                        // نفس قواعد الرئيسية: كتالوج جديد فعلاً، ثم انتظار إجابة غير محفوظة
-                        viewModel.retryCatalog()
-                        viewModel.refreshMovies()
-                        viewModel.awaitFreshCatalog()
+                        // الصفحتان تستخدمان HomeViewModel نفسه: تحديثه يعرف صفحته الحالية
+                        viewModel.refreshContentAndWait()
                     }
                 ) {
                 LazyColumn(
