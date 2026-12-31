@@ -167,7 +167,13 @@ fun HomeScreen(
                         isRefreshing = true
                         refreshScope.launch {
                             val startedAt = System.currentTimeMillis()
-                            runCatching { viewModel.refreshContentAndWait() }
+                            // سقف: مؤشر لا ينطفئ أسوأ من تحديث لم يبدأ. الطلب
+                            // يُترك يعمل، والمؤشر يُطفأ بعد ثماني ثوانٍ حتماً
+                            runCatching {
+                                kotlinx.coroutines.withTimeoutOrNull(8_000L) {
+                                    viewModel.refreshContentAndWait()
+                                }
+                            }
                             val elapsed = System.currentTimeMillis() - startedAt
                             if (elapsed < 400L) delay(400L - elapsed)
                             isRefreshing = false

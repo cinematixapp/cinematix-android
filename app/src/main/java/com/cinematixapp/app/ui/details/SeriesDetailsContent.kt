@@ -184,17 +184,24 @@ fun SeriesDetailsContent(
                                 .build()
                         }
 
-                        // خلفية احتياطية: صفّ بلا صورة أو صورة لا تُحمّل تبقى
-                        // صفحةً لها شكل، لا فراغاً أسود
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(
-                                    Brush.verticalGradient(
-                                        listOf(Color(0xFF16202B), Color(0xFF0B1116))
+                        // الخلفية الاحتياطية تُرسم فقط حتى تصل الصورة: كانت
+                        // تُرسم دائماً فتُظهر حدّها السفلي خطاً أفقياً حين تبهت
+                        // الصورة فوقها. ونهايتها بلون الصفحة نفسه، فلا حدّ حتى
+                        // حين لا صورة
+                        var backdropLoaded by remember(safeBackdropUrl) { mutableStateOf(false) }
+                        if (!backdropLoaded) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(
+                                        Brush.verticalGradient(
+                                            0.0f to Color(0xFF16202B),
+                                            0.55f to Color(0xFF0B1116),
+                                            1.0f to CinematixBackground
+                                        )
                                     )
-                                )
-                        )
+                            )
+                        }
                         AsyncImage(
                             model = backdropRequest,
                             contentDescription = null,
@@ -208,13 +215,14 @@ fun SeriesDetailsContent(
                                         brush = Brush.verticalGradient(
                                             colorStops = arrayOf(
                                                 0.0f to Color.Black,
-                                                0.65f to Color.Black,
+                                                0.74f to Color.Black,
                                                 1.0f to Color.Transparent
                                             )
                                         ),
                                         blendMode = BlendMode.DstIn
                                     )
                                 },
+                            onSuccess = { backdropLoaded = true },
                             contentScale = ContentScale.Crop,
                             alignment = calculateHeroAlignment(
                                 selectedSeason?.enableMobileCrop ?: content.enableMobileCrop,
@@ -742,12 +750,14 @@ fun SeriesDetailsContent(
 
             // 5. Series Tabs
             item(span = { GridItemSpan(3) }) {
+                // لا رقم قبل أن نعرف: «(0)» كانت تُقرأ كحقيقة قبل وصول الحلقات
+                val episodesLoadingNow = (uiState as? DetailsUiState.Success)?.isEpisodesLoading == true
                 val episodesCount = selectedSeason?.episodes?.size ?: 0
                 val tabs = if (content.isEpisodic) {
                     val list = mutableListOf<String>()
 
                     if (!effectiveIsSoon) {
-                        list.add("الحلقات ($episodesCount)")
+                        list.add(if (episodesLoadingNow) "الحلقات" else "الحلقات ($episodesCount)")
                     }
 
                     if (content.trailers.isNotEmpty()) {
@@ -820,8 +830,10 @@ fun SeriesDetailsContent(
                     "الحلقات", "المشاهدة" -> {
                         val episodes = selectedSeason?.episodes ?: emptyList()
                         val isGlobalEpisodesEmpty = (uiState as? DetailsUiState.Success)?.episodes?.isEmpty() ?: true
+                        // القراءة جارية: هيكل، لا «لا توجد حلقات»
+                        val episodesLoading = (uiState as? DetailsUiState.Success)?.isEpisodesLoading == true
 
-                        if (episodes.isEmpty() && isGlobalEpisodesEmpty && isSuccess) {
+                        if (episodesLoading || (episodes.isEmpty() && isGlobalEpisodesEmpty && isSuccess)) {
                             items(count = 6, span = { GridItemSpan(3) }) {
                                 Row(
                                     modifier = Modifier

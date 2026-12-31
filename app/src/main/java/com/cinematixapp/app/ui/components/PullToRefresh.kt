@@ -141,21 +141,19 @@ fun CinematixPullToRefresh(
                     .align(Alignment.TopCenter)
                     .offset(y = topInset + exitRise + with(density) { drop.toDp() })
                     .alpha(indicatorAlpha * if (isRefreshing) 1f else (0.35f + pullProgress * 0.65f))
-                    // أثناء التنزيل: قرص أبيض وقوس داكن رفيع (المرجع).
-                    // أثناء السحب: القرص الداكن المعتمد، فلا يتغيّر ما أقرّه.
-                    .size(if (isRefreshing) 44.dp else 36.dp)
+                    // شكل واحد من أول السحب إلى نهاية التحديث: قرص أبيض وقوس
+                    // داكن رفيع. كان الشكل ينقلب عند الإفلات (قرص داكن ثم
+                    // أبيض)، فيبدو كعنصرين مختلفين
+                    .size(44.dp)
                     .clip(CircleShape)
-                    .background(
-                        if (isRefreshing) Color.White.copy(alpha = 0.96f)
-                        else Color(0xFF1B2027).copy(alpha = 0.92f)
-                    )
-                    .padding(if (isRefreshing) 7.dp else 6.dp),
+                    .background(Color.White.copy(alpha = 0.96f))
+                    .padding(7.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Canvas(modifier = Modifier.fillMaxSize().rotate(if (isRefreshing) angle else pullProgress * 270f)) {
                     val stroke = 2.5.dp.toPx()
                     drawArc(
-                        color = if (isRefreshing) Color(0xFF12203A) else Color.White,
+                        color = Color(0xFF12203A),
                         startAngle = -90f,
                         sweepAngle = if (isRefreshing) 100f else 40f + pullProgress * 230f,
                         useCenter = false,
