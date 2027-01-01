@@ -128,15 +128,19 @@ class PlayerViewModel : ViewModel() {
             while (true) {
                 delay(200)
                 val elapsed = (android.os.SystemClock.elapsedRealtime() - started).toInt()
-                if (elapsed >= PREP_SECONDS * 1000) break
-                val left = PREP_SECONDS * 1000 - elapsed
+                val left = (PREP_SECONDS * 1000 - elapsed).coerceAtLeast(0)
                 val shown = (left / 1000).coerceAtLeast(0)
                 if (shown != lastShown) {
                     lastShown = shown
                     _prepSeconds.value = shown
                     _prepProgress.value = (left / (PREP_SECONDS * 1000f)).coerceIn(0f, 1f)
                 }
+                if (left == 0) break
             }
+            // الصفر يُنشر دائماً: الشاشة تقرأ bufferingTimeLeft > 0، وبلا هذه
+            // النشرة كان آخر رقم ١ فيبقى «جاري تجهيز المشغل» بدل سطر التحميل
+            _prepSeconds.value = 0
+            _prepProgress.value = 0f
         }
     }
 

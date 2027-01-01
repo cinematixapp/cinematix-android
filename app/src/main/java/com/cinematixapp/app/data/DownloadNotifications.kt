@@ -22,19 +22,23 @@ object DownloadNotifications {
     private const val CHANNEL_ID = "cinematix_downloads_done"
     // لكل تنزيل إشعاره: ثابت واحد لكل المنتهية كان يجعل اثنين ينتهيان معاً
     // فيرى المستخدم الأخير وحده، ويظن أن الأول لم يكتمل
-    private const val DONE_BASE = 4100
-    private const val FAILED_BASE = 6100
+    // نطاقان متباعدان، كل واحد بعرض ٢^٢٤: مع ١٠٠٠ خانة فقط كان تنزيلان
+    // يتقاسمان الخانة باحتمال يقارب النصف عند أربعين تنزيلاً، وبصمت
+    private const val DONE_BASE = 0x01000000
+    private const val FAILED_BASE = 0x02000000
+    private const val ID_SPAN = 0x01000000
 
     /** معرّف إشعار ثابت لكل تنزيل، من بصمة SHA-256 لا من hashCode */
     private fun notificationId(key: String, base: Int): Int {
         val digest = try {
             java.security.MessageDigest.getInstance("SHA-256").digest(key.toByteArray(Charsets.UTF_8))
         } catch (_: Exception) {
-            return base + (key.length % 1000)
+            return base + (key.length and (ID_SPAN - 1))
         }
+        // ٢٤ بت كاملة: ١٦ مليون خانة لكل نطاق، لا ألف
         var value = 0
         for (i in 0 until 3) value = (value shl 8) or (digest[i].toInt() and 0xFF)
-        return base + (value % 1000)
+        return base + (value and (ID_SPAN - 1))
     }
 
     fun ensureChannel(context: Context) {
@@ -109,8 +113,8 @@ object DownloadNotifications {
                     .let { context.getSystemService(it) as? android.app.NotificationManager }
                 manager?.activeNotifications?.forEach { status ->
                     val id = status.id
-                    val mine = (id >= DONE_BASE && id < DONE_BASE + 1000) ||
-                        (id >= FAILED_BASE && id < FAILED_BASE + 1000)
+                    val mine = (id >= DONE_BASE && id < DONE_BASE + ID_SPAN) ||
+                        (id >= FAILED_BASE && id < FAILED_BASE + ID_SPAN)
                     if (mine) NotificationManagerCompat.from(context).cancel(id)
                 }
             }
