@@ -15,6 +15,7 @@ import com.cinematixapp.app.data.DownloadsRepository
 import com.cinematixapp.app.data.ContentDataSource
 import com.cinematixapp.app.data.DataSource
 import com.cinematixapp.app.data.Episode
+import com.cinematixapp.app.data.EpisodePlaybackGate
 import com.cinematixapp.app.data.PlaybackProgress
 import com.cinematixapp.app.data.Server
 import com.cinematixapp.app.data.remote.PlayEndpoint
@@ -83,6 +84,13 @@ sealed class PlayerUiState {
 }
 
 @SuppressLint("StaticFieldLeak") // تم السماح بها لأننا نستخدم Application Context فقط
+/**
+ * حدّ إنتاج الحلقة: محاولتان بفاصل قصير. الحدّ موجود لأن إعادة المحاولة كانت
+ * مفتوحة المدى: كل فشل يجرّ محاولة أخرى، وكل محاولة فرصة لحلقة أخرى تُشغَّل.
+ */
+private const val EPISODE_RESOLVE_ATTEMPTS = 2
+private const val EPISODE_RESOLVE_RETRY_MS = 400L
+
 class PlayerViewModel : ViewModel() {
 
     private companion object {
@@ -654,20 +662,36 @@ class PlayerViewModel : ViewModel() {
         }
 
         if (type == "episode") {
-            var currentEp = withContext(Dispatchers.IO) { repository.fetchEpisodeById(id, isAdmin) }
+            // نقطة إنتاج واحدة: كل مسار يمكن أن يُخرج حلقة (أول محاولة،
+            // إعادة محاولة، كاش، أي شيء) يمرّ من EpisodePlaybackGate.
+            // الثابت كان على فرع المحاولة الأولى وحدها، فمرّت حلقة خاطئة من
+            // إعادة المحاولة بلا فحص. الآن لا حلقة تُشغَّل قبل أن تُقبل هنا.
             var parentContent: Content? = null
-
-            if (currentEp == null) {
-                // لا سقوط إلى الكتالوج: نسخة الكارت بلا سيرفرات، فتُنتج «لا مصدر»
-                // على حلقة سليمة. محاولة ثانية واحدة، والفهرس يُنتظر داخلها
-                kotlinx.coroutines.delay(400)
-                currentEp = withContext(Dispatchers.IO) { repository.fetchEpisodeById(id, isAdmin) }
-            } else {
-                val ep = currentEp
-                if (ep != null) {
-                    parentContent = repository.getContentFromCache(ep.safeSeriesId)
-                        ?: withContext(Dispatchers.IO) { repository.fetchContentById(ep.safeSeriesId, isAdmin) }
+            var currentEp: Episode? = null
+            var attempt = 0
+            while (attempt < EPISODE_RESOLVE_ATTEMPTS && currentEp == null) {
+                if (attempt > 0) kotlinx.coroutines.delay(EPISODE_RESOLVE_RETRY_MS)
+                val candidate = withContext(Dispatchers.IO) { repository.fetchEpisodeById(id, isAdmin) }
+                attempt++
+                when (val gate = EpisodePlaybackGate.accept(id, candidate)) {
+                    is EpisodePlaybackGate.Resolution.Accepted -> currentEp = gate.episode
+                    is EpisodePlaybackGate.Resolution.Missing -> {
+                        // لا جواب: تُعاد المحاولة داخل الحدّ، ولا يُستبدل بغيره
+                    }
+                    is EpisodePlaybackGate.Resolution.Mismatch -> {
+                        com.cinematixapp.app.data.Diagnostics.error(
+                            "play",
+                            "invariant broken: tapped=${gate.tappedId} resolved=${gate.resolvedId} attempt=$attempt"
+                        )
+                        _uiState.value = PlayerUiState.Error("", messageRes = R.string.player_error_episode_not_found)
+                        return true
+                    }
                 }
+            }
+
+            currentEp?.let { resolved ->
+                parentContent = repository.getContentFromCache(resolved.safeSeriesId)
+                    ?: withContext(Dispatchers.IO) { repository.fetchContentById(resolved.safeSeriesId, isAdmin) }
             }
 
             // الكتالوج قد يكون كروتاً بلا مواسم: نطلب المستند الكامل للسلسلة
@@ -683,9 +707,9 @@ class PlayerViewModel : ViewModel() {
             }
 
             val ep = currentEp
-            // ثابت صارم: ما طُلب وما وُجد يجب أن يكونا نفس الحلقة. لا تشغيل
-            // بالنيابة، ولا استبدال، ويُسجَّل المعرّفان معاً على التشخيص
-            if (ep != null && !sameEpisodeId(ep.safeId, id)) {
+            // حزام ثانٍ: البوابة أعلاه هي الفحص، وهذا يبقى ليؤكد أن ما وصل
+            // إلى هنا هو المطلوب. لا يمكن أن يقع، ولو وقع يُسجَّل ويُرفض
+            if (ep != null && !EpisodePlaybackGate.sameId(id, ep.safeId)) {
                 com.cinematixapp.app.data.Diagnostics.error(
                     "play",
                     "invariant broken: tapped=$id resolved=${ep.safeId}"

@@ -74,6 +74,17 @@ object SupabaseContentRow {
                     val list = season.optJSONArray("episodes") ?: continue
                     for (e in 0 until list.length()) {
                         val item = list.optJSONObject(e) ?: continue
+                        // رقم الحلقة يصبح حقيقة على الكائن، لا شيئاً يُستنتج
+                        // من عنوانها عند الرسم. الصفّ لا يحمل episodeNumber
+                        // لهذه المسلسلات، فكان الرقم يُقرأ من أرقام العنوان،
+                        // وأي عنوان بلا رقم يجعل كل الصفوف «الحلقة 1» ويجعل
+                        // الترتيب بلا معنى. الترتيب هنا: رقم الصفّ إن وُجد،
+                        // ثم موضعها داخل موسمها.
+                        val rowNumber = when {
+                            !item.has("episodeNumber") || item.isNull("episodeNumber") -> 0
+                            else -> item.optInt("episodeNumber", 0)
+                        }
+                        val resolvedNumber = if (rowNumber > 0) rowNumber else (e + 1)
                         episodes.add(
                             Episode(
                                 // المعرّف نصّ دقيق كما في الصفّ، لا Double يُعاد
@@ -83,6 +94,7 @@ object SupabaseContentRow {
                                 seriesId = contentId,
                                 title = item.optString("title"),
                                 description = item.optString("description"),
+                                episodeNumber = resolvedNumber,
                                 seasonNumber = seasonNumber,
                                 poster = item.optString("thumbnail"),
                                 thumbnail = item.optString("thumbnail"),

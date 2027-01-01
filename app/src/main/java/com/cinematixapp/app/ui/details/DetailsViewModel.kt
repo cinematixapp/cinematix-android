@@ -381,7 +381,11 @@ class DetailsViewModel(
         detailsJob = viewModelScope.launch {
             val adminStatus = _isAdmin.value
             val cachedContent = repository.getContentByIdFromCache(id)
-            val cachedEpisodes = repository.getEpisodesFromCache(id) ?: lastFetchedEpisodes
+            // لا سقوط إلى حلقات عمل آخر. كان `?: lastFetchedEpisodes` يعرض
+            // حلقات المسلسل الذي فُتح قبله حين يخطئ الكاش معرّف هذا المسلسل،
+            // فيصير الصفّ الذي يضغطه المستخدم حلقةً من عمل آخر. الكاش الفارغ
+            // يعني «لم تُقرأ بعد»، والتدفّق يجلبها؛ ولا يعني أبداً «اعرض غيرها».
+            val cachedEpisodes = repository.getEpisodesFromCache(id) ?: emptyList()
 
             if (cachedContent != null && cachedContent.shouldDisplay(adminStatus)) {
                 val watchedIds = _watchedEpisodeIds.value
