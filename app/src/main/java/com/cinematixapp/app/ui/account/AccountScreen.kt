@@ -54,6 +54,7 @@ import android.content.Intent
 import android.net.Uri
 import com.cinematixapp.app.ui.components.CinematixBottomNavigation
 import com.cinematixapp.app.ui.components.BundledImage
+import com.cinematixapp.app.ui.components.BundledImages
 import com.cinematixapp.app.ui.components.shimmerBrush
 import com.cinematixapp.app.ui.components.CinematixPrimaryButton
 import com.cinematixapp.app.data.Content

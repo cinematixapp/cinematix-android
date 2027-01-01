@@ -17,7 +17,7 @@ class FirestoreContentDataSource(
 
     override fun getEpisodesFromCache(seriesId: String): List<Episode>? = repo.getEpisodesFromCache(seriesId)
 
-    override fun clearCache() { repo.clearCache() }
+    override fun clearCache(keepSections: Boolean) { repo.clearCache(keepSections) }
 
     override suspend fun fetchPinnedDocumentFromServer(): PinnedDocument? = repo.fetchPinnedDocumentFromServer()
 

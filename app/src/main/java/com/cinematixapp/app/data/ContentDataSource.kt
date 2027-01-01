@@ -60,7 +60,9 @@ interface ContentDataSource {
 
     fun getEpisodesFromCache(seriesId: String): List<Episode>?
 
-    fun clearCache()
+    // keepSections: المسح العادي يرمي كل شيء، والريفريش يبقي صفوف اللوحة
+    // حتى تصل الجديدة — وإلا نشرت الصفحة صفوفاً قياسية ثم استبدلتها
+    fun clearCache(keepSections: Boolean = false)
 
     suspend fun fetchPinnedDocumentFromServer(): PinnedDocument?
 
