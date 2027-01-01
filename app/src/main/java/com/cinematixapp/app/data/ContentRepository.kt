@@ -888,8 +888,9 @@ class ContentRepository private constructor() {
         // تعتمد على فايربيز وحده فتفشل حين يفشل
         payload.cards.forEach { contentMemoryCache[it.safeId] = it }
         _catalog.value = DataWithMetadata(payload.cards, false)
-        // حمولة جديدة = كتالوج جديد: فهرس الحلقة يُبنى من جديد عند أول طلب
-        com.cinematixapp.app.data.remote.SupabaseContentRow.clearEpisodeIndex()
+        // الحمولة طُبِّقت: مفتاح فهرس الحلقة يصبح builtAt الحقيقي، وحمولة
+        // مختلفة تُسقط الفهرس. (clearEpisodeIndex وحدها كانت تترك الملف)
+        com.cinematixapp.app.data.remote.SupabaseContentRow.onPayloadApplied(payload.builtAtMs)
         Diagnostics.emitted(payload.cards.size, false)
         rememberCatalog(payload.cards, revision)
         logServedPath(path, payload.cards.size)

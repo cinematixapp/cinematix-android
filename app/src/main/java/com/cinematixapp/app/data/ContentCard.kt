@@ -58,6 +58,9 @@ data class ContentCard(
     /** جواب زرّي الإعلان والتحميل، يأتي مع الكارت قبل المستند */
     val hasTrailer: Boolean = false,
     val hasDownload: Boolean = false,
+    // هل الكارت يعرف الجواب فعلاً؟ مفتاح غائب يعني «لا رأي»، لا «لا يوجد»
+    val hasTrailerKnown: Boolean = true,
+    val hasDownloadKnown: Boolean = true,
     val country: String = "",
     val releaseYear: Int = 0,
     val rating: Double = 0.0,
@@ -107,6 +110,8 @@ data class ContentCard(
         castFromTmdb = castFromTmdb,
         hasTrailer = hasTrailer,
         hasDownload = hasDownload,
+        hasTrailerKnown = hasTrailerKnown,
+        hasDownloadKnown = hasDownloadKnown,
         bannerNote = bannerNote,
         originalTitle = originalTitle,
         slug = slug,
@@ -202,6 +207,12 @@ data class ContentCard(
                     else s("trailerUrl").isNotBlank() || s("adLink").isNotBlank(),
                 hasDownload = if (data.containsKey("hasDownload")) b("hasDownload")
                     else anyDownload(),
+                // الكارت يعرف الجواب إن حمل المفتاح، أو حمل ما يُحسب منه.
+                // غير ذلك: لا رأي، والمستند هو الذي يحسم - مرة واحدة
+                hasTrailerKnown = data.containsKey("hasTrailer") ||
+                    s("trailerUrl").isNotBlank() || s("adLink").isNotBlank(),
+                hasDownloadKnown = data.containsKey("hasDownload") ||
+                    (data["servers"] as? List<*>)?.isNotEmpty() == true,
                 country = s("country"),
                 releaseYear = i("releaseYear"),
                 rating = (data["rating"] as? Number)?.toDouble() ?: 0.0,

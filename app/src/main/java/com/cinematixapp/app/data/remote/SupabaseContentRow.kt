@@ -192,6 +192,7 @@ object SupabaseContentRow {
     /** يُنادى عند وصول حمولة جديدة: الحلقة المضافة بعد البناء تظهر بلا إعادة تشغيل */
     fun clearEpisodeIndex() {
         episodeSeriesIndex = null
+        runCatching { cacheFile?.delete() }
     }
 
     /**
@@ -205,11 +206,33 @@ object SupabaseContentRow {
 
     fun initCache(file: File?, payloadBuiltAt: Long) {
         cacheFile = file
+        // مفتاح 0 يعني «الحمولة لم تُطبَّق بعد»: يُترك كما هو حتى يصبح معروفاً،
+        // وإلا صار المفتاح ثابتاً لا يُبطل شيئاً أبداً
+        if (payloadBuiltAt > 0L) cacheKey = payloadBuiltAt
+    }
+
+    /**
+     * الحمولة طُبِّقت. أول حمولة في الجلسة لا تُلغي فهرساً بُني قبلها: ذاك
+     * الفهرس هو نفس الكتالوج، ويُختم على القرص بالمفتاح الصحيح. حمولة
+     * مختلفة فعلاً تُسقط الذاكرة والملف معاً.
+     */
+    fun onPayloadApplied(payloadBuiltAt: Long) {
+        if (payloadBuiltAt <= 0L) return
+        val previous = cacheKey
         cacheKey = payloadBuiltAt
+        if (previous == payloadBuiltAt) return
+        if (previous == 0L) {
+            episodeSeriesIndex?.let { writeCache(it) }
+            return
+        }
+        episodeSeriesIndex = null
+        runCatching { cacheFile?.delete() }
     }
 
     private fun readCache(): Map<String, String>? {
         val f = cacheFile ?: return null
+        // بلا مفتاح معروف لا يُقرأ ملف: مجهول لا يساوي مجهولاً
+        if (cacheKey <= 0L) return null
         if (!f.exists()) return null
         return try {
             val lines = f.readLines()
@@ -231,6 +254,7 @@ object SupabaseContentRow {
 
     private fun writeCache(map: Map<String, String>) {
         val f = cacheFile ?: return
+        if (cacheKey <= 0L) return
         runCatching {
             f.parentFile?.mkdirs()
             val sb = StringBuilder(1 shl 20)
@@ -247,7 +271,8 @@ object SupabaseContentRow {
     private var indexState = 0
 
     fun isEpisodeIndexReady(): Boolean = indexState == 2
-    fun isEpisodeIndexBuilding(): Boolean = indexState == 1
+    /** لم يبدأ أو يُبنى الآن: كلاهما «قيد الانتظار»، ومهلته أطول */
+    fun isEpisodeIndexBuilding(): Boolean = indexState == 0 || indexState == 1
 
     /** بناء الفهرس خارج مسار التشغيل: عند الإقلاع، فلا يُنفق من مهلته */
     suspend fun warmEpisodeIndex() {

@@ -519,8 +519,8 @@ class DetailsViewModel(
                         // مرة لا يتغيّر بعده - وهذا هو الزر الذي كان يختفي
                         cachedContent?.let { card ->
                             if (card.safeId == finalContent.safeId) {
-                                if (card.hasTrailer != finalContent.hasTrailer ||
-                                    card.hasDownload != finalContent.hasDownload
+                                if ((card.hasTrailerKnown && card.hasTrailer != finalContent.hasTrailer) ||
+                                    (card.hasDownloadKnown && card.hasDownload != finalContent.hasDownload)
                                 ) {
                                     com.cinematixapp.app.data.Diagnostics.error(
                                         "cards",
@@ -529,9 +529,14 @@ class DetailsViewModel(
                                             "doc(trailer=${finalContent.hasTrailer},download=${finalContent.hasDownload})"
                                     )
                                 }
+                                // الكارت صاحب القرار حين يعرف الجواب. مفتاح
+                                // غائب = لا رأي، فيحسم المستند مرة واحدة بدل
+                                // أن يُرسم زر غائب ثم يظهر
                                 finalContent = finalContent.copy(
-                                    hasTrailer = card.hasTrailer,
-                                    hasDownload = card.hasDownload
+                                    hasTrailer = if (card.hasTrailerKnown) card.hasTrailer
+                                        else finalContent.hasTrailer,
+                                    hasDownload = if (card.hasDownloadKnown) card.hasDownload
+                                        else finalContent.hasDownload
                                 )
                             }
                         }

@@ -381,6 +381,9 @@ data class Content(
      */
     @get:PropertyName("hasTrailer") @set:PropertyName("hasTrailer") var hasTrailer: Boolean = false,
     @get:PropertyName("hasDownload") @set:PropertyName("hasDownload") var hasDownload: Boolean = false,
+    // كارت قديم بلا مفتاح لا يقول «لا يوجد»، بل «لا أعرف»
+    @get:Exclude @set:Exclude var hasTrailerKnown: Boolean = true,
+    @get:Exclude @set:Exclude var hasDownloadKnown: Boolean = true,
     @get:PropertyName("bannerNote") @set:PropertyName("bannerNote") var bannerNote: String = "",
     @get:PropertyName("ageRating") @set:PropertyName("ageRating") var ageRating: String? = null,
     @get:PropertyName("duration") @set:PropertyName("duration") var duration: String? = null,
