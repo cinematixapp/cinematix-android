@@ -25,10 +25,14 @@ import androidx.media3.exoplayer.offline.DownloadManager
 import androidx.media3.exoplayer.offline.DownloadRequest
 import androidx.media3.exoplayer.offline.DownloadService
 import com.cinematixapp.app.ui.player.playbackHeaders
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -446,7 +450,94 @@ object DownloadsRepository {
         return startDownload(ctx, id, meta)
     }
 
+    // ------------------------------------------------ المسار المجزَّأ
+    /** ما يديره المحرّك المجزَّأ: لا يمرّ على مدير media3 */
+    private val segmentedIds: MutableSet<String> =
+        java.util.concurrent.ConcurrentHashMap.newKeySet()
+    private val segmentedItems =
+        java.util.concurrent.ConcurrentHashMap<String, DownloadItemUi>()
+    private val segmentedJobs =
+        java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Job>()
+
+    /** سقف الملفات التي تُنزَّل معاً: ثلاثة حلقات لا تتنافس على نفس النطاق */
+    private val fileLimiter = Semaphore(2, 2)
+
+    /**
+     * تنزيل مجزَّأ عبر [SegmentedDownloader]: أسرع، ويكمل من موضعه، ولا يموت
+     * بسبب سكون. الملف يُكتب مباشرة في مجلد الأفلام فيجده المشغّل محلياً.
+     */
+    private fun startSegmented(ctx: Context, id: String, meta: Meta): Boolean {
+        if (segmentedJobs[id]?.isActive == true) return true
+        segmentedIds.add(id)
+        publishSegmented(id, meta, Download.STATE_QUEUED, 0f, 0L, -1L)
+        val job = scope.launch {
+            fileLimiter.withPermit {
+                publishSegmented(id, meta, Download.STATE_DOWNLOADING, 0f, 0L, -1L)
+                val dir = File(ctx.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: ctx.filesDir)
+                dir.mkdirs()
+                val target = File(dir, "$id.mp4")
+                val result = SegmentedDownloader.download(
+                    context = ctx,
+                    id = id,
+                    url = meta.url,
+                    target = target,
+                    headers = meta.headers
+                ) { done, total ->
+                    val pct = if (total > 0) done * 100f / total else 0f
+                    publishSegmented(id, meta, Download.STATE_DOWNLOADING, pct, done, total)
+                }
+                result.onSuccess { file ->
+                    metadata[id] = (metadata[id] ?: meta).copy(exportedUri = file.absolutePath)
+                    persistMeta()
+                    publishSegmented(id, meta, Download.STATE_COMPLETED, 100f, file.length(), file.length())
+                    DownloadNotifications.completed(ctx, displayNameFor(ctx, id))
+                }.onFailure { e ->
+                    Log.e(TAG, "segmented download failed: ${e.message}")
+                    failureNotes[id] = R.string.dl_note_incomplete
+                    publishSegmented(
+                        id, meta, Download.STATE_FAILED, 0f,
+                        segmentedItems[id]?.bytesDownloaded ?: 0L, -1L
+                    )
+                    DownloadNotifications.failed(ctx, displayNameFor(ctx, id))
+                }
+            }
+        }
+        segmentedJobs[id] = job
+        return true
+    }
+
+    private fun publishSegmented(id: String, meta: Meta, state: Int, progress: Float, downloaded: Long, total: Long) {
+        val item = DownloadItemUi(
+            id = id,
+            contentId = meta.contentId,
+            title = meta.title,
+            poster = meta.poster,
+            contentType = meta.contentType,
+            url = meta.url,
+            state = state,
+            progress = progress.coerceIn(0f, 100f),
+            bytesDownloaded = downloaded.coerceAtLeast(0L),
+            contentLength = total,
+            exportedUri = metadata[id]?.exportedUri,
+            failureNoteRes = failureNotes[id],
+            seriesTitle = meta.seriesTitle,
+            seasonNumber = meta.seasonNumber,
+            episodeNumber = meta.episodeNumber
+        )
+        segmentedItems[id] = item
+        _downloads.value = (_downloads.value.filter { it.id != id } + item).sortedWith(
+            compareByDescending<DownloadItemUi> { it.isActive }.thenByDescending { it.contentLength }
+        )
+    }
+
     private fun startDownload(ctx: Context, id: String, meta: Meta): Boolean {
+        // كل تنزيل جديد يمرّ على المحرّك المجزَّأ. مدير media3 يبقى لتنزيلات
+        // سابقة موجودة على الجهاز فقط، فلا مساران لتنزيل واحد
+        return startSegmented(ctx, id, meta)
+    }
+
+    @Suppress("unused")
+    private fun startDownloadMedia3(ctx: Context, id: String, meta: Meta): Boolean {
         val m = manager ?: return false
         val request = DownloadRequest.Builder(id, Uri.parse(meta.url))
             .setMimeType(mimeFor(meta.url))
@@ -471,6 +562,13 @@ object DownloadsRepository {
 
     fun pause(id: String) {
         val ctx = appContext ?: return
+        if (segmentedIds.contains(id)) {
+            segmentedJobs[id]?.cancel()
+            metadata[id]?.let { m ->
+                publishSegmented(id, m, Download.STATE_STOPPED, 0f, segmentedItems[id]?.bytesDownloaded ?: 0L, segmentedItems[id]?.contentLength ?: -1L)
+            }
+            return
+        }
         try {
             DownloadService.sendSetStopReason(
                 ctx, CinematixDownloadService::class.java, id, STOP_REASON_USER, false
@@ -488,6 +586,10 @@ object DownloadsRepository {
     fun resume(id: String) {
         val ctx = appContext ?: return
         failureNotes.remove(id)
+        if (segmentedIds.contains(id)) {
+            metadata[id]?.let { startSegmented(ctx, id, it) }
+            return
+        }
         try {
             DownloadService.sendSetStopReason(
                 ctx, CinematixDownloadService::class.java, id, Download.STOP_REASON_NONE, true
@@ -504,6 +606,19 @@ object DownloadsRepository {
 
     fun remove(id: String) {
         val ctx = appContext ?: return
+        if (segmentedIds.contains(id)) {
+            segmentedJobs[id]?.cancel()
+            segmentedJobs.remove(id)
+            segmentedIds.remove(id)
+            segmentedItems.remove(id)
+            SegmentedDownloadState.load(ctx, id)?.deleteFiles(ctx)
+            deleteExportedCopy(ctx, metadata[id]?.exportedUri)
+            metadata.remove(id)
+            failureNotes.remove(id)
+            persistMeta()
+            _downloads.value = _downloads.value.filter { it.id != id }
+            return
+        }
         deleteExportedCopy(ctx, metadata[id]?.exportedUri)
         try {
             DownloadService.sendRemoveDownload(ctx, CinematixDownloadService::class.java, id, false)
@@ -690,7 +805,10 @@ object DownloadsRepository {
                 }
             }
 
-            _downloads.value = items.sortedWith(
+            // عناصر المحرّك المجزَّأ تُضاف إلى ما يقرأه مدير media3، فلا تختفي
+            // من الشاشة عند كل تحديث
+            val merged = items + segmentedItems.values.filter { s -> items.none { it.id == s.id } }
+            _downloads.value = merged.sortedWith(
                 compareByDescending<DownloadItemUi> { it.isActive }.thenByDescending { it.contentLength }
             )
             // الفهرس أجاب: الفراغ بعد هذا صار خبراً لا انتظاراً
