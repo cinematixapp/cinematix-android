@@ -31,6 +31,11 @@ android {
     namespace = "com.cinematixapp.app"
     compileSdk = 37
 
+    // اختبار المحرّك على JVM: android.util.Log وأمثاله تُرجع قيماً افتراضية
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
+
     // haze 2.3.0 يعلن minCompileSdk 37.1 (minCompileMinorSdk=1) في AAR metadata
     compileSdkMinor = 1
     defaultConfig {
@@ -140,6 +145,9 @@ android {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
+    // org.json الحقيقي: نسخة android.jar في اختبارات الوحدة ترجع قيماً فارغة
+    testImplementation("org.json:json:20240303")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)

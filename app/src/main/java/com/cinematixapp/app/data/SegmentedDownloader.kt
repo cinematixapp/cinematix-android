@@ -125,9 +125,24 @@ object SegmentedDownloader {
         target: File,
         headers: Map<String, String> = emptyMap(),
         onProgress: (downloaded: Long, total: Long) -> Unit = { _, _ -> }
+    ): Result<File> = downloadIn(
+        SegmentedDownloadState.dir(context), id, url, target, headers, onProgress
+    )
+
+    /**
+     * نفس المحرّك من جذر ملفات صريح بدل Context، فيُختبر على JVM بلا جهاز:
+     * الفحص والتقسيم والتنزيل والجمع وفحص الحجم كلها هنا.
+     */
+    suspend fun downloadIn(
+        root: File,
+        id: String,
+        url: String,
+        target: File,
+        headers: Map<String, String> = emptyMap(),
+        onProgress: (downloaded: Long, total: Long) -> Unit = { _, _ -> }
     ): Result<File> = withContext(Dispatchers.IO) {
         try {
-            val existing = SegmentedDownloadState.load(context, id)
+            val existing = SegmentedDownloadState.loadIn(root, id)
             // بلا شبكة لا شيء فشل: الأجزاء تبقى، والصف يبقى «متوقف» لا «تعذّر
             // التنزيل». الاستئناف يعمل أول ما تعود الشبكة
             val probed = try {
@@ -148,7 +163,7 @@ object SegmentedDownloader {
             val state = if (reusable) {
                 existing!!
             } else {
-                existing?.deleteFiles(context)
+                existing?.deleteFilesIn(root)
                 SegmentedDownloadState(
                     id = id,
                     url = url,
@@ -158,11 +173,11 @@ object SegmentedDownloader {
                     supportsRanges = probed.acceptsRanges,
                     segments = plan(probed),
                     createdAt = System.currentTimeMillis()
-                ).also { it.save(context) }
+                ).also { it.saveIn(root) }
             }
 
             if (state.totalBytes <= 0) {
-                return@withContext downloadSingleStream(context, id, url, target, headers, onProgress)
+                return@withContext downloadSingleStream(root, id, url, target, headers, onProgress)
             }
 
             val doneBytes = AtomicLong(state.completedBytes)
@@ -174,7 +189,7 @@ object SegmentedDownloader {
             coroutineScope {
                 state.segments.filter { !it.done }.map { segment ->
                     async {
-                        fetchSegment(context, state, segment, headers) { delta ->
+                        fetchSegment(root, state, segment, headers) { delta ->
                             onProgress(doneBytes.addAndGet(delta), total)
                         }
                     }
@@ -189,15 +204,15 @@ object SegmentedDownloader {
             // سيرفر يتجاهل المدى: كل جزء يحمل الملف كاملاً، فالجمع يخرج بأربع
             // نسخ. تُلاحظ من الحجم وتُعالَج بمسار واحد بدل أن يموت التنزيل
             val anyPartTooBig = state.segments.any { seg ->
-                val part = SegmentedDownloadState.partFile(context, state.id, seg.index)
+                val part = SegmentedDownloadState.partFileIn(root, state.id, seg.index)
                 part.exists() && part.length() > seg.length
             }
             if (anyPartTooBig) {
-                state.deleteFiles(context)
-                return@withContext downloadSingleStream(context, id, url, target, headers, onProgress)
+                state.deleteFilesIn(root)
+                return@withContext downloadSingleStream(root, id, url, target, headers, onProgress)
             }
 
-            val joined = joinSegments(context, state, target)
+            val joined = joinSegments(root, state, target)
             if (!joined) {
                 return@withContext Result.failure(IllegalStateException("join failed"))
             }
@@ -207,7 +222,7 @@ object SegmentedDownloader {
                     IllegalStateException("size mismatch ${target.length()} != ${state.totalBytes}")
                 )
             }
-            state.deleteFiles(context)
+            state.deleteFilesIn(root)
             Result.success(target)
         } catch (e: CancellationException) {
             throw e
@@ -231,7 +246,7 @@ object SegmentedDownloader {
 
     /** جزء واحد بمهلة متزايدة، ويحفظ موضعه بعد كل قطعة */
     private suspend fun fetchSegment(
-        context: Context,
+        root: File,
         state: SegmentedDownloadState,
         segment: SegmentedDownloadState.Segment,
         headers: Map<String, String>,
@@ -265,7 +280,7 @@ object SegmentedDownloader {
                     } else if (code != 206) {
                         throw IllegalStateException("HTTP $code for segment ${current.index}")
                     }
-                    val part = SegmentedDownloadState.partFile(context, state.id, current.index)
+                    val part = SegmentedDownloadState.partFileIn(root, state.id, current.index)
                     part.parentFile?.mkdirs()
                     RandomAccessFile(part, "rw").use { raf ->
                         raf.seek(current.downloaded)
@@ -283,7 +298,7 @@ object SegmentedDownloader {
                                     lastSaveAt = now
                                     state.copy(segments = state.segments.map {
                                         if (it.index == current.index) current else it
-                                    }).save(context)
+                                    }).saveIn(root)
                                 }
                                 onBytes(read.toLong())
                                 if (current.done) break
@@ -322,14 +337,14 @@ object SegmentedDownloader {
 
     /** مسار بلا أجزاء: السيرفر لا يدعمها أو الطول مجهول */
     private suspend fun downloadSingleStream(
-        context: Context,
+        root: File,
         id: String,
         url: String,
         target: File,
         headers: Map<String, String>,
         onProgress: (Long, Long) -> Unit
     ): Result<File> {
-        val part = File(SegmentedDownloadState.dir(context), "$id.single")
+        val part = File(SegmentedDownloadState.dirAt(root), "$id.single")
         part.parentFile?.mkdirs()
         var attempt = 0
         var written = if (part.exists()) part.length() else 0L
@@ -378,13 +393,13 @@ object SegmentedDownloader {
     }
 
     /** يجمع الأجزاء بترتيبها في ملف واحد */
-    private fun joinSegments(context: Context, state: SegmentedDownloadState, target: File): Boolean {
+    private fun joinSegments(root: File, state: SegmentedDownloadState, target: File): Boolean {
         return try {
             target.parentFile?.mkdirs()
             RandomAccessFile(target, "rw").use { out ->
                 out.setLength(0)
                 state.segments.sortedBy { it.start }.forEach { segment ->
-                    val part = SegmentedDownloadState.partFile(context, state.id, segment.index)
+                    val part = SegmentedDownloadState.partFileIn(root, state.id, segment.index)
                     if (!part.exists()) return false
                     part.inputStream().use { input ->
                         val buf = ByteArray(BUFFER)

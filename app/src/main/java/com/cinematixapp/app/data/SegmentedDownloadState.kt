@@ -78,11 +78,19 @@ data class SegmentedDownloadState(
                 .joinToString("") { "%02x".format(it) }
                 .take(32)
 
-        fun stateFile(context: Context, id: String): File =
-            File(dir(context), "${safeName(id)}.json")
+        /** نفس المجلد من جذر صريح: يسمح باختبار المحرّك على JVM بلا أندرويد */
+        fun dirAt(root: File): File = root.apply { mkdirs() }
+
+        fun stateFile(context: Context, id: String): File = stateFileIn(dir(context), id)
+
+        fun stateFileIn(root: File, id: String): File =
+            File(dirAt(root), "${safeName(id)}.json")
 
         fun partFile(context: Context, id: String, index: Int): File =
-            File(dir(context), "${safeName(id)}.part$index")
+            partFileIn(dir(context), id, index)
+
+        fun partFileIn(root: File, id: String, index: Int): File =
+            File(dirAt(root), "${safeName(id)}.part$index")
 
         /** كل ملفات معرّف واحد: حالته وأجزاؤه ومؤقته */
         fun deleteAll(context: Context, id: String) {
@@ -94,8 +102,10 @@ data class SegmentedDownloadState(
             }
         }
 
-        fun load(context: Context, id: String): SegmentedDownloadState? = try {
-            val f = stateFile(context, id)
+        fun load(context: Context, id: String): SegmentedDownloadState? = loadIn(dir(context), id)
+
+        fun loadIn(root: File, id: String): SegmentedDownloadState? = try {
+            val f = stateFileIn(root, id)
             if (!f.exists()) null else fromJson(JSONObject(f.readText()))
         } catch (e: Exception) {
             null
@@ -126,9 +136,11 @@ data class SegmentedDownloadState(
     }
 
     /** كتابة ذرّية: ملف مؤقت ثم إعادة تسمية، فلا يبقى نصف JSON لو قُتل التطبيق */
-    fun save(context: Context) {
+    fun save(context: Context) = saveIn(SegmentedDownloadState.dir(context))
+
+    fun saveIn(root: File) {
         runCatching {
-            val target = stateFile(context, id)
+            val target = SegmentedDownloadState.stateFileIn(root, id)
             val tmp = File(target.parentFile, target.name + ".tmp")
             tmp.writeText(toJson())
             if (!tmp.renameTo(target)) {
@@ -138,8 +150,10 @@ data class SegmentedDownloadState(
         }
     }
 
-    fun deleteFiles(context: Context) {
-        runCatching { stateFile(context, id).delete() }
-        segments.forEach { runCatching { partFile(context, id, it.index).delete() } }
+    fun deleteFiles(context: Context) = deleteFilesIn(SegmentedDownloadState.dir(context))
+
+    fun deleteFilesIn(root: File) {
+        runCatching { SegmentedDownloadState.stateFileIn(root, id).delete() }
+        segments.forEach { runCatching { SegmentedDownloadState.partFileIn(root, id, it.index).delete() } }
     }
 }
