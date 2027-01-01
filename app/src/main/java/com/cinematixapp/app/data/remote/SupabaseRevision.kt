@@ -5,6 +5,7 @@ import com.cinematixapp.app.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.realtime.selectAsFlow
 import kotlinx.coroutines.flow.mapNotNull
 import okhttp3.OkHttpClient
@@ -49,6 +50,7 @@ object SupabaseRevision {
      * هو الاشتراك الحي كله: إشارة واحدة، وهي نفسها التي يقرأها الإقلاع، فلا
      * يمكن أن يقول حدث حي شيئاً ويقول الرقم غيره
      */
+    @OptIn(io.github.jan.supabase.annotations.SupabaseExperimental::class)
     fun changes(): kotlinx.coroutines.flow.Flow<Long> =
         SupabaseClient.client.from("content_revision")
             .selectAsFlow<Row, String>(primaryKey = Row::id)
