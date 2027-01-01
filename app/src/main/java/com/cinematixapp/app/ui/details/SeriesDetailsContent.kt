@@ -1070,24 +1070,36 @@ fun SeriesDetailsContent(
                                     )
                                 }
 
-                                // الحقائق سطر واحد مدمج بدل عنوان وقيمة لكل واحدة
+                                // الحقائق صفاً لكل معلومة، بعمود تسمية ثابت
                                 val facts = buildList {
                                     val categories = categoryLabels(content.displayCategories)
-                                    if (categories.isNotEmpty()) add(categories.joinToString(factsSeparator))
+                                    if (categories.isNotEmpty()) add(
+                                        DetailsFact(stringResource(R.string.details_fact_category), categories.joinToString(factsSeparator))
+                                    )
                                     val country = content.country?.trim()
-                                    if (!country.isNullOrEmpty()) add(country)
+                                    if (!country.isNullOrEmpty()) add(
+                                        DetailsFact(stringResource(R.string.details_fact_country), country)
+                                    )
                                     val genres = categoryLabels(content.displayGenres)
-                                    if (genres.isNotEmpty()) add(genres.joinToString(factsSeparator))
-                                    if (showRating) add("${content.safeRating}/10")
-                                    if (!content.ageRating.isNullOrBlank()) add(content.ageRating.orEmpty())
+                                    if (genres.isNotEmpty()) add(
+                                        DetailsFact(stringResource(R.string.details_fact_genre), genres.joinToString(factsSeparator))
+                                    )
+                                    if (showRating) add(
+                                        DetailsFact(stringResource(R.string.details_fact_rating), "${content.safeRating}/10")
+                                    )
+                                    if (!content.ageRating.isNullOrBlank()) add(
+                                        DetailsFact(stringResource(R.string.details_fact_age_rating), content.ageRating.orEmpty())
+                                    )
                                     val duration = FormatUtils.formatDuration(content.smartDuration)
-                                    if (duration.isNotEmpty()) add(duration)
+                                    if (duration.isNotEmpty()) add(
+                                        DetailsFact(stringResource(R.string.details_fact_duration), duration)
+                                    )
                                 }
                                 if (facts.isNotEmpty()) {
                                     Spacer(Modifier.height(DetailsSpacing.TabSectionGap))
                                     DetailsSectionHeader("التفاصيل")
                                     Spacer(Modifier.height(DetailsSpacing.TabHeaderGap))
-                                    DetailsFactLine(facts)
+                                    DetailsFactsList(facts)
                                 }
 
                                 Spacer(Modifier.height(DetailsSpacing.TabSectionGap))

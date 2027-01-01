@@ -42,6 +42,13 @@
     <string name="details_action_report">إبلاغ</string>
     <string name="details_related_empty">لا توجد أعمال ذات صلة في الوقت الحالي</string>
     <string name="details_story">قصة العمل</string>
+    <string name="details_fact_year">السنة</string>
+    <string name="details_fact_rating">التقييم</string>
+    <string name="details_fact_duration">المدة</string>
+    <string name="details_fact_age_rating">التصنيف العمري</string>
+    <string name="details_fact_country">البلد</string>
+    <string name="details_fact_genre">النوع</string>
+    <string name="details_fact_category">التصنيف</string>
     <!-- شاشة الإعدادات: مفتاح اللغة -->
     <string name="settings_language_section">اللغة</string>
     <string name="settings_language_title">لغة التطبيق</string>

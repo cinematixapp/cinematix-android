@@ -46,6 +46,13 @@
     <string name="details_action_report">Report</string>
     <string name="details_related_empty">Nothing related right now</string>
     <string name="details_story">Story</string>
+    <string name="details_fact_year">Year</string>
+    <string name="details_fact_rating">Rating</string>
+    <string name="details_fact_duration">Duration</string>
+    <string name="details_fact_age_rating">Age rating</string>
+    <string name="details_fact_country">Country</string>
+    <string name="details_fact_genre">Genre</string>
+    <string name="details_fact_category">Category</string>
     <!-- Settings: the language entry -->
     <string name="settings_language_section">Language</string>
     <string name="settings_language_title">App language</string>

@@ -146,19 +146,53 @@ fun DetailsSectionHeader(title: String, modifier: Modifier = Modifier) {
 }
 
 /**
- * الحقائق في سطر واحد مدمج بدل سبعة عنوان/قيمة متفرقة: السنة • التقييم • المدة
- * • التصنيف العمري • البلد • النوع. سطر واحد يلتفّ إن طال
+ * معلومة واحدة في تبويب التفاصيل: التسمية والقيمة، وما يظهر منهما يقرره
+ * من عنده بيانات فعلية. التسمية اسم لا جملة، والقيمة كما هي بلا لاحقة.
+ */
+data class DetailsFact(val label: String, val value: String)
+
+/** عمود التسمية: عرض ثابت فيقف كل قيمة على نفس المحور */
+private val FactLabelWidth = 120.dp
+
+/** الإيقاع الرأسي الواحد لكل صف */
+private val FactRowGap = 6.dp
+
+/**
+ * الحقائق صفاً لكل معلومة، لا سطراً مدمجاً: التسمية في عمود ثابت بعرض واحد
+ * بلون ثانوي، والقيمة على يمينها باللون الأساسي. القيمة الطويلة تلتف داخل
+ * عمودها ولا تدفع عمود التسمية، والصفوف كلها بنفس الإيقاع وبلا فواصل.
  */
 @Composable
-fun DetailsFactLine(facts: List<String>, modifier: Modifier = Modifier) {
-    if (facts.isEmpty()) return
-    Text(
-        text = facts.joinToString(" • "),
-        color = Color.White.copy(alpha = 0.72f),
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
-        modifier = modifier.fillMaxWidth()
-    )
+fun DetailsFactsList(facts: List<DetailsFact>, modifier: Modifier = Modifier) {
+    val visible = facts.filter { it.value.isNotBlank() }
+    if (visible.isEmpty()) return
+    Column(modifier = modifier.fillMaxWidth()) {
+        visible.forEach { fact ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = FactRowGap),
+                verticalAlignment = Alignment.Top
+            ) {
+                Text(
+                    text = fact.label,
+                    color = Color.White.copy(alpha = 0.55f),
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    modifier = Modifier
+                        .width(FactLabelWidth)
+                        .padding(end = 12.dp)
+                )
+                Text(
+                    text = fact.value,
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
 }
 
 private val DetailsAccent = Color(0xFF00A7F8)
