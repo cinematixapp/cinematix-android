@@ -544,6 +544,16 @@ class ContentRepository private constructor() {
      * يعرضه التطبيق من الخام ومن الحمولة سواء.
      */
     private fun attachContentListener() {
+        // فايربيس للإشعارات فقط: مستمع مجموعة content لا يُفتح.
+        //
+        // هذا آخر مستمع كان يعمل في الرئيسية، وردّه PERMISSION_DENIED هو ما
+        // أسقط التطبيق في 1.0.36. الكتالوج كله من Supabase (الحمولة ثم
+        // المستند)، وغياب الحمولة يعني «الكتالوج غير متاح» لا «اقرأه من فايربيس»
+        Diagnostics.note("catalog", "content listener disabled: Firebase is notifications only")
+    }
+
+    @Suppress("unused")
+    private fun attachContentListenerLegacy() {
         catalogMode = CatalogMode.CONTENT
         Diagnostics.catalogMode = "CONTENT"
         synchronized(this) {
@@ -2213,7 +2223,10 @@ class ContentRepository private constructor() {
                     "listener",
                     "${T::class.java.simpleName} $source: ${error.javaClass.name}: ${error.message}"
                 )
-                close(error)
+                // لا تُغلق القناة بخطأ: الإغلاق بمسبَّب يرميه في كورتينة
+                // القارئ بلا معالج فيموت التطبيق. يُزال المستمع ويُسلَّم فراغ
+                trySend(DataWithMetadata(emptyList(), false))
+                close()
                 return@addSnapshotListener
             }
             if (snapshot != null) {
@@ -2274,7 +2287,9 @@ class ContentRepository private constructor() {
                     "listener",
                     "${T::class.java.simpleName} $source: ${error.javaClass.name}: ${error.message}"
                 )
-                close(error)
+                // كما في نسخة القائمة: فراغ صريح بدل إغلاق بمسبَّب
+                trySend(DataWithMetadata(null, false))
+                close()
                 return@addSnapshotListener
             }
             if (snapshot != null && snapshot.exists()) {
@@ -3239,7 +3254,9 @@ class ContentRepository private constructor() {
                     android.util.Log.e("ContentRepository", "Watchlist listener error: ${error.message}")
                     // فشل المستمع ليس «قائمة فارغة»: من يحتاج التمييز (المزامنة)
                     // يطلب الخطأ صريحاً بدل أن يقرأ الفراغ ويظنه الحقيقة
-                    if (failOnError) close(error) else trySend(emptyList())
+                    // ولا هنا: الإغلاق بمسبَّب يرمي في كورتينة القارئ. الخطأ
+                    // يُعلَن عبر الحالة لا عبر قناة مُغلقة
+                    trySend(emptyList())
                     return@addSnapshotListener
                 }
 
