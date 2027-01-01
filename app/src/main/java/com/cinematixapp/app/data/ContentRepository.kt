@@ -2941,35 +2941,91 @@ class ContentRepository private constructor() {
      */
     suspend fun toggleWatchlist(userId: String, profileId: String, content: Content): Result<Unit> = try {
         if (userId.isEmpty() || profileId.isEmpty()) throw Exception("User or profile not selected")
-        
-        val watchlistRef = profileWatchlist(userId, profileId)
-            .document(content.safeId)
-
-        val doc = withTimeoutOrNull(WRITE_TIMEOUT_MS) { watchlistRef.get().await() }
-            ?: throw Exception("watchlist read timed out")
-        if (doc.exists()) {
-            withTimeoutOrNull(WRITE_TIMEOUT_MS) { watchlistRef.delete().await() }
-                ?: throw Exception("watchlist delete timed out")
+        if (watchlistContains(userId, profileId, content.safeId)) {
+            removeFromWatchlist(userId, profileId, content.safeId)
         } else {
-            // Save a minimal version of content to Firestore
-            val data = hashMapOf(
-                "id" to content.safeId,
-                "title" to content.title,
-                "poster" to content.poster,
-                "type" to content.type,
-                "categories" to content.categories,
-                "addedAt" to com.google.firebase.Timestamp.now()
-            )
-            withTimeoutOrNull(WRITE_TIMEOUT_MS) { watchlistRef.set(data).await() }
-                ?: throw Exception("watchlist write timed out")
+            addToWatchlist(userId, profileId, content)
         }
-        Result.success(Unit)
-    } catch (e: Exception) {
-        android.util.Log.e("ContentRepository", "Error toggling watchlist: ${e.message}")
-        Result.failure(e)
+    }
+
+    /** هل العمل في القائمة؟ من الجدول إن كان هذا الملف قد نُسخ، وإلا من فايربيس. */
+    private suspend fun watchlistContains(userId: String, profileId: String, contentId: String): Boolean {
+        val ids = watchlistIdsFromServer(profileId)
+        if (ids != null && watchlistCopyDone(profileId)) return ids.contains(contentId)
+        return runCatching {
+            profileWatchlist(userId, profileId).document(contentId).get().await().exists()
+        }.getOrDefault(false)
     }
 
     /** إضافة صريحة (لا قلب) — تستخدمها الكتابة من الواجهة والهجرة. */
+    // ---------- «متابعة المشاهدة»: جدول viewing_list عبر البوابة ----------
+
+    /**
+     * معرّفات القائمة من الخادم عبر البوابة. البوابة تأخذ هوية المستخدم من
+     * الرمز نفسه ولا تقبل معرّفاً من الجسم، والجدول نفسه لا يمنح المفتاح العام
+     * شيئاً. `null` تعني فشل القراءة، ولا تعني قائمة فارغة.
+     */
+    private suspend fun watchlistIdsFromServer(profileId: String): List<String>? = try {
+        val res = GatewayClient.call("list_my_list", mapOf("profileId" to profileId))
+        val items = res.optJSONArray("items") ?: org.json.JSONArray()
+        val out = ArrayList<String>(items.length())
+        for (i in 0 until items.length()) {
+            val row = items.optJSONObject(i) ?: continue
+            val id = row.optString("content_id")
+            if (id.isNotEmpty()) out.add(id)
+        }
+        out
+    } catch (e: Exception) {
+        Diagnostics.error("read", "watchlist: gateway ${e.javaClass.simpleName}: ${e.message}")
+        null
+    }
+
+    /** محتوى القائمة: من الكتالوج المحمَّل، وما ليس فيه يُقرأ صفّه من سوبابيز. */
+    private suspend fun resolveWatchlistContent(ids: List<String>): List<Content> {
+        if (ids.isEmpty()) return emptyList()
+        val catalogue = (cachedCatalog ?: _catalog.value?.data).orEmpty().associateBy { it.safeId }
+        val out = ArrayList<Content>(ids.size)
+        for (id in ids.take(60)) {
+            catalogue[id]?.let { out.add(it); continue }
+            com.cinematixapp.app.data.remote.SupabaseContent.fetchById(id)?.let { out.add(it) }
+        }
+        return out
+    }
+
+    /**
+     * نسخة أولى من قائمة فايربيس إلى الجدول، مرة واحدة لكل ملف.
+     * لا تُكتب العلامة إلا بعد نجاح النسخ كاملاً: فشله يعني أن فايربيس يبقى
+     * المصدر لهذا الملف ويُعاد الحفظ في المرة القادمة، لا أن تُعرض قائمة فارغة.
+     */
+    private suspend fun copyWatchlistToServer(userId: String, profileId: String): Boolean = try {
+        val docs = profileWatchlist(userId, profileId).get().await().documents
+        val existing = watchlistIdsFromServer(profileId)?.toHashSet()
+            ?: throw Exception("server list read failed before copy")
+        var copied = 0
+        for (doc in docs) {
+            if (doc.id in existing) continue
+            GatewayClient.call(
+                "toggle_my_list",
+                mapOf("profileId" to profileId, "contentId" to doc.id, "add" to true)
+            )
+            copied++
+        }
+        android.util.Log.d("ContentRepository", "watchlist copied to server: $copied of ${docs.size}")
+        true
+    } catch (e: Exception) {
+        Diagnostics.error("write", "watchlist copy: ${e.javaClass.simpleName}: ${e.message}")
+        false
+    }
+
+    private fun watchlistCopyDone(profileId: String): Boolean =
+        appContext?.getSharedPreferences("watchlist_migration", android.content.Context.MODE_PRIVATE)
+            ?.getBoolean("copied_$profileId", false) ?: false
+
+    private fun markWatchlistCopied(profileId: String) {
+        appContext?.getSharedPreferences("watchlist_migration", android.content.Context.MODE_PRIVATE)
+            ?.edit()?.putBoolean("copied_$profileId", true)?.apply()
+    }
+
     /**
      * قائمة الحساب صارت لكل ملف: users_data/{uid}/profiles/{pid}/watchlist.
      * بلا معرّف ملف صالح لا يوجد مسار، والكتابة تُرفض بدل أن تسقط على مسار
@@ -3013,19 +3069,34 @@ class ContentRepository private constructor() {
 
     suspend fun addToWatchlist(userId: String, profileId: String, content: Content): Result<Unit> = try {
         if (userId.isEmpty() || profileId.isEmpty()) throw Exception("User or profile not selected")
-        profileWatchlist(userId, profileId)
-            .document(content.safeId)
-            .set(
-                hashMapOf(
-                    "id" to content.safeId,
-                    "title" to content.title,
-                    "poster" to content.poster,
-                    "type" to content.type,
-                    "categories" to content.categories,
-                    "addedAt" to com.google.firebase.Timestamp.now()
-                )
+        var serverOk = false
+        try {
+            GatewayClient.call(
+                "toggle_my_list",
+                mapOf("profileId" to profileId, "contentId" to content.safeId, "add" to true)
             )
-            .await()
+            serverOk = true
+        } catch (e: Exception) {
+            Diagnostics.error("write", "watchlist add (server): ${e.javaClass.simpleName}: ${e.message}")
+        }
+        // كتابة مزدوجة أثناء الانتقال: ما دامت نسخة هذا الملف لم تكتمل، قد تكون
+        // قائمته في فايربيس، ومن يرجع لنسخة قديمة يجب أن يجد ما أضافه
+        if (!watchlistCopyDone(profileId)) {
+            profileWatchlist(userId, profileId)
+                .document(content.safeId)
+                .set(
+                    hashMapOf(
+                        "id" to content.safeId,
+                        "title" to content.title,
+                        "poster" to content.poster,
+                        "type" to content.type,
+                        "categories" to content.categories,
+                        "addedAt" to com.google.firebase.Timestamp.now()
+                    )
+                )
+                .await()
+        }
+        if (!serverOk) throw Exception("watchlist add failed on the server")
         Result.success(Unit)
     } catch (e: Exception) {
         android.util.Log.e("ContentRepository", "Error adding to watchlist: ${e.message}")
@@ -3035,12 +3106,22 @@ class ContentRepository private constructor() {
     /** إزالة صريحة بالمعرّف — لا تحتاج وثيقة كاملة. */
     suspend fun removeFromWatchlist(userId: String, profileId: String, contentId: String): Result<Unit> = try {
         if (userId.isEmpty() || profileId.isEmpty()) throw Exception("User or profile not selected")
-        withTimeoutOrNull(WRITE_TIMEOUT_MS) {
-            profileWatchlist(userId, profileId)
-                .document(contentId)
-                .delete()
-                .await()
-        } ?: throw Exception("watchlist delete timed out")
+        var serverOk = false
+        try {
+            GatewayClient.call(
+                "toggle_my_list",
+                mapOf("profileId" to profileId, "contentId" to contentId, "add" to false)
+            )
+            serverOk = true
+        } catch (e: Exception) {
+            Diagnostics.error("write", "watchlist remove (server): ${e.javaClass.simpleName}: ${e.message}")
+        }
+        if (!watchlistCopyDone(profileId)) {
+            withTimeoutOrNull(WRITE_TIMEOUT_MS) {
+                profileWatchlist(userId, profileId).document(contentId).delete().await()
+            } ?: throw Exception("watchlist delete timed out")
+        }
+        if (!serverOk) throw Exception("watchlist remove failed on the server")
         Result.success(Unit)
     } catch (e: Exception) {
         android.util.Log.e("ContentRepository", "Error removing from watchlist: ${e.message}")
@@ -3061,9 +3142,21 @@ class ContentRepository private constructor() {
             return@callbackFlow
         }
 
-        // قراءة واحدة لا مستمع: هذا هو المستمع الذي أسقط التطبيق عند فتح
-        // «متابعة المشاهدة». فايربيس للإشعارات فقط
+        // الجدول أولاً عبر البوابة. فايربيس يبقى المصدر لهذا الملف فقط حتى
+        // تنجح نسخة قائمته إلى الجدول، ثم يُقرأ الجدول وحده
         launch {
+            val ids = watchlistIdsFromServer(profileId)
+            val copied = if (ids != null && !watchlistCopyDone(profileId)) {
+                copyWatchlistToServer(userId, profileId).also { ok -> if (ok) markWatchlistCopied(profileId) }
+            } else {
+                watchlistCopyDone(profileId)
+            }
+            if (ids != null && copied) {
+                trySend(resolveWatchlistContent(ids))
+                close()
+                return@launch
+            }
+            // الجدول لم يجب أو لم تكتمل النسخة: تُقرأ القائمة من مكانها القديم
             val list = try {
                 val snapshot = profileWatchlist(userId, profileId)
                     .orderBy("addedAt", Query.Direction.DESCENDING)
