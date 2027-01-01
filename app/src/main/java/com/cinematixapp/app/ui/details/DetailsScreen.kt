@@ -610,6 +610,11 @@ fun DetailsScreen(
                         episode = episodeForSheet,
                         seriesBackdrop = state.content.backdrop,
                         hasDownloadServers = hasDownloadServers,
+                        // حلقة بلا سيرفر فعّال: الزر يقول ذلك بدل أن يفتح
+                        // مشغّلاً لا يجد شيئاً فيقول «الحلقة غير موجودة»
+                        hasPlayableSource = episodeForSheet.servers.any {
+                            it.isActive && (it.url.isNotBlank() || it.downloadUrl.isNotBlank())
+                        },
                         dynamicColorsEnabled = isDynamicColorsEnabled,
                         currentSeasonNumber = selectedSeason?.safeSeasonNumber ?: 0,
                         onDismiss = { showEpisodeSheet = false },

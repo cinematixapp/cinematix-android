@@ -486,6 +486,8 @@ fun EpisodeBottomSheet(
     episode: Episode,
     seriesBackdrop: String,
     hasDownloadServers: Boolean = true,
+    /** هل للحلقة سيرفر فعّال؟ بلا مصدر لا يُعرض زر مشاهدة لا يعمل */
+    hasPlayableSource: Boolean = true,
     dynamicColorsEnabled: Boolean = true,
     currentSeasonNumber: Int = 0,
     onDismiss: () -> Unit,
@@ -778,9 +780,12 @@ fun EpisodeBottomSheet(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     CinematixPrimaryButton(
-                        text = stringResource(R.string.episodes_watch),
+                        text = stringResource(
+                            if (hasPlayableSource) R.string.episodes_watch
+                            else R.string.details_source_not_ready
+                        ),
                         icon = CupIcons.PlayArrow,
-                        onClick = onPlay,
+                        onClick = { if (hasPlayableSource) onPlay() },
                         modifier = Modifier
                             .weight(1f)
                             .height(50.dp)

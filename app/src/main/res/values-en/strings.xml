@@ -574,6 +574,7 @@
     <string name="details_err_timeout">Loading timed out</string>
     <string name="details_err_no_content">This content is not available</string>
     <string name="details_err_connection">Could not connect. Try again in a moment.</string>
+    <string name="details_source_not_ready">Source not available yet</string>
     <string name="auth_err_credentials_required">Enter your email and password</string>
     <string name="auth_err_fields_required">Fill in every field</string>
     <string name="auth_err_created_signin">Your account was created. Signing in automatically did not work, so sign in with the same email and password.</string>

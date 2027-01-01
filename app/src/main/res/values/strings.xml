@@ -573,6 +573,7 @@
     <string name="details_err_timeout">انتهت مهلة التحميل</string>
     <string name="details_err_no_content">المحتوى غير موجود</string>
     <string name="details_err_connection">تعذّر الاتصال. جرّب تاني بعد شوية.</string>
+    <string name="details_source_not_ready">المصدر غير متاح بعد</string>
     <string name="auth_err_credentials_required">يرجى إدخال البريد الإلكتروني وكلمة المرور</string>
     <string name="auth_err_fields_required">يرجى ملء جميع الحقول</string>
     <string name="auth_err_created_signin">تم إنشاء حسابك. تعذر الدخول تلقائياً، سجّل الدخول بنفس البريد وكلمة المرور.</string>
