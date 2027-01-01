@@ -284,9 +284,19 @@ fun AccountScreen(
                 TextButton(onClick = { authViewModel.logoutUser(context) }) {
                     Text(stringResource(R.string.account_try_again))
                 }
+            },
+            // مخرج: الجهاز خارج الحساب محلياً بالفعل، فمنعه من التطبيق كان
+            // يترك المستخدم بلا شاشة حتى يعيد التشغيل. الجلسة على الخادم
+            // تُقفل لاحقاً أول ما يرجع الاتصال
+            dismissButton = {
+                TextButton(onClick = { authViewModel.continueSignedOutLocally(context) }) {
+                    Text(stringResource(R.string.account_continue_signed_out))
+                }
             }
         )
     }
+    // تصفية جلسة خروج مؤجلة، إن كانت هناك واحدة من محاولة سابقة
+    LaunchedEffect(Unit) { authViewModel.resumePendingSignOutCleanup(context) }
     LaunchedEffect(verificationMessage) {
         val messageRes = verificationMessage ?: return@LaunchedEffect
         Toast.makeText(context, context.getString(messageRes), Toast.LENGTH_SHORT).show()
@@ -687,123 +697,6 @@ fun AccountScreen(
     }
 }
 
-@Composable
-fun ProfileSetupFlow(
-    viewModel: ProfileSetupViewModel = viewModel(),
-    onComplete: () -> Unit,
-    onBack: () -> Unit = {}
-) {
-    val currentStep by viewModel.currentStep.collectAsState()
-    val context = LocalContext.current
-
-    // Handle System Back Gesture (Swipe to back)
-    BackHandler(enabled = true) {
-        if (currentStep > 1) {
-            viewModel.previousStep()
-        } else {
-            onBack()
-        }
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(PremiumBackgroundGradient)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            // Header
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                // Modified: If step 1, onClick calls onBack to exit setup
-                IconButton(onClick = { 
-                    if (currentStep > 1) {
-                        viewModel.previousStep()
-                    } else {
-                        onBack()
-                    }
-                }) {
-                    Icon(
-                        imageVector = CupIcons.KeyboardArrowLeft, 
-                        contentDescription = "Back", 
-                        tint = Color.White
-                    )
-                }
-
-                Text(
-                    text = stringResource(R.string.account_setup_step, num(currentStep)),
-                    color = Color.White.copy(alpha = 0.7f),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium
-                )
-
-                // Placeholder to balance the row
-                Spacer(modifier = Modifier.size(48.dp))
-            }
-
-            Spacer(modifier = Modifier.height(32.dp))
-
-            // Step Content
-            Box(modifier = Modifier.weight(1f)) {
-                AnimatedContent(
-                    targetState = currentStep,
-                    transitionSpec = {
-                        if (targetState > initialState) {
-                            slideInHorizontally { it } + fadeIn() togetherWith slideOutHorizontally { -it } + fadeOut()
-                        } else {
-                            slideInHorizontally { -it } + fadeIn() togetherWith slideOutHorizontally { it } + fadeOut()
-                        }.using(SizeTransform(clip = false))
-                    },
-                    label = "step_transition"
-                ) { step ->
-                    when (step) {
-                        1 -> Step1Profile(viewModel)
-                        2 -> Step2Demographics(viewModel)
-                        3 -> Step3Categories(viewModel)
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            // Footer Button
-            val nameInput by viewModel.nameInput.collectAsState()
-            val gender by viewModel.selectedGender.collectAsState()
-            val ageRange by viewModel.selectedAgeRange.collectAsState()
-            val hasChildren by viewModel.hasChildren.collectAsState()
-
-            val isButtonEnabled = when (currentStep) {
-                1 -> nameInput.trim().length >= com.cinematixapp.app.data.ProfileRepository.MIN_NAME
-                2 -> gender != null && ageRange != null && hasChildren != null
-                else -> true
-            }
-
-            CinematixPrimaryButton(
-                text = if (currentStep == 3) stringResource(R.string.account_start_watching) else stringResource(R.string.profile_continue),
-                onClick = {
-                    if (isButtonEnabled) {
-                        if (currentStep == 3) {
-                            viewModel.finishSetup(context, onComplete)
-                        } else {
-                            viewModel.nextStep()
-                        }
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-                containerColor = if (isButtonEnabled) CinematixCyan else Color.White.copy(alpha = 0.1f),
-                contentColor = if (isButtonEnabled) Color.Black else Color.White.copy(alpha = 0.3f)
-            )
-        }
-    }
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

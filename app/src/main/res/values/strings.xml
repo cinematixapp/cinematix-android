@@ -312,6 +312,8 @@
     <string name="account_signout_failed_title">لم تُغلق الجلسة</string>
     <string name="account_signout_failed_body">مش قادر أقفل الجلسة على الجهاز ده. جرّب تاني، ومتسيبش التليفون لحد غيرك قبل ما يقفل.</string>
     <string name="account_try_again">حاول مرة أخرى</string>
+    <string name="account_continue_signed_out">متابعة بدون اتصال</string>
+    <string name="account_continue_signed_out_body">الجهاز خارج الحساب بالفعل. تُقفل الجلسة على الخادم أول ما يرجع الاتصال.</string>
     <string name="account_email_verified_cd">البريد مؤكَّد</string>
     <string name="account_edit_picture_cd">تعديل الصورة</string>
     <string name="account_default_user_name">مستخدم</string>

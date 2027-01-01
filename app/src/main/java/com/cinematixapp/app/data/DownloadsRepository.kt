@@ -151,6 +151,17 @@ object DownloadsRepository {
     private val _indexRead = MutableStateFlow(false)
     val indexRead: StateFlow<Boolean> = _indexRead.asStateFlow()
 
+    // فهرس التنزيلات فشل: «لم يُقرأ بعد» و«فشل» كانا الصفر نفسه، فشاشة
+    // التنزيلات تنتظر إلى الأبد. الفشل حالة ثالثة لها إعادة محاولة
+    private val _indexFailed = MutableStateFlow(false)
+    val indexFailed: StateFlow<Boolean> = _indexFailed.asStateFlow()
+
+    /** إعادة قراءة الفهرس بعد فشلها. */
+    fun retryIndexRead() {
+        _indexFailed.value = false
+        refresh()
+    }
+
     // ------------------------------------------------------------------ setup
 
     fun init(context: Context) {
@@ -563,6 +574,7 @@ object DownloadsRepository {
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "download index read failed: ${e.message}")
+                _indexFailed.value = true
             }
 
             // ما اكتمل وتم تصديره ثم حُذفت نسخة الكاش يبقى ظاهراً من البيانات الوصفية
@@ -593,6 +605,7 @@ object DownloadsRepository {
             )
             // الفهرس أجاب: الفراغ بعد هذا صار خبراً لا انتظاراً
             _indexRead.value = true
+            _indexFailed.value = false
 
             // بعد أول قراءة للفهرس: أكمل أي نسخ إلى مجلد الأفلام لم يتم قبل إغلاق التطبيق
             if (!pendingExportChecked) {

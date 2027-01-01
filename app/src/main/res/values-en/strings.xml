@@ -313,6 +313,8 @@
     <string name="account_signout_failed_title">Sign-out did not finish</string>
     <string name="account_signout_failed_body">Could not sign out on this device. Try again, and do not leave the phone with anyone else until it does.</string>
     <string name="account_try_again">Try again</string>
+    <string name="account_continue_signed_out">Continue without a connection</string>
+    <string name="account_continue_signed_out_body">This device is already signed out. The session on the server is closed as soon as the connection returns.</string>
     <string name="account_email_verified_cd">Email confirmed</string>
     <string name="account_edit_picture_cd">Edit picture</string>
     <string name="account_default_user_name">User</string>

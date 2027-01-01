@@ -50,6 +50,7 @@ import com.cinematixapp.app.ui.theme.CairoFontFamily
 import com.cinematixapp.app.ui.theme.CinematixBackground
 import com.cinematixapp.app.ui.theme.CinematixCyan
 import com.cinematixapp.app.ui.components.CinematixRefreshable
+import com.cinematixapp.app.ui.components.CatalogLoadFailedState
 import com.cinematixapp.app.ui.components.CupIcons
 
 @Composable
@@ -64,6 +65,7 @@ fun SearchScreen(
     val searchResults by viewModel.searchResults.collectAsState()
     val isSearching by viewModel.isSearching.collectAsState()
     val isContentReady by viewModel.isContentReady.collectAsState()
+    val contentFailed by viewModel.contentFailed.collectAsState()
     val selectedTab by viewModel.selectedTab.collectAsState()
     val suggestions by viewModel.suggestions.collectAsState()
     val recentSearches by viewModel.recentSearches.collectAsState()
@@ -167,6 +169,8 @@ fun SearchScreen(
                     SearchContentExact(
                         isSearching = isSearching,
                         isContentReady = isContentReady,
+                        contentFailed = contentFailed,
+                        onRetryContent = { viewModel.retryContentRead() },
                         query = searchQuery,
                         results = searchResults,
                         selectedTab = selectedTab,
@@ -418,6 +422,8 @@ fun SearchHeaderExact(
 fun SearchContentExact(
     isSearching: Boolean,
     isContentReady: Boolean = true,
+    contentFailed: Boolean = false,
+    onRetryContent: () -> Unit = {},
     query: String,
     results: List<com.cinematixapp.app.data.Content>,
     selectedTab: String,
@@ -513,7 +519,14 @@ fun SearchContentExact(
 
         // 3. النتائج أو التحميل
         // الكتالوج لم يصل بعد: هذا تحميل لا «لا نتائج»
-        if (isSearching || (!isContentReady && query.isNotEmpty() && results.isEmpty())) {
+        if (contentFailed && !isContentReady && results.isEmpty()) {
+            // الكتالوج فشل: الحالة تنتهي بمخرج، ولا يبقى المؤشر يدور للأبد
+            CatalogLoadFailedState(
+                onRetry = onRetryContent,
+                title = stringResource(R.string.catalog_failed_title),
+                subtitle = stringResource(R.string.no_internet_body)
+            )
+        } else if (isSearching || (!isContentReady && query.isNotEmpty() && results.isEmpty())) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = CinematixCyan)
             }

@@ -253,6 +253,57 @@ class AuthViewModel : ViewModel() {
     private val _signOutIncomplete = kotlinx.coroutines.flow.MutableStateFlow(false)
     val signOutIncomplete: kotlinx.coroutines.flow.StateFlow<Boolean> = _signOutIncomplete.asStateFlow()
 
+    /**
+     * مخرج من بوابة الخروج: الجهاز خرج محلياً فعلاً (AccountSession.clear)،
+     * فالبوابة كانت تمنع الوصول بلا سبب — وبلا إنترنت كان لا مخرج منها إلا
+     * إعادة تشغيل التطبيق. هذا يغلق الرسالة ويترك تصفية الجلسة على الخادم
+     * معلّقة حتى يعود الاتصال، وتُعاد من [resumePendingSignOutCleanup].
+     */
+    fun continueSignedOutLocally(context: android.content.Context? = null) {
+        _signOutIncomplete.value = false
+        _authState.value = AuthState.Idle
+        viewModelScope.launch {
+            try {
+                if (context != null) PreferencesManager.getInstance(context).setSignOutCleanupPending(true)
+            } catch (e: Exception) {
+                android.util.Log.w("AuthViewModel", "could not persist the pending sign-out cleanup: ${e.message}")
+            }
+            retryPendingSignOutCleanup(context)
+        }
+    }
+
+    /**
+     * تصفية الجلسة المؤجلة: تُنادى عند الإقلاع وبعد الخروج المحلي. محاولات
+     * متباعدة، وكل محاولة تفشل تترك العلامة كما هي ليُعاد في المرة القادمة.
+     */
+    fun resumePendingSignOutCleanup(context: android.content.Context? = null) {
+        viewModelScope.launch {
+            val pending = try {
+                context?.let { PreferencesManager.getInstance(it).signOutCleanupPending() } ?: false
+            } catch (e: Exception) {
+                false
+            }
+            if (pending) retryPendingSignOutCleanup(context)
+        }
+    }
+
+    private suspend fun retryPendingSignOutCleanup(context: android.content.Context?) {
+        repeat(6) { attempt ->
+            try {
+                SupabaseAuth.signOut()
+                try {
+                    context?.let { PreferencesManager.getInstance(it).setSignOutCleanupPending(false) }
+                } catch (e: Exception) { /* العلامة تبقى، والمحاولة القادمة تكفي */ }
+                return
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("AuthViewModel", "pending sign-out cleanup attempt ${attempt + 1} failed: ${e.message}")
+                kotlinx.coroutines.delay(30_000L * (attempt + 1))
+            }
+        }
+    }
+
     fun logoutUser(context: android.content.Context? = null) {
         val previousUid = AccountSession.cachedUid()
         viewModelScope.launch {

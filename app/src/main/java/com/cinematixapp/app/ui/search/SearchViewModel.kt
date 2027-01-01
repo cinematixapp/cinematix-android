@@ -54,6 +54,11 @@ class SearchViewModel : ViewModel() {
     private val _isContentReady = MutableStateFlow(false)
     val isContentReady: StateFlow<Boolean> = _isContentReady.asStateFlow()
 
+    // فشل قراءة الكتالوج. كان العلم الوحيد هو «أجاب مرة»، فطلب فشل يُبقي
+    // الشاشة على مؤشر لا ينتهي بلا مخرج. الفشل حالة ثالثة لها إعادة محاولة
+    private val _contentFailed = MutableStateFlow(false)
+    val contentFailed: StateFlow<Boolean> = _contentFailed.asStateFlow()
+
     private var allContentCache: List<Content> = emptyList()
     private var allContentJob: Job? = null
     private var searchJob: Job? = null
@@ -91,15 +96,27 @@ class SearchViewModel : ViewModel() {
     private fun observeAllContent() {
         allContentJob?.cancel()
         allContentJob = viewModelScope.launch(Dispatchers.IO) {
+            try {
             repository.getAllContentForSearch(_isAdmin.value).collect { wrapper ->
                 allContentCache = wrapper.data
                 _isContentReady.value = true
+                _contentFailed.value = false
                 // Re-run search if query is not empty to update results live
                 if (_searchQuery.value.isNotEmpty()) {
                     performSearch(_searchQuery.value)
                 }
             }
+            } catch (e: Exception) {
+                // بلا جواب سابق لا شيء يُعرض: تُعلَن الحالة فشلاً ويُعطى مخرج
+                if (!_isContentReady.value) _contentFailed.value = true
+            }
         }
+    }
+
+    /** إعادة قراءة الكتالوج بعد فشلها. */
+    fun retryContentRead() {
+        _contentFailed.value = false
+        observeAllContent()
     }
 
     fun onSearchQueryChange(query: String) {

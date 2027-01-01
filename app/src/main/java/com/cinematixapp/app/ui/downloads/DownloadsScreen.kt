@@ -35,6 +35,7 @@ import com.cinematixapp.app.data.DownloadsRepository.DownloadItemUi
 import com.cinematixapp.app.ui.theme.CinematixBackground
 import com.cinematixapp.app.ui.theme.CinematixCyan
 import com.cinematixapp.app.ui.components.CinematixProgressLine
+import com.cinematixapp.app.ui.components.CatalogLoadFailedState
 import com.cinematixapp.app.ui.components.CinematixRefreshable
 import com.cinematixapp.app.ui.components.CupIcons
 import com.cinematixapp.app.ui.components.CinematixPrimaryButton
@@ -127,7 +128,15 @@ fun DownloadsScreen(
             ) { innerPadding ->
                 // الفراغ يُقال بعد أن يجيب الفهرس فقط
                 val indexAnswered by DownloadsRepository.indexRead.collectAsState()
-                if (downloads.isEmpty() && !indexAnswered) {
+                val indexFailed by DownloadsRepository.indexFailed.collectAsState()
+                if (downloads.isEmpty() && !indexAnswered && indexFailed) {
+                    // الفهرس فشل: يُقال ويُعطى مخرج بدل انتظار لا ينتهي
+                    CatalogLoadFailedState(
+                        onRetry = { DownloadsRepository.retryIndexRead() },
+                        title = stringResource(R.string.catalog_failed_title),
+                        subtitle = stringResource(R.string.no_internet_body)
+                    )
+                } else if (downloads.isEmpty() && !indexAnswered) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         CinematixProgressLine(
                             progress = 0f,

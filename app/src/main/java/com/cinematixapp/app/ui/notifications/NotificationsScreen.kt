@@ -28,6 +28,7 @@ import coil.compose.AsyncImage
 import com.cinematixapp.app.R
 import com.cinematixapp.app.data.local.NotificationEntity
 import com.cinematixapp.app.ui.components.CupIcons
+import com.cinematixapp.app.ui.components.CatalogLoadFailedState
 import com.cinematixapp.app.ui.theme.CinematixCyan
 import com.cinematixapp.app.util.appLayoutDirection
 import com.cinematixapp.app.util.num
@@ -50,6 +51,7 @@ fun NotificationsScreen(
 ) {
     val notifications by viewModel.notifications.collectAsState()
     val notificationsLoaded by viewModel.isLoaded.collectAsState()
+    val notificationsFailed by viewModel.loadFailed.collectAsState()
     val unreadCount = notifications.count { !it.isRead }
 
     CompositionLocalProvider(LocalLayoutDirection provides appLayoutDirection) {
@@ -116,7 +118,14 @@ fun NotificationsScreen(
                     .fillMaxSize()
                     .background(PremiumBackgroundGradient)
             ) {
-                if (!notificationsLoaded) {
+                if (!notificationsLoaded && notificationsFailed) {
+                    // قراءة فشلت: تُقال ويُعطى مخرج، لا مؤشر بلا نهاية
+                    CatalogLoadFailedState(
+                        onRetry = { viewModel.retryLoad() },
+                        title = stringResource(R.string.catalog_failed_title),
+                        subtitle = stringResource(R.string.no_internet_body)
+                    )
+                } else if (!notificationsLoaded) {
                     // لم تُقرأ القاعدة بعد: لا نعلن «لا توجد إشعارات» قبل أن نعرف
                     Box(
                         modifier = Modifier.fillMaxSize(),

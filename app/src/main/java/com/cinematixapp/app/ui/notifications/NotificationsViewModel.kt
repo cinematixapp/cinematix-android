@@ -9,6 +9,8 @@ import com.cinematixapp.app.data.local.NotificationEntity
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -39,6 +41,19 @@ class NotificationsViewModel(application: Application) : AndroidViewModel(applic
     private val _isLoaded = MutableStateFlow(false)
     val isLoaded: StateFlow<Boolean> = _isLoaded.asStateFlow()
 
+    // فشل قراءة الإشعارات: كان العلم يُرفع عند أول إجابة فقط، فاستعلام يفشل
+    // يُبقي الشاشة على التحميل بلا نهاية. هذه حالته الثالثة ومخرجها
+    private val _loadFailed = MutableStateFlow(false)
+    val loadFailed: StateFlow<Boolean> = _loadFailed.asStateFlow()
+
+    private val retrySignal = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    /** إعادة الاشتراك بعد فشل: الزر في الشاشة ينادي هذا. */
+    fun retryLoad() {
+        _loadFailed.value = false
+        retrySignal.tryEmit(Unit)
+    }
+
     private val repo = ContentRepository.getInstance()
 
     // في ملف الطفل: الإشعار الذي يقود إلى عمل لا يستطيع فتحه لا يُعرض له.
@@ -53,6 +68,12 @@ class NotificationsViewModel(application: Application) : AndroidViewModel(applic
             notification.contentId == null || notification.contentId in safeIds
         }
     }
+        .retryWhen { _, _ ->
+            _loadFailed.value = true
+            retrySignal.first()
+            _loadFailed.value = false
+            true
+        }
         .onEach { _isLoaded.value = true }
         .stateIn(
             scope = viewModelScope,

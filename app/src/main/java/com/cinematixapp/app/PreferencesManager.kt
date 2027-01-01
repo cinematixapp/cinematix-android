@@ -121,6 +121,8 @@ class PreferencesManager private constructor(private val context: Context) {
         // بلا تخزين، الحاجز في AccountSession يعيش حياة العملية فقط، والحالة
         // التي يعالجها — جلسة نجت من انهيار — يعقبها إقلاع بالضرورة.
         private val KEY_SIGNED_OUT = booleanPreferencesKey("signed_out_marker")
+        // خروج لم تكتمل تصفيته على الخادم: يُعاد عند أول اتصال
+        private val KEY_SIGNOUT_CLEANUP = booleanPreferencesKey("signout_cleanup_pending")
 
         @Volatile
         private var instance: PreferencesManager? = null
@@ -937,6 +939,15 @@ class PreferencesManager private constructor(private val context: Context) {
 
     suspend fun signedOutMarker(): Boolean =
         context.dataStore.data.first()[KEY_SIGNED_OUT] ?: false
+
+    suspend fun setSignOutCleanupPending(pending: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[KEY_SIGNOUT_CLEANUP] = pending
+        }
+    }
+
+    suspend fun signOutCleanupPending(): Boolean =
+        context.dataStore.data.first()[KEY_SIGNOUT_CLEANUP] ?: false
 
     suspend fun saveUserBirthYear(year: String) {
         context.dataStore.edit { preferences ->
