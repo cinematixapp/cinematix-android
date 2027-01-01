@@ -108,6 +108,8 @@ class ContentRepository private constructor() {
         private const val HOME_PAYLOAD_COLLECTION = "app_status"
     // مهلة انتظار الكتالوج لحساب «المشابه»: بعدها يُعدّ غيابه فشل قراءة لا فراغاً
     private const val SIMILAR_WAIT_MS = 5_000L
+    // ملف تفضيلات الانتقال: علامات النسخة، تُمسح عند الخروج
+    private const val WATCHLIST_PREFS = "watchlist_migration"
         private const val HOME_PAYLOAD_DOC = "home_payload"
         // مهلة قصيرة: الوثيقة الغائبة يردّ بها Firestore في رحلة واحدة، والمهلة
         // هنا فقط لقطع قراءة معلّقة — لا انتظار سخي على حساب أول إطار
@@ -2955,7 +2957,7 @@ class ContentRepository private constructor() {
     /** هل العمل في القائمة؟ من الجدول إن كان هذا الملف قد نُسخ، وإلا من فايربيس. */
     private suspend fun watchlistContains(userId: String, profileId: String, contentId: String): Boolean {
         val ids = watchlistIdsFromServer(profileId)
-        if (ids != null && watchlistCopyDone(profileId)) return ids.contains(contentId)
+        if (ids != null && watchlistCopyDone(userId, profileId)) return ids.contains(contentId)
         return runCatching {
             profileWatchlist(userId, profileId).document(contentId).get().await().exists()
         }.getOrDefault(false)
@@ -2989,9 +2991,16 @@ class ContentRepository private constructor() {
         if (ids.isEmpty()) return emptyList()
         val catalogue = (cachedCatalog ?: _catalog.value?.data).orEmpty().associateBy { it.safeId }
         val out = ArrayList<Content>(ids.size)
-        for (id in ids.take(60)) {
+        val unresolved = ArrayList<String>()
+        // بلا سقف: القائمة الطويلة تُعرض كاملة. وما لا يُحلّ يُسجَّل بدل أن يسقط
+        // بصمت - السقف السابق كان يقصّ كل قائمة فوق ستين عملاً بلا كلمة
+        for (id in ids) {
             catalogue[id]?.let { out.add(it); continue }
-            com.cinematixapp.app.data.remote.SupabaseContent.fetchById(id)?.let { out.add(it) }
+            val row = com.cinematixapp.app.data.remote.SupabaseContent.fetchById(id)
+            if (row != null) out.add(row) else unresolved.add(id)
+        }
+        if (unresolved.isNotEmpty()) {
+            Diagnostics.error("read", "watchlist: ${unresolved.size} id(s) unresolved: ${unresolved.take(5)}")
         }
         return out
     }
@@ -3021,13 +3030,28 @@ class ContentRepository private constructor() {
         false
     }
 
-    private fun watchlistCopyDone(profileId: String): Boolean =
-        appContext?.getSharedPreferences("watchlist_migration", android.content.Context.MODE_PRIVATE)
-            ?.getBoolean("copied_$profileId", false) ?: false
+    /**
+     * علامة النسخة مقيّدة بالحساب والملف معاً: علامة بالملف وحده كانت تُقرأ
+     * لحساب ثانٍ على نفس الجهاز فيتخطى نسخته ويقرأ جدولاً فارغاً له.
+     */
+    private fun watchlistMarkerKey(userId: String, profileId: String) = "copied_${userId}_$profileId"
 
-    private fun markWatchlistCopied(profileId: String) {
-        appContext?.getSharedPreferences("watchlist_migration", android.content.Context.MODE_PRIVATE)
-            ?.edit()?.putBoolean("copied_$profileId", true)?.apply()
+    private fun watchlistCopyDone(userId: String, profileId: String): Boolean =
+        appContext?.getSharedPreferences(WATCHLIST_PREFS, android.content.Context.MODE_PRIVATE)
+            ?.getBoolean(watchlistMarkerKey(userId, profileId), false) ?: false
+
+    /**
+     * تُمسح علامات الانتقال عند الخروج: الحساب التالي على هذا الجهاز يجب أن
+     * ينسخ قائمته هو، لا أن يجد علامة حساب غيره فيتخطى النسخة.
+     */
+    fun clearMigrationMarkers() {
+        appContext?.getSharedPreferences(WATCHLIST_PREFS, android.content.Context.MODE_PRIVATE)
+            ?.edit()?.clear()?.apply()
+    }
+
+    private fun markWatchlistCopied(userId: String, profileId: String) {
+        appContext?.getSharedPreferences(WATCHLIST_PREFS, android.content.Context.MODE_PRIVATE)
+            ?.edit()?.putBoolean(watchlistMarkerKey(userId, profileId), true)?.apply()
     }
 
     /**
@@ -3085,7 +3109,7 @@ class ContentRepository private constructor() {
         }
         // كتابة مزدوجة أثناء الانتقال: ما دامت نسخة هذا الملف لم تكتمل، قد تكون
         // قائمته في فايربيس، ومن يرجع لنسخة قديمة يجب أن يجد ما أضافه
-        if (!watchlistCopyDone(profileId)) {
+        if (!watchlistCopyDone(userId, profileId)) {
             profileWatchlist(userId, profileId)
                 .document(content.safeId)
                 .set(
@@ -3120,7 +3144,7 @@ class ContentRepository private constructor() {
         } catch (e: Exception) {
             Diagnostics.error("write", "watchlist remove (server): ${e.javaClass.simpleName}: ${e.message}")
         }
-        if (!watchlistCopyDone(profileId)) {
+        if (!watchlistCopyDone(userId, profileId)) {
             withTimeoutOrNull(WRITE_TIMEOUT_MS) {
                 profileWatchlist(userId, profileId).document(contentId).delete().await()
             } ?: throw Exception("watchlist delete timed out")
@@ -3150,10 +3174,10 @@ class ContentRepository private constructor() {
         // تنجح نسخة قائمته إلى الجدول، ثم يُقرأ الجدول وحده
         launch {
             val ids = watchlistIdsFromServer(profileId)
-            val copied = if (ids != null && !watchlistCopyDone(profileId)) {
-                copyWatchlistToServer(userId, profileId).also { ok -> if (ok) markWatchlistCopied(profileId) }
+            val copied = if (ids != null && !watchlistCopyDone(userId, profileId)) {
+                copyWatchlistToServer(userId, profileId).also { ok -> if (ok) markWatchlistCopied(userId, profileId) }
             } else {
-                watchlistCopyDone(profileId)
+                watchlistCopyDone(userId, profileId)
             }
             if (ids != null && copied) {
                 trySend(resolveWatchlistContent(ids))
@@ -3211,11 +3235,11 @@ class ContentRepository private constructor() {
     }
 
     private fun userDocCopied(uid: String): Boolean =
-        appContext?.getSharedPreferences("watchlist_migration", android.content.Context.MODE_PRIVATE)
+        appContext?.getSharedPreferences(WATCHLIST_PREFS, android.content.Context.MODE_PRIVATE)
             ?.getBoolean("user_doc_$uid", false) ?: false
 
     private fun markUserDocCopied(uid: String) {
-        appContext?.getSharedPreferences("watchlist_migration", android.content.Context.MODE_PRIVATE)
+        appContext?.getSharedPreferences(WATCHLIST_PREFS, android.content.Context.MODE_PRIVATE)
             ?.edit()?.putBoolean("user_doc_$uid", true)?.apply()
     }
 
@@ -3240,6 +3264,37 @@ class ContentRepository private constructor() {
     suspend fun fetchUserProfile(uid: String): UserProfile? {
         if (uid.isEmpty()) return null
         siteUserDocument()?.let { doc ->
+            val hasName = doc.optString("firstName").isNotEmpty() || doc.optString("userName").isNotEmpty()
+            val hasRole = doc.has("role") || doc.has("isAdmin")
+            if (hasName && hasRole) {
+                markUserDocCopied(uid)
+                return userProfileFrom(doc, uid)
+            }
+            // وثيقة موجودة لكنها ناقصة: تُقرأ القديمة مرة وتُكمل النقص فقط.
+            // الوثيقة الكاملة كانت تفوز بلا دمج، فحساب له وثيقة موقع بلا اسم
+            // كان يُعرض «مستخدم»، وأدمن بلا دور كان يفقد اللوحة
+            val legacy = runCatching { firestore.collection("users").document(uid).get().await() }.getOrNull()
+            if (legacy != null && legacy.exists()) {
+                val fill = hashMapOf<String, Any?>()
+                if (doc.optString("firstName").isEmpty()) {
+                    (legacy.getString("firstName") ?: legacy.getString("userName"))?.let { fill["firstName"] = it }
+                }
+                if (doc.optString("userName").isEmpty()) legacy.getString("userName")?.let { fill["userName"] = it }
+                if (doc.optString("lastName").isEmpty()) legacy.getString("lastName")?.let { fill["lastName"] = it }
+                if (doc.optString("email").isEmpty()) legacy.getString("email")?.let { fill["email"] = it }
+                if (doc.optString("avatarUrl").isEmpty() && doc.optString("avatar").isEmpty()) {
+                    (legacy.getString("avatarUrl") ?: legacy.getString("avatar"))?.let { fill["avatarUrl"] = it }
+                }
+                if (!doc.has("setupCompleted")) legacy.getBoolean("setupCompleted")?.let { fill["setupCompleted"] = it }
+                if (!hasRole) {
+                    fill["role"] = legacy.getString("role")
+                        ?: if (legacy.getBoolean("isAdmin") == true) "admin" else "user"
+                }
+                if (fill.isNotEmpty()) saveSiteUser(fill)
+                val merged = org.json.JSONObject(doc.toString())
+                for ((key, value) in fill) if (value != null) merged.put(key, value)
+                return userProfileFrom(merged, uid)
+            }
             markUserDocCopied(uid)
             return userProfileFrom(doc, uid)
         }
@@ -3252,6 +3307,11 @@ class ContentRepository private constructor() {
             "avatarUrl" to (legacy.getString("avatarUrl") ?: legacy.getString("avatar") ?: ""),
             "userName" to (legacy.getString("userName") ?: ""),
             "setupCompleted" to (legacy.getBoolean("setupCompleted") ?: true),
+            // النوع وتاريخ الميلاد كانا يُسقطان من النسخة الأولى، فتظهر وثيقة
+            // الموقع ناقصة من أول قراءة
+            "gender" to (legacy.getString("gender") ?: ""),
+            "birthYear" to (legacy.getString("birthYear") ?: ""),
+            "birthMonth" to (legacy.getString("birthMonth") ?: ""),
             // الدور يُنقل، وisAdmin لا يُكتب من التطبيق أبداً كما كان
             "role" to (legacy.getString("role")
                 ?: if (legacy.getBoolean("isAdmin") == true) "admin" else "user")

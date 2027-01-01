@@ -28,6 +28,8 @@ object SignOutCleanup {
         repeat(6) { attempt ->
             try {
                 SupabaseAuth.signOut()
+                // علامات الانتقال تخص حساباً بعينه: لا تُترك لحساب يأتي بعده
+                runCatching { ContentRepository.getInstance().clearMigrationMarkers() }
                 runCatching { PreferencesManager.getInstance(context).setSignOutCleanupPending(false) }
                 return
             } catch (e: kotlinx.coroutines.CancellationException) {
