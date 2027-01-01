@@ -235,10 +235,12 @@ class PlayerViewModel : ViewModel() {
             try {
                 // سقف زمني للتحميل: كان طلب لا ينتهي يترك اللودر إلى الأبد
                 // بلا خطأ ولا زر، والمخرج الوحيد زر الرجوع
-                // حلقة وفهرس الحلقة لم يُبنَ بعد: البناء له مهلته لا مهلته
-                val budget = if (type == "episode" &&
-                    !com.cinematixapp.app.data.remote.SupabaseContentRow.isEpisodeIndexReady()
-                ) 60_000L else 20_000L
+                // المهلة الطويلة للبناء الجاري وحده. فهرس فشل (بلا شبكة عند
+                // الإقلاع) لا يشتري دقيقة دوّار: يسقط في العشرين كالسابق
+                val indexRow = com.cinematixapp.app.data.remote.SupabaseContentRow
+                val budget = if (type == "episode" && indexRow.isEpisodeIndexBuilding()) {
+                    60_000L
+                } else 20_000L
                 val handled = kotlinx.coroutines.withTimeoutOrNull(budget) {
                     // تنزيل مكتمل يُشغَّل من سجله المحلي وحده: لا كتالوج ولا
                     // Firestore. هذا هو المسار الذي كان يرمي PERMISSION_DENIED

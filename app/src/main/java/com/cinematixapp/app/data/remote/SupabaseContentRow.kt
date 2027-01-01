@@ -132,7 +132,12 @@ object SupabaseContentRow {
     private suspend fun ensureEpisodeIndex(): Map<String, String>? {
         episodeSeriesIndex?.let { return it }
         return indexMutex.withLock {
-            episodeSeriesIndex ?: buildEpisodeIndex()?.also { episodeSeriesIndex = it }
+            episodeSeriesIndex ?: run {
+                indexState = 1
+                val built = buildEpisodeIndex()
+                indexState = if (built != null) 2 else 3
+                built?.also { episodeSeriesIndex = it }
+            }
         }
     }
 
@@ -181,7 +186,12 @@ object SupabaseContentRow {
         episodeSeriesIndex = null
     }
 
-    fun isEpisodeIndexReady(): Boolean = episodeSeriesIndex != null
+    /** 0 لم يبدأ، 1 يُبنى، 2 جاهز، 3 فشل: المهلة في المشغّل تعتمد على الحالة */
+    @Volatile
+    private var indexState = 0
+
+    fun isEpisodeIndexReady(): Boolean = indexState == 2
+    fun isEpisodeIndexBuilding(): Boolean = indexState == 1
 
     /** بناء الفهرس خارج مسار التشغيل: عند الإقلاع، فلا يُنفق من مهلته */
     suspend fun warmEpisodeIndex() {
