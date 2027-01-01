@@ -66,6 +66,7 @@ fun MoreInfoBottomSheet(
     val myList by remember(appContext) {
         com.cinematixapp.app.PreferencesManager.getInstance(appContext).myListFlow
     }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val isInMyList = remember(myList, content.safeId) {
         myList.any { it.safeId == content.safeId }
     }
 
