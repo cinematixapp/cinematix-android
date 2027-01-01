@@ -227,6 +227,11 @@ class PlayerViewModel : ViewModel() {
             val isAdmin = PreferencesManager.getInstance(context).isAdminFlow.first()
             _uiState.value = PlayerUiState.Loading
 
+            // ما طُلب تشغيله يُسجَّل كما وصل، ليُقارَن بما شُغّل فعلاً عند أي شكوى
+            com.cinematixapp.app.data.Diagnostics.note(
+                "play",
+                "tapped id=$id type=$type url=${videoUrl != null}"
+            )
             val sharedData = HomeViewModel.currentPlaybackData.value
             if (sharedData != null && handleSharedDataPlayback(id, type, videoUrl, isResume, sharedData, savedProgress)) {
                 return@launch

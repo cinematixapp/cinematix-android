@@ -128,6 +128,10 @@ fun DetailsScreen(
     var showEpisodeSheet by remember { mutableStateOf(false) }
     var selectedEpisodeForSheet by remember { mutableStateOf<Episode?>(null) }
     var showServerSheet by remember { mutableStateOf(false) }
+    // معرّف ما طُلب تشغيله، يُلتقط عند الضغط لا عند اختيار الجودة.
+    // كان الاختيار يقرأ selectedEpisodeForSheet الحيّ، فأي تغيّر بين
+    // الفتح والاختيار يبدّل الحلقة التي تُشغَّل - أو يمرّر معرّف العمل
+    var pendingPlayId by remember { mutableStateOf<String?>(null) }
     var serversToDisplay by remember { mutableStateOf<List<Server>>(emptyList()) }
     var contentTitleForSheet by remember { mutableStateOf("") }
     var tdmActionForSheet by remember { mutableStateOf(TdmAction.WATCH) }
@@ -383,6 +387,7 @@ fun DetailsScreen(
             serversToDisplay = orderedServers
             contentTitleForSheet = title
             tdmActionForSheet = action
+            pendingPlayId = idOverride
             showServerSheet = true
         } else {
             scope.launch {
@@ -655,12 +660,14 @@ fun DetailsScreen(
                         onServerSelect = { server ->
                             showServerSheet = false
                             val url = if (tdmActionForSheet == TdmAction.DOWNLOAD) server.downloadUrl.ifEmpty { server.url } else server.url
+                            // المعرّف الملتقط عند الضغط، لا الاختيار الحيّ:
+                            // هو المصدر الوحيد لحقيقة «أي حلقة طُلبت»
                             handlePlaybackAction(
                                 url,
                                 contentTitleForSheet,
                                 tdmActionForSheet,
                                 false,
-                                selectedEpisodeForSheet?.safeId
+                                pendingPlayId
                             )
                         },
                         primaryColor = dynamicPrimary,
