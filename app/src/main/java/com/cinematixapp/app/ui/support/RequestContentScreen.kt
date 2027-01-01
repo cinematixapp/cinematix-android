@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import com.cinematixapp.app.ui.settings_and_info.LegalScaffold
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -188,298 +189,243 @@ fun RequestContentScreen(
     }
 
     CompositionLocalProvider(LocalLayoutDirection provides appLayoutDirection) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(CinematixBackground)
+        // نفس عائلة الصفحات القانونية: تدرّج الصفحة، الهالة، وترويسة واحدة
+        // بعنوان ووصف - كانت الشاشة خلفية مسطّحة وشريطاً أعلى وعنواناً مكرراً
+        LegalScaffold(
+            onBack = onBack,
+            accent = CinematixCyan,
+            icon = { tint ->
+                Icon(CupIcons.SupportAgent, contentDescription = null, tint = tint, modifier = Modifier.size(34.dp))
+            },
+            title = stringResource(R.string.request_title),
+            subtitle = stringResource(R.string.request_subtitle)
         ) {
-            Scaffold(
-                topBar = {
-                    CenterAlignedTopAppBar(
-                        title = {
-                            Text(
-                                stringResource(R.string.request_title),
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 18.sp
-                            )
-                        },
-                        navigationIcon = {
-                            IconButton(
-                                onClick = onBack,
-                                modifier = Modifier.padding(start = 8.dp)
-                            ) {
-                                Icon(
-                                    CupIcons.ArrowBack,
-                                    contentDescription = "Back",
-                                    tint = Color.White
-                                )
-                            }
-                        },
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = Color.Transparent
-                        )
-                    )
-                },
-                containerColor = Color.Transparent
-            ) { innerPadding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .imePadding(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Spacer(modifier = Modifier.height(4.dp))
+                // العنوان في ترويسة الصفحة نفسها (LegalScaffold)، فلا يتكرر هنا
+                Spacer(modifier = Modifier.height(4.dp))
+
+                // الرسم من داخل التطبيق، لا من رابط: كان يُجلب من خادم
+                // خارجي فيظهر فراغاً حين يُحجب الرابط أو يتغيّر مساره،
+                // كما حدث مع صور الواجهة الأخرى قبل حزمها
+                Image(
+                    painter = painterResource(R.drawable.request_content),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .height(150.dp)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(18.dp))
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Form Container
                 Column(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
-                        .padding(horizontal = 20.dp)
-                        .verticalScroll(scrollState) // التمرير للشاشة عند الحاجة
-                        .imePadding(), // إزاحة المحتوى للأعلى عند ظهور لوحة المفاتيح
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    // Header Text
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = buildAnnotatedString {
-                                append(stringResource(R.string.request_title) + " ")
-                                withStyle(
-                                    style = SpanStyle(
-                                        brush = Brush.linearGradient(
-                                            colors = listOf(CinematixCyan, CinematixGradientGreen)
-                                        )
-                                    )
-                                ) {
-                                    append(stringResource(R.string.request_unavailable))
-                                }
-                            },
-                            color = Color.White,
-                            fontSize = 26.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = stringResource(R.string.request_subtitle),
-                            color = Color.White.copy(alpha = 0.5f),
-                            fontSize = 13.sp
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    // الرسم من داخل التطبيق، لا من رابط: كان يُجلب من خادم
-                    // خارجي فيظهر فراغاً حين يُحجب الرابط أو يتغيّر مساره،
-                    // كما حدث مع صور الواجهة الأخرى قبل حزمها
-                    Image(
-                        painter = painterResource(R.drawable.request_content),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .height(150.dp)
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(18.dp))
-                    )
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    // Form Container
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(Color.White.copy(alpha = 0.045f))
-                            .border(
-                                1.dp,
-                                Brush.verticalGradient(
-                                    listOf(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.02f))
-                                ),
-                                RoundedCornerShape(24.dp)
-                            )
-                            .padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        // Content Name Input
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
-                                stringResource(R.string.request_name_label),
-                                color = Color.White,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            TextField(
-                                value = contentName,
-                                onValueChange = { contentName = it },
-                                modifier = Modifier.fillMaxWidth(),
-                                placeholder = { Text(stringResource(R.string.request_name_placeholder), color = Color.White.copy(alpha = 0.3f), fontSize = 13.sp) },
-                                trailingIcon = {
-                                    Icon(
-                                        CupIcons.Search,
-                                        contentDescription = null,
-                                        tint = Color.White.copy(alpha = 0.3f),
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                },
-                                colors = TextFieldDefaults.colors(
-                                    focusedContainerColor = Color(0xFF252A36),
-                                    unfocusedContainerColor = Color(0xFF252A36),
-                                    focusedIndicatorColor = Color.Transparent,
-                                    unfocusedIndicatorColor = Color.Transparent,
-                                    focusedTextColor = Color.White,
-                                    unfocusedTextColor = Color.White
-                                ),
-                                shape = RoundedCornerShape(12.dp)
-                            )
-                        }
-
-                        // Content Type Selector
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
-                                stringResource(R.string.request_type_label),
-                                color = Color.White,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                TypeSelectButton(
-                                    text = stringResource(R.string.request_type_movie),
-                                    icon = CupIcons.Movie,
-                                    isSelected = selectedType == "فيلم",
-                                    onClick = { selectedType = "فيلم" },
-                                    modifier = Modifier.weight(1f)
-                                )
-                                TypeSelectButton(
-                                    text = stringResource(R.string.request_type_series),
-                                    icon = CupIcons.Tv,
-                                    isSelected = selectedType == "مسلسل",
-                                    onClick = { selectedType = "مسلسل" },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                        }
-
-                        // Notes Input (تم تقليل الارتفاع إلى 110.dp)
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    stringResource(R.string.request_notes_label),
-                                    color = Color.White,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    text = "${notes.length}/300",
-                                    color = Color.White.copy(alpha = 0.4f),
-                                    fontSize = 12.sp
-                                )
-                            }
-
-                            TextField(
-                                value = notes,
-                                onValueChange = { if (it.length <= 300) notes = it },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(110.dp), // تقليل الارتفاع لترك مساحة لزر الإرسال
-                                singleLine = false,
-                                maxLines = Int.MAX_VALUE, // التمرير الداخلي عند زيادة النص
-                                placeholder = {
-                                    Text(
-                                        stringResource(R.string.request_notes_placeholder),
-                                        color = Color.White.copy(alpha = 0.3f),
-                                        fontSize = 13.sp
-                                    )
-                                },
-                                colors = TextFieldDefaults.colors(
-                                    focusedContainerColor = Color(0xFF252A36),
-                                    unfocusedContainerColor = Color(0xFF252A36),
-                                    focusedIndicatorColor = Color.Transparent,
-                                    unfocusedIndicatorColor = Color.Transparent,
-                                    focusedTextColor = Color.White,
-                                    unfocusedTextColor = Color.White
-                                ),
-                                shape = RoundedCornerShape(12.dp)
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // Submit Button (سيكون الآن ظاهرًا بوضوح دون تمرير)
-                    Button(
-                        onClick = {
-                            if (contentName.isBlank()) {
-                                Toast.makeText(context, nameRequiredToast, Toast.LENGTH_SHORT).show()
-                            } else {
-                                viewModel.checkProfileAndSubmit(contentName, selectedType, notes)
-                            }
-                        },
-                        enabled = submissionState !is SubmissionState.Loading,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(56.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(
-                                brush = Brush.linearGradient(
-                                    colors = listOf(CinematixGradientGreen, Color(0xFF00A7F8), Color(0xFF0066FF))
-                                )
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(Color.White.copy(alpha = 0.045f))
+                        .border(
+                            1.dp,
+                            Brush.verticalGradient(
+                                listOf(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.02f))
                             ),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color.Transparent,
-                            disabledContainerColor = Color.Gray.copy(alpha = 0.3f)
-                        ),
-                        contentPadding = PaddingValues(0.dp)
-                    ) {
-                        if (submissionState is SubmissionState.Loading) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(24.dp),
-                                color = Color.Black,
-                                strokeWidth = 2.dp
-                            )
-                        } else {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Text(
-                                    stringResource(R.string.request_submit),
-                                    color = Color.Black,
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
+                            RoundedCornerShape(24.dp)
+                        )
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    // Content Name Input
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            stringResource(R.string.request_name_label),
+                            color = Color.White,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        TextField(
+                            value = contentName,
+                            onValueChange = { contentName = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            placeholder = { Text(stringResource(R.string.request_name_placeholder), color = Color.White.copy(alpha = 0.3f), fontSize = 13.sp) },
+                            trailingIcon = {
                                 Icon(
-                                    CupIcons.Send,
+                                    CupIcons.Search,
                                     contentDescription = null,
-                                    tint = Color.Black,
+                                    tint = Color.White.copy(alpha = 0.3f),
                                     modifier = Modifier.size(20.dp)
                                 )
-                            }
+                            },
+                            colors = TextFieldDefaults.colors(
+                                focusedContainerColor = Color(0xFF252A36),
+                                unfocusedContainerColor = Color(0xFF252A36),
+                                focusedIndicatorColor = Color.Transparent,
+                                unfocusedIndicatorColor = Color.Transparent,
+                                focusedTextColor = Color.White,
+                                unfocusedTextColor = Color.White
+                            ),
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                    }
+
+                    // Content Type Selector
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            stringResource(R.string.request_type_label),
+                            color = Color.White,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            TypeSelectButton(
+                                text = stringResource(R.string.request_type_movie),
+                                icon = CupIcons.Movie,
+                                isSelected = selectedType == "فيلم",
+                                onClick = { selectedType = "فيلم" },
+                                modifier = Modifier.weight(1f)
+                            )
+                            TypeSelectButton(
+                                text = stringResource(R.string.request_type_series),
+                                icon = CupIcons.Tv,
+                                isSelected = selectedType == "مسلسل",
+                                onClick = { selectedType = "مسلسل" },
+                                modifier = Modifier.weight(1f)
+                            )
                         }
                     }
 
-                    // Footer
-                    Row(
-                        modifier = Modifier.padding(vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = CupIcons.VerifiedUser,
-                            contentDescription = null,
-                            tint = Color(0xFF00FFB0).copy(alpha = 0.7f),
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            text = stringResource(R.string.request_footer),
-                            color = Color.White.copy(alpha = 0.4f),
-                            fontSize = 12.sp
+                    // Notes Input (تم تقليل الارتفاع إلى 110.dp)
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                stringResource(R.string.request_notes_label),
+                                color = Color.White,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "${notes.length}/300",
+                                color = Color.White.copy(alpha = 0.4f),
+                                fontSize = 12.sp
+                            )
+                        }
+
+                        TextField(
+                            value = notes,
+                            onValueChange = { if (it.length <= 300) notes = it },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(110.dp), // تقليل الارتفاع لترك مساحة لزر الإرسال
+                            singleLine = false,
+                            maxLines = Int.MAX_VALUE, // التمرير الداخلي عند زيادة النص
+                            placeholder = {
+                                Text(
+                                    stringResource(R.string.request_notes_placeholder),
+                                    color = Color.White.copy(alpha = 0.3f),
+                                    fontSize = 13.sp
+                                )
+                            },
+                            colors = TextFieldDefaults.colors(
+                                focusedContainerColor = Color(0xFF252A36),
+                                unfocusedContainerColor = Color(0xFF252A36),
+                                focusedIndicatorColor = Color.Transparent,
+                                unfocusedIndicatorColor = Color.Transparent,
+                                focusedTextColor = Color.White,
+                                unfocusedTextColor = Color.White
+                            ),
+                            shape = RoundedCornerShape(12.dp)
                         )
                     }
-
-                    Spacer(modifier = Modifier.height(12.dp))
                 }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // Submit Button (سيكون الآن ظاهرًا بوضوح دون تمرير)
+                Button(
+                    onClick = {
+                        if (contentName.isBlank()) {
+                            Toast.makeText(context, nameRequiredToast, Toast.LENGTH_SHORT).show()
+                        } else {
+                            viewModel.checkProfileAndSubmit(contentName, selectedType, notes)
+                        }
+                    },
+                    enabled = submissionState !is SubmissionState.Loading,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(56.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(
+                            brush = Brush.linearGradient(
+                                colors = listOf(CinematixGradientGreen, Color(0xFF00A7F8), Color(0xFF0066FF))
+                            )
+                        ),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color.Transparent,
+                        disabledContainerColor = Color.Gray.copy(alpha = 0.3f)
+                    ),
+                    contentPadding = PaddingValues(0.dp)
+                ) {
+                    if (submissionState is SubmissionState.Loading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(24.dp),
+                            color = Color.Black,
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                stringResource(R.string.request_submit),
+                                color = Color.Black,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Icon(
+                                CupIcons.Send,
+                                contentDescription = null,
+                                tint = Color.Black,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+
+                // Footer
+                Row(
+                    modifier = Modifier.padding(vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = CupIcons.VerifiedUser,
+                        contentDescription = null,
+                        tint = Color(0xFF00FFB0).copy(alpha = 0.7f),
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.request_footer),
+                        color = Color.White.copy(alpha = 0.4f),
+                        fontSize = 12.sp
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
             }
         }
     }
