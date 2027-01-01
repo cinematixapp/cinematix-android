@@ -154,6 +154,18 @@ data class ContentCard(
             fun names(key: String): List<String> =
                 (data[key] as? List<*>)?.mapNotNull { it as? String }?.filter { it.isNotBlank() }
                     ?: emptyList()
+            // نفس قاعدة SupabaseContent حرفياً، فلا يختلف معنى hasDownload
+            // بين مسار الحمولة ومسار المستند
+            fun anyDownload(): Boolean {
+                val rows = data["servers"] as? List<*> ?: return false
+                val isConcert = data["isConcert"] as? Boolean ?: false
+                return rows.any { row ->
+                    val m = row as? Map<*, *> ?: return@any false
+                    val active = m["isActive"] as? Boolean ?: false
+                    val url = (m["downloadUrl"] as? String)?.trim().orEmpty()
+                    (active || isConcert) && url.isNotEmpty()
+                }
+            }
 
             return ContentCard(
                 v = i("v"),
@@ -188,7 +200,8 @@ data class ContentCard(
                 // الإعلان من حقوله الموجودة فعلاً، فلا يعتمد الزر على إعادة بناء
                 hasTrailer = if (data.containsKey("hasTrailer")) b("hasTrailer")
                     else s("trailerUrl").isNotBlank() || s("adLink").isNotBlank(),
-                hasDownload = b("hasDownload"),
+                hasDownload = if (data.containsKey("hasDownload")) b("hasDownload")
+                    else anyDownload(),
                 country = s("country"),
                 releaseYear = i("releaseYear"),
                 rating = (data["rating"] as? Number)?.toDouble() ?: 0.0,
