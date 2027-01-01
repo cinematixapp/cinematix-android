@@ -93,7 +93,6 @@ fun SeriesDetailsContent(
     onReportClick: (Episode?) -> Unit,
     onCommentsClick: (() -> Unit)? = {},
     // هل قُرئ مفتاح التعليقات؟ قبل ذلك تبقى خانته محجوزة لا غائبة
-    commentsResolved: Boolean = true,
     isAddedToMyList: Boolean = false,
     latestProgress: PlaybackProgress? = null,
     isDynamicColorsEnabled: Boolean = true,
@@ -757,31 +756,16 @@ fun SeriesDetailsContent(
                     // الجواب محسوم مرة واحدة عند الفتح (DetailsActions)، لا
                     // يُعاد حسابه من نسخة العمل التي تتبدّل عند وصول المستند
                     val actions = (uiState as? DetailsUiState.Success)?.actions
-                    val rowReady = actions != null && commentsResolved
                     val trailerState = if (actions?.hasTrailer == true) {
                         ActionSlotState.Present
                     } else {
                         ActionSlotState.Absent
                     }
-                    val commentsState = if (commentsResolved && onCommentsClick != null) {
+                    // خانة التعليقات لا تنتظر قراءة الإعدادات
+                    val commentsState = if (onCommentsClick != null) {
                         ActionSlotState.Present
                     } else {
                         ActionSlotState.Absent
-                    }
-
-                    if (!rowReady) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(
-                                    top = DetailsSpacing.SecondaryActionsPadding,
-                                    bottom = 2.dp
-                                ),
-                            verticalAlignment = Alignment.Top
-                        ) {
-                            repeat(3) { ActionCellPlaceholder() }
-                        }
-                        return@item
                     }
 
                     Row(
@@ -839,12 +823,14 @@ fun SeriesDetailsContent(
                 val hasTrailerTab = settledActions?.hasTrailer == true
                 // العدد من الحسم لا من وصول الحلقات: عنوان التبويب لا يتغيّر
                 // عرضه بعد أول رسم
-                val settledEpisodeCount = settledActions?.episodeCount ?: 0
+
                 val tabs = if (content.isEpisodic) {
                     val list = mutableListOf<String>()
 
                     if (!effectiveIsSoon) {
-                        list.add(if (settledEpisodeCount > 0) "الحلقات ($settledEpisodeCount)" else "الحلقات")
+                        // بلا عدد: العدد في الكارت مجموع المواسم لا حلقات
+                        // الموسم المعروض، فرقم هنا يكون خطأً في ٥٢ مسلسلاً
+                        list.add("الحلقات")
                     }
 
                     if (hasTrailerTab) {

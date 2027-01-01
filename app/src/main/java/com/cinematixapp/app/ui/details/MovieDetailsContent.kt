@@ -80,7 +80,6 @@ fun MovieDetailsContent(
     onReportClick: () -> Unit,
     onCommentsClick: (() -> Unit)? = {},
     // هل قُرئ مفتاح التعليقات؟ قبل ذلك تبقى خانته محجوزة لا غائبة
-    commentsResolved: Boolean = true,
     isAddedToMyList: Boolean = false,
     hasProgress: Boolean = false,
     isDynamicColorsEnabled: Boolean = true
@@ -534,7 +533,6 @@ fun MovieDetailsContent(
                 // يُرسم ثم يختفي أو يغيب ثم يظهر. والصفّ لا يُرسم أصلاً قبل أن
                 // يُعرف جوابه: مكانه خانات فارغة، فلا زرّ على تخمين ولا حركة
                 val actions = (uiState as? DetailsUiState.Success)?.actions
-                val rowReady = actions != null && commentsResolved
                 val downloadState = if (actions?.hasDownload == true && !actions.isUpcoming) {
                     ActionSlotState.Present
                 } else {
@@ -545,25 +543,12 @@ fun MovieDetailsContent(
                 } else {
                     ActionSlotState.Absent
                 }
-                val commentsState = if (commentsResolved && onCommentsClick != null) {
+                // خانة التعليقات لا تنتظر قراءة الإعدادات: الافتراضي «معروضة»،
+                // وإن قال الإعداد غير ذلك خرجت وحدها
+                val commentsState = if (onCommentsClick != null) {
                     ActionSlotState.Present
                 } else {
                     ActionSlotState.Absent
-                }
-
-                if (!rowReady) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(
-                                top = DetailsSpacing.SecondaryActionsPadding,
-                                bottom = 2.dp
-                            ),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        repeat(4) { ActionCellPlaceholder() }
-                    }
-                    return@item
                 }
 
                 Row(

@@ -82,35 +82,6 @@ class DetailsActionsTest {
     }
 
     @Test
-    fun theEpisodeCountIsSettledWithTheRest() {
-        // عنوان التبويب يحمل العدد من أول رسم: وصول الحلقات بعدها لا يغيّره
-        val card = Content(
-            id = "s",
-            title = "s",
-            type = "series",
-            hasTrailer = true,
-            hasDownload = true,
-            cardEpisodic = true,
-            firestoreMaxEpisodeNumber = 15,
-            visibility = "general"
-        )
-        val document = Content(
-            id = "s",
-            title = "s",
-            type = "series",
-            hasTrailer = true,
-            hasDownload = true,
-            cardEpisodic = true,
-            firestoreMaxEpisodeNumber = 0,
-            visibility = "general"
-        )
-        val settle = ActionSettle()
-        val answer = settle.once(card)
-        assertEquals("the tab shows the card's count from the first paint", 15, answer!!.episodeCount)
-        assertEquals("a later copy cannot change the tab label", 15, settle.once(document)!!.episodeCount)
-    }
-
-    @Test
     fun aNewPageSettlesAgain() {
         val settle = ActionSettle()
         settle.once(content("e", trailer = true, download = true))
