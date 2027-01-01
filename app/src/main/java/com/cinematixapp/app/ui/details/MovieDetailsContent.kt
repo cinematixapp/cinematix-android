@@ -395,13 +395,18 @@ fun MovieDetailsContent(
 
                     Spacer(modifier = Modifier.width(16.dp))
 
-                    // بلا سيرفر فعّال لا يُعرض زر مشاهدة يعمل: الزر يقول الحقيقة
+                    // بلا سيرفر فعّال لا يُعرض زر مشاهدة يعمل: الزر يقول الحقيقة.
+                    // لكن بطاقة الحمولة لا تحمل سيرفرات أصلاً، فأول إطار في كل
+                    // صفحة فيلم كان يقول «المصدر غير متاح» وهو لا يعرف بعد.
+                    // الغياب لا يُعلن إلا بعد وصول المستند: قبله مجهول لا ناقص
                     val hasPlayableSource = content.servers.any {
                         it.isActive && (it.url.isNotBlank() || it.downloadUrl.isNotBlank())
                     }
+                    val documentLoaded = (uiState as? DetailsUiState.Success)?.documentLoaded == true
+                    val sourceMissing = documentLoaded && !hasPlayableSource
                     val buttonText = when {
                         effectiveIsSoon -> stringResource(R.string.details_action_soon)
-                        !hasPlayableSource -> stringResource(R.string.details_source_not_ready)
+                        sourceMissing -> stringResource(R.string.details_source_not_ready)
                         hasProgress -> stringResource(R.string.details_action_continue)
                         else -> stringResource(R.string.details_action_watch_now)
                     }
@@ -410,10 +415,11 @@ fun MovieDetailsContent(
                     CinematixDetailsActionButton(
                         text = buttonText,
                         isSoon = effectiveIsSoon,
+                        enabled = !sourceMissing,
                         onClick = {
                             if (effectiveIsSoon) {
                                 onComingSoonTap()
-                            } else if (!hasPlayableSource) {
+                            } else if (sourceMissing) {
                                 // لا شيء يُفتح: الزر لا يفتح مشغّلاً بلا مصدر
                             } else {
                                 if (hasProgress) {

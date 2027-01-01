@@ -785,6 +785,7 @@ fun EpisodeBottomSheet(
                             else R.string.details_source_not_ready
                         ),
                         icon = CupIcons.PlayArrow,
+                        enabled = hasPlayableSource,
                         onClick = { if (hasPlayableSource) onPlay() },
                         modifier = Modifier
                             .weight(1f)

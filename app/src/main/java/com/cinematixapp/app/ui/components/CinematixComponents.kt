@@ -597,7 +597,10 @@ fun CinematixPrimaryButton(
     contentColor: Color = Color.Black,
     border: BorderStroke? = null,
     fontSize: TextUnit = 18.sp,
-    iconTint: Color? = null
+    iconTint: Color? = null,
+    // زر لا يفعل شيئاً لا يُترك يبدو عاملاً: يُعطَّل ويُخفَّت، فلا يدعو إلى ضغطة
+    // تذهب إلى العدم
+    enabled: Boolean = true
 ) {
     var lastClickTime by remember { mutableLongStateOf(0L) }
     Button(
@@ -611,7 +614,13 @@ fun CinematixPrimaryButton(
         modifier = modifier
             .height(54.dp)
             .widthIn(min = 220.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = containerColor, contentColor = contentColor),
+        enabled = enabled,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = containerColor,
+            contentColor = contentColor,
+            disabledContainerColor = Color.White.copy(alpha = 0.14f),
+            disabledContentColor = Color.White.copy(alpha = 0.6f)
+        ),
         shape = RoundedCornerShape(50.dp),
         contentPadding = PaddingValues(horizontal = 24.dp),
         border = border
@@ -638,12 +647,14 @@ fun CinematixDetailsActionButton(
     text: String,
     isSoon: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
 ) {
     CinematixPrimaryButton(
         text = text,
         onClick = onClick,
         modifier = modifier,
+        enabled = enabled,
         icon = if (isSoon) CupIcons.CalendarMonth else CupIcons.PlayArrow,
         containerColor = if (isSoon) Color.White.copy(alpha = 0.14f) else Color.White,
         contentColor = if (isSoon) Color.White else Color.Black,

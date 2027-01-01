@@ -593,12 +593,27 @@ fun SeriesDetailsContent(
                         }
                     } else {
                         // Standard Button
+                        // نفس قاعدة صفحة الفيلم: الغياب يُعلن بعد وصول المستند
+                        // فقط، والمسلسل الحلقاتي لا يُحكم عليه هنا لأن زرّه ينزل
+                        // إلى قائمة الحلقات ولكل حلقة مصدرها
+                        val seriesHasSource = content.servers.any {
+                            it.isActive && (it.url.isNotBlank() || it.downloadUrl.isNotBlank())
+                        }
+                        val seriesDocumentLoaded = (uiState as? DetailsUiState.Success)?.documentLoaded == true
+                        val seriesSourceMissing = seriesDocumentLoaded && !seriesHasSource && !content.isEpisodic
                         CinematixDetailsActionButton(
-                            text = if (effectiveIsSoon) stringResource(R.string.details_action_soon) else stringResource(R.string.details_action_watch_now),
+                            text = when {
+                                effectiveIsSoon -> stringResource(R.string.details_action_soon)
+                                seriesSourceMissing -> stringResource(R.string.details_source_not_ready)
+                                else -> stringResource(R.string.details_action_watch_now)
+                            },
                             isSoon = effectiveIsSoon,
+                            enabled = !seriesSourceMissing,
                             onClick = {
                                 if (effectiveIsSoon) {
                                     onComingSoonTap()
+                                } else if (seriesSourceMissing) {
+                                    // لا مصدر: لا يُفتح مشغّل لا يعمل
                                 } else {
                                     if (content.isEpisodic) {
                                         coroutineScope.launch {

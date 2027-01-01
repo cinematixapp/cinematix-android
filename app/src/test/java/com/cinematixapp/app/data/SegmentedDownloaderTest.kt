@@ -187,7 +187,12 @@ class SegmentedDownloaderTest {
         val id = "id-16"
         val probe = SegmentedDownloader.probe(url)
         val segments = SegmentedDownloader.plan(probe, 16)
-        assertEquals(16, segments.size)
+        // العدد المخطَّط يُقال صراحةً وبشكل مستقل عن عدد الطلبات: الخلل مرتين
+        // كان في السيرفر الوهمي لا في المحرّك، وهذا السطر يكشفه مباشرة
+        assertEquals(
+            "plan produced ${segments.size} segments for ${probe.totalBytes} bytes",
+            16, segments.size
+        )
         val state = SegmentedDownloadState(
             id = id, url = url, totalBytes = big.size.toLong(), validator = null,
             validatorKind = null, supportsRanges = true, segments = segments,
