@@ -76,7 +76,7 @@ class SegmentedDownloaderTest {
             if (mode == MODE_SILENT) {
                 // يقبل المدى ثم يغلق بلا بايت: فخّ «اتصال فُتح ولم يكتب»
                 if (range != null) {
-                    ex.responseHeaders.add("Content-Range", "bytes 0-0/$SIZE")
+                    ex.responseHeaders.add("Content-Range", "bytes 0-0/${source.size}")
                     ex.responseHeaders.add("Accept-Ranges", "bytes")
                     ex.sendResponseHeaders(206, 0)
                 } else {
@@ -95,9 +95,12 @@ class SegmentedDownloaderTest {
             }
             val spec = range.removePrefix("bytes=").split("-")
             val start = spec[0].toLong()
-            val end = if (spec.size > 1 && spec[1].isNotEmpty()) spec[1].toLong() else (SIZE - 1).toLong()
+            // الطول من المصفوفة المخدومة لا من ثابت الاختبار: اختبار الـ16 جزءاً
+            // يبدّل المصدر إلى ٢٠ ميجابايت، وثابت ٥ ميجابايت كان يجعل التخطيط
+            // خمسة أجزاء ويُسقط الاختبار بسبب السيرفر لا بسبب المحرّك
+            val end = if (spec.size > 1 && spec[1].isNotEmpty()) spec[1].toLong() else (source.size - 1).toLong()
             val len = (end - start + 1).toInt()
-            ex.responseHeaders.add("Content-Range", "bytes $start-$end/$SIZE")
+            ex.responseHeaders.add("Content-Range", "bytes $start-$end/${source.size}")
             ex.responseHeaders.add("Accept-Ranges", "bytes")
             ex.responseHeaders.add("ETag", "\"v1\"")
             ex.sendResponseHeaders(206, len.toLong())
