@@ -195,6 +195,18 @@ class ContentRepository private constructor() {
     }
 
     /** نسخة العمل المخزّنة محلياً (ذاكرة أو لقطة Firestore المخزّنة) بدون أنواع Firestore. */
+    /**
+     * اسم العمل الذي تنتمي إليه هذه الحلقة، من الذاكرة وحدها: قائمة الحلقات
+     * المحمّلة تعرف معرّف العمل، والعمل المحفوظ يعرف اسمه. لا شبكة ولا Firestore.
+     */
+    fun seriesTitleForEpisode(episodeId: String): String? {
+        if (episodeId.isBlank()) return null
+        val seriesId = episodesMemoryCache.entries.firstOrNull { (_, list) ->
+            list.any { it.safeId == episodeId }
+        }?.key ?: return null
+        return getContentByIdFromCache(seriesId)?.title?.takeIf { it.isNotBlank() }
+    }
+
     fun getContentByIdFromCache(id: String): Content? {
         contentMemoryCache[id]?.let { return it }
         return snapshotCache[id]?.toObject(Content::class.java)?.apply { this.id = id }

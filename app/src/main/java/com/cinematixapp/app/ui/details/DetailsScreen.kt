@@ -323,13 +323,15 @@ fun DetailsScreen(
                                 ?.headers
                             // هوية الحلقة من العمل المعروض: اسم المسلسل ورقم
                             // الموسم ورقم الحلقة، فلا تبقى البطاقة «الحلقة 1» وحدها
-                            val episodeNumber = (shownEpisode?.episodeNumber as? Number)?.toInt() ?: 0
-                            val seasonNumber = (shownEpisode?.seasonNumber as? Number)?.toInt()
+                            // safeInt يقرأ الرقم نصاً كان أو عدداً: `as? Number`
+                            // كان يعطي 0 لحلقة رقمها مخزّن كنص، فتُسقط البطاقة الاسم
+                            val episodeNumber = shownEpisode?.safeEpisodeNumber ?: 0
+                            val seasonNumber = shownEpisode?.safeSeasonNumber
                                 ?: shownContent?.seasons
                                     ?.firstOrNull { season ->
                                         season.episodes.any { it.id == shownEpisode?.id }
                                     }
-                                    ?.let { (it.seasonNumber as? Number)?.toInt() }
+                                    ?.safeSeasonNumber
                                 ?: 0
                             startDownload(
                                 idOverride ?: contentId,
@@ -338,7 +340,7 @@ fun DetailsScreen(
                                 contentTypeFromState,
                                 url,
                                 headers,
-                                if (shownEpisode != null) shownContent?.title else null,
+                                if (shownEpisode != null) shownContent?.title?.takeIf { it.isNotBlank() } else null,
                                 seasonNumber,
                                 episodeNumber
                             )

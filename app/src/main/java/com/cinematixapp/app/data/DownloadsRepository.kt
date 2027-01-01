@@ -456,6 +456,12 @@ object DownloadsRepository {
         }
 
         val id = downloadId(contentId, url)
+        // اسم المسلسل: من النداء، وإلا من الذاكرة المحمّلة، فلا تبقى البطاقة
+        // «الحلقة 7» وحدها لأن نداءً واحداً لم يمرّر الاسم
+        val resolvedSeriesTitle = seriesTitle?.takeIf { it.isNotBlank() }
+            ?: if (episodeNumber > 0) {
+                ContentRepository.getInstance().seriesTitleForEpisode(contentId)
+            } else null
         val meta = Meta(
             contentId = contentId,
             title = title,
@@ -463,7 +469,7 @@ object DownloadsRepository {
             contentType = contentType,
             url = url,
             headers = headers ?: emptyMap(),
-            seriesTitle = seriesTitle,
+            seriesTitle = resolvedSeriesTitle,
             seasonNumber = seasonNumber,
             episodeNumber = episodeNumber
         )
@@ -483,7 +489,11 @@ object DownloadsRepository {
         java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Job>()
 
     /** سقف الملفات التي تُنزَّل معاً: ثلاثة حلقات لا تتنافس على نفس النطاق */
-    private val fileLimiter = Semaphore(2, 2)
+    // الوسيط الثاني في kotlinx هو «عدد التصاريح المحجوزة سلفاً»، لا الحد
+    // الأدنى: كتابته 2 كانت تحجز الاثنين كليهما، فلا يحصل أي تنزيل على تصريح
+    // أبداً ويبقى الصف «بانتظار التنزيل» بلا بايت. (java.util.concurrent
+    // تقرأ الوسيط الثاني كـ fair، وهذا ما جعل الخطأ يبدو صحيحاً)
+    private val fileLimiter = Semaphore(2)
 
     /** آخر مرة نُشر فيها إشعار التقدّم: سقف مرة في الثانية */
     @Volatile
