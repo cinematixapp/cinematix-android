@@ -1276,6 +1276,7 @@ class ContentRepository private constructor() {
         if (fresh.builtAtMs <= 0L) return
         if (fresh.builtAtMs == appliedPayloadBuiltAt) return
         appliedPayloadBuiltAt = fresh.builtAtMs
+        com.cinematixapp.app.data.remote.SupabaseContentRow.onPayloadApplied(fresh.builtAtMs)
         val cards = fresh.cards.map { it.toContent() }
         cards.forEach { contentMemoryCache[it.safeId] = it }
         _catalog.value = DataWithMetadata(cards, false)
@@ -1296,6 +1297,7 @@ class ContentRepository private constructor() {
         if (fresh.builtAtMs <= 0L) return
         if (fresh.builtAtMs == appliedPayloadBuiltAt) return
         appliedPayloadBuiltAt = fresh.builtAtMs
+        com.cinematixapp.app.data.remote.SupabaseContentRow.onPayloadApplied(fresh.builtAtMs)
         _catalog.value = DataWithMetadata(fresh.cards, false)
         rememberCatalog(fresh.cards, null)
         android.util.Log.i(

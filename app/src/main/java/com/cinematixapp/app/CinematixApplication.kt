@@ -49,15 +49,13 @@ class CinematixApplication : Application() {
             }
             // فهرس الحلقة في كوروتين خاص به لا في الطابور المتسلسل: وضعه في
             // الطابور كان يُؤخّر Coil وشاشة أولى لا علاقة لها به
-            launch {
-                runCatching {
-                    val row = com.cinematixapp.app.data.remote.SupabaseContentRow
-                    row.initCache(
-                        java.io.File(cacheDir, "episode-index.tsv"),
-                        com.cinematixapp.app.data.ContentRepository.getInstance().appliedBuiltAt()
-                    )
-                    row.warmEpisodeIndex()
-                }
+            // مسار الكاش فقط. البناء نفسه يبدأ من onPayloadApplied بعد أن
+            // يصبح builtAt معروفاً: بناء قبل ذلك كان يُنتج ملفاً لا يُقرأ
+            step("episode-index-path") {
+                com.cinematixapp.app.data.remote.SupabaseContentRow.initCache(
+                    java.io.File(cacheDir, "episode-index.tsv"),
+                    com.cinematixapp.app.data.ContentRepository.getInstance().appliedBuiltAt()
+                )
             }
             // خروج لم تكتمل تصفيته على الخادم: يُعاد هنا، لا عند فتح
             // صفحة الحساب فقط — من لا يفتحها كانت جلسةه تبقى حيّة للأبد

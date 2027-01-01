@@ -6,6 +6,7 @@ import com.cinematixapp.app.BuildConfig
 import com.cinematixapp.app.data.Episode
 import com.cinematixapp.app.data.Server
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -216,17 +217,20 @@ object SupabaseContentRow {
      * الفهرس هو نفس الكتالوج، ويُختم على القرص بالمفتاح الصحيح. حمولة
      * مختلفة فعلاً تُسقط الذاكرة والملف معاً.
      */
+    private val warmScope = kotlinx.coroutines.CoroutineScope(
+        Dispatchers.IO + kotlinx.coroutines.SupervisorJob()
+    )
+
     fun onPayloadApplied(payloadBuiltAt: Long) {
         if (payloadBuiltAt <= 0L) return
-        val previous = cacheKey
+        if (payloadBuiltAt == cacheKey) return
         cacheKey = payloadBuiltAt
-        if (previous == payloadBuiltAt) return
-        if (previous == 0L) {
-            episodeSeriesIndex?.let { writeCache(it) }
-            return
-        }
+        // أي فهرس في الذاكرة يخص حمولة سابقة: لا يُختم على القرص أبداً
         episodeSeriesIndex = null
-        runCatching { cacheFile?.delete() }
+        indexState = 0
+        // والبناء يبدأ الآن، بعد أن صار المفتاح معروفاً: من القرص إن طابق،
+        // وإلا من الشبكة. البناء قبل المفتاح كان يُنتج ملفاً لا يُقرأ أبداً
+        warmScope.launch { runCatching { ensureEpisodeIndex() } }
     }
 
     private fun readCache(): Map<String, String>? {
