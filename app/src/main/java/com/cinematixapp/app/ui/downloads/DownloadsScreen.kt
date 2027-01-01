@@ -168,7 +168,7 @@ fun DownloadsScreen(
                             .fillMaxSize()
                             .padding(innerPadding),
                         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 32.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         item(key = "downloads_summary") {
                             DownloadsSummary(downloads)
@@ -292,6 +292,18 @@ private fun DownloadsSummary(downloads: List<DownloadItemUi>) {
             .toFloat()
     } else null
 
+    // صفر ملف على الجهاز لا يستحق بطاقة كاملة فارغة: سطر واحد رفيع يقولها
+    if (readyCount == 0) {
+        CompactSummaryRow(
+            value = num(0),
+            label = stringResource(R.string.downloads_summary_count_label),
+            trailing = if (activeCount > 0) {
+                stringResource(R.string.downloads_summary_active_label, num(activeCount))
+            } else null
+        )
+        return
+    }
+
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -313,6 +325,41 @@ private fun DownloadsSummary(downloads: List<DownloadItemUi>) {
             accent = CinematixCyan,
             progress = activeProgress
         )
+    }
+}
+
+/** سطر واحد رفيع للعدد الصفري: «ملف على الجهاز 0» بدل بطاقة كاملة فارغة */
+@Composable
+private fun CompactSummaryRow(value: String, label: String, trailing: String?) {
+    GlassSurface(corner = 16.dp) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = label,
+                color = Color.White.copy(alpha = 0.6f),
+                fontSize = 13.sp
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = value,
+                color = Color.White,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold
+            )
+            if (trailing != null) {
+                Spacer(Modifier.weight(1f))
+                Text(
+                    text = trailing,
+                    color = CinematixCyan,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
     }
 }
 
@@ -533,36 +580,38 @@ private fun DownloadCard(
         }
 
         Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 14.dp)) {
-            if (item.isActive) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CinematixProgressLine(
-                        progress = percent / 100f,
-                        modifier = Modifier.weight(1f),
-                        height = 6.dp,
-                        color = accent
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Text(
-                        text = if (percentKnown) "${percent.toInt()}%" else stringResource(R.string.downloads_percent_unknown),
-                        color = accent,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+            // النسبة والحجم في سطر واحد: النسبة أولاً (يمين في العربية) والحجم
+            // في الطرف الآخر. الحجم بوحدة واحدة بعد الرقمين، فلا يقرأه الاتجاه
+            // العربي مقلوباً
+            if (item.isActive || item.contentLength > 0L) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (item.isActive) {
+                        Text(
+                            text = if (percentKnown) "${percent.toInt()}%" else stringResource(R.string.downloads_percent_unknown),
+                            color = accent,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        CinematixProgressLine(
+                            progress = percent / 100f,
+                            modifier = Modifier.weight(1f),
+                            height = 6.dp,
+                            color = accent
+                        )
+                        Spacer(Modifier.width(10.dp))
+                    }
+                    if (item.contentLength > 0L) {
+                        Text(
+                            text = sizePair(item.bytesDownloaded.coerceAtLeast(0L), item.contentLength),
+                            color = Color.White.copy(alpha = 0.55f),
+                            fontSize = 12.sp
+                        )
+                    }
                 }
-                Spacer(Modifier.height(8.dp))
-            }
-
-            // الحجم: المحمّل من الكلي. الرقم المجرّد لا يقول كم بقي
-            if (item.contentLength > 0L) {
-                Text(
-                    text = stringResource(
-                        R.string.downloads_size_line,
-                        formatSize(item.bytesDownloaded.coerceAtLeast(0L)),
-                        formatSize(item.contentLength)
-                    ),
-                    color = Color.White.copy(alpha = 0.55f),
-                    fontSize = 12.sp
-                )
                 Spacer(Modifier.height(10.dp))
             }
 
@@ -683,6 +732,22 @@ private fun GlassSurface(
             ),
         content = content
     )
+}
+
+/**
+ * «1 / 260 MB» — الرقمان متجاوران والوحدة مرة واحدة في آخرهما.
+ * الصيغة القديمة «1 MB من 260 MB» كانت تُقرأ مقلوبة مع الاتجاه العربي
+ */
+private fun sizePair(downloaded: Long, total: Long): String {
+    if (total <= 0L) return formatSize(downloaded)
+    val useGb = total >= 1024L * 1024L * 1024L
+    val divisor = if (useGb) 1024.0 * 1024.0 * 1024.0 else 1024.0 * 1024.0
+    val unit = if (useGb) "GB" else "MB"
+    val d = downloaded / divisor
+    val t = total / divisor
+    val dText = if (useGb) String.format(java.util.Locale.US, "%.1f", d) else String.format(java.util.Locale.US, "%.0f", d)
+    val tText = if (useGb) String.format(java.util.Locale.US, "%.1f", t) else String.format(java.util.Locale.US, "%.0f", t)
+    return "$dText / $tText $unit"
 }
 
 private fun formatSize(bytes: Long): String {
