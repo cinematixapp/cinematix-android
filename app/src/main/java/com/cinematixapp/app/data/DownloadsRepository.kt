@@ -111,8 +111,10 @@ object DownloadsRepository {
         // تُكتب في آخر السطر، فملف قديم بلا هذه الحقول يُقرأ كما هو
         val seriesTitle: String? = null,
         val seasonNumber: Int = 0,
-        val episodeNumber: Int = 0
-    )
+        val episodeNumber: Int = 0,
+        // معرّف العمل: بدونه لا تظهر الحلقة في «متابعة المشاهدة»
+        val seriesId: String? = null
+)
 
     // خيطان لا خيط واحد: DownloadManager يستخدم الأول للتنزيل، والثاني
     // لتحديث قائمة الواجهة. بخيط واحد كان تحديث القائمة ينتظر انتهاء
@@ -263,7 +265,8 @@ object DownloadsRepository {
         val headers: Map<String, String>,
         val seriesTitle: String?,
         val seasonNumber: Int,
-        val episodeNumber: Int
+        val episodeNumber: Int,
+        val seriesId: String? = null
     )
 
     /**
@@ -297,7 +300,8 @@ object DownloadsRepository {
             headers = meta.headers,
             seriesTitle = meta.seriesTitle,
             seasonNumber = meta.seasonNumber,
-            episodeNumber = meta.episodeNumber
+            episodeNumber = meta.episodeNumber,
+            seriesId = meta.seriesId
         )
     }
 
@@ -416,7 +420,8 @@ object DownloadsRepository {
         // هوية الحلقة اختيارية: نداء قديم بلاها يبقى كما كان
         seriesTitle: String? = null,
         seasonNumber: Int = 0,
-        episodeNumber: Int = 0
+        episodeNumber: Int = 0,
+        seriesId: String? = null
     ): Boolean {
         lastEnqueueErrorRes = null
         val ctx = appContext ?: return false
@@ -473,7 +478,8 @@ object DownloadsRepository {
             headers = headers ?: emptyMap(),
             seriesTitle = resolvedSeriesTitle,
             seasonNumber = seasonNumber,
-            episodeNumber = episodeNumber
+            episodeNumber = episodeNumber,
+            seriesId = seriesId
         )
         metadata[id] = meta
         persistMeta()
@@ -1315,7 +1321,8 @@ object DownloadsRepository {
                         exportedUri = if (parts.size >= 8) parts[7].ifEmpty { null } else null,
                         seriesTitle = if (parts.size >= 9) parts[8].ifEmpty { null } else null,
                         seasonNumber = if (parts.size >= 10) parts[9].toIntOrNull() ?: 0 else 0,
-                        episodeNumber = if (parts.size >= 11) parts[10].toIntOrNull() ?: 0 else 0
+                        episodeNumber = if (parts.size >= 11) parts[10].toIntOrNull() ?: 0 else 0,
+                        seriesId = if (parts.size >= 12) parts[11].ifEmpty { null } else null
                     )
                 }
             }
@@ -1340,7 +1347,8 @@ object DownloadsRepository {
                     .append(m.exportedUri ?: "").append('\u0001')
                     .append(m.seriesTitle.orEmpty().replace('\n', ' ')).append('\u0001')
                     .append(m.seasonNumber.toString()).append('\u0001')
-                    .append(m.episodeNumber.toString()).append('\n')
+                    .append(m.episodeNumber.toString()).append('\u0001')
+                    .append(m.seriesId.orEmpty()).append('\n')
             }
             metaFile(ctx).writeText(sb.toString())
         } catch (e: Exception) {

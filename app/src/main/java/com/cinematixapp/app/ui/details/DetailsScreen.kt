@@ -216,7 +216,9 @@ fun DetailsScreen(
                     headers = downloadHeaders,
                     seriesTitle = downloadSeriesTitle,
                     seasonNumber = downloadSeason,
-                    episodeNumber = downloadEpisode
+                    episodeNumber = downloadEpisode,
+                    // معرّف العمل مع الحلقة: بلا هذا لا تظهر في «متابعة المشاهدة»
+                    seriesId = (uiState as? DetailsUiState.Success)?.content?.safeId
                 )
                 Toast.makeText(
                     context,

@@ -529,7 +529,16 @@ class PlayerViewModel : ViewModel() {
             initialPosition = savedProgress?.position ?: 0L,
             initialDuration = savedProgress?.duration ?: 0L,
             initialQuality = getSavedQuality(id),
-            headers = local.headers
+            headers = local.headers,
+            // هوية الحلقة من سجل التنزيل: بلاها كان التقدّم يُحفظ بلا معرّف
+            // عمل، فلا تظهر الحلقة في «متابعة المشاهدة» ولا تُستأنف من صفحتها
+            currentEpisode = if (isEpisode) com.cinematixapp.app.data.Episode(
+                id = id,
+                seriesId = local.seriesId,
+                title = local.title,
+                seasonNumber = local.seasonNumber,
+                episodeNumber = local.episodeNumber
+            ) else null
         )
         return true
     }

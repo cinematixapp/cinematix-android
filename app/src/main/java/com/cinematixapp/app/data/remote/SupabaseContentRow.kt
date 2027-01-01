@@ -303,12 +303,9 @@ object SupabaseContentRow {
     fun isEpisodeIndexBuilding(): Boolean = indexState == 0 || indexState == 1
 
     private fun sameId(raw: Any?, wanted: String): Boolean {
-        val rawText = raw?.toString()?.trim().orEmpty()
-        if (rawText.isEmpty()) return false
-        if (rawText == wanted.trim()) return true
-        val a = rawText.toDoubleOrNull()
-        val b = wanted.trim().toDoubleOrNull()
-        return a != null && b != null && a == b
+        val a = keyOf(raw)
+        val b = keyOf(wanted)
+        return a.isNotEmpty() && a == b
     }
 
     private fun serversOf(array: JSONArray?): List<Server> {

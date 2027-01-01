@@ -395,8 +395,13 @@ fun MovieDetailsContent(
 
                     Spacer(modifier = Modifier.width(16.dp))
 
+                    // بلا سيرفر فعّال لا يُعرض زر مشاهدة يعمل: الزر يقول الحقيقة
+                    val hasPlayableSource = content.servers.any {
+                        it.isActive && (it.url.isNotBlank() || it.downloadUrl.isNotBlank())
+                    }
                     val buttonText = when {
                         effectiveIsSoon -> stringResource(R.string.details_action_soon)
+                        !hasPlayableSource -> stringResource(R.string.details_source_not_ready)
                         hasProgress -> stringResource(R.string.details_action_continue)
                         else -> stringResource(R.string.details_action_watch_now)
                     }
@@ -408,6 +413,8 @@ fun MovieDetailsContent(
                         onClick = {
                             if (effectiveIsSoon) {
                                 onComingSoonTap()
+                            } else if (!hasPlayableSource) {
+                                // لا شيء يُفتح: الزر لا يفتح مشغّلاً بلا مصدر
                             } else {
                                 if (hasProgress) {
                                     onContinueWatchingClick()
