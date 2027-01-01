@@ -158,7 +158,7 @@ class CinematixSegmentedService : Service() {
                 when {
                     indeterminate -> getString(R.string.downloads_percent_unknown)
                     running > 1 -> getString(
-                        R.string.downloads_notif_many,
+                        R.string.downloads_notif_count,
                         com.cinematixapp.app.util.num(running),
                         num
                     )
