@@ -14,4 +14,8 @@ object DetailsSpacing {
     // Tabs & Episode spacing
     val TabToContentVerticalPadding = 4.dp // Reduced from 8.dp
     val EpisodeCardBottomPadding = 8.dp     // Reduced from 14.dp
+
+    // تبويب التفاصيل: مقياس رأسي واحد بدل الأرقام المتفرقة (٨ ثم ٢٤ ثم ١٢ ثم ٤ ثم ١٦)
+    val TabSectionGap = 24.dp   // بين قسم وقسم
+    val TabHeaderGap = 10.dp    // بين عنوان القسم ومحتواه
 }

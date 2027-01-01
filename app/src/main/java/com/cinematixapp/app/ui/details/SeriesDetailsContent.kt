@@ -753,15 +753,15 @@ fun SeriesDetailsContent(
                         else -> null
                     }
 
-                    if (!effectiveAdLink.isNullOrEmpty()) {
-                        MovieActionIcon(
-                            icon = CupIcons.PlayCircleFilled,
-                            label = stringResource(R.string.details_action_trailer),
-                            onClick = {
-                                effectiveAdLink?.let { onPlayClick(it, "trailer", null) }
-                            }
-                        )
-                    }
+                    // الزر حاضر في الصفّ من الإطار الأول دائماً، ويُعطَّل حتى
+                    // يُعرف الرابط: رابط الموسم لا يصل إلا مع الموسم، فكان
+                    // الزر يظهر بعد رسم الصفّ فيتحرّك الصفّ كله
+                    MovieActionIcon(
+                        icon = CupIcons.PlayCircleFilled,
+                        label = stringResource(R.string.details_action_trailer),
+                        enabled = !effectiveAdLink.isNullOrEmpty(),
+                        onClick = { effectiveAdLink?.let { onPlayClick(it, "trailer", null) } }
+                    )
                 }
             }
 
@@ -1037,134 +1037,44 @@ fun SeriesDetailsContent(
                         item(span = { GridItemSpan(3) }) {
                             Column(
                                 Modifier
-                                    .padding(vertical = 20.dp)
+                                    .padding(top = DetailsSpacing.TabSectionGap, bottom = DetailsSpacing.TabSectionGap)
                                     .fillMaxWidth()
                             ) {
+                                val factsSeparator = stringResource(R.string.player_list_separator)
+
                                 if (safeDescriptionText.isNotEmpty()) {
-                                    Text(
-                                        stringResource(R.string.details_story),
-                                        color = Color.White,
-                                        fontSize = 16.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Spacer(Modifier.height(8.dp))
+                                    DetailsSectionHeader(stringResource(R.string.details_story))
+                                    Spacer(Modifier.height(DetailsSpacing.TabHeaderGap))
                                     Text(
                                         text = safeDescriptionText,
                                         color = Color.Gray,
                                         fontSize = 14.sp,
                                         lineHeight = 22.sp
                                     )
-
-                                    Spacer(Modifier.height(24.dp))
                                 }
 
-                                val filteredCategories = categoryLabels(content.displayCategories)
-
-                                if (filteredCategories.isNotEmpty()) {
-                                    Text(
-                                        stringResource(R.string.details_label_nationality),
-                                        color = Color.White,
-                                        fontSize = 16.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Spacer(Modifier.height(4.dp))
-                                    Text(
-                                        text = filteredCategories.joinToString(stringResource(R.string.player_list_separator)),
-                                        color = Color.Gray,
-                                        fontSize = 14.sp
-                                    )
-                                    Spacer(Modifier.height(16.dp))
+                                // الحقائق سطر واحد مدمج بدل عنوان وقيمة لكل واحدة
+                                val facts = buildList {
+                                    val categories = categoryLabels(content.displayCategories)
+                                    if (categories.isNotEmpty()) add(categories.joinToString(factsSeparator))
+                                    val country = content.country?.trim()
+                                    if (!country.isNullOrEmpty()) add(country)
+                                    val genres = categoryLabels(content.displayGenres)
+                                    if (genres.isNotEmpty()) add(genres.joinToString(factsSeparator))
+                                    if (showRating) add("${content.safeRating}/10")
+                                    if (!content.ageRating.isNullOrBlank()) add(content.ageRating.orEmpty())
+                                    val duration = FormatUtils.formatDuration(content.smartDuration)
+                                    if (duration.isNotEmpty()) add(duration)
+                                }
+                                if (facts.isNotEmpty()) {
+                                    Spacer(Modifier.height(DetailsSpacing.TabSectionGap))
+                                    DetailsSectionHeader("التفاصيل")
+                                    Spacer(Modifier.height(DetailsSpacing.TabHeaderGap))
+                                    DetailsFactLine(facts)
                                 }
 
-                                val countryText = content.country?.trim()
-
-                                if (!countryText.isNullOrEmpty()) {
-                                    Text(
-                                        stringResource(R.string.details_label_country),
-                                        color = Color.White,
-                                        fontSize = 16.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Spacer(Modifier.height(4.dp))
-                                    Text(
-                                        text = countryText,
-                                        color = Color.Gray,
-                                        fontSize = 14.sp
-                                    )
-                                    Spacer(Modifier.height(16.dp))
-                                }
-
-                                val filteredGenres = categoryLabels(content.displayGenres)
-
-                                if (filteredGenres.isNotEmpty()) {
-                                    Text(
-                                        stringResource(R.string.details_label_genres),
-                                        color = Color.White,
-                                        fontSize = 16.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Spacer(Modifier.height(4.dp))
-                                    Text(
-                                        text = filteredGenres.joinToString(stringResource(R.string.player_list_separator)),
-                                        color = Color.Gray,
-                                        fontSize = 14.sp
-                                    )
-                                    Spacer(Modifier.height(16.dp))
-                                }
-
-                                if (showRating) {
-                                    Text(
-                                        stringResource(R.string.details_label_rating),
-                                        color = Color.White,
-                                        fontSize = 16.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Spacer(Modifier.height(4.dp))
-                                    Text(
-                                        text = "${content.safeRating}/10",
-                                        color = Color.Gray,
-                                        fontSize = 14.sp
-                                    )
-                                    Spacer(Modifier.height(16.dp))
-                                }
-
-                                if (!content.ageRating.isNullOrBlank()) {
-                                    Text(
-                                        stringResource(R.string.details_label_age),
-                                        color = Color.White,
-                                        fontSize = 16.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Spacer(Modifier.height(4.dp))
-                                    Text(
-                                        text = content.ageRating.orEmpty(),
-                                        color = Color.Gray,
-                                        fontSize = 14.sp
-                                    )
-                                    Spacer(Modifier.height(16.dp))
-                                }
-
-                                val durationFormatted = FormatUtils.formatDuration(content.smartDuration)
-                                if (durationFormatted.isNotEmpty()) {
-                                    Text(
-                                        stringResource(R.string.details_label_runtime),
-                                        color = Color.White,
-                                        fontSize = 16.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Spacer(Modifier.height(4.dp))
-                                    Text(
-                                        text = durationFormatted,
-                                        color = Color.Gray,
-                                        fontSize = 14.sp
-                                    )
-                                    Spacer(Modifier.height(16.dp))
-                                }
-
-                                CastSection(
-                                contentId = content.safeId,
-                                modifier = Modifier.padding(top = 16.dp)
-                            )
+                                Spacer(Modifier.height(DetailsSpacing.TabSectionGap))
+                                CastSection(contentId = content.safeId)
                             }
                         }
                     }

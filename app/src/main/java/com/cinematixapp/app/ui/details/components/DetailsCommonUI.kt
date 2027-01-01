@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.alpha
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -58,11 +60,14 @@ fun MovieActionIcon(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     iconColor: Color = Color.White,
+    // الزر يبقى في مكانه حين لا يكون متاحاً بعد: الغياب ثم الظهور كان
+    // يحرّك الصفّ كله. المعطّل يُرسم باهتاً ولا يستجيب
+    enabled: Boolean = true,
     onClick: () -> Unit
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.wrapContentWidth()
+        modifier = Modifier.wrapContentWidth().alpha(if (enabled) 1f else 0.35f)
     ) {
         Box(
             modifier = Modifier
@@ -74,7 +79,7 @@ fun MovieActionIcon(
                     color = Color.White.copy(alpha = 0.1f), // إطار هادئ غير مزعج للعين
                     shape = CircleShape
                 )
-                .singleClickable { onClick() },
+                .singleClickable { if (enabled) onClick() },
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -111,3 +116,49 @@ fun DetailRow(label: String, value: String) {
         Text(text = value, color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
     }
 }
+
+/**
+ * عنوان قسم في تبويب التفاصيل: نفس معالجة عنوان «الأبطال» حرفياً — شريط أزرق
+ * ٤dp على يمين العنوان، فراغ ٨dp، ثم العنوان ١٨sp بولد. كان التبويب ثلاثة
+ * أشكال مختلفة لعناوين متجاورة
+ */
+@Composable
+fun DetailsSectionHeader(title: String, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .width(4.dp)
+                .height(20.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(DetailsAccent)
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = title,
+            color = Color.White,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold
+        )
+    }
+}
+
+/**
+ * الحقائق في سطر واحد مدمج بدل سبعة عنوان/قيمة متفرقة: السنة • التقييم • المدة
+ * • التصنيف العمري • البلد • النوع. سطر واحد يلتفّ إن طال
+ */
+@Composable
+fun DetailsFactLine(facts: List<String>, modifier: Modifier = Modifier) {
+    if (facts.isEmpty()) return
+    Text(
+        text = facts.joinToString(" • "),
+        color = Color.White.copy(alpha = 0.72f),
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+        modifier = modifier.fillMaxWidth()
+    )
+}
+
+private val DetailsAccent = Color(0xFF00A7F8)
