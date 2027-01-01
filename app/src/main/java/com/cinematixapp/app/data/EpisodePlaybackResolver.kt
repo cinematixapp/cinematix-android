@@ -71,16 +71,17 @@ class EpisodePlaybackResolver(
 
         var candidate = content
         var derived = false
+        val seriesLookup = resolveSeriesForEpisode
         while (true) {
             val outcome = attempt(candidate, tapped)
             // معرّف عمل لا صفّ له: يُشتقّ من الحلقة مرة واحدة، لا مراراً
             if (outcome is Result.Failed &&
                 outcome.reason == Result.Failed.Reason.READ_FAILED &&
                 !derived &&
-                resolveSeriesForEpisode != null
+                seriesLookup != null
             ) {
                 derived = true
-                val series = runCatching { resolveSeriesForEpisode.invoke(tapped) }.getOrNull()
+                val series = runCatching { seriesLookup.invoke(tapped) }.getOrNull()
                 if (!series.isNullOrBlank() && series.trim() != candidate) {
                     candidate = series.trim()
                     continue
