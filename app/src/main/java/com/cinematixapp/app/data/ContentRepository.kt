@@ -2734,7 +2734,8 @@ class ContentRepository private constructor() {
      * كان ينجح ويعود بلا شيء، فتظهر «الحلقات (0)» ولا تنتهي الهياكل العظمية أبداً.
      * رقم الموسم يُنسخ على الحلقة لأن الشاشة تجمّع به، وفي الوثيقة هو على الموسم.
      */
-    suspend fun fetchEmbeddedEpisodes(seriesId: String, isAdmin: Boolean = false): List<Episode> {
+    /** `null` تعني فشل القراءة، لا «لا حلقات»: الشاشة تفرّق بينهما */
+    suspend fun fetchEmbeddedEpisodes(seriesId: String, isAdmin: Boolean = false): List<Episode>? {
         // Supabase أولاً: هي الجدول الذي تكتب فيه اللوحة. وثيقة Firestore لم تعد
         // تُكتب منذ تحويل save_content، فحلقة تُضاف اليوم لا تظهر هناك أبداً.
         // وأي فشل في القراءة يعيد المسار القديم كما هو.
@@ -2742,12 +2743,13 @@ class ContentRepository private constructor() {
         // واحدة، وقائمة فارغة منه تعني «لا حلقات» فعلاً لا «تعذّرت القراءة»
         com.cinematixapp.app.data.remote.SupabaseContentRow.fetchEpisodes(seriesId)
             ?.let { return it.filter { ep -> ep.shouldDisplay(isAdmin) } }
-        return com.cinematixapp.app.data.remote.SupabaseContentRow.fetchEpisodes(seriesId)
-            ?.filter { ep -> ep.shouldDisplay(isAdmin) }
-            ?: run {
-                android.util.Log.e("ContentRepository", "fetchEmbeddedEpisodes: Supabase read failed for $seriesId")
-                emptyList()
-            }
+        // محاولة ثانية، وبعدها null: قائمة فارغة هنا كانت تُعلن «لا حلقات»
+        // على قراءة فشلت، وهي نفس الفئة التي كان يشتكي منها
+        val retry = com.cinematixapp.app.data.remote.SupabaseContentRow.fetchEpisodes(seriesId)
+        if (retry == null) {
+            Diagnostics.error("read", "episodes: Supabase read failed twice for $seriesId")
+        }
+        return retry?.filter { ep -> ep.shouldDisplay(isAdmin) }
     }
 
     suspend fun fetchEpisodeById(id: String, isAdmin: Boolean = false): Episode? {
@@ -2768,6 +2770,12 @@ class ContentRepository private constructor() {
         // شيئاً فتبقى الهياكل العظمية إلى الأبد
         launch {
             val embedded = fetchEmbeddedEpisodes(seriesId, isAdmin)
+            if (embedded == null) {
+                // فشل قراءة لا جواب: يُغلق التدفق بخطأ فيبقى ما على الشاشة
+                // وإعادة المحاولة، بدل أن تُرسم «الحلقات (0)» على عطل شبكة
+                close(java.io.IOException("episodes read failed for $seriesId"))
+                return@launch
+            }
             if (embedded.isNotEmpty()) episodesMemoryCache[seriesId] = embedded
             // القائمة تُرسل كما هي: الفارغة تقول «لا حلقات» وتُنهي حالة التحميل،
             // ولم يبقَ مصدر ثانٍ في فايربيس يُسأل بعدها
@@ -3287,8 +3295,15 @@ class ContentRepository private constructor() {
                 }
                 if (!doc.has("setupCompleted")) legacy.getBoolean("setupCompleted")?.let { fill["setupCompleted"] = it }
                 if (!hasRole) {
-                    fill["role"] = legacy.getString("role")
-                        ?: if (legacy.getBoolean("isAdmin") == true) "admin" else "user"
+                    // لا يُختم «user» بالنيابة: الختم مرة واحدة يُقفل الحساب إلى
+                    // الأبد إن كان حقه في مكان آخر. يُكتب الدور فقط إن قالته
+                    // الوثيقة القديمة صراحةً، وإلا يبقى الحقل غائباً لمصدر اللوحة
+                    val legacyRole = legacy.getString("role")
+                    if (!legacyRole.isNullOrBlank()) {
+                        fill["role"] = legacyRole
+                    } else if (legacy.getBoolean("isAdmin") == true) {
+                        fill["role"] = "admin"
+                    }
                 }
                 if (fill.isNotEmpty()) saveSiteUser(fill)
                 val merged = org.json.JSONObject(doc.toString())
