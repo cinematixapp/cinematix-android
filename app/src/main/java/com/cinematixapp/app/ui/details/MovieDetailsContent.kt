@@ -48,6 +48,7 @@ import coil.size.Precision
 import com.cinematixapp.app.data.Content
 import com.cinematixapp.app.ui.details.components.rememberComingSoonReminder
 import com.cinematixapp.app.data.DetailsUiState
+import com.cinematixapp.app.data.Trailer
 import com.cinematixapp.app.ui.player.TrailerPlayerActivity
 import com.cinematixapp.app.ui.components.*
 import com.cinematixapp.app.ui.details.components.*
@@ -530,10 +531,11 @@ fun MovieDetailsContent(
                 // الصفّ يُبنى من قرار محسوم مرة واحدة عند فتح الصفحة
                 // (DetailsActions)، لا من نسخة العمل الحالية: النسخة تتبدّل
                 // عند وصول المستند، وقراءة الرايتين منها كانت تعني أن زرّاً
-                // يُرسم ثم يختفي أو يغيب ثم يظهر. الجواب الآن ثابت، فالصفّ
-                // يُرسم نهائياً من أول إطار وبه ما يملكه العمل فعلاً
+                // يُرسم ثم يختفي أو يغيب ثم يظهر. والصفّ لا يُرسم أصلاً قبل أن
+                // يُعرف جوابه: مكانه خانات فارغة، فلا زرّ على تخمين ولا حركة
                 val actions = (uiState as? DetailsUiState.Success)?.actions
-                val downloadState = if (actions?.hasDownload == true && !content.isUpcoming) {
+                val rowReady = actions != null && commentsResolved
+                val downloadState = if (actions?.hasDownload == true && !actions.isUpcoming) {
                     ActionSlotState.Present
                 } else {
                     ActionSlotState.Absent
@@ -543,10 +545,25 @@ fun MovieDetailsContent(
                 } else {
                     ActionSlotState.Absent
                 }
-                val commentsState = if (onCommentsClick != null) {
+                val commentsState = if (commentsResolved && onCommentsClick != null) {
                     ActionSlotState.Present
                 } else {
                     ActionSlotState.Absent
+                }
+
+                if (!rowReady) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                top = DetailsSpacing.SecondaryActionsPadding,
+                                bottom = 2.dp
+                            ),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        repeat(4) { ActionCellPlaceholder() }
+                    }
+                    return@item
                 }
 
                 Row(
@@ -611,14 +628,17 @@ fun MovieDetailsContent(
 
             // 5. Movie Tabs
             item(span = { GridItemSpan(3) }) {
+                // التبويب يتبع الحسم نفسه لا المستند: عمل إعلانه في الكارت
+                // يُظهر التبويب من أول إطار، ولا يظهر تبويب بعد وصول المستند
+                val hasTrailerTab = actions?.hasTrailer == true
                 val tabs = mutableListOf("ذات صلة")
-                if (content.trailers.isNotEmpty()) {
+                if (hasTrailerTab) {
                     tabs.add("إعلانات ترويجية")
                 }
                 tabs.add("المزيد من المعلومات")
                 
                 val currentTab = when (selectedTab) {
-                    "إعلانات ترويجية" -> if (content.trailers.isNotEmpty()) "إعلانات ترويجية" else "ذات صلة"
+                    "إعلانات ترويجية" -> if (hasTrailerTab) "إعلانات ترويجية" else "ذات صلة"
                     "المزيد من المعلومات", "التفاصيل" -> "المزيد من المعلومات"
                     else -> "ذات صلة"
                 }
@@ -721,7 +741,12 @@ fun MovieDetailsContent(
                 }
                 "إعلانات ترويجية" -> {
                     trailersTabContent(
-                        trailers = content.trailers,
+                        // عمل له رابط إعلان ولا قائمة إعلانات: يُعرض رابطه
+                        // بدل تبويب فارغ
+                        trailers = content.trailers.ifEmpty {
+                            val link = content.trailerUrl?.takeIf { it.isNotEmpty() } ?: content.adLink
+                            if (link.isNotEmpty()) listOf(Trailer(url = link, title = content.title)) else emptyList()
+                        },
                         contentTitle = content.title,
                         fallbackImage = content.backdrop,
                         accentColor = accentColor,

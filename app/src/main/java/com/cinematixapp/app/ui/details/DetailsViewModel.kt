@@ -505,26 +505,18 @@ class DetailsViewModel(
                                             "doc(trailer=${finalContent.hasTrailer},download=${finalContent.hasDownload})"
                                     )
                                 }
-                                // الكارت صاحب القرار حين يعرف الجواب. مفتاح
-                                // غائب = لا رأي، فيحسم المستند مرة واحدة بدل
-                                // أن يُرسم زر غائب ثم يظهر
-                                finalContent = finalContent.copy(
-                                    hasTrailer = if (card.hasTrailerKnown) card.hasTrailer
-                                        else finalContent.hasTrailer,
-                                    hasDownload = if (card.hasDownloadKnown) card.hasDownload
-                                        else finalContent.hasDownload
-                                )
-                                // الصفّ محسوم من أول نسخة: أي اختلاف بعدها يُسجّل
-                                // ولا يُطبَّق، فما رُسم مرة لا يتغيّر
+                                // الكارت حسم الصفّ عند أول رسم، والمستند لا يغيّره.
+                                // أي اختلاف يُسجَّل فقط، ليبقى ما رُسم مرة كما هو
                                 actionSettle.current()?.let { settled ->
                                     if (settled.hasTrailer != finalContent.hasTrailer ||
-                                        settled.hasDownload != finalContent.hasDownload
+                                        settled.hasDownload != finalContent.hasDownload ||
+                                        settled.isUpcoming != finalContent.isUpcoming
                                     ) {
                                         com.cinematixapp.app.data.Diagnostics.error(
                                             "actions",
                                             "doc disagrees with the settled row ${finalContent.safeId}: " +
-                                                "settled(trailer=${settled.hasTrailer},download=${settled.hasDownload}) " +
-                                                "doc(trailer=${finalContent.hasTrailer},download=${finalContent.hasDownload})"
+                                                "settled(trailer=${settled.hasTrailer},download=${settled.hasDownload},soon=${settled.isUpcoming}) " +
+                                                "doc(trailer=${finalContent.hasTrailer},download=${finalContent.hasDownload},soon=${finalContent.isUpcoming})"
                                         )
                                     }
                                 }
@@ -536,6 +528,7 @@ class DetailsViewModel(
                             if (currentState is DetailsUiState.Success) {
                                 _uiState.value = currentState.copy(
                                     content = finalContent,
+                                    actions = actionSettle.once(finalContent) ?: currentState.actions,
                                     primaryColor = palette.primary,
                                     secondaryColor = palette.secondary,
                                     darkColor = palette.dark,

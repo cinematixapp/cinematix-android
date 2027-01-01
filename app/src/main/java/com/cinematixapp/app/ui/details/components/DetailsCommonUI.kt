@@ -211,6 +211,24 @@ enum class ActionSlotState { Pending, Present, Absent }
  * الخانة من الصفّ، فيتوزّع الباقي على العرض كلّه بالتساوي — لا فراغ في الطرف
  * ولا مجموعة منزاحة. التغيّر يقع مرة واحدة عند وصول الجواب، بلا حركة
  */
+/**
+ * خانة بلا زر: تُرسم قبل أن يُعرف جواب الصفّ.
+ *
+ * ليست زرّاً باهتاً ولا أيقونة مخفّفة — لا شيء يمكن أن يُقرأ كزرّ لا يعمل.
+ * حجمها حجم الزرّ، فالخانات لا تتحرّك حين يصل الجواب وتُستبدل بالصفّ الحقيقي
+ */
+@Composable
+fun RowScope.ActionCellPlaceholder() {
+    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
+        Box(
+            modifier = Modifier
+                .size(width = 64.dp, height = 52.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(Color.White.copy(alpha = 0.05f))
+        )
+    }
+}
+
 @Composable
 fun RowScope.ActionCell(
     state: ActionSlotState,

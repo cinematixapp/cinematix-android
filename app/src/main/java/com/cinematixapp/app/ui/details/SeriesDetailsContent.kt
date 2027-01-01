@@ -757,15 +757,31 @@ fun SeriesDetailsContent(
                     // الجواب محسوم مرة واحدة عند الفتح (DetailsActions)، لا
                     // يُعاد حسابه من نسخة العمل التي تتبدّل عند وصول المستند
                     val actions = (uiState as? DetailsUiState.Success)?.actions
+                    val rowReady = actions != null && commentsResolved
                     val trailerState = if (actions?.hasTrailer == true) {
                         ActionSlotState.Present
                     } else {
                         ActionSlotState.Absent
                     }
-                    val commentsState = if (onCommentsClick != null) {
+                    val commentsState = if (commentsResolved && onCommentsClick != null) {
                         ActionSlotState.Present
                     } else {
                         ActionSlotState.Absent
+                    }
+
+                    if (!rowReady) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    top = DetailsSpacing.SecondaryActionsPadding,
+                                    bottom = 2.dp
+                                ),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            repeat(3) { ActionCellPlaceholder() }
+                        }
+                        return@item
                     }
 
                     Row(
@@ -817,6 +833,9 @@ fun SeriesDetailsContent(
             item(span = { GridItemSpan(3) }) {
                 // لا رقم قبل أن نعرف: «(0)» كانت تُقرأ كحقيقة قبل وصول الحلقات
                 val episodesCount = episodes.size
+                // التبويب يتبع الحسم نفسه: عمل إعلانه في الكارت يُظهر التبويب
+                // من أول إطار، ولا يظهر تبويب بعد وصول المستند
+                val hasTrailerTab = (uiState as? DetailsUiState.Success)?.actions?.hasTrailer == true
                 val tabs = if (content.isEpisodic) {
                     val list = mutableListOf<String>()
 
@@ -824,7 +843,7 @@ fun SeriesDetailsContent(
                         list.add(if (episodesKnown) "الحلقات ($episodesCount)" else "الحلقات")
                     }
 
-                    if (content.trailers.isNotEmpty()) {
+                    if (hasTrailerTab) {
                         list.add("إعلانات ترويجية")
                     }
 
@@ -834,7 +853,7 @@ fun SeriesDetailsContent(
                 }
  else {
                     val list = mutableListOf("المشاهدة")
-                    if (content.trailers.isNotEmpty()) {
+                    if (hasTrailerTab) {
                         list.add("إعلانات ترويجية")
                     }
                     list.addAll(listOf("التفاصيل", "أعمال مشابهة"))
@@ -1073,7 +1092,11 @@ fun SeriesDetailsContent(
 
                     "إعلانات ترويجية" -> {
                         trailersTabContent(
-                            trailers = content.trailers,
+                            // عمل له رابط إعلان ولا قائمة إعلانات: يُعرض رابطه
+                            trailers = content.trailers.ifEmpty {
+                                val link = content.trailerUrl?.takeIf { it.isNotEmpty() } ?: content.adLink
+                                if (link.isNotEmpty()) listOf(Trailer(url = link, title = content.title)) else emptyList()
+                            },
                             contentTitle = content.title,
                             fallbackImage = safeBackdropUrl,
                             accentColor = accentColor,
