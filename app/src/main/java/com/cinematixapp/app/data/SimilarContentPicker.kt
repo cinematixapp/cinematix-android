@@ -39,6 +39,9 @@ object SimilarContentPicker {
                     // في الأفلام دائماً
                     (item.categories + item.genres).any { SearchUtils.normalize(it) in wanted }
             }
+            // الترتيب جزء من الجواب: نفس العمل بنفس الكتالوج يعطي نفس القائمة
+            // بنفس الترتيب، مهما كان ترتيب ما وصل من الكتالوج
+            .sortedBy { it.safeId }
             .take(limit)
             .toList()
     }
