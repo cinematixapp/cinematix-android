@@ -30,7 +30,12 @@ import java.util.zip.GZIPOutputStream
  */
 class HomeCatalogCache(context: Context) {
 
-    data class Payload(val items: List<Content>, val savedAtMs: Long, val version: Int)
+    /**
+     * [revision] هو رقم إصدار المحتوى الذي جُلبت عنده هذه النسخة، أو null
+     * لنسخة كُتبت قبل وجود الرقم. النسخة لا تُعدّ حالية إلا إذا طابق الرقم
+     * رقم الخادم: «قديمة على القرص» و«حالية» ليسا الشيء نفسه
+     */
+    data class Payload(val items: List<Content>, val savedAtMs: Long, val version: Int, val revision: Long? = null)
 
     private val gson = Gson()
     private val file = File(context.filesDir, FILE_NAME)
@@ -73,7 +78,12 @@ class HomeCatalogCache(context: Context) {
                 drop("cards without an id")
                 return null
             }
-            Payload(items, root.get("savedAtMs")?.asLong ?: file.lastModified(), version)
+            Payload(
+                items = items,
+                savedAtMs = root.get("savedAtMs")?.asLong ?: file.lastModified(),
+                version = version,
+                revision = if (root.has("revision")) root.get("revision").asLong else null
+            )
         } catch (e: Exception) {
             // ملف تالف (بناء سابق، أو كتابة انقطعت) يُحذف بدل أن يعطّل الإقلاع
             android.util.Log.w("HomeCatalogCache", "Cache unreadable, dropping it: ${e.message}")
@@ -106,7 +116,11 @@ class HomeCatalogCache(context: Context) {
         }
     }
 
-    fun write(items: List<Content>, version: Int = ContentCard.PROJECTION_VERSION) {
+    fun write(
+        items: List<Content>,
+        version: Int = ContentCard.PROJECTION_VERSION,
+        revision: Long? = null
+    ) {
         if (items.isEmpty()) return
         try {
             val type = object : TypeToken<List<Content>>() {}.type
@@ -114,6 +128,9 @@ class HomeCatalogCache(context: Context) {
                 addProperty("v", version)
                 addProperty("savedAtMs", System.currentTimeMillis())
                 addProperty("cardCount", items.size)
+                // الرقم يُكتب مع الكروت في نفس الملف: نسخة بلا رقمها لا
+                // تعرف عمرها، فتكون «حالية» بالخطأ
+                revision?.let { addProperty("revision", it) }
                 add("items", gson.toJsonTree(items, type))
             }
             GZIPOutputStream(tempFile.outputStream().buffered()).use { output ->

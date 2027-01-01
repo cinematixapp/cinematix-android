@@ -1,5 +1,6 @@
 package com.cinematixapp.app.data
 
+import com.cinematixapp.app.data.remote.SupabaseRevision
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -594,7 +595,45 @@ class ContentRepository private constructor() {
         cachedCatalog = items
         // لا يُكتب إلا كتالوج وصل من مصدر مرّ بفحوصه: الحمولة المقبولة أو لقطة
         // المجموعة. الوسم بإصدار الإسقاط يمنع نسخة قديمة من أن تُرسم بعد رفعه
-        repositoryScope.launch { catalogCache?.write(items, ContentCard.PROJECTION_VERSION) }
+        // الرقم يُقرأ قبل الجلب ويُكتب مع الكروت. قراءته بعده تخاطر بأن
+        // تُوسم نسخة أقدم برقم أحدث، فتظن حالية وهي ليست كذلك
+        val revision = revisionAtFetch
+        revisionAtFetch = null
+        repositoryScope.launch { catalogCache?.write(items, ContentCard.PROJECTION_VERSION, revision) }
+    }
+
+    /** رقم الخادم الذي جُلبت عنده النسخة الحالية: يُكتب مع الكتالوج على القرص. */
+    @Volatile
+    private var revisionAtFetch: Long? = null
+
+    private fun paintDeviceCopy(copy: HomeCatalogCache.Payload, verdict: String) {
+        _catalog.value = DataWithMetadata(copy.items, true)
+        Diagnostics.note(
+            "warmup",
+            "device copy painted ${copy.items.size} items v${copy.version} ($verdict) " +
+                "age=${(System.currentTimeMillis() - copy.savedAtMs) / 60_000L}m"
+        )
+    }
+
+    /**
+     * الرقم لم يُقرأ: يُعاد السؤال في الخلفية. إن طابق ما على الجهاز فالنسخة
+     * حالية ويُرفع علم «غير متحقّقة»؛ وإن خالفه فالنسخة قديمة فيُجلب الجديد
+     * بدل أن يبقى القديم معروضاً على أنه صحيح.
+     */
+    private suspend fun awaitRevisionThenDecide(stored: Long?) {
+        repeat(4) { attempt ->
+            kotlinx.coroutines.delay(5_000L * (attempt + 1))
+            val server = SupabaseRevision.read() ?: return@repeat
+            if (stored != null && server == stored) {
+                _catalogStale.value = false
+                Diagnostics.note("warmup", "device copy confirmed current on retry $attempt")
+            } else {
+                revisionAtFetch = server
+                Diagnostics.note("warmup", "device copy stale on retry $attempt: refetching")
+                retryCatalog()
+            }
+            return
+        }
     }
 
     private fun markHadSnapshot() {
@@ -1245,6 +1284,9 @@ class ContentRepository private constructor() {
      */
     private suspend fun loadCatalogOnce(gate: CompletableDeferred<Unit>) {
         try {
+            // الرقم قبل الجلب لا بعده: وسمُ محتوى قديم برقم أحدث يجعله يبدو
+            // حالياً في التشغيل التالي، وهو أسوأ من رقم ناقص
+            revisionAtFetch = SupabaseRevision.read()
             armPayloadWatchdog()
             var attempt = 0
             while (true) {
@@ -1488,12 +1530,52 @@ class ContentRepository private constructor() {
         val deviceCopy = catalogCache?.read()
         cachedCatalog = deviceCopy?.items
         if (deviceCopy != null && deviceCopy.items.isNotEmpty()) {
-            _catalog.value = DataWithMetadata(deviceCopy.items, true)
-            Diagnostics.note(
-                "warmup",
-                "device copy painted ${deviceCopy.items.size} items v${deviceCopy.version} " +
-                    "age=${(System.currentTimeMillis() - deviceCopy.savedAtMs) / 60_000L}m"
-            )
+            // النسخة لا تُرسم لأنها موجودة، بل إذا أثبت الرقم أنها الحالية.
+            // «ارسم القديم ثم صحّحه» هو بالضبط ما رآه: يفتح فيرى محتوى قبل
+            // يومين ثم يتبدّل. السؤال واحد صغير، وهو يحكم قبل أي رسم
+            repositoryScope.launch {
+                val server = SupabaseRevision.read()
+                val stored = deviceCopy.revision
+                when {
+                    server == null -> {
+                        // لا نعرف: تُرسم النسخة، وتُعلَن غير متحقّقة، ويُعاد
+                        // السؤال. لا تُقدَّم على أنها حالية أبداً
+                        _catalogStale.value = true
+                        paintDeviceCopy(deviceCopy, "unverified")
+                        awaitRevisionThenDecide(stored)
+                    }
+                    stored != null && server == stored -> {
+                        paintDeviceCopy(deviceCopy, "current")
+                    }
+                    else -> {
+                        // قديمة: لا تُرسم. الشاشة على هيكلها حتى يصل الجديد
+                        revisionAtFetch = server
+                        Diagnostics.note(
+                            "warmup",
+                            "device copy withheld: stored revision ${stored ?: "none"} != server $server"
+                        )
+                    }
+                }
+            }
+        }
+        // الاشتراك الحي على الرقم نفسه. وصل رقم يخالف ما على الجهاز يعني أن
+        // نسخة الجهاز قديمة، فيُجلب الجديد. لا يرسم شيئاً قديماً في الطريق
+        repositoryScope.launch {
+            try {
+                SupabaseRevision.changes().collect { server ->
+                    val known = catalogCache?.read()?.revision
+                    if (known == null || known != server) {
+                        revisionAtFetch = server
+                        Diagnostics.note("revision", "live revision $server != device $known; refetching")
+                        retryCatalog()
+                    }
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // لا اشتراك: يبقى فحص الرقم عند كل فتح هو الشبكة الآمنة
+                Diagnostics.note("revision", "live revision subscription failed: ${e.message}")
+            }
         }
         catalogWindowed = catalogPrefs?.getBoolean(KEY_WINDOWED, false) ?: false
 
