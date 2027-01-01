@@ -67,6 +67,13 @@ jobs:
           ./gradlew :app:testDebugUnitTest --no-daemon --console=plain \
             --tests 'com.cinematixapp.app.data.SegmentedDownloaderTest' 2>&1 | tee unit-tests.log
 
+      # الحلقات و«ذات صلة» والتنظيف: اختبارات تُشغَّل فعلاً في CI، لا تُترَك
+      # مكتوبة بلا مشغّل. كلٌّ منها يقرأ الصفّ الحقيقي أو القاعدة الحقيقية
+      - name: Unit tests (episode resolution, similar content, download purge)
+        run: |
+          set -o pipefail
+          ./gradlew :app:testDebugUnitTest --no-daemon --console=plain             --tests 'com.cinematixapp.app.data.EpisodePlaybackResolverTest'             --tests 'com.cinematixapp.app.data.EpisodePlaybackGateTest'             --tests 'com.cinematixapp.app.data.SimilarContentTest' 2>&1 | tee unit-tests-episodes.log
+
       - name: Compile debug Kotlin only
         run: |
           set -o pipefail
