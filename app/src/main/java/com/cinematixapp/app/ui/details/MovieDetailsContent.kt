@@ -505,7 +505,7 @@ fun MovieDetailsContent(
                     verticalAlignment = Alignment.Top
                 ) {
                     val hasDownloadServers =
-                        content.servers.any { (it.isActive || it.isConcert) && it.downloadUrl.isNotEmpty() }
+                        content.servers.any { (it.isActive || content.isConcert) && it.downloadUrl.isNotEmpty() }
 
                     val effectiveAdLink = content.trailerUrl?.takeIf { it.isNotEmpty() }
                         ?: content.adLink.takeIf { it.isNotEmpty() }
