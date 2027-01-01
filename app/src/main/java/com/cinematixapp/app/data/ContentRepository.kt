@@ -1734,19 +1734,26 @@ class ContentRepository private constructor() {
      * فعلاً (صفوف البانل وحدها)، والصفوف القياسية تُدمج فوقها كما تُدمج مع
      * رد الشبكة — فلا يظهر إطار أول بصفوف مختلفة عن الأخير.
      */
-    private fun writePanelSections(pageKey: String, sections: List<HomeSection>) {
+    private fun writePanelSections(pageKey: String, sections: List<HomeSection>, revision: Long?) {
         runCatching {
             val prefs = catalogPrefs ?: return
             val json = com.google.gson.Gson().toJson(sections)
             prefs.edit()
                 .putString("panel_sections_$pageKey", json)
                 .putLong("panel_sections_at_$pageKey", System.currentTimeMillis())
+                // الرقم يُكتب مع الصفوف: العمر وحده لا يقول إن كانت حالية
+                .putLong("panel_sections_rev_$pageKey", revision ?: -1L)
                 .apply()
         }
     }
 
-    private fun readPanelSections(pageKey: String): List<HomeSection>? = runCatching {
+    private fun readPanelSections(pageKey: String, serverRevision: Long?): List<HomeSection>? = runCatching {
         val prefs = catalogPrefs ?: return null
+        // الرقم يحكم قبل العمر: صفوف كُتبت عند رقم آخر قديمة ولو كُتبت قبل دقيقة.
+        // ورقم لم يُقرأ (serverRevision null) لا يُسقط النسخة — لكنه لا يجعلها
+        // «حالية» أيضاً؛ الشاشة تعرضها ثم تحلّ الجديدة مكانها عند وصول الرد
+        val storedRevision = prefs.getLong("panel_sections_rev_$pageKey", -1L)
+        if (serverRevision != null && storedRevision != serverRevision) return null
         val age = System.currentTimeMillis() - prefs.getLong("panel_sections_at_$pageKey", 0L)
         // أسبوع: أقدم من ذلك قد يحمل صفوفاً حُذفت من البانل، فلا يُعرض
         if (age > 7L * 24 * 60 * 60 * 1000) return null
@@ -1771,7 +1778,7 @@ class ContentRepository private constructor() {
             // الإطار الأول على اتصال بطيء لا يملك أي صف. الكتالوج كان محفوظاً
             // ولم تكن صفوفه، فينتظر المستخدم شريط التحميل بلا سبب
             if (last.isEmpty()) {
-                readPanelSections(pageKey)?.let { cached ->
+                readPanelSections(pageKey, SupabaseRevision.read())?.let { cached ->
                     last = cached
                     lastSectionsByPage[pageKey] = cached
                 }
@@ -1781,6 +1788,9 @@ class ContentRepository private constructor() {
                 // سوبابيز وحدها. فشل قراءة واحدة كان يُحوّل الشاشة إلى نسخة
                 // Firestore القديمة (وفيها صفوف مخفية مثل «المنصات»)، فصار
                 // الفشل يُعاد مرتين قبل أن نكتفي بآخر ما عُرف — لا مصدر ثانٍ
+                // الرقم قبل القراءة لا بعدها: وسم صفوف قديمة برقم أحدث يجعلها
+                // تبدو حالية في التشغيل التالي
+                val revisionBeforeRead = SupabaseRevision.read()
                 var fresh = com.cinematixapp.app.data.remote.SupabaseSettings.homeSections(pageLocation)
                 if (fresh == null) {
                     delay(400)
@@ -1794,7 +1804,7 @@ class ContentRepository private constructor() {
                 if (fresh != null) {
                     last = fresh
                     lastSectionsByPage[pageKey] = fresh
-                    writePanelSections(pageKey, fresh)
+                    writePanelSections(pageKey, fresh, revisionBeforeRead)
                     // تشخيص: أي الأقسام وصلت وبأي أسماء، مرة عند كل قراءة —
                     // كان الاسم يتغيّر بلا أثر يُقرأ، فنعرف من أين جاء
                     ErrorReporter.noteData(
