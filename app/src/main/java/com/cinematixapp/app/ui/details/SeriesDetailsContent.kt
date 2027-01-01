@@ -736,9 +736,13 @@ fun SeriesDetailsContent(
             }
 
             item(span = { GridItemSpan(3) }) {
+                // إعلان الموسم أولاً، ثم إعلان العمل نفسه: الزر يُرسم من حسم
+                // العمل، فلا يجوز أن يكون بلا رابط حين لا يكون للموسم إعلان
                 val effectiveAdLink = when {
                         !selectedSeason?.trailerUrl.isNullOrEmpty() -> selectedSeason?.trailerUrl
                         !selectedSeason?.adLink.isNullOrEmpty() -> selectedSeason?.adLink
+                        content.trailerUrl?.isNotEmpty() == true -> content.trailerUrl
+                        content.adLink.isNotEmpty() -> content.adLink
                         else -> null
                     }
                     if (!effectiveAdLink.isNullOrEmpty()) {
@@ -750,8 +754,10 @@ fun SeriesDetailsContent(
                     // لكل خانة حالتان لا ثالثة: محجوزة حتى يُعرف الجواب، ثم زر
                     // أو لا شيء. الفارغة تخرج من الصفّ فيتوزّع الباقي على العرض
                     // كلّه بالتساوي، بلا فراغ في الطرف ولا مجموعة منزاحة
-                    // حالتان لا ثالثة، والجواب من البيانات لا من انتظار
-                    val trailerState = if (content.hasTrailer) {
+                    // الجواب محسوم مرة واحدة عند الفتح (DetailsActions)، لا
+                    // يُعاد حسابه من نسخة العمل التي تتبدّل عند وصول المستند
+                    val actions = (uiState as? DetailsUiState.Success)?.actions
+                    val trailerState = if (actions?.hasTrailer == true) {
                         ActionSlotState.Present
                     } else {
                         ActionSlotState.Absent

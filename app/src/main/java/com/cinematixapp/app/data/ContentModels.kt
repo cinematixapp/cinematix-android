@@ -755,6 +755,11 @@ sealed class DetailsUiState {
         val accentColor: Color? = null,
         val isPaletteReady: Boolean = false,
         /**
+         * قرار صفّ الإجراءات (الإعلان والتنزيل)، محسوم مرة واحدة عند الفتح.
+         * الشاشة تقرأ هذا ولا تقرأ content مباشرة، فلا يتغيّر الزر بعد رسمه
+         */
+        val actions: DetailsActions? = null,
+        /**
          * هل وصل المستند الكامل؟ الإطار الأول يُرسم من كارت الإسقاط، وفيه لا
          * رابط موسم ولا رابط إعلان — فلا يجوز الحكم بغياب الفيديو قبل وصوله
          */

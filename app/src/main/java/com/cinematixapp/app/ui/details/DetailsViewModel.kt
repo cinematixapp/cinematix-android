@@ -55,6 +55,9 @@ class DetailsViewModel(
 
     private val contentId: String? = contentIdFromFactory ?: savedStateHandle["contentId"]
 
+    /** حسم صفّ الإجراءات لهذه الصفحة: مرة واحدة، لا يتغيّر بعد الرسم */
+    private val actionSettle = com.cinematixapp.app.data.ActionSettle()
+
     private val _uiState = MutableStateFlow<DetailsUiState>(DetailsUiState.Loading)
     val uiState: StateFlow<DetailsUiState> = _uiState.asStateFlow()
 
@@ -378,6 +381,8 @@ class DetailsViewModel(
         }
 
         detailsJob?.cancel()
+        // صفحة جديدة: حسم جديد لصفّ الإجراءات
+        actionSettle.reset()
         detailsJob = viewModelScope.launch {
             val adminStatus = _isAdmin.value
             val cachedContent = repository.getContentByIdFromCache(id)
@@ -418,6 +423,7 @@ class DetailsViewModel(
                 withContext(Dispatchers.Main) {
                     _uiState.value = DetailsUiState.Success(
                         content = finalCachedContent,
+                        actions = actionSettle.once(finalCachedContent),
                         episodes = cachedEpisodes.filter { it.shouldDisplay(adminStatus) },
                         similarContent = emptyList(),
                         isSimilarLoading = true,
@@ -487,40 +493,6 @@ class DetailsViewModel(
                         val palette = extractPaletteColors(initialBackdrop)
                         cachedPalette = palette
 
-                        withContext(Dispatchers.Main) {
-                            val currentState = _uiState.value
-                            if (currentState is DetailsUiState.Success) {
-                                _uiState.value = currentState.copy(
-                                    content = finalContent,
-                                    primaryColor = palette.primary,
-                                    secondaryColor = palette.secondary,
-                                    darkColor = palette.dark,
-                                    accentColor = palette.accent,
-                                    isPaletteReady = true,
-                                    documentLoaded = true
-                                )
-                            } else {
-                                _uiState.value = DetailsUiState.Success(
-                                    content = finalContent,
-                                    episodes = lastFetchedEpisodes.filter { it.shouldDisplay(currentAdmin) },
-                                    similarContent = emptyList(),
-                                    isSimilarLoading = true,
-                                    isEpisodesLoading = lastFetchedEpisodes.isEmpty(),
-                                    primaryColor = palette.primary,
-                                    secondaryColor = palette.secondary,
-                                    darkColor = palette.dark,
-                                    accentColor = palette.accent,
-                                    isPaletteReady = true,
-                                    // المستند الكامل وصل: الفتح من إشعار لا يمرّ
-                                    // بكارت أولاً، فلا يجوز أن يبقى الزر باهتاً
-                                    documentLoaded = true
-                                )
-                            }
-                        }
-
-                        // زرّا الإعلان والتنزيل يقرّرهما الكارت وحده. المستند
-                        // يُثري الباقي ولا يضيف زراً ولا يشيله، فما رُسم أول
-                        // مرة لا يتغيّر بعده - وهذا هو الزر الذي كان يختفي
                         cachedContent?.let { card ->
                             if (card.safeId == finalContent.safeId) {
                                 if ((card.hasTrailerKnown && card.hasTrailer != finalContent.hasTrailer) ||
@@ -542,9 +514,58 @@ class DetailsViewModel(
                                     hasDownload = if (card.hasDownloadKnown) card.hasDownload
                                         else finalContent.hasDownload
                                 )
+                                // الصفّ محسوم من أول نسخة: أي اختلاف بعدها يُسجّل
+                                // ولا يُطبَّق، فما رُسم مرة لا يتغيّر
+                                actionSettle.current()?.let { settled ->
+                                    if (settled.hasTrailer != finalContent.hasTrailer ||
+                                        settled.hasDownload != finalContent.hasDownload
+                                    ) {
+                                        com.cinematixapp.app.data.Diagnostics.error(
+                                            "actions",
+                                            "doc disagrees with the settled row ${finalContent.safeId}: " +
+                                                "settled(trailer=${settled.hasTrailer},download=${settled.hasDownload}) " +
+                                                "doc(trailer=${finalContent.hasTrailer},download=${finalContent.hasDownload})"
+                                        )
+                                    }
+                                }
                             }
                         }
 
+                        withContext(Dispatchers.Main) {
+                            val currentState = _uiState.value
+                            if (currentState is DetailsUiState.Success) {
+                                _uiState.value = currentState.copy(
+                                    content = finalContent,
+                                    primaryColor = palette.primary,
+                                    secondaryColor = palette.secondary,
+                                    darkColor = palette.dark,
+                                    accentColor = palette.accent,
+                                    isPaletteReady = true,
+                                    documentLoaded = true
+                                )
+                            } else {
+                                _uiState.value = DetailsUiState.Success(
+                                    content = finalContent,
+                                    actions = actionSettle.once(finalContent),
+                                    episodes = lastFetchedEpisodes.filter { it.shouldDisplay(currentAdmin) },
+                                    similarContent = emptyList(),
+                                    isSimilarLoading = true,
+                                    isEpisodesLoading = lastFetchedEpisodes.isEmpty(),
+                                    primaryColor = palette.primary,
+                                    secondaryColor = palette.secondary,
+                                    darkColor = palette.dark,
+                                    accentColor = palette.accent,
+                                    isPaletteReady = true,
+                                    // المستند الكامل وصل: الفتح من إشعار لا يمرّ
+                                    // بكارت أولاً، فلا يجوز أن يبقى الزر باهتاً
+                                    documentLoaded = true
+                                )
+                            }
+                        }
+
+                        // زرّا الإعلان والتنزيل يقرّرهما الكارت وحده. المستند
+                        // يُثري الباقي ولا يضيف زراً ولا يشيله، فما رُسم أول
+                        // مرة لا يتغيّر بعده - وهذا هو الزر الذي كان يختفي
                         enrichDetails(finalContent)
                         startCommentsEnrichment(finalContent)
                     } else if (_uiState.value !is DetailsUiState.Success) {

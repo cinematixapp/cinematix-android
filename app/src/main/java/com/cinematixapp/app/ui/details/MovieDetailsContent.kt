@@ -527,15 +527,18 @@ fun MovieDetailsContent(
                     }
                 }
 
-                // حالتان لا ثالثة، والجواب كله من البيانات: hasTrailer
-                // وhasDownload يصلان مع الكارت، فالصفّ يُبنى نهائياً من أول
-                // رسم. لا خانة محجوزة، ولا زر يظهر متأخراً أو يختفي
-                val downloadState = if (content.hasDownload && !content.isUpcoming) {
+                // الصفّ يُبنى من قرار محسوم مرة واحدة عند فتح الصفحة
+                // (DetailsActions)، لا من نسخة العمل الحالية: النسخة تتبدّل
+                // عند وصول المستند، وقراءة الرايتين منها كانت تعني أن زرّاً
+                // يُرسم ثم يختفي أو يغيب ثم يظهر. الجواب الآن ثابت، فالصفّ
+                // يُرسم نهائياً من أول إطار وبه ما يملكه العمل فعلاً
+                val actions = (uiState as? DetailsUiState.Success)?.actions
+                val downloadState = if (actions?.hasDownload == true && !content.isUpcoming) {
                     ActionSlotState.Present
                 } else {
                     ActionSlotState.Absent
                 }
-                val trailerState = if (content.hasTrailer) {
+                val trailerState = if (actions?.hasTrailer == true) {
                     ActionSlotState.Present
                 } else {
                     ActionSlotState.Absent
