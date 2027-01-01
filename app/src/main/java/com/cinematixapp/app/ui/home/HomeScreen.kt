@@ -160,7 +160,7 @@ fun HomeScreen(
         }
 
         // فشل بلا نسخة على الجهاز: لا شيء يُنتظر، فلا هيكل عظمي بلا نهاية
-        val nothingToShow = (catalogFailed || catalogEmpty) && dynamicSections.isEmpty()
+        val nothingToShow = (catalogFailed || catalogEmpty) && dynamicSections.none { it.items.isNotEmpty() }
 
         Box(
             modifier = Modifier.fillMaxSize()

@@ -2604,6 +2604,11 @@ class ContentRepository private constructor() {
                 else -> emptyRowOf(section, pageKey)
             }
         }
+        // صفحة بلا صف واحد يُرسم (صف شرائح مرفوض مثلاً) تبقى فارغة: تُسجَّل
+        // حتى لا تكون صفحة بيضاء بلا تفسير
+        if (resolved.none { it.items.isNotEmpty() }) {
+            ErrorReporter.noteData("sections[$pageLocation] no rows to draw (sections=${ordered.size})")
+        }
         if (resolved.isNotEmpty()) lastResolvedByPage[pageKey] = resolved
         return resolved
     }

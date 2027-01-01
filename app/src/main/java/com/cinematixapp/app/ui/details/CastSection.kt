@@ -79,22 +79,10 @@ fun CastSection(
     if (members != null && members.isEmpty()) return
 
     Column(modifier = modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .width(4.dp)
-                    .height(20.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(CastAccent)
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = stringResource(R.string.details_cast_title),
-                color = Color.White,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
+        // عنوان واحد لكل التبويب: نفس الدالة التي يستخدمها القسمان الآخران
+        com.cinematixapp.app.ui.details.components.DetailsSectionHeader(
+            title = stringResource(R.string.details_cast_title)
+        )
 
         Spacer(Modifier.height(12.dp))
 

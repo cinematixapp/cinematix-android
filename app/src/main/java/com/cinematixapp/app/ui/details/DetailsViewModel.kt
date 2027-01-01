@@ -421,8 +421,15 @@ class DetailsViewModel(
             try {
                 val timeoutJob = launch {
                     delay(15.seconds)
-                    if (_uiState.value is DetailsUiState.Loading) {
-                        _uiState.value = DetailsUiState.Error("", messageRes = R.string.details_err_timeout)
+                    when (val st = _uiState.value) {
+                        is DetailsUiState.Loading ->
+                            _uiState.value = DetailsUiState.Error("", messageRes = R.string.details_err_timeout)
+                        // نسخة على الشاشة ولم يصل المستند: تُحسم الحالة بدل أن
+                        // يبقى زر التريلر باهتاً بلا نهاية (بلا شبكة مثلاً)
+                        is DetailsUiState.Success -> if (!st.documentLoaded) {
+                            _uiState.value = st.copy(documentLoaded = true)
+                        }
+                        else -> Unit
                     }
                 }
 
@@ -485,7 +492,10 @@ class DetailsViewModel(
                                     secondaryColor = palette.secondary,
                                     darkColor = palette.dark,
                                     accentColor = palette.accent,
-                                    isPaletteReady = true
+                                    isPaletteReady = true,
+                                    // المستند الكامل وصل: الفتح من إشعار لا يمرّ
+                                    // بكارت أولاً، فلا يجوز أن يبقى الزر باهتاً
+                                    documentLoaded = true
                                 )
                             }
                         }
@@ -494,11 +504,19 @@ class DetailsViewModel(
                         startCommentsEnrichment(finalContent)
                     } else if (_uiState.value !is DetailsUiState.Success) {
                         _uiState.value = DetailsUiState.Error("", messageRes = R.string.details_err_no_content)
+                    } else {
+                        // لا مستند: لا شيء سيُحلّ الزر بعد الآن، فلا يبقى باهتاً أبداً
+                        (_uiState.value as? DetailsUiState.Success)?.let {
+                            _uiState.value = it.copy(documentLoaded = true)
+                        }
                     }
                 }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
-                if (_uiState.value !is DetailsUiState.Success) {
+                val st = _uiState.value
+                if (st is DetailsUiState.Success) {
+                    if (!st.documentLoaded) _uiState.value = st.copy(documentLoaded = true)
+                } else {
                     _uiState.value = DetailsUiState.Error("", messageRes = R.string.details_err_connection, messageArg = e.message)
                 }
             }

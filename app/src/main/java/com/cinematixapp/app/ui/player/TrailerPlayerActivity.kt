@@ -211,6 +211,7 @@ class TrailerPlayerActivity : Activity() {
     private val chainLog = StringBuilder()
     private var posterShown = false
     private var posterBitmapAsked = false
+    private var indicator: TrailerIndicator? = null
     private var chromeVisible = true
 
     // Direct path
@@ -358,10 +359,9 @@ class TrailerPlayerActivity : Activity() {
         posterLayer.addView(posterImage, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         // مؤشر واحد فقط، ٥٧dp (نحو ٣٠٪ أكبر من ٤٤dp). كان هنا مؤشران فوق
         // بعضهما — حلقة ثم دوّار — فيُرى دورانان متتاليان
-        posterLayer.addView(
-            TrailerIndicator(this),
-            FrameLayout.LayoutParams(dp(57), dp(57), Gravity.CENTER)
-        )
+        val indicator = TrailerIndicator(this)
+        this.indicator = indicator
+        posterLayer.addView(indicator, FrameLayout.LayoutParams(dp(57), dp(57), Gravity.CENTER))
         root.addView(posterLayer, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }
 
@@ -392,6 +392,10 @@ class TrailerPlayerActivity : Activity() {
 
         init { post(spin) }
 
+        fun start() { removeCallbacks(spin); post(spin) }
+
+        fun stop() { removeCallbacks(spin) }
+
         override fun onDetachedFromWindow() {
             removeCallbacks(spin)
             super.onDetachedFromWindow()
@@ -411,6 +415,7 @@ class TrailerPlayerActivity : Activity() {
         posterShown = true
         posterLayer.visibility = View.VISIBLE
         posterLayer.alpha = 1f
+        indicator?.start()
         // في مسار يوتيوب يبقى الملصق حتى "playing"، لا مؤقتاً — وإلا ظهر المشغّل
         // فارغاً أو سوداء في المنتصف أثناء التحميل
         if (src.youtubeId == null) {
@@ -422,6 +427,15 @@ class TrailerPlayerActivity : Activity() {
         posterBitmapAsked = true
         val primary = primaryPosterUrl()
         if (primary.isNullOrEmpty()) return                    // black + indicator only
+        // صورة التحميل المسبق مركّبة بالفعل: لا تُطلب مرة ثانية، يكفي الأكبر
+        if (posterImage.drawable != null) {
+            if (src.youtubeId != null) {
+                loadBitmap("https://i.ytimg.com/vi/${src.youtubeId}/maxresdefault.jpg") { hi ->
+                    if (hi != null) posterImage.setImageBitmap(hi)
+                }
+            }
+            return
+        }
         // hq أولاً: موجود لكل فيديو وصغير، فيصل قبل أول رسم. ثم الأكبر إن وُجد
         loadBitmap(primary) { bmp ->
             if (bmp != null) posterImage.setImageBitmap(bmp)
@@ -440,6 +454,8 @@ class TrailerPlayerActivity : Activity() {
         ui.removeCallbacks(posterCap)
         if (!posterShown) return
         posterShown = false
+        // المؤشر يتوقف مع اختفاء الملصق: كان يدور في الخفاء طول التشغيل
+        indicator?.stop()
         posterLayer.animate().alpha(0f).setDuration(FADE_MS).withEndAction {
             posterLayer.visibility = View.GONE
         }.start()

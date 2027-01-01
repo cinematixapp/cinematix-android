@@ -66,7 +66,7 @@ fun MoviesScreen(
         val listState = rememberLazyListState()
         
         // فشل بلا نسخة على الجهاز: لا هيكل عظمي بلا نهاية، بل رسالة وزر
-        val nothingToShow = (catalogFailed || catalogEmpty) && dynamicSections.isEmpty()
+        val nothingToShow = (catalogFailed || catalogEmpty) && dynamicSections.none { it.items.isNotEmpty() }
         
         Box(
             modifier = Modifier.fillMaxSize()
