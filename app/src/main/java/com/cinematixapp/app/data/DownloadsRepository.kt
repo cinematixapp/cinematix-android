@@ -280,7 +280,9 @@ object DownloadsRepository {
         val wanted = normalizeType(contentType)
         val entry = metadata.entries.firstOrNull {
             it.value.contentId == contentId && normalizeType(it.value.contentType) == wanted
-        } ?: metadata.entries.firstOrNull { it.value.contentId == contentId } ?: return null
+        } ?: metadata.entries.firstOrNull {
+            it.value.contentId == contentId && normalizeType(it.value.contentType) != "trailer"
+        } ?: return null
         val id = entry.key
         val meta = entry.value
         val ctx = appContext

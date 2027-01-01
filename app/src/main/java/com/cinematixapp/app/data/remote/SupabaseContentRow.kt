@@ -101,11 +101,38 @@ object SupabaseContentRow {
      * فالبحث يحتاج مسحاً. المسح يقرأ عمود المواسم وحده (`select=id,seasons`)
      * لا الصفّ كاملاً، فلا يجرّ مئات المستندات معه.
      */
+    /** فهرس الحلقة → عملها: يُبنى مرة واحدة في الجلسة، صغير (معرّفان لكل حلقة) */
+    @Volatile
+    private var episodeSeriesIndex: Map<String, String>? = null
+
     suspend fun findEpisodeById(episodeId: String): Pair<String, Episode>? = withContext(Dispatchers.IO) {
         if (episodeId.isBlank() || !isConfigured()) return@withContext null
+        val seriesId = seriesIdForEpisode(episodeId) ?: return@withContext null
+        // الحلقة كاملة من صفّ عملها وحده: لا نحتفظ بعشرة آلاف حلقة في الذاكرة
+        val episodes = fetchEpisodes(seriesId) ?: return@withContext null
+        val episode = episodes.firstOrNull { it.safeId == episodeId || sameId(it.id, episodeId) }
+            ?: return@withContext null
+        Pair(seriesId, episode.copy(seriesId = seriesId))
+    }
+
+    private fun keyOf(raw: Any?): String {
+        val text = raw?.toString()?.trim().orEmpty()
+        return text.toDoubleOrNull()?.toString() ?: text
+    }
+
+    /** مرة واحدة في الجلسة: ٩ ميجابايت مرة واحدة أرخص من مسح عند كل تشغيل */
+    private suspend fun seriesIdForEpisode(episodeId: String): String? {
+        episodeSeriesIndex?.let { return it[keyOf(episodeId)] }
+        val built = buildEpisodeIndex() ?: return null
+        episodeSeriesIndex = built
+        return built[keyOf(episodeId)]
+    }
+
+    private suspend fun buildEpisodeIndex(): Map<String, String>? = withContext(Dispatchers.IO) {
+        if (!isConfigured()) return@withContext null
         try {
             val request = Request.Builder()
-                .url("$baseUrl/rest/v1/content?select=id,seasons:data->seasons&seasons=not.is.null")
+                .url("$baseUrl/rest/v1/content?select=id,seasons:data->seasons")
                 .header("apikey", apiKey)
                 .header("Authorization", "Bearer $apiKey")
                 .header("Accept", "application/json")
@@ -113,50 +140,39 @@ object SupabaseContentRow {
                 .build()
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
-                    Log.w(TAG, "episode scan http=${response.code}")
+                    Log.w(TAG, "episode index http=${response.code}")
                     return@use null
                 }
                 val rows = JSONArray(response.body?.string().orEmpty())
+                val map = HashMap<String, String>(4096)
                 for (r in 0 until rows.length()) {
                     val row = rows.optJSONObject(r) ?: continue
                     val contentId = row.optString("id")
+                    if (contentId.isEmpty()) continue
                     val seasons = row.optJSONArray("seasons") ?: continue
                     for (si in 0 until seasons.length()) {
                         val season = seasons.optJSONObject(si) ?: continue
-                        val seasonNumber = season.optInt("seasonNumber", si + 1)
                         val list = season.optJSONArray("episodes") ?: continue
                         for (ei in 0 until list.length()) {
                             val item = list.optJSONObject(ei) ?: continue
-                            if (!sameId(item.opt("id"), episodeId)) continue
-                            val ep = Episode(
-                                id = item.opt("id"),
-                                seriesId = contentId,
-                                title = item.optString("title"),
-                                description = item.optString("description"),
-                                seasonNumber = seasonNumber,
-                                poster = item.optString("thumbnail"),
-                                thumbnail = item.optString("thumbnail"),
-                                duration = item.opt("duration"),
-                                servers = serversOf(item.optJSONArray("servers")),
-                                isScheduled = item.optBoolean("isScheduled", false),
-                                isLastEpisode = item.optBoolean("isLastEpisode", false)
-                            )
-                            return@use Pair(contentId, ep)
+                            val key = keyOf(item.opt("id"))
+                            if (key.isNotEmpty()) map[key] = contentId
                         }
                     }
                 }
-                null
+                map
             }
         } catch (e: Exception) {
-            Log.w(TAG, "episode scan failed: ${e.javaClass.simpleName}: ${e.message}")
+            Log.w(TAG, "episode index failed: ${e.javaClass.simpleName}: ${e.message}")
             null
         }
     }
 
-    /**
-     * معرّفات الحلقات أرقام في الوثيقة ونصوص عندنا: الرقم يصل ١٧٩٨… في
-     * صيغتين (‎1.79E12‎ و‎1798675543196.3687‎). تُقارن كأرقام أولاً.
-     */
+    /** يُنادى عند مسح الكتالوج من جديد */
+    fun clearEpisodeIndex() {
+        episodeSeriesIndex = null
+    }
+
     private fun sameId(raw: Any?, wanted: String): Boolean {
         val rawText = raw?.toString()?.trim().orEmpty()
         if (rawText.isEmpty()) return false
