@@ -2727,20 +2727,6 @@ class ContentRepository private constructor() {
     }
 
     /**
-     * وثيقة العمل من الجهاز أولاً ثم من الخادم.
-     *
-     * `get()` بلا مصدر يذهب إلى الشبكة ويرمي استثناءً حين يرفض Firestore القراءة —
-     * فكانت صفحة المسلسل تخرج بلا حلقات والحلقات موجودة في نسخة محفوظة على الجهاز.
-     * قراءة الكاش لا تلمس الشبكة أبداً، وإن لم تكن الوثيقة محفوظة نسقط إلى الخادم.
-     */
-    private suspend fun contentDocumentCachedFirst(id: String): DocumentSnapshot? {
-        runCatching { firestore.collection("content").document(id).get(Source.CACHE).await() }
-            .getOrNull()
-            ?.let { if (it.exists()) return it }
-        return runCatching { firestore.collection("content").document(id).get().await() }.getOrNull()
-    }
-
-    /**
      * الحلقات كما هي داخل وثيقة العمل: content/{id}.seasons[].episodes — هذا هو موضعها
      * الحقيقي في هذا الكتالوج، ومجموعة episodes العليا فارغة لهذه المسلسلات. الاستعلام
      * كان ينجح ويعود بلا شيء، فتظهر «الحلقات (0)» ولا تنتهي الهياكل العظمية أبداً.
@@ -2750,18 +2736,16 @@ class ContentRepository private constructor() {
         // Supabase أولاً: هي الجدول الذي تكتب فيه اللوحة. وثيقة Firestore لم تعد
         // تُكتب منذ تحويل save_content، فحلقة تُضاف اليوم لا تظهر هناك أبداً.
         // وأي فشل في القراءة يعيد المسار القديم كما هو.
-        com.cinematixapp.app.data.remote.SupabaseContentRow.fetchEpisodes(seriesId)?.let { fromRow ->
-            val cleaned = fromRow.filter { it.shouldDisplay(isAdmin) }
-            if (cleaned.isNotEmpty()) return cleaned
-        }
-        val doc = contentDocumentCachedFirst(seriesId) ?: return emptyList()
-        val content = runCatching { doc.toObject(Content::class.java)?.apply { this.id = doc.id } }.getOrNull()
-            ?: return emptyList()
-        return content.seasons.flatMap { season ->
-            season.episodes.map { ep ->
-                ep.copy(seriesId = seriesId, seasonNumber = season.safeSeasonNumber)
+        // لا سقوط إلى Firestore: صفّ سوبابيز هو الجواب. قراءة فاشلة تُعاد مرة
+        // واحدة، وقائمة فارغة منه تعني «لا حلقات» فعلاً لا «تعذّرت القراءة»
+        com.cinematixapp.app.data.remote.SupabaseContentRow.fetchEpisodes(seriesId)
+            ?.let { return it.filter { ep -> ep.shouldDisplay(isAdmin) } }
+        return com.cinematixapp.app.data.remote.SupabaseContentRow.fetchEpisodes(seriesId)
+            ?.filter { ep -> ep.shouldDisplay(isAdmin) }
+            ?: run {
+                android.util.Log.e("ContentRepository", "fetchEmbeddedEpisodes: Supabase read failed for $seriesId")
+                emptyList()
             }
-        }.filter { it.shouldDisplay(isAdmin) }
     }
 
     suspend fun fetchEpisodeById(id: String, isAdmin: Boolean = false): Episode? {
@@ -2780,37 +2764,12 @@ class ContentRepository private constructor() {
         // الوثيقة أولاً لأن الحلقات فيها. وإرسالها هنا هو ما ينهي حالة التحميل بصدق:
         // موسم بلا حلقات يرسل قائمة فارغة تقول عنها الشاشة شيئاً، بدل مستمع لا ينتج
         // شيئاً فتبقى الهياكل العظمية إلى الأبد
-        // هل أجابت قراءة سوبابيز/الوثيقة بشيء؟ قائمة فارغة من المستمع لا تُعدّ
-        // جواباً إن كانت هناك حلقات مضمّنة: كانت تكتب فوقها فتُثبّت الشاشة على (0)
-        var embeddedAnsweredEmpty = false
         launch {
             val embedded = fetchEmbeddedEpisodes(seriesId, isAdmin)
             if (embedded.isNotEmpty()) episodesMemoryCache[seriesId] = embedded
-            embeddedAnsweredEmpty = embedded.isEmpty()
+            // القائمة تُرسل كما هي: الفارغة تقول «لا حلقات» وتُنهي حالة التحميل،
+            // ولم يبقَ مصدر ثانٍ في فايربيس يُسأل بعدها
             trySend(embedded)
-        }
-        // قراءة واحدة لا مستمع: فايربيس للإشعارات فقط. المستمع كان يرمي
-        // PERMISSION_DENIED في الخيط الخلفي فيموت التطبيق
-        launch {
-            val list = try {
-                val snapshot = firestore.collection("episodes")
-                    .whereEqualTo("seriesId", seriesId)
-                    .orderBy("episodeNumber", Query.Direction.ASCENDING)
-                    .get()
-                    .await()
-                snapshot.documents.mapNotNull { doc ->
-                    runCatching { doc.toObject(Episode::class.java)?.apply { id = doc.id } }.getOrNull()
-                }.filter { it.shouldDisplay(isAdmin) }
-            } catch (e: Exception) {
-                Diagnostics.error("read", "episodes: ${e.javaClass.name}: ${e.message}")
-                emptyList()
-            }
-            if (list.isNotEmpty()) {
-                episodesMemoryCache[seriesId] = list
-                trySend(list)
-            } else if (embeddedAnsweredEmpty) {
-                trySend(list)
-            }
             close()
         }
         awaitClose { }
