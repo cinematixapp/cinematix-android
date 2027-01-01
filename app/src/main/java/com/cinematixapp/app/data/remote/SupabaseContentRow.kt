@@ -299,6 +299,9 @@ object SupabaseContentRow {
     private var indexState = 0
 
     fun isEpisodeIndexReady(): Boolean = indexState == 2
+
+    /** المعرّف الدقيق → معرّف العمل. يُقرأ للهجرة فقط، ولا يُعدَّل من خارجه */
+    fun episodeIndexSnapshot(): Map<String, String>? = episodeSeriesIndex
     /** لم يبدأ أو يُبنى الآن: كلاهما «قيد الانتظار»، ومهلته أطول */
     fun isEpisodeIndexBuilding(): Boolean = indexState == 0 || indexState == 1
 

@@ -649,6 +649,57 @@ class PreferencesManager private constructor(private val context: Context) {
         return getWatchHistory().find { it.seriesId == seriesId && it.type == "episode" }
     }
 
+    /**
+     * هجرة أول تشغيل بعد إصلاح المعرّفات.
+     *
+     * المعرّف كان يُقصّ عند العلامة، فسجلّات قديمة تحمل المعرّف المقصوص. هنا
+     * يُعاد كتابتها بالمعرّف الدقيق، لكن فقط حين يدلّ المقصوص على حلقة واحدة:
+     * إن دلّ على حلقتين فالأمر ملتبس، والتخمين هو ما نتجنّبه - يُترك السجل كما
+     * هو ولا يُحذف. ومعرّف العمل يُستكمل من فهرس الحلقة لمن كان ناقصاً.
+     *
+     * @param exactIds معرّف الحلقة الدقيق → معرّف عمله
+     * @return عدد السجلّات التي تغيّرت
+     */
+    @Synchronized
+    fun migrateEpisodeIds(exactIds: Map<String, String>): Int {
+        if (exactIds.isEmpty()) return 0
+        fun truncated(id: String): String =
+            id.toDoubleOrNull()?.toLong()?.toString() ?: id
+
+        val byTruncated = HashMap<String, MutableList<String>>()
+        exactIds.keys.forEach { exact ->
+            byTruncated.getOrPut(truncated(exact)) { mutableListOf() }.add(exact)
+        }
+
+        val history = getWatchHistory()
+        var changed = 0
+        val migrated = history.map { record ->
+            var id = record.contentId
+            var seriesId = record.seriesId
+            var touched = false
+            if (!exactIds.containsKey(id)) {
+                val candidates = byTruncated[truncated(id)]
+                if (candidates != null && candidates.size == 1) {
+                    id = candidates[0]
+                    touched = true
+                }
+            }
+            if (seriesId.isNullOrEmpty()) {
+                exactIds[id]?.let { seriesId = it; touched = true }
+            }
+            if (touched) {
+                changed++
+                record.copy(contentId = id, seriesId = seriesId)
+            } else record
+        }
+        if (changed > 0) {
+            watchHistoryCache = migrated
+            _watchHistoryFlow.value = migrated
+            saveWatchHistory(migrated)
+        }
+        return changed
+    }
+
     @Synchronized
     private fun saveWatchHistory(history: List<PlaybackProgress>) {
         val json = gson.toJson(history)
