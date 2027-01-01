@@ -895,9 +895,19 @@ class HomeViewModel : ViewModel() {
                 launch {
                     val sections = sectionsTask.await()
                     if (sections.isNotEmpty() && allContent.isNotEmpty()) {
-                        val resolved = repository.resolveCarouselsLocally(pageKey, sections, allContent)
+                        // تركيب الصفحة كاملة في خطوة واحدة. هذا المسار كان
+                        // يستدعي resolveCarouselsLocally بصفوف البانل وحدها،
+                        // فينشر بعد السحب مجموعةً ناقصة (بلا «أحدث الإضافات»
+                        // ومعها صفوف مخفية) ثم تصحّح نفسها بعد لحظة — وهو ما
+                        // رآه. لا يُنشر إلا ما اكتمل بناؤه، مرة واحدة
+                        val resolved = repository.assemblePageSections(
+                            pageLocation = pageKey,
+                            dynamicSections = sections,
+                            allContent = allContent,
+                            isAdmin = admin
+                        )
                         if (resolved.isNotEmpty()) {
-                            _dynamicSections.value = resolved
+                            _dynamicSections.value = scopeToKidsTab(resolved, _kidsScope.value)
                             _isDynamicLoading.value = false
                         }
                     }

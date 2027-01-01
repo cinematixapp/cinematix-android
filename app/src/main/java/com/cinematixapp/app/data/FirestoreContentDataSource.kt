@@ -42,6 +42,13 @@ class FirestoreContentDataSource(
         extras: Map<String, Content>
     ): List<ResolvedCarousel> = repo.resolveCarouselsLocally(pageKey, sections, allContent, extras)
 
+    override suspend fun assemblePageSections(
+        pageLocation: String,
+        dynamicSections: List<HomeSection>,
+        allContent: List<Content>,
+        isAdmin: Boolean
+    ): List<ResolvedCarousel> = repo.assemblePageSections(pageLocation, dynamicSections, allContent, isAdmin)
+
     override fun getContentByCategoryFlow(type: String?, categories: List<String>?, altType: String?, altCategory: String?, limit: Int, kidsMode: Boolean, sortBy: String?, isAdmin: Boolean): Flow<List<Content>> = repo.getContentByCategoryFlow(type, categories, altType, altCategory, limit, kidsMode, sortBy, isAdmin)
 
     override fun getFilteredContentFlow(

@@ -420,6 +420,45 @@ fun calculateCarouselHeight(itemWidth: Dp): Dp {
     return cardHeight + 48.dp
 }
 
+/**
+ * وميض يُقرأ في طور الرسم لا في طور التركيب.
+ *
+ * النسخة القديمة (shimmerBrush) كانت تُنشئ انتقالاً لانهائياً داخل تركيب كل
+ * كارت وتقرأ قيمته في التركيب نفسه، فتُعاد تهيئة كل كارت ظاهر في كل إطار —
+ * وهو ما جعل التمرير السريع في «عرض الكل» يتجمّد. هنا تُقرأ القيمة داخل
+ * drawBehind، فلا يُبطَل إلا الرسم
+ */
+@Composable
+fun Modifier.shimmerBackground(): Modifier {
+    val transition = rememberInfiniteTransition(label = "shimmer")
+    val progress = transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1000f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(600),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "shimmer_progress"
+    )
+    val colors = remember {
+        listOf(
+            Color.LightGray.copy(alpha = 0.1f),
+            Color.LightGray.copy(alpha = 0.3f),
+            Color.LightGray.copy(alpha = 0.1f)
+        )
+    }
+    return this.drawBehind {
+        val at = progress.value
+        drawRect(
+            Brush.linearGradient(
+                colors = colors,
+                start = Offset.Zero,
+                end = Offset(x = at, y = at)
+            )
+        )
+    }
+}
+
 @Composable
 fun ShimmerMovieCard(itemWidth: Dp? = null) {
     val modifier = if (itemWidth != null) {
@@ -430,7 +469,8 @@ fun ShimmerMovieCard(itemWidth: Dp? = null) {
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
-            .background(shimmerBrush())
+            .background(Color.White.copy(alpha = 0.05f))
+            .shimmerBackground()
     )
 }
 

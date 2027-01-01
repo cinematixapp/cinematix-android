@@ -61,18 +61,22 @@ fun StandardMediaCard(
                 }
             )
     ) {
-        val shimmer = shimmerBrush()
-        
-        SubcomposeAsyncImage(
-            model = ImageRequest.Builder(context)
+        // الوميض كان يُنشأ لكل كارت حتى بعد وصول صورته، فيُعاد تركيب كل كارت
+        // ظاهر في كل إطار أثناء التمرير. الآن يُنشأ داخل خانتي التحميل والخطأ
+        // فقط ويُرسم في طور الرسم، والطلب نفسه يُحفظ بمعرّف الصورة
+        val request = remember(content.poster) {
+            ImageRequest.Builder(context)
                 .data(com.cinematixapp.app.utils.ImageUtils.optimizePosterUrl(content.poster))
                 .crossfade(true)
-                .build(),
+                .build()
+        }
+        SubcomposeAsyncImage(
+            model = request,
             loading = {
-                Box(modifier = Modifier.fillMaxSize().background(shimmer))
+                Box(modifier = Modifier.fillMaxSize().shimmerBackground())
             },
             error = {
-                Box(modifier = Modifier.fillMaxSize().background(shimmer))
+                Box(modifier = Modifier.fillMaxSize().shimmerBackground())
             },
             contentDescription = content.title,
             modifier = Modifier.fillMaxSize(),

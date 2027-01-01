@@ -50,6 +50,7 @@ fun ComingSoonScreen(
     val top10Items by viewModel.top10State.collectAsState()
     val dynamicSections by viewModel.dynamicSections.collectAsState()
     val isDynamicLoading by viewModel.isDynamicLoading.collectAsState()
+    val isPageRefreshing by viewModel.isPageRefreshing.collectAsState()
     val catalogFailed by viewModel.catalogFailed.collectAsState()
     val catalogEmpty by viewModel.catalogEmpty.collectAsState()
 
@@ -70,6 +71,13 @@ fun ComingSoonScreen(
         Box(
             modifier = Modifier.fillMaxSize()
         ) {
+            // سحب للتحديث على صفحته هو: نفس ما تفعله الأفلام والمسلسلات،
+            // بمفتاح الصفحة نفسه لا بمفتاح الرئيسية
+            CinematixRefreshable(
+                atTop = { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 },
+                onRefreshWork = { viewModel.refreshContentAndWait() },
+                showResultToast = true
+            ) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
@@ -92,7 +100,7 @@ fun ComingSoonScreen(
                 // 1. Hero Section
                 item {
                     SharedHeroCarousel(
-                        heroState = heroState,
+                        heroState = if (isPageRefreshing) UiState.Loading else heroState,
                             showShimmer = !nothingToShow,
                         onDetailsClick = onDetailsClick,
                         onMoreInfoClick = { content ->
@@ -108,8 +116,9 @@ fun ComingSoonScreen(
 
                 // 2. Dynamic Sections
                 standardDynamicSections(
-                    dynamicSections = dynamicSections,
-                    isDynamicLoading = isDynamicLoading && !nothingToShow,
+                    dynamicSections = if (isPageRefreshing) emptyList() else dynamicSections,
+                    isDynamicLoading = (isPageRefreshing && !nothingToShow) ||
+                (isDynamicLoading && !nothingToShow),
                     onItemClick = onItemClick,
                     onViewAllClick = onViewAllClick,
                     onSectionInjected = { section, _ ->
@@ -135,6 +144,7 @@ fun ComingSoonScreen(
                         }
                     }
                 }
+            }
             }
 
             // Floating Header

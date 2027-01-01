@@ -24,6 +24,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.cinematixapp.app.ui.components.StandardMediaCard
 import com.cinematixapp.app.ui.components.ShimmerMovieCard
 import com.cinematixapp.app.ui.components.shimmerBrush
+import com.cinematixapp.app.ui.components.shimmerBackground
 import com.cinematixapp.app.data.UiState
 import com.cinematixapp.app.ui.theme.CinematixBackground
 import com.cinematixapp.app.ui.theme.CinematixCyan
@@ -193,7 +194,8 @@ fun ViewAllScreen(
                                             .fillMaxWidth()
                                             .aspectRatio(2f / 3f)
                                             .clip(RoundedCornerShape(12.dp))
-                                            .background(shimmerBrush())
+                                            .background(Color.White.copy(alpha = 0.05f))
+                                            .shimmerBackground()
                                     )
                                 }
                             }
@@ -226,9 +228,12 @@ fun ViewAllScreen(
                                         )
                                     }
 
-                                    // Bottom Loading Indicator for Pagination
-                                    if (!isLastPage || isLoadingNextPage) {
-                                        items(12) {
+                                    // مؤشر أسفل الشبكة: ١٢ كارتاً كانت تُعرض دائماً ما
+                                    // دامت هناك صفحة تالية، ولكل واحد وميضه الخاص —
+                                    // عمل في كل إطار أثناء التمرير. الآن فقط أثناء
+                                    // تحميل فعلي، وستة تكفي لملء صفّين
+                                    if (isLoadingNextPage) {
+                                        items(6) {
                                             ShimmerMovieCard()
                                         }
                                     }

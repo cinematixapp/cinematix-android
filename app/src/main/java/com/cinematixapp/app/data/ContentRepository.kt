@@ -1966,20 +1966,7 @@ class ContentRepository private constructor() {
             // وصفوف البانل تُضاف فوقها بموضعها. حجبُها حتى يجيب الخادم أسقط
             // «أحدث الإضافات» ومسلسلات عربية وتركية وأجنبية كلها، فلم يبق
             // إلا صفّ البانل وحده
-            val defaults = DEFAULT_SECTIONS_CACHE[pageKey] ?: emptyList()
-            val visibleDynamic = firestoreSections.filter { it.isVisible }
-            val dynamicTitlesNormalized = visibleDynamic.map { SearchUtils.normalize(it.title) }
-
-            val merged = mutableListOf<HomeSection>()
-            merged.addAll(visibleDynamic)
-            defaults.forEach { d -> if (!dynamicTitlesNormalized.contains(SearchUtils.normalize(d.title))) merged.add(d) }
-            val ordered = merged.sortedBy { it.positionIndex }
-            val manualKeys = ordered.filter { it.contentType == "manual" }
-                .flatMap { it.selectedContentIds }
-            val extras = withTimeoutOrNull(FETCH_EXTRAS_TIMEOUT_MS) {
-                fetchMissingContent(manualKeys, allContent, isAdmin)
-            } ?: emptyMap()
-            val resolved = resolveCarouselsLocally(pageKey, ordered, allContent, extras)
+            val resolved = assemblePageSections(pageKey, firestoreSections, allContent, isAdmin)
             // لا تُفرغ الشاشة أبداً أثناء تحديث: كتالوج لم يصل بعد أو أقسام لم
             // تُقرأ تُبقي آخر ما رُسم معروضاً، والجديد يحلّ مكانه عند وصوله
             val shown = if (resolved.isEmpty()) lastResolvedByPage[pageKey].orEmpty() else resolved
@@ -2489,10 +2476,15 @@ class ContentRepository private constructor() {
                 return@map manualItems.map { it.applyLatestSeasonData() }
             }
 
-            val filtered = all.filter { item ->
-                val isForeignSeriesSection = (type == "series" || type == null || type == "all") &&
-                    (catList?.any { SearchUtils.normalize(it).contains("مسلسلات") && SearchUtils.normalize(it).contains("اجنب") } == true)
+            // التطبيع كان يُحسب داخل حلقة كل عنصر: مع ٦٣٤ كارتاً هذا آلاف
+            // الكائنات النصية في التمريرة الواحدة، وكانت التمريرة تقع على
+            // الخيط الرئيسي فتتجمّد الصفحة عند كل صفحة جديدة أثناء التمرير
+            val isForeignSeriesSection = (type == "series" || type == null || type == "all") &&
+                (catList?.any { SearchUtils.normalize(it).contains("مسلسلات") && SearchUtils.normalize(it).contains("اجنب") } == true)
+            val normTargets = catList?.map { SearchUtils.normalize(it) }.orEmpty()
+            val normalizedQuery = searchQuery?.takeIf { it.isNotBlank() }?.let { SearchUtils.normalize(it) }
 
+            val filtered = all.filter { item ->
                 if (isForeignSeriesSection) {
                     val isForeign = item.type.equals("series", ignoreCase = true) &&
                         item.categories.any { cat -> 
@@ -2508,7 +2500,6 @@ class ContentRepository private constructor() {
                     if (!type.isNullOrEmpty() && type != "all" && !item.type.equals(type, ignoreCase = true)) return@filter false
                     
                     if (catList != null && catList.isNotEmpty()) {
-                        val normTargets = catList.map { SearchUtils.normalize(it) }
                         val matchesAnyCat = catList.any { targetCat -> matchesCategoryFilter(item, targetCat) } ||
                             item.categories.any { cat ->
                                 val normCat = SearchUtils.normalize(cat)
@@ -2521,8 +2512,8 @@ class ContentRepository private constructor() {
                 if (kidsMode && item.visibility != "kids" && !item.categories.any { cat -> SearchUtils.normalize(cat).let { n -> n.contains("اطفال") || n.contains("انيميشن") || n.contains("كرتون") } }) return@filter false
                 if (ramadanMode && !item.categories.any { SearchUtils.normalize(it).contains("رمضان") }) return@filter false
                 
-                if (!searchQuery.isNullOrBlank()) {
-                    val nQ = SearchUtils.normalize(searchQuery)
+                if (normalizedQuery != null) {
+                    val nQ = normalizedQuery
                     val titleMatch = SearchUtils.normalize(item.title).contains(nQ)
                     val originalTitleMatch = SearchUtils.normalize(item.originalTitle).contains(nQ)
                     val altTitlesMatch = item.alternativeTitles.any { SearchUtils.normalize(it).contains(nQ) }
@@ -2543,6 +2534,45 @@ class ContentRepository private constructor() {
             
             sorted.map { it.applyLatestSeasonData() }
         }
+            // الترشيح والفرز والنسخ لكل كارت كانت على الخيط الذي يجمع
+            // (الرئيسي في ViewAllViewModel)، فتتجمّد الشبكة عند كل صفحة
+            .flowOn(Dispatchers.Default)
+    }
+
+    /**
+     * تركيب صفحة كاملة: صفوف البانل المرئية + الصفوف القياسية المدمجة، مرتّبة
+     * بموضعها، ثم محلولة إلى عناصر.
+     *
+     * مسار الريفريش كان يستدعي resolveCarouselsLocally بصفوف البانل وحدها،
+     * فينشر بعد السحب مجموعةً ناقصة — بلا «أحدث الإضافات» ومعها صفوف مخفية —
+     * ثم تصحّح نفسها بعد لحظة. الآن مسار واحد للتركيب، والصفحة تُنشر مكتملة
+     */
+    suspend fun assemblePageSections(
+        pageLocation: String,
+        dynamicSections: List<HomeSection>,
+        allContent: List<Content>,
+        isAdmin: Boolean = false
+    ): List<ResolvedCarousel> {
+        val pageKey = pageLocation.trim().lowercase()
+        val visibleDynamic = dynamicSections.filter { it.isVisible }
+        val dynamicTitlesNormalized = visibleDynamic.map { SearchUtils.normalize(it.title) }
+
+        val merged = mutableListOf<HomeSection>()
+        merged.addAll(visibleDynamic)
+        (DEFAULT_SECTIONS_CACHE[pageKey] ?: emptyList()).forEach { d ->
+            if (!dynamicTitlesNormalized.contains(SearchUtils.normalize(d.title))) merged.add(d)
+        }
+        val ordered = merged.sortedBy { it.positionIndex }
+        val manualKeys = ordered.filter { it.contentType == "manual" }
+            .flatMap { it.selectedContentIds }
+        val extras = withTimeoutOrNull(FETCH_EXTRAS_TIMEOUT_MS) {
+            fetchMissingContent(manualKeys, allContent, isAdmin)
+        } ?: emptyMap()
+        // صفٌّ فرغ بعد الترشيح لا يُرسم كرفٍ فارغ
+        val resolved = resolveCarouselsLocally(pageKey, ordered, allContent, extras)
+            .filter { it.items.isNotEmpty() }
+        if (resolved.isNotEmpty()) lastResolvedByPage[pageKey] = resolved
+        return resolved
     }
 
     fun getContentByIdFlow(id: String, isAdmin: Boolean = false): Flow<Content?> = callbackFlow {

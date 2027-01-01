@@ -92,6 +92,17 @@ interface ContentDataSource {
         extras: Map<String, Content> = emptyMap()
     ): List<ResolvedCarousel>
 
+    /**
+     * تركيب صفحة كاملة: صفوف البانل المرئية + الصفوف القياسية المدمجة، مرتّبة
+     * ثم محلولة. مسار واحد يمنع أن ينشر مسارُ الريفريش مجموعةً ناقصة.
+     */
+    suspend fun assemblePageSections(
+        pageLocation: String,
+        dynamicSections: List<HomeSection>,
+        allContent: List<Content>,
+        isAdmin: Boolean = false
+    ): List<ResolvedCarousel>
+
     fun getContentByCategoryFlow(type: String? = null, categories: List<String>? = null, altType: String? = null, altCategory: String? = null, limit: Int = 10, kidsMode: Boolean = false, sortBy: String? = null, isAdmin: Boolean = false): Flow<List<Content>>
 
     fun getFilteredContentFlow(
