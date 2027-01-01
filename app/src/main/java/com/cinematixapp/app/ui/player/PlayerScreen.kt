@@ -775,28 +775,9 @@ fun ProfessionalPlayer(
     var brightness by remember { mutableFloatStateOf(initialBrightness) }
     var lastAppliedBrightness by remember { mutableFloatStateOf(-1f) }
 
-    // سطوع الشاشة كان يُرفع إلى 1.0 عند الدخول ولا يُعاد أبداً، فيبقى التطبيق
-    // كله ساطعاً بعد الخروج. نلتقط القيمة القادمة قبل تغييرها ونعيدها في onDispose؛
-    // ‎-1f تعني «اتبع النظام» وهي القيمة الافتراضية قبل أن نلمس شيئاً
-    val brightnessBeforePlayer = remember {
-        activity?.window?.attributes?.screenBrightness
-            ?: android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
-    }
-    DisposableEffect(Unit) {
-        activity?.window?.let { window ->
-            val layoutParams = window.attributes
-            layoutParams.screenBrightness = 1.0f
-            window.attributes = layoutParams
-            lastAppliedBrightness = 1.0f
-        }
-        onDispose {
-            activity?.window?.let { window ->
-                val layoutParams = window.attributes
-                layoutParams.screenBrightness = brightnessBeforePlayer
-                window.attributes = layoutParams
-            }
-        }
-    }
+    // التطبيق لا يلمس سطوع الجهاز إطلاقاً. كان يرفعه إلى 1.0 عند الدخول ثم
+    // يعيده عند الخروج، فتومض الشاشة بين الاثنين خلال العدّ التنازلي. أُزيل من
+    // أصله: السطوع قرار المستخدم ونظامه، لا قرار المشغّل
 
     var showQualityDialog by remember { mutableStateOf(false) }
     var showServerDialog by remember { mutableStateOf(false) }
