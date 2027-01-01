@@ -63,6 +63,32 @@ object CreditsEndpoint {
     /** ذاكرة الجلسة: التنقل بين الشاشات لا يعيد الطلب ولا يقرأ القرص */
     private val memory = HashMap<String, List<Member>>()
 
+    /**
+     * طاقم واحد للسطحين: طاقم العمل المحرَّر في اللوحة أولاً، ثم TMDB يكمل
+     * الناقص.
+     *
+     * السبب: الشريط العلوي يقرأ `content.cast` من مستند العمل، والتبويب كان
+     * يقرأ TMDB وحده — فمن أضافه صاحب الحساب يدوياً في اللوحة كان يظهر فوق
+     * ولا يظهر في التبويب. المقارنة بالاسم بعد التطبيع، والاسم المكرَّر لا
+     * يُضاف مرتين. الفشل لا يُخفي طاقم اللوحة: يُعرض ما نعرفه
+     */
+    fun merge(own: List<String>, remote: List<Member>): List<Member> {
+        val out = ArrayList<Member>(own.size + remote.size)
+        val seen = HashSet<String>()
+        own.forEach { raw ->
+            val name = raw.trim()
+            if (name.isEmpty()) return@forEach
+            if (seen.add(com.cinematixapp.app.utils.SearchUtils.normalize(name))) {
+                out.add(Member(name = name, character = "", profilePath = ""))
+            }
+        }
+        remote.forEach { member ->
+            val key = com.cinematixapp.app.utils.SearchUtils.normalize(member.name)
+            if (seen.add(key)) out.add(member)
+        }
+        return out
+    }
+
     suspend fun castFor(context: Context, contentId: String): Outcome =
         withContext(Dispatchers.IO) {
             val id = contentId.trim()

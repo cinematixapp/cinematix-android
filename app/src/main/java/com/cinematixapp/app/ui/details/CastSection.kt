@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.cinematixapp.app.R
+import com.cinematixapp.app.data.Content
 import com.cinematixapp.app.data.ImageUrls
 import com.cinematixapp.app.data.remote.CreditsEndpoint
 
@@ -58,25 +59,44 @@ import com.cinematixapp.app.data.remote.CreditsEndpoint
  * البيانات من `/api/credits` على الموقع (انظر CreditsEndpoint). القسم كلّه يختفي
  * إن لم يكن للعمل طاقم — لا عنوان بلا محتوى، ولا صندوق فارغ.
  */
+/**
+ * الطاقم المحلول لعمل واحد، مرة واحدة وبمفتاح اللوحة:
+ *   المفتاح مُشغَّل → TMDB (كما كان)، وإن فشل الطلب يُعرض ما كُتب في العمل
+ *   المفتاح مُطفأ → ما كُتب في العمل وحده، ولا اسم من TMDB
+ * السطحان (الشريط العلوي وتبويب التفاصيل) يقرآن هذه القيمة نفسها، فلا يفترقان
+ */
+@Composable
+fun rememberResolvedCast(content: Content): List<CreditsEndpoint.Member>? {
+    val context = LocalContext.current
+    var members by remember(content.safeId, content.castFromTmdb, content.cast) {
+        mutableStateOf<List<CreditsEndpoint.Member>?>(null)
+    }
+    LaunchedEffect(content.safeId, content.castFromTmdb, content.cast) {
+        if (content.safeId.isBlank()) {
+            members = CreditsEndpoint.merge(content.cast, emptyList())
+            return@LaunchedEffect
+        }
+        members = if (content.castFromTmdb) {
+            val remote = CreditsEndpoint.castFor(context, content.safeId).cast
+            if (remote.isEmpty()) CreditsEndpoint.merge(content.cast, emptyList()) else remote
+        } else {
+            CreditsEndpoint.merge(content.cast, emptyList())
+        }
+    }
+    return members
+}
+
 @Composable
 fun CastSection(
     contentId: String,
+    /**
+     * الطاقم المحلول من rememberResolvedCast. يُمرَّر من الشاشة كي يقرأ
+     * السطحان القيمة نفسها ولا يفترقا مرة أخرى
+     */
+    resolved: List<CreditsEndpoint.Member>? = null,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
-    // null = ما زال يُجلب (شيمر)، فارغة = لا شيء يُعرض (القسم يختفي)
-    var cast by remember(contentId) { mutableStateOf<List<CreditsEndpoint.Member>?>(null) }
-
-    LaunchedEffect(contentId) {
-        if (contentId.isBlank()) {
-            cast = emptyList()
-            return@LaunchedEffect
-        }
-        cast = CreditsEndpoint.castFor(context, contentId).cast
-    }
-
-    val members = cast
-    if (members != null && members.isEmpty()) return
+    val members = resolved
 
     Column(modifier = modifier.fillMaxWidth()) {
         // عنوان واحد لكل التبويب: نفس الدالة التي يستخدمها القسمان الآخران
@@ -86,7 +106,14 @@ fun CastSection(
 
         Spacer(Modifier.height(12.dp))
 
-        if (members == null) {
+        if (members != null && members.isEmpty()) {
+            // لا طاقم لهذا العمل: يُقال، ولا يُخفى القسم ولا يُملأ من TMDB
+            Text(
+                text = stringResource(R.string.details_cast_empty),
+                color = Color.White.copy(alpha = 0.55f),
+                fontSize = 13.sp
+            )
+        } else if (members == null) {
             CastShimmer()
         } else {
             LazyRow(

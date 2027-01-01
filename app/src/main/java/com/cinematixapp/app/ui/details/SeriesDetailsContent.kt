@@ -689,10 +689,14 @@ fun SeriesDetailsContent(
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    if (content.cast.isNotEmpty()) {
+                    // نفس الطاقم المحلول الذي يقرأه تبويب التفاصيل
+                    val resolvedCast = rememberResolvedCast(content)
+                    val stripCast = (resolvedCast ?: emptyList()).map { it.name }
+                        .ifEmpty { content.cast }
+                    if (stripCast.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(DetailsSpacing.DescriptionToCast))
                         Text(
-                            text = stringResource(R.string.details_cast_prefix, content.cast.take(3).joinToString(stringResource(R.string.player_list_separator))),
+                            text = stringResource(R.string.details_cast_prefix, stripCast.take(3).joinToString(stringResource(R.string.player_list_separator))),
                             color = Color.Gray,
                             fontSize = 13.sp,
                             textAlign = TextAlign.Start,
@@ -1087,7 +1091,10 @@ fun SeriesDetailsContent(
                                 }
 
                                 Spacer(Modifier.height(DetailsSpacing.TabSectionGap))
-                                CastSection(contentId = content.safeId)
+                                CastSection(
+                                    contentId = content.safeId,
+                                    resolved = rememberResolvedCast(content)
+                                )
                             }
                         }
                     }

@@ -370,6 +370,11 @@ data class Content(
     @get:PropertyName("categories") @set:PropertyName("categories") var categories: List<String> = emptyList(),
     @get:PropertyName("genres") @set:PropertyName("genres") var genres: List<String> = emptyList(),
     @get:PropertyName("cast") @set:PropertyName("cast") var cast: List<String> = emptyList(),
+    /**
+     * مفتاح اللوحة لكل عمل: true = الطاقم من TMDB، false = من هذا المستند وحده.
+     * الغياب يعني true: كل عمل قديم بلا المفتاح يتصرّف كما كان
+     */
+    @get:PropertyName("castFromTmdb") @set:PropertyName("castFromTmdb") var castFromTmdb: Boolean = true,
     @get:PropertyName("bannerNote") @set:PropertyName("bannerNote") var bannerNote: String = "",
     @get:PropertyName("ageRating") @set:PropertyName("ageRating") var ageRating: String? = null,
     @get:PropertyName("duration") @set:PropertyName("duration") var duration: String? = null,
