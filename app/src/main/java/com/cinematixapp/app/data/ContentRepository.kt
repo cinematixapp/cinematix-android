@@ -729,6 +729,15 @@ class ContentRepository private constructor() {
                 _catalog.value = DataWithMetadata(fallback ?: emptyList(), fallback != null)
             }
             if (cachedCatalog == null) _catalogFailed.value = true
+            // «لا لقطة» بينما محاولة حيّة ليست فشلاً: هي بطء. تسجيلها كخطأ
+            // كان يملأ سجل الأعطال على كل إقلاع بارد سليم
+            if (catalogAttemptJob?.isActive == true) {
+                Diagnostics.note(
+                    "watchdog",
+                    "no snapshot yet but an attempt is still running; not recording a failure"
+                )
+                return@launch
+            }
             Diagnostics.error(
                 "watchdog",
                 "no catalog snapshot within the wait; device copy=${cachedCatalog?.size ?: 0}"
@@ -759,7 +768,7 @@ class ContentRepository private constructor() {
                 if (known == null || known != server) {
                     copyVerdict = CopyVerdict.KnownStale
                     Diagnostics.note("warm", "resume: revision $server != device $known; refetching")
-                    retryCatalog()
+                    startCatalogAttempt("revision")
                 }
             }
             if (catalogMode == CatalogMode.PAYLOAD || catalogMode == CatalogMode.SUPABASE) {
@@ -1374,7 +1383,6 @@ class ContentRepository private constructor() {
                 if (!hasNetwork()) {
                     attempt++
                     awaitingNetwork = true
-                    Diagnostics.catalogAttempts = attempt
                     Diagnostics.catalogProblem(R.string.catalog_problem_no_network)
                     Diagnostics.note("net", "no network; attempt $attempt skipped")
                     // بلا شبكة لا معنى للانتظار الطويل: محاولة سماح واحدة
@@ -1390,7 +1398,6 @@ class ContentRepository private constructor() {
 
                 attempt++
                 awaitingNetwork = false
-                Diagnostics.catalogAttempts = attempt
                 var schemaMismatch = false
 
                 // ٢. Supabase أولاً
@@ -1473,9 +1480,14 @@ class ContentRepository private constructor() {
             // بلا شريط ولا إعادة محاولة إلى آخر عمر العملية.
             // والشرط على catalogSnapshots لا على مسار النجاح: الصفّ الذي خُدم
             // يرفع العدّاد، فلا يُعلَن فشل على تحميل نجح
-            if (!firstAttemptSettled) {
-                firstAttemptSettled = true
-                if (catalogSnapshots == 0) markCatalogFailedIfEmpty()
+            // محاولة أُلغيت ليست محاولة فشلت: كانت تُعلِم المراقب «انتهت»
+            // فيستيقظ ويكتب انهياراً كاذباً بينما الجلب الذي خلفها ناجح
+            val cancelled = kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]?.isActive == false
+            if (!cancelled) {
+                if (!firstAttemptSettled) {
+                    firstAttemptSettled = true
+                    if (catalogSnapshots == 0) markCatalogFailedIfEmpty()
+                }
             }
         }
     }
@@ -1522,13 +1534,21 @@ class ContentRepository private constructor() {
             // تُلغي محاولة قائمة: أول ON_START يصل بعد الإقلاع مباشرة، وكان
             // يلغي محاولة warmUp ويعيد إرسال الطلب قبل أن تجهز الشبكة —
             // أي أنه هو نفسه سبب فشل DNS في أول ثانية
+            // الإلغاء للمستخدم وحده (زر إعادة المحاولة) ولعودة الشبكة.
+            // «revision» و«foreground» لا تُلغي محاولة حيّة: وصل رقم متغيّر
+            // بينما الجلب جارٍ يعني أن الجلب نفسه سيحمل الجديد — إلغاؤه
+            // وبدء آخر كان يصنع ثلاثة طلبات لفتحة واحدة
             if (reason == "retry" || reason == "network") {
                 running.cancel()
             } else {
+                Diagnostics.note("catalog", "attempt ($reason) skipped: one is already in flight")
                 return
             }
         }
-        Diagnostics.catalogAttempts = 0
+        // عدّاد «كم جولة جلب بدأت لهذه الفتحة»: يزيد عند كل بداية ولا
+        // يُصفَّر هنا — تصفيره عند كل بداية كان يجعل الرأس يقول ١ بينما
+        // السجل يعرض ثلاث بدايات، وهو رقم لا يُقرأ
+        Diagnostics.catalogAttempts += 1
         Diagnostics.nextRetryAt = 0L
         _catalogFailed.value = false
         payloadAbsent = false
@@ -1654,7 +1674,7 @@ class ContentRepository private constructor() {
                     if (known == null || known != server) {
                         copyVerdict = CopyVerdict.KnownStale
                         Diagnostics.note("revision", "live revision $server != device $known; refetching")
-                        retryCatalog()
+                        startCatalogAttempt("revision")
                     }
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -1669,6 +1689,7 @@ class ContentRepository private constructor() {
         // مصدران لا ثالث: الحمولة، وإلا مستندات المحتوى. القرار يُتخذ في
         // loadCatalogOnce بعد محاولة قراءة الحمولة
         catalogMode = CatalogMode.UNKNOWN
+        Diagnostics.catalogAttempts = 0
         registerConnectivity(context.applicationContext)
         // من هنا حتى نهاية المحاولة لا مستمع على المجموعة
         startCatalogAttempt("warmup")

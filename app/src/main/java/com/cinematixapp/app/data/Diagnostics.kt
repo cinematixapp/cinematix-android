@@ -136,9 +136,9 @@ object Diagnostics {
         val first = info.firstInstallTime
         val last = info.lastUpdateTime
         if (last - first > 60_000L) {
-            "تحديث — آخر تحديث ${ago(last)}"
+            "تحديث التطبيق — آخر تحديث ${ago(last)}"
         } else {
-            "تثبيت جديد — ${ago(first)}"
+            "تثبيت جديد للتطبيق — ${ago(first)}"
         }
     }.getOrDefault("-")
 
@@ -178,7 +178,9 @@ object Diagnostics {
         text.append("المستخدم: ").append(authText).append('\n')
         text.append("خطأ المصادقة: ").append(authErr).append('\n')
         text.append("التحميلات: ").append(downloads).append('\n')
-        text.append("محاولات الكتالوج: ").append(catalogAttempts).append('\n')
+        // «كم جولة جلب بدأت لهذه الفتحة»: الرقم القديم كان يُصفَّر عند كل
+        // بداية، فيقول ١ بينما السجل يعرض ثلاث بدايات
+        text.append("جولات الجلب لهذه الفتحة: ").append(catalogAttempts).append('\n')
         val retryIn = if (nextRetryAt <= 0L) {
             "-"
         } else {
