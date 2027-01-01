@@ -56,6 +56,12 @@
           مشغّل التريلر: يوتيوب داخل WebView على صفحة التضمين نفسها، وأي رابط آخر
           عبر Media3 كما هو. نشاط مستقل حتى لا يمسّ مشغّل الحلقات الحالي.
         -->
+        <!-- خدمة التنزيل المجزَّأ: تُبقي العملية حيّة وقفل الشاشة ما دام نقل جارياً -->
+        <service
+            android:name=".data.CinematixSegmentedService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
         <activity
             android:name=".ui.player.TrailerPlayerActivity"
             android:exported="false"

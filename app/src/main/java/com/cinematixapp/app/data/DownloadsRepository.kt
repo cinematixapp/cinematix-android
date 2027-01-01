@@ -465,9 +465,27 @@ object DownloadsRepository {
      * تنزيل مجزَّأ عبر [SegmentedDownloader]: أسرع، ويكمل من موضعه، ولا يموت
      * بسبب سكون. الملف يُكتب مباشرة في مجلد الأفلام فيجده المشغّل محلياً.
      */
+    /** هل هناك تنزيل مجزَّأ يعمل الآن؟ الخدمة تُغلق نفسها حين لا يبقى شيء */
+    fun hasActiveSegmented(): Boolean = segmentedJobs.values.any { it.isActive }
+
+    /** يُكمل ما توقف قبل إغلاق التطبيق: الحالة المحفوظة هي الحقيقة */
+    fun resumeSegmentedPending(ctx: Context) {
+        val dir = SegmentedDownloadState.dir(ctx)
+        val files = dir.listFiles { f -> f.name.endsWith(".json") } ?: return
+        files.forEach { f ->
+            val id = f.name.removeSuffix(".json")
+            if (segmentedJobs[id]?.isActive == true) return@forEach
+            val state = SegmentedDownloadState.load(ctx, id) ?: return@forEach
+            if (state.isComplete) return@forEach
+            val meta = metadata[id] ?: return@forEach
+            startSegmented(ctx, id, meta)
+        }
+    }
+
     private fun startSegmented(ctx: Context, id: String, meta: Meta): Boolean {
         if (segmentedJobs[id]?.isActive == true) return true
         segmentedIds.add(id)
+        CinematixSegmentedService.start(ctx)
         publishSegmented(id, meta, Download.STATE_QUEUED, 0f, 0L, -1L)
         val job = scope.launch {
             fileLimiter.withPermit {
@@ -483,8 +501,12 @@ object DownloadsRepository {
                     target = target,
                     headers = meta.headers
                 ) { done, total ->
-                    val pct = if (total > 0) done * 100f / total else 0f
-                    publishSegmented(id, meta, Download.STATE_DOWNLOADING, pct, done, total)
+                    val pct = if (total > 0) (done * 100f / total).toInt() else 0
+                    publishSegmented(id, meta, Download.STATE_DOWNLOADING, pct.toFloat(), done, total)
+                    CinematixSegmentedService.publish(ctx, id, pct, total <= 0)
+                }
+                if (segmentedJobs.filterKeys { it != id }.values.none { it.isActive }) {
+                    CinematixSegmentedService.stop(ctx)
                 }
                 result.onSuccess { file ->
                     metadata[id] = (metadata[id] ?: meta).copy(exportedUri = file.absolutePath)
