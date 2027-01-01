@@ -2936,16 +2936,20 @@ class ContentRepository private constructor() {
     // --- Watchlist (My List) Methods ---
 
     /**
-     * Toggles a content item in the user's Firestore watchlist.
-     * If it exists, it removes it. If not, it adds it.
+     * قلب حالة العمل في «متابعة المشاهدة»: موجود يُزال، وغائب يُضاف.
+     * الحالتان تمرّان من المسارين نفسيهما، فالقلب لا يعرف فايربيس أصلاً.
      */
     suspend fun toggleWatchlist(userId: String, profileId: String, content: Content): Result<Unit> = try {
         if (userId.isEmpty() || profileId.isEmpty()) throw Exception("User or profile not selected")
-        if (watchlistContains(userId, profileId, content.safeId)) {
+        val result = if (watchlistContains(userId, profileId, content.safeId)) {
             removeFromWatchlist(userId, profileId, content.safeId)
         } else {
             addToWatchlist(userId, profileId, content)
         }
+        result
+    } catch (e: Exception) {
+        android.util.Log.e("ContentRepository", "Error toggling watchlist: ${e.message}")
+        Result.failure(e)
     }
 
     /** هل العمل في القائمة؟ من الجدول إن كان هذا الملف قد نُسخ، وإلا من فايربيس. */
