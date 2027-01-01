@@ -751,6 +751,9 @@ fun ProfessionalPlayer(
     var currentPosition by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(state.initialDuration) }
     var playbackState by remember { mutableIntStateOf(Player.STATE_IDLE) }
+    // هل بدأ التشغيل فعلاً؟ محاولة فاشلة لا تكتب تقدّماً: كانت تكتب موضعاً
+    // صفراً بطابع زمني جديد، فتسرق «متابعة المشاهدة» من حلقة شُغلت حقاً
+    var hasStartedPlayback by remember { mutableStateOf(false) }
     var resizeMode by remember { mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
     var isLocked by remember { mutableStateOf(false) }
     var controlsVisible by remember { mutableStateOf(true) }
@@ -1055,7 +1058,11 @@ fun ProfessionalPlayer(
                         val currentQuality = getSelectedQualityHeight(this@apply)
                         val exoDur = this@apply.duration
                         val safeDur = if (exoDur == C.TIME_UNSET || exoDur <= 0) duration else exoDur
-                        onProgressUpdate(currentPosition, safeDur, currentQuality)
+                        // الحفظ عند العطل فقط إن كان التشغيل قد بدأ: العطل قبل
+                        // أول إطار ليس مشاهدة، ولا يجوز أن يُنشئ سجلّ تقدّم
+                        if (hasStartedPlayback) {
+                            onProgressUpdate(currentPosition, safeDur, currentQuality)
+                        }
 
                         // 4xx ليس عطلاً في الشبكة: خادم ميت أو رابط مرفوض. إعادة
                         // المحاولة عليه ست مرات تعني تسع ثوانٍ ثم تشخيص خاطئ
@@ -1139,6 +1146,7 @@ fun ProfessionalPlayer(
                         playbackState = exoState
                         if (exoState == Player.STATE_READY) {
                             autoRetryCount = 0
+                            hasStartedPlayback = true
                             val realDuration = this@apply.duration
                             if (realDuration > 0) {
                                 duration = realDuration

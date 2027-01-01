@@ -841,6 +841,9 @@ class PlayerViewModel : ViewModel() {
     fun savePlaybackProgress(position: Long, duration: Long, quality: Int? = null) {
         val state = _uiState.value
         if (state is PlayerUiState.Success) {
+            // صفر لا يُكتب أبداً: سجلّ بموضع صفر يظهر في «متابعة المشاهدة»
+            // كأنه آخر ما شوهد، ويحلّ محلّ موضع حقيقي محفوظ
+            if (position <= 0L) return
             if (position < 10000L && state.initialPosition == 0L) {
                 Log.d("PlayerViewModel", "Skipping save: position $position is below 10s threshold for new session.")
                 return
