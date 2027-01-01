@@ -411,7 +411,8 @@ fun ProfileCreationFlow(
                     errorMessageRes = failureRes
                     errorMessageArg = (failure as? ProfileRepository.ProfileException)?.messageArg
                 } else {
-                    errorMessage = failure?.message ?: msgSaveFailed
+                    // جملة مكتوبة: نص الاستثناء لا يُعرض على الشاشة
+                    errorMessage = msgSaveFailed
                     errorMessageRes = null
                 }
                 return@launch
@@ -447,7 +448,7 @@ fun ProfileCreationFlow(
                     errorMessageRes = caughtRes
                     errorMessageArg = (e as? ProfileRepository.ProfileException)?.messageArg
                 } else {
-                    errorMessage = e.message ?: msgSaveFailed
+                    errorMessage = msgSaveFailed
                     errorMessageRes = null
                 }
             } finally {

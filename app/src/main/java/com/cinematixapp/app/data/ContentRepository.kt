@@ -2700,8 +2700,8 @@ class ContentRepository private constructor() {
         com.cinematixapp.app.data.remote.SupabaseContent.fetchById(id)
             ?.takeIf { it.shouldDisplay(isAdmin) }
             ?.let { return it }
-        val doc = firestore.collection("content").document(id).get().await()
-        return doc.toObject(Content::class.java)?.apply { this.id = doc.id }?.takeIf { it.shouldDisplay(isAdmin) }
+        // لا سقوط إلى Firestore: العمل الذي لا تعيده سوبابيز غير متاح، ويُقال ذلك
+        return null
     }
 
     /**
@@ -2743,8 +2743,15 @@ class ContentRepository private constructor() {
     }
 
     suspend fun fetchEpisodeById(id: String, isAdmin: Boolean = false): Episode? {
-        val doc = firestore.collection("episodes").document(id).get().await()
-        return doc.toObject(Episode::class.java)?.apply { this.id = doc.id }?.takeIf { it.shouldDisplay(isAdmin) }
+        if (id.isBlank()) return null
+        // لا Firestore في مسار التشغيل: ما حُمِّل من مواسم، ثم صفوف سوبابيز
+        episodesMemoryCache.values.forEach { list ->
+            list.firstOrNull { it.safeId == id }?.let { return it }
+        }
+        com.cinematixapp.app.data.remote.SupabaseContentRow.findEpisodeById(id)?.let { (seriesId, ep) ->
+            if (ep.shouldDisplay(isAdmin)) return ep.copy(seriesId = seriesId)
+        }
+        return null
     }
 
     fun getEpisodesFlow(seriesId: String, isAdmin: Boolean = false): Flow<List<Episode>> = callbackFlow {

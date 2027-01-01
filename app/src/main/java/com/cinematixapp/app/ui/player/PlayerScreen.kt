@@ -379,18 +379,6 @@ fun PlayerScreen(
                                     textAlign = TextAlign.Center,
                                     fontWeight = FontWeight.Bold
                                 )
-                                if (state.cause != null) {
-                                    // قابل للتحديد: يصوره أو ينسخه كما هو
-                                    SelectionContainer {
-                                        Text(
-                                            text = state.cause,
-                                            color = Color.White.copy(alpha = 0.5f),
-                                            fontSize = 12.sp,
-                                            textAlign = TextAlign.Center,
-                                            modifier = Modifier.padding(top = 8.dp)
-                                        )
-                                    }
-                                }
                                 Spacer(Modifier.height(32.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     Button(

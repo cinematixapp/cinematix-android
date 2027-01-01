@@ -531,7 +531,8 @@ class DetailsViewModel(
                 if (st is DetailsUiState.Success) {
                     if (!st.documentLoaded) _uiState.value = st.copy(documentLoaded = true)
                 } else {
-                    _uiState.value = DetailsUiState.Error("", messageRes = R.string.details_err_connection, messageArg = e.message)
+                    // السبب في السجل، والشاشة تقول جملة مكتوبة
+                    _uiState.value = DetailsUiState.Error("", messageRes = R.string.details_err_connection)
                 }
             }
         }
@@ -977,8 +978,7 @@ class DetailsViewModel(
                 val error = result.exceptionOrNull()
                 Log.e("DetailsViewModel", "Error submitting report: ${error?.message}")
                 _reportState.value = ReportSubmissionState.Error(
-                    error?.localizedMessage
-                        ?: com.cinematixapp.app.util.AppLanguage.wrap(context).getString(R.string.report_send_failed)
+                    com.cinematixapp.app.util.AppLanguage.wrap(context).getString(R.string.report_send_failed)
                 )
             }
         }
@@ -1093,8 +1093,7 @@ class DetailsViewModel(
                     }
                 }
             } catch (e: Exception) {
-                val errorMsg = e.message
-                    ?: com.cinematixapp.app.util.AppLanguage.wrap(context).getString(R.string.err_unexpected)
+                val errorMsg = com.cinematixapp.app.util.AppLanguage.wrap(context).getString(R.string.err_unexpected)
                 @Suppress("SpellCheckingInspection")
                 Log.e("DetailsViewModel", "Supabase exception", e)
                 _commentError.value = errorMsg

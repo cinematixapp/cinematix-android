@@ -446,11 +446,15 @@ class HomeViewModel : ViewModel() {
 
     fun fetchContentById(id: String, onResult: (Content?) -> Unit) {
         viewModelScope.launch(Dispatchers.IO) {
-            var content = repository.fetchContentById(id, isAdmin.value)
-            if (content == null) {
-                val ep = repository.fetchEpisodeById(id, isAdmin.value)
-                if (ep != null) content = repository.fetchContentById(ep.safeSeriesId, isAdmin.value)
-            }
+            // بلا try/catch كان أي فشل قراءة يقتل التطبيق من خيط خلفي
+            val content = runCatching {
+                var found = repository.fetchContentById(id, isAdmin.value)
+                if (found == null) {
+                    val ep = repository.fetchEpisodeById(id, isAdmin.value)
+                    if (ep != null) found = repository.fetchContentById(ep.safeSeriesId, isAdmin.value)
+                }
+                found
+            }.getOrNull()
             withContext(Dispatchers.Main) { onResult(content) }
         }
     }
@@ -607,9 +611,10 @@ class HomeViewModel : ViewModel() {
                 if (e is CancellationException) throw e
                 android.util.Log.e("HomeViewModel", "Hero stream error: ${e.message}")
                 if (_heroState.value is UiState.Loading) {
+                    // جملة مكتوبة دائماً: نص الاستثناء يبقى في السجل
                     _heroState.value = UiState.Error(
-                        e.message ?: "",
-                        messageRes = if (e.message.isNullOrBlank()) R.string.home_load_failed_title else null
+                        "",
+                        messageRes = R.string.home_load_failed_title
                     )
                 }
             }

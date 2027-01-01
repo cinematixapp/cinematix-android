@@ -172,7 +172,7 @@ fun ProfilePickerScreen(
                         errorMessage = ""
                         errorMessageRes = res
                         errorMessageArg = (it as? ProfileRepository.ProfileException)?.messageArg
-                    } else { errorMessage = it.message ?: deleteFailedMsg; errorMessageRes = null; errorMessageArg = null }
+                    } else { errorMessage = deleteFailedMsg; errorMessageRes = null; errorMessageArg = null }
                 }
             )
         }
@@ -193,7 +193,7 @@ fun ProfilePickerScreen(
                         errorMessage = ""
                         errorMessageRes = res
                         errorMessageArg = (it as? ProfileRepository.ProfileException)?.messageArg
-                    } else { errorMessage = it.message ?: switchFailedMsg; errorMessageRes = null; errorMessageArg = null }
+                    } else { errorMessage = switchFailedMsg; errorMessageRes = null; errorMessageArg = null }
                 }
             )
         }

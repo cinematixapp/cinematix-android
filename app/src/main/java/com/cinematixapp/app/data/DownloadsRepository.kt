@@ -274,13 +274,20 @@ object DownloadsRepository {
      * الأخيرة كانت تفتح المشغّل بلا مصدر فيحلّ هو العمل من الكتالوج ويُرفض
      */
     fun completedPlaybackFor(contentId: String, contentType: String): DownloadedPlayback? {
+        // النوع يُطابَق بسماحة، والقائمة في الذاكرة ليست شرطاً: كانت تُرجع
+        // null في بداية باردة قبل امتلاء _downloads، فيهبط تنزيل مكتمل إلى
+        // مسار الكتالوج. البيانات الوصفية المحفوظة هي الحقيقة
+        val wanted = normalizeType(contentType)
         val entry = metadata.entries.firstOrNull {
-            it.value.contentId == contentId && it.value.contentType == contentType
-        } ?: return null
+            it.value.contentId == contentId && normalizeType(it.value.contentType) == wanted
+        } ?: metadata.entries.firstOrNull { it.value.contentId == contentId } ?: return null
         val id = entry.key
         val meta = entry.value
-        val download = _downloads.value.firstOrNull { it.id == id } ?: return null
-        if (!download.isComplete) return null
+        val ctx = appContext
+        val complete = meta.exportedUri != null ||
+            _downloads.value.firstOrNull { it.id == id }?.isComplete == true ||
+            (ctx != null && SegmentedDownloadState.load(ctx, id)?.isComplete == true)
+        if (!complete) return null
         return DownloadedPlayback(
             title = meta.title,
             poster = meta.poster,
@@ -290,6 +297,16 @@ object DownloadsRepository {
             seasonNumber = meta.seasonNumber,
             episodeNumber = meta.episodeNumber
         )
+    }
+
+    /** «movie» و«film» و«movies» نوع واحد، و«episode» و«series» كذلك */
+    private fun normalizeType(type: String): String {
+        val t = type.trim().lowercase()
+        return when (t) {
+            "film", "movies", "movie" -> "movie"
+            "episodes", "episode", "series", "tv" -> "episode"
+            else -> t
+        }
     }
 
     fun sourceUrlFor(contentId: String, contentType: String): String? =

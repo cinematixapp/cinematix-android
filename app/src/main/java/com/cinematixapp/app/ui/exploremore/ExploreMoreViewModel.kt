@@ -111,7 +111,7 @@ class ExploreMoreViewModel(
             } catch (e: Exception) {
                 // فشل صريح بدل هيكل لا ينتهي: الحالة كانت تبقى Loading للأبد
                 _uiState.value = UiState.Error(
-                    e.message.orEmpty(),
+                    "",
                     com.cinematixapp.app.R.string.home_load_failed_title
                 )
             }

@@ -130,11 +130,15 @@ class ProfileViewModel : ViewModel() {
         viewModelScope.launch(Dispatchers.IO) {
             val prefs = PreferencesManager.getInstance(context)
             val isAdmin = prefs.isAdminFlow.first()
-            var content = repository.fetchContentById(id, isAdmin)
-            if (content == null) {
-                val ep = repository.fetchEpisodeById(id, isAdmin)
-                if (ep != null) content = repository.fetchContentById(ep.safeSeriesId, isAdmin)
-            }
+            // بلا try/catch كان أي فشل قراءة يقتل التطبيق من خيط خلفي
+            val content = runCatching {
+                var found = repository.fetchContentById(id, isAdmin)
+                if (found == null) {
+                    val ep = repository.fetchEpisodeById(id, isAdmin)
+                    if (ep != null) found = repository.fetchContentById(ep.safeSeriesId, isAdmin)
+                }
+                found
+            }.getOrNull()
             withContext(Dispatchers.Main) { onResult(content) }
         }
     }

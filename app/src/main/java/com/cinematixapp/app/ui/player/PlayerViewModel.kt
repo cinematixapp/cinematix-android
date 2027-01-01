@@ -263,7 +263,8 @@ class PlayerViewModel : ViewModel() {
                 throw e
             } catch (e: Exception) {
                 Log.e("PlayerViewModel", "Error loading video: ${e.message}")
-                _uiState.value = PlayerUiState.Error("", e.localizedMessage, messageRes = R.string.player_error_loading)
+                // نص الاستثناء لا يُعرض: الشاشة تقول جملة مكتوبة، والسبب في السجل
+                _uiState.value = PlayerUiState.Error("", messageRes = R.string.player_error_loading)
             }
         }
     }

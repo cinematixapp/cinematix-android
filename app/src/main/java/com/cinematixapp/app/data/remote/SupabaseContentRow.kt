@@ -94,6 +94,78 @@ object SupabaseContentRow {
         }
     }
 
+    /**
+     * الحلقة ومعرّف عملها، من صفوف سوبابيز وحدها.
+     *
+     * لا مجموعة حلقات عليا هناك: الحلقات مضمّنة في `content.data.seasons`،
+     * فالبحث يحتاج مسحاً. المسح يقرأ عمود المواسم وحده (`select=id,seasons`)
+     * لا الصفّ كاملاً، فلا يجرّ مئات المستندات معه.
+     */
+    suspend fun findEpisodeById(episodeId: String): Pair<String, Episode>? = withContext(Dispatchers.IO) {
+        if (episodeId.isBlank() || !isConfigured()) return@withContext null
+        try {
+            val request = Request.Builder()
+                .url("$baseUrl/rest/v1/content?select=id,seasons:data->seasons&seasons=not.is.null")
+                .header("apikey", apiKey)
+                .header("Authorization", "Bearer $apiKey")
+                .header("Accept", "application/json")
+                .get()
+                .build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    Log.w(TAG, "episode scan http=${response.code}")
+                    return@use null
+                }
+                val rows = JSONArray(response.body?.string().orEmpty())
+                for (r in 0 until rows.length()) {
+                    val row = rows.optJSONObject(r) ?: continue
+                    val contentId = row.optString("id")
+                    val seasons = row.optJSONArray("seasons") ?: continue
+                    for (si in 0 until seasons.length()) {
+                        val season = seasons.optJSONObject(si) ?: continue
+                        val seasonNumber = season.optInt("seasonNumber", si + 1)
+                        val list = season.optJSONArray("episodes") ?: continue
+                        for (ei in 0 until list.length()) {
+                            val item = list.optJSONObject(ei) ?: continue
+                            if (!sameId(item.opt("id"), episodeId)) continue
+                            val ep = Episode(
+                                id = item.opt("id"),
+                                seriesId = contentId,
+                                title = item.optString("title"),
+                                description = item.optString("description"),
+                                seasonNumber = seasonNumber,
+                                poster = item.optString("thumbnail"),
+                                thumbnail = item.optString("thumbnail"),
+                                duration = item.opt("duration"),
+                                servers = serversOf(item.optJSONArray("servers")),
+                                isScheduled = item.optBoolean("isScheduled", false),
+                                isLastEpisode = item.optBoolean("isLastEpisode", false)
+                            )
+                            return@use Pair(contentId, ep)
+                        }
+                    }
+                }
+                null
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "episode scan failed: ${e.javaClass.simpleName}: ${e.message}")
+            null
+        }
+    }
+
+    /**
+     * معرّفات الحلقات أرقام في الوثيقة ونصوص عندنا: الرقم يصل ١٧٩٨… في
+     * صيغتين (‎1.79E12‎ و‎1798675543196.3687‎). تُقارن كأرقام أولاً.
+     */
+    private fun sameId(raw: Any?, wanted: String): Boolean {
+        val rawText = raw?.toString()?.trim().orEmpty()
+        if (rawText.isEmpty()) return false
+        if (rawText == wanted.trim()) return true
+        val a = rawText.toDoubleOrNull()
+        val b = wanted.trim().toDoubleOrNull()
+        return a != null && b != null && a == b
+    }
+
     private fun serversOf(array: JSONArray?): List<Server> {
         if (array == null || array.length() == 0) return emptyList()
         val servers = ArrayList<Server>(array.length())
