@@ -3539,7 +3539,7 @@ class ContentRepository private constructor() {
  * الذي كان مكتوباً داخل getContentByCategoryFlow، مرفوعاً ليكون واحداً
  * يستخدمه كل مسار رسم.
  */
-private fun Content.isKidsSafe(): Boolean =
+internal fun Content.isKidsSafe(): Boolean =
     visibility == "kids" || categories.any { category ->
         com.cinematixapp.app.utils.SearchUtils.normalize(category).let { normalized ->
             normalized.contains("اطفال") || normalized.contains("انيميشن") || normalized.contains("كرتون")
