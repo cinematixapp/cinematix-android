@@ -693,7 +693,19 @@ class PlayerViewModel : ViewModel() {
                     }
                 }.filter { it.shouldDisplay(isAdmin) }
 
-                val allEpisodesMap = (embeddedEpisodes + cachedEpisodes).associateBy { it.safeId }
+                // الصفّ الحيّ يتقدّم على الكاش: العكس كان يجعل نسخة قديمة بلا
+                // سيرفرات تطغى على الحلقة الحقيقية. والمفتاح المكرّر يُسجَّل
+                // ولا يُكتب فوقه بصمت
+                val merged = LinkedHashMap<String, Episode>()
+                for (item in cachedEpisodes + embeddedEpisodes) {
+                    if (merged.containsKey(item.safeId)) {
+                        com.cinematixapp.app.data.Diagnostics.error(
+                            "play", "duplicate episode id in list: ${item.safeId}"
+                        )
+                    }
+                    merged[item.safeId] = item
+                }
+                val allEpisodesMap = merged
                 val allEpisodes = allEpisodesMap.values.toList().sortedWith(
                     compareBy<Episode> { it.safeSeasonNumber }.thenBy { it.safeEpisodeNumber }
                 )
