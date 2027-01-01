@@ -90,7 +90,7 @@ class DetailsActionsTest {
             type = "series",
             hasTrailer = true,
             hasDownload = true,
-            isEpisodic = true,
+            cardEpisodic = true,
             firestoreMaxEpisodeNumber = 15,
             visibility = "general"
         )
@@ -100,7 +100,7 @@ class DetailsActionsTest {
             type = "series",
             hasTrailer = true,
             hasDownload = true,
-            isEpisodic = true,
+            cardEpisodic = true,
             firestoreMaxEpisodeNumber = 0,
             visibility = "general"
         )
