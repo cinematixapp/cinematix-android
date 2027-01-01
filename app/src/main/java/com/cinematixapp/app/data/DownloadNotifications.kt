@@ -20,8 +20,22 @@ import com.cinematixapp.app.R
 object DownloadNotifications {
 
     private const val CHANNEL_ID = "cinematix_downloads_done"
-    private const val DONE_ID = 4002
-    private const val FAILED_ID = 4003
+    // لكل تنزيل إشعاره: ثابت واحد لكل المنتهية كان يجعل اثنين ينتهيان معاً
+    // فيرى المستخدم الأخير وحده، ويظن أن الأول لم يكتمل
+    private const val DONE_BASE = 4100
+    private const val FAILED_BASE = 6100
+
+    /** معرّف إشعار ثابت لكل تنزيل، من بصمة SHA-256 لا من hashCode */
+    private fun notificationId(key: String, base: Int): Int {
+        val digest = try {
+            java.security.MessageDigest.getInstance("SHA-256").digest(key.toByteArray(Charsets.UTF_8))
+        } catch (_: Exception) {
+            return base + (key.length % 1000)
+        }
+        var value = 0
+        for (i in 0 until 3) value = (value shl 8) or (digest[i].toInt() and 0xFF)
+        return base + (value % 1000)
+    }
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -52,7 +66,7 @@ object DownloadNotifications {
         )
     }
 
-    fun completed(context: Context, title: String) {
+    fun completed(context: Context, title: String, key: String = title) {
         ensureChannel(context)
         val name = title.ifBlank { context.getString(R.string.downloads_title) }
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
@@ -65,11 +79,11 @@ object DownloadNotifications {
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .build()
         runCatching {
-            NotificationManagerCompat.from(context).notify(DONE_ID, notification)
+            NotificationManagerCompat.from(context).notify(notificationId(key, DONE_BASE), notification)
         }
     }
 
-    fun failed(context: Context, title: String) {
+    fun failed(context: Context, title: String, key: String = title) {
         ensureChannel(context)
         val name = title.ifBlank { context.getString(R.string.downloads_title) }
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
@@ -82,15 +96,24 @@ object DownloadNotifications {
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .build()
         runCatching {
-            NotificationManagerCompat.from(context).notify(FAILED_ID, notification)
+            NotificationManagerCompat.from(context).notify(notificationId(key, FAILED_BASE), notification)
         }
     }
 
     /** انتهى كل شيء: لا تُترك إشعارات قديمة تقول «جارٍ» بعد أن توقّف. */
     fun clear(context: Context) {
         runCatching {
-            NotificationManagerCompat.from(context).cancel(DONE_ID)
-            NotificationManagerCompat.from(context).cancel(FAILED_ID)
+            // الإشعارات صارت لكل تنزيل، فتُلغى كلها لا اثنان بالاسم
+            runCatching {
+                val manager = android.app.NotificationManager::class.java
+                    .let { context.getSystemService(it) as? android.app.NotificationManager }
+                manager?.activeNotifications?.forEach { status ->
+                    val id = status.id
+                    val mine = (id >= DONE_BASE && id < DONE_BASE + 1000) ||
+                        (id >= FAILED_BASE && id < FAILED_BASE + 1000)
+                    if (mine) NotificationManagerCompat.from(context).cancel(id)
+                }
+            }
         }
     }
 }

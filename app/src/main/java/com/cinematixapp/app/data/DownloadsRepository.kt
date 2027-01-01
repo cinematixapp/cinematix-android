@@ -183,10 +183,13 @@ object DownloadsRepository {
         // بداية باردة: ما لم يكتمل يُكمَل من مواضعه. الاستئناف كان يُنادى من
         // الخدمة وحدها، والخدمة لا تُبدأ إلا بتنزيل جديد، فسحب التطبيق ثم
         // فتحه كان يترك الأجزاء على القرص بلا صف وبلا استكمال
-        scope.launch { resumeSegmentedPending(ctx) }
-        // سجلّ بلا ملف يبقى «مكتملاً» في الواجهة ويُشغّل عنواناً لا وجود له.
-        // يُنظَّف عند الإقلاع مرة واحدة، بلا لمس أي ملف
-        scope.launch { runCatching { purgeStaleRecords() } }
+        // التنظيف بعد الاستئناف لا بجانبه: كان يعمل معه فيتناول تنزيلاً لم
+        // يكتمل بعد (ملفّه المكتمل غير موجود بعد) فيمسح سجلّه، ثم يمسح
+        // الاستئناف أجزاءه لأنه صار يتيماً - فيضيع التنزيل بين الاثنين
+        scope.launch {
+            runCatching { resumeSegmentedPending(ctx) }
+            runCatching { purgeStaleRecords() }
+        }
     }
 
     /** مدير التنزيل الوحيد. الخدمة والواجهة يستخدمان نفس النسخة. */
@@ -219,7 +222,8 @@ object DownloadsRepository {
                             exportIfNeeded(download.request.id)
                             DownloadNotifications.completed(
                                 ctx,
-                                displayNameFor(ctx, download.request.id)
+                                displayNameFor(ctx, download.request.id),
+                                download.request.id.toString()
                             )
                         } else {
                             requeueBrokenDownload(download)
@@ -228,7 +232,8 @@ object DownloadsRepository {
                     if (download.state == Download.STATE_FAILED) {
                         DownloadNotifications.failed(
                             ctx,
-                            displayNameFor(ctx, download.request.id)
+                            displayNameFor(ctx, download.request.id),
+                            download.request.id.toString()
                         )
                     }
                     refresh()
@@ -343,7 +348,12 @@ object DownloadsRepository {
     /** تنظيف عند الإقلاع: كل سجلّ بلا ملف يُمسح، فلا يبقى «محمّل» بلا ملف */
     fun purgeStaleRecords() {
         val ctx = appContext ?: return
-        val dead = metadata.entries.filter { !fileExistsFor(it.key, it.value.exportedUri, ctx) }.map { it.key }
+        // أي معرّف له ملف حالة محفوظ هو تنزيل قائم: لا يُمسّ مهما غاب ملفه
+        // المكتمل، لأن غيابه هو تعريف «لم يكتمل بعد»
+        val dead = metadata.entries.filter { entry ->
+            SegmentedDownloadState.load(ctx, entry.key) == null &&
+                !fileExistsFor(entry.key, entry.value.exportedUri, ctx)
+        }.map { it.key }
         if (dead.isEmpty()) return
         dead.forEach { purgeRecord(it) }
         android.util.Log.i(TAG, "purged ${dead.size} stale download record(s)")
@@ -643,7 +653,7 @@ object DownloadsRepository {
                         metadata[id] = (metadata[id] ?: meta).copy(exportedUri = file.absolutePath)
                         persistMeta()
                         publishSegmented(id, meta, Download.STATE_COMPLETED, 100f, file.length(), file.length())
-                        DownloadNotifications.completed(ctx, displayNameFor(ctx, id))
+                        DownloadNotifications.completed(ctx, displayNameFor(ctx, id), id)
                     }.onFailure { e ->
                         if (e is SegmentedDownloader.NoNetworkException) {
                             // بلا شبكة: الصف يبقى «متوقف» بما نُزّل، بلا ملاحظة فشل وبلا
@@ -660,7 +670,7 @@ object DownloadsRepository {
                                 id, meta, Download.STATE_FAILED, 0f,
                                 segmentedItems[id]?.bytesDownloaded ?: 0L, -1L
                             )
-                            DownloadNotifications.failed(ctx, displayNameFor(ctx, id))
+                            DownloadNotifications.failed(ctx, displayNameFor(ctx, id), id)
                         }
                     }
                 }

@@ -121,11 +121,14 @@ class PlayerViewModel : ViewModel() {
         // المصدر فتتجمد الشاشة لحظة عند الثانية ١٣-١٤. الآن ينبض على خيط
         // خلفي، وينشر عند تغيّر الثانية وحدها، فتصير ١٥ نشرة بدل ١٥٠
         prepJob = viewModelScope.launch(Dispatchers.Default) {
-            var elapsed = 0
+            // الوقت من الساعة لا من عدّ النبضات: نبضة متأخرة كانت تُطيل العدّ
+            // على جهاز مشغول فيبقى المستخدم ينتظر ثوانيَ لا وجود لها
+            val started = android.os.SystemClock.elapsedRealtime()
             var lastShown = -1
-            while (elapsed < PREP_SECONDS * 1000) {
+            while (true) {
                 delay(200)
-                elapsed += 200
+                val elapsed = (android.os.SystemClock.elapsedRealtime() - started).toInt()
+                if (elapsed >= PREP_SECONDS * 1000) break
                 val left = PREP_SECONDS * 1000 - elapsed
                 val shown = (left / 1000).coerceAtLeast(0)
                 if (shown != lastShown) {

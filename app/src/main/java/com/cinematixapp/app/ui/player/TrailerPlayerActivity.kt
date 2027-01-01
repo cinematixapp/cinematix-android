@@ -153,7 +153,21 @@ class TrailerPlayerActivity : Activity() {
 
         /** ملف الملصق على القرص: يُقرأ متزامناً قبل setContentView */
         private fun diskFile(context: Context, url: String): File =
-            File(File(context.cacheDir, "trailer-poster"), Integer.toHexString(url.hashCode()) + ".jpg")
+            File(File(context.cacheDir, "trailer-poster"), posterKey(url) + ".jpg")
+
+        /**
+         * مفتاح الملصق: أول ٢٠ حرفاً من SHA-256 للرابط. hashCode() كان
+         * يجعل تريلرين يتقاسمان ملفاً واحداً، فيُعرض ملصق غير هذا الفيلم
+         * من القرص بلا أي خطأ ظاهر
+         */
+        private fun posterKey(url: String): String = try {
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(url.toByteArray(Charsets.UTF_8))
+            digest.joinToString("") { "%02x".format(it) }.take(20)
+        } catch (_: Exception) {
+            // احتياط: الطول والبادئة يقلّلان التصادم، ولا يكسران شيئاً
+            (url.length.toString(16) + "_" + url.take(24).replace(Regex("[^A-Za-z0-9]"), "_"))
+        }
 
         /**
          * قراءة متزامنة: الذاكرة أولاً ثم القرص. بها يكون أول إطار للمشغّل
