@@ -239,6 +239,18 @@ object DownloadsRepository {
     /** عنوان العمل لإشعار التقدّم: الإشعار يحمل اسماً لا معرّفاً. */
     fun titleFor(id: String): String = metadata[id]?.title.orEmpty()
 
+    /**
+     * مصدر التنزيل المسجَّل لهذا العمل: الرابط الذي نُزّل منه فعلاً.
+     *
+     * صفحة العمل تُشغّل برابطها المحلول، وشاشة التنزيلات كانت تفتح المشغّل
+     * بلا رابط فيحلّ هو العمل من الكتالوج — وقراءة الكتالوج من هناك هي التي
+     * تُرفض PERMISSION_DENIED. الرابط المسجَّل يقطع هذه الحاجة أصلاً
+     */
+    fun sourceUrlFor(contentId: String, contentType: String): String? =
+        metadata.values.firstOrNull {
+            it.contentId == contentId && it.contentType == contentType
+        }?.url?.takeIf { it.isNotBlank() }
+
     /** الاسم كما يُعرض في البطاقة والإشعار: دالة واحدة للمكانين */
     fun displayNameFor(context: Context, id: String): String {
         val meta = metadata[id]

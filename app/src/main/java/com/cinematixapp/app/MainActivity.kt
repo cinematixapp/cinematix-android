@@ -1254,8 +1254,18 @@ fun CinematixApp(
                                     onPlay = { id, type ->
                                         if (id.isNotEmpty()) {
                                             val encodedId = Uri.encode(id)
+                                            // الرابط المسجَّل للتنزيل يُمرَّر كما تفعل
+                                            // صفحة العمل: بلا رابط كان المشغّل يحلّ
+                                            // العمل من الكتالوج فيُرفض، والملف على الجهاز
+                                            val recordedUrl = com.cinematixapp.app.data
+                                                .DownloadsRepository.sourceUrlFor(id, type)
+                                            val route = if (!recordedUrl.isNullOrBlank()) {
+                                                "player/$encodedId/$type?url=${Uri.encode(recordedUrl)}&resume=true"
+                                            } else {
+                                                "player/$encodedId/$type?resume=true"
+                                            }
                                             requestPlayerLandscape(context)
-                                            navController.navigate("player/$encodedId/$type?resume=true") {
+                                            navController.navigate(route) {
                                                 launchSingleTop = true
                                             }
                                         }

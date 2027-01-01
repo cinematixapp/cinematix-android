@@ -347,6 +347,13 @@ class DetailsViewModel(
                         }
                     }
                 }
+                .catch { e ->
+                    // قراءة إعدادات فاشلة تُحلّ الخانة أيضاً: لا تُترك التعليقات
+                    // باهتة ومعطّلة طول الزيارة لأن القراءة رمت استثناءً
+                    Log.w("DetailsViewModel", "site settings read failed: ${e.message}")
+                    _commentsAllowed.value = true
+                    _commentsSettingLoaded.value = true
+                }
             }
         } ?: run {
             Log.e("DetailsViewModel", "Content ID missing")

@@ -283,6 +283,15 @@ private fun DownloadsSummary(downloads: List<DownloadItemUi>) {
     val activeCount = downloads.count { it.isActive }
     val totalBytes = downloads.filter { it.isComplete }.sumOf { it.bytesDownloaded.coerceAtLeast(0L) }
 
+    // شريط التقدّم لا يُرسم إلا وهناك تنزيل فعلي: كان شريطاً ثابتاً بلا شيء
+    // خلفه، يُقرأ كتقدّم وهمي على بطاقة لا تنزيل فيها
+    val activeProgress = if (activeCount > 0) {
+        downloads.filter { it.isActive }
+            .map { it.progress.coerceIn(0f, 100f) / 100f }
+            .average()
+            .toFloat()
+    } else null
+
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -301,7 +310,8 @@ private fun DownloadsSummary(downloads: List<DownloadItemUi>) {
             } else {
                 stringResource(R.string.downloads_summary_ready_label, num(readyCount))
             },
-            accent = CinematixCyan
+            accent = CinematixCyan,
+            progress = activeProgress
         )
     }
 }
@@ -311,7 +321,8 @@ private fun StatTile(
     value: String,
     label: String,
     accent: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    progress: Float? = null
 ) {
     GlassSurface(corner = 20.dp) {
         Column(
@@ -334,13 +345,17 @@ private fun StatTile(
                 overflow = TextOverflow.Ellipsis
             )
             Spacer(Modifier.height(10.dp))
-            Box(
-                modifier = Modifier
-                    .height(3.dp)
-                    .fillMaxWidth(0.35f)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(accent.copy(alpha = 0.55f))
-            )
+            if (progress != null) {
+                CinematixProgressLine(
+                    progress = progress,
+                    modifier = Modifier.fillMaxWidth(),
+                    height = 3.dp,
+                    color = accent
+                )
+            } else {
+                // نفس الارتفاع محفوظ بلا شريط، فلا تقفز البطاقتان
+                Spacer(Modifier.height(3.dp))
+            }
         }
     }
 }
