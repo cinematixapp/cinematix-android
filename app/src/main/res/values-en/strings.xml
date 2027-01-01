@@ -924,5 +924,5 @@
     <string name="sessions_evicted_unnamed">The session on another device was ended</string>
     <string name="sessions_rename">Device name</string>
     <string name="sessions_rename_failed">Could not save the name, try again</string>
-    <string name="sessions_rename_hint">For example: Eslam\'s phone</string>
+    <string name="sessions_rename_hint">Device name</string>
 </resources>

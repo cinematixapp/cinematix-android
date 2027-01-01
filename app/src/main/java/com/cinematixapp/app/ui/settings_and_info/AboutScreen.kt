@@ -66,140 +66,99 @@ fun AboutScreen(
     }
 
     CompositionLocalProvider(LocalLayoutDirection provides appLayoutDirection) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(CinematixBackground)
+        // نفس هيكل الصفحات القانونية: التدرّج نفسه، الهالة نفسها، الترويسة
+        // نفسها. كانت هنا شريط أعلى مسطّح بخلفية أحادية، فبدت الصفحة من
+        // عائلة أخرى
+        LegalScaffold(
+            onBack = onBack,
+            accent = CinematixCyan,
+            icon = { tint ->
+                Icon(CupIcons.Info, contentDescription = null, tint = tint, modifier = Modifier.size(34.dp))
+            },
+            title = stringResource(R.string.about_title),
+            subtitle = stringResource(R.string.about_version, versionName)
         ) {
-            // Background artistic glow
-            Box(
-                modifier = Modifier
-                    .size(400.dp)
-                    .align(Alignment.TopStart)
-                    .offset(x = (-150).dp, y = (-100).dp)
-                    .blur(120.dp)
-                    .background(CinematixCyan.copy(alpha = 0.12f), CircleShape)
-            )
-
-            Scaffold(
-                topBar = {
-                    CenterAlignedTopAppBar(
-                        title = {
-                            Text(
-                                stringResource(R.string.about_title),
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 20.sp
-                            )
-                        },
-                        navigationIcon = {
-                            IconButton(
-                                onClick = onBack,
-                                modifier = Modifier
-                                    .padding(8.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.White.copy(0.1f))
-                            ) {
-                                Icon(
-                                    CupIcons.ArrowBack,
-                                    contentDescription = "Back",
-                                    tint = Color.White
-                                )
-                            }
-                        },
-                        colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                            containerColor = Color.Transparent
-                        )
-                    )
-                },
-                containerColor = Color.Transparent
-            ) { innerPadding ->
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
-                        .verticalScroll(rememberScrollState())
-                        .padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(24.dp)
-                ) {
-                    // App Header
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(24.dp)
+            ) {
+                // App Header
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(
+                        modifier = Modifier
+                            .size(100.dp)
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(Color.White.copy(alpha = 0.05f))
+                            .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(24.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.mipmap.cinematix_logo_foreground),
+                            contentDescription = "Cinematix Logo",
                             modifier = Modifier
-                                .size(100.dp)
-                                .clip(RoundedCornerShape(24.dp))
-                                .background(Color.White.copy(alpha = 0.05f))
-                                .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(24.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Image(
-                                painter = painterResource(id = R.mipmap.cinematix_logo_foreground),
-                                contentDescription = "Cinematix Logo",
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .scale(1.5f), // <-- تم التعديل هنا لتكبير الصورة وإلغاء الهوامش الشفافة لتملأ المربع 100%
-                                contentScale = ContentScale.Crop
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        Text(
-                            text = "Cinematix",
-                            color = Color.White,
-                            fontSize = 32.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-
-                        Text(
-                            text = stringResource(R.string.about_version, versionName),
-                            color = Color.Gray,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium
+                                .fillMaxSize()
+                                .scale(1.5f), // <-- تم التعديل هنا لتكبير الصورة وإلغاء الهوامش الشفافة لتملأ المربع 100%
+                            contentScale = ContentScale.Crop
                         )
                     }
 
-                    // Card 1: App Description
-                    AboutGlassCard(title = stringResource(R.string.about_card_about)) {
-                        Text(
-                            text = stringResource(R.string.about_body),
-                            color = Color.White.copy(alpha = 0.7f),
-                            fontSize = 15.sp,
-                            lineHeight = 26.sp,
-                            textAlign = TextAlign.Justify
-                        )
-                    }
+                    Spacer(modifier = Modifier.height(16.dp))
 
-                    // Card 2: Action Buttons
-                    AboutGlassCard {
-                        AboutActionItem(
-                            icon = CupIcons.Email,
-                            title = stringResource(R.string.about_contact),
-                            onClick = {
-                                try {
-                                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/+S99o789SRZJmYmI0"))
-                                    context.startActivity(intent)
-                                } catch (e: Exception) {
-                                    Toast.makeText(context, context.getString(R.string.about_cannot_open_link), Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                        )
-                        HorizontalDivider(
-                            modifier = Modifier.padding(vertical = 4.dp),
-                            color = Color.White.copy(alpha = 0.05f)
-                        )
-                        AboutActionItem(
-                            icon = CupIcons.Star,
-                            title = stringResource(R.string.about_rate),
-                            onClick = {
-                                Toast.makeText(context, context.getString(R.string.hero_coming_soon), Toast.LENGTH_SHORT).show()
-                            }
-                        )
-                    }
+                    Text(
+                        text = "Cinematix",
+                        color = Color.White,
+                        fontSize = 32.sp,
+                        fontWeight = FontWeight.Bold
+                    )
 
-                    Spacer(modifier = Modifier.height(20.dp))
+                    Text(
+                        text = stringResource(R.string.about_version, versionName),
+                        color = Color.Gray,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium
+                    )
                 }
+
+                // Card 1: App Description
+                AboutGlassCard(title = stringResource(R.string.about_card_about)) {
+                    Text(
+                        text = stringResource(R.string.about_body),
+                        color = Color.White.copy(alpha = 0.7f),
+                        fontSize = 15.sp,
+                        lineHeight = 26.sp,
+                        textAlign = TextAlign.Justify
+                    )
+                }
+
+                // Card 2: Action Buttons
+                AboutGlassCard {
+                    AboutActionItem(
+                        icon = CupIcons.Email,
+                        title = stringResource(R.string.about_contact),
+                        onClick = {
+                            try {
+                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/+S99o789SRZJmYmI0"))
+                                context.startActivity(intent)
+                            } catch (e: Exception) {
+                                Toast.makeText(context, context.getString(R.string.about_cannot_open_link), Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 4.dp),
+                        color = Color.White.copy(alpha = 0.05f)
+                    )
+                    AboutActionItem(
+                        icon = CupIcons.Star,
+                        title = stringResource(R.string.about_rate),
+                        onClick = {
+                            Toast.makeText(context, context.getString(R.string.hero_coming_soon), Toast.LENGTH_SHORT).show()
+                        }
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(20.dp))
             }
         }
     }

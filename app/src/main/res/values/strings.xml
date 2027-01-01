@@ -908,7 +908,7 @@
     <string name="sessions_evicted">تم إنهاء الجلسة على %1$s</string>
     <string name="sessions_evicted_unnamed">تم إنهاء الجلسة على جهاز آخر</string>
     <string name="sessions_rename">اسم الجهاز</string>
-    <string name="sessions_rename_hint">مثال: موبايل إسلام</string>
+    <string name="sessions_rename_hint">اسم الجهاز</string>
     <string name="sessions_rename_failed">تعذّر حفظ الاسم، جرّب مرة أخرى</string>
     <string name="no_internet_downloads_button">الذهاب للتنزيلات</string>
     <string name="no_internet_offline_lead">لديك ما يُشاهد بدون إنترنت</string>

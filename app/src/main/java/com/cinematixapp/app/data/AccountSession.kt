@@ -27,6 +27,16 @@ object AccountSession {
         val source: String
     )
 
+    /**
+     * ثلاث حالات لا اثنتان: لم يُسأل بعد، داخل، خارج. الشاشة التي تعتمد على
+     * الدخول لا ترسم شيئاً في الحالة الأولى، فلا تظهر بوابة الدخول لحظة على
+     * من هو داخل ثم تختفي بعد وصول الجواب.
+     */
+    enum class Gate { Unknown, SignedIn, SignedOut }
+
+    private val _gate = MutableStateFlow(Gate.Unknown)
+    val gate: StateFlow<Gate> = _gate.asStateFlow()
+
     private val _identity = MutableStateFlow<Identity?>(null)
 
     // «لا جلسة» و«لم يُسأل بعد» كانا الجواب نفسه (null)، فصفحة الحساب ترسم
@@ -57,7 +67,9 @@ object AccountSession {
      */
     suspend fun resolve(): Identity? {
         if (signedOutBlock) {
+            _identity.value = null
             _resolved.value = true
+            _gate.value = Gate.SignedOut
             return null
         }
         val supabaseUid = SupabaseClient.currentUserIdOrNull()
@@ -72,6 +84,7 @@ object AccountSession {
             )
             _identity.value = identity
             _resolved.value = true
+            _gate.value = Gate.SignedIn
             return identity
         }
         val firebaseUser = try {
@@ -79,8 +92,14 @@ object AccountSession {
         } catch (e: Exception) {
             null
         } ?: run {
-            _identity.value = null
+            // لا جلسة في سوبابيز ولا في فايربيس. لكن «لا جلسة الآن» ليست
+            // «خرج»: قراءة الجلسة تفشل لحظياً أثناء تجديد الرمز أو عند عودة
+            // التطبيق إلى الواجهة، وكان ذلك يُنزل هوية قائمة إلى null فتُرسم
+            // بوابة الدخول لثوانٍ ثم تختفي. الهوية القائمة تبقى حتى يُثبت
+            // الخروج نفسه (clear) أو حتى لا تكون هناك هوية سابقة أصلاً
             _resolved.value = true
+            if (_identity.value != null) return _identity.value
+            _gate.value = Gate.SignedOut
             return null
         }
         val identity = Identity(
@@ -91,6 +110,7 @@ object AccountSession {
         )
         _identity.value = identity
         _resolved.value = true
+        _gate.value = Gate.SignedIn
         return identity
     }
 

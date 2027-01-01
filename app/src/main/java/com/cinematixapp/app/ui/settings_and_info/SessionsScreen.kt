@@ -200,7 +200,10 @@ fun SessionsScreen(onBack: () -> Unit) {
                                 IconButton(
                                     onClick = {
                                         renaming = session
-                                        renameText = session.customName
+                                        // الحقل يفتح فارغاً: كان يفتح على الاسم
+                                        // المحفوظ، وقد يكون اسم صاحب الحساب،
+                                        // فيراه من ينظر إلى الشاشة
+                                        renameText = ""
                                     }
                                 ) {
                                     Icon(

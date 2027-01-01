@@ -40,107 +40,44 @@ fun HelpCenterScreen(
     onBack: () -> Unit
 ) {
     CompositionLocalProvider(LocalLayoutDirection provides appLayoutDirection) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(CinematixBackground)
+        // نفس هيكل الصفحات القانونية، لا خلفية مسطّحة وشريط أعلى من عائلة أخرى
+        LegalScaffold(
+            onBack = onBack,
+            accent = CinematixCyan,
+            icon = { tint ->
+                Icon(CupIcons.SupportAgent, contentDescription = null, tint = tint, modifier = Modifier.size(34.dp))
+            },
+            title = stringResource(R.string.help_center_title),
+            subtitle = stringResource(R.string.help_center_q)
         ) {
-            // Background artistic glow
-            Box(
-                modifier = Modifier
-                    .size(350.dp)
-                    .align(Alignment.CenterEnd)
-                    .offset(x = 100.dp, y = (-150).dp)
-                    .blur(120.dp)
-                    .background(CinematixCyan.copy(alpha = 0.08f), CircleShape)
-            )
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(20.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.help_faq),
+                    color = CinematixCyan,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
 
-            Scaffold(
-                topBar = {
-                    CenterAlignedTopAppBar(
-                        title = {
-                            Text(
-                                stringResource(R.string.help_center_title),
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 20.sp
-                            )
-                        },
-                        navigationIcon = {
-                            IconButton(
-                                onClick = onBack,
-                                modifier = Modifier
-                                    .padding(8.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.White.copy(0.1f))
-                            ) {
-                                Icon(
-                                    CupIcons.ArrowBack,
-                                    contentDescription = "Back",
-                                    tint = Color.White
-                                )
-                            }
-                        },
-                        colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                            containerColor = Color.Transparent
-                        )
-                    )
-                },
-                containerColor = Color.Transparent
-            ) { innerPadding ->
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
-                        .verticalScroll(rememberScrollState())
-                        .padding(24.dp),
-                    verticalArrangement = Arrangement.spacedBy(20.dp)
-                ) {
-                    // Header Subtitle
-                    Column {
-                        Text(
-                            text = stringResource(R.string.help_center_title),
-                            color = Color.White,
-                            fontSize = 28.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = stringResource(R.string.help_center_q),
-                            color = Color.White.copy(alpha = 0.5f),
-                            fontSize = 16.sp
-                        )
-                    }
+                // FAQ Items
+                FaqItem(
+                    question = stringResource(R.string.help_q1),
+                    answer = stringResource(R.string.help_a1)
+                )
 
-                    Spacer(modifier = Modifier.height(8.dp))
+                FaqItem(
+                    question = stringResource(R.string.help_q2),
+                    answer = stringResource(R.string.help_a2)
+                )
 
-                    Text(
-                        text = stringResource(R.string.help_faq),
-                        color = CinematixCyan,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                FaqItem(
+                    question = stringResource(R.string.help_q3),
+                    answer = stringResource(R.string.help_a3)
+                )
 
-                    // FAQ Items
-                    FaqItem(
-                        question = stringResource(R.string.help_q1),
-                        answer = stringResource(R.string.help_a1)
-                    )
-
-                    FaqItem(
-                        question = stringResource(R.string.help_q2),
-                        answer = stringResource(R.string.help_a2)
-                    )
-
-                    FaqItem(
-                        question = stringResource(R.string.help_q3),
-                        answer = stringResource(R.string.help_a3)
-                    )
-
-                    Spacer(modifier = Modifier.weight(1f))
-
-                    // Contact Section
-                    ContactSection()
-                }
+                ContactSection()
             }
         }
     }

@@ -86,13 +86,15 @@ fun TermsScreen(onBack: () -> Unit) {
 }
 
 @Composable
-private fun LegalScaffold(
+fun LegalScaffold(
     onBack: () -> Unit,
     accent: Color,
     icon: @Composable (Color) -> Unit,
     title: String,
     subtitle: String,
-    updated: String,
+    // شاشات أخرى (عن التطبيق، مركز المساعدة) تستعمل نفس الهيكل بلا سطر
+    // «آخر تحديث»: الحقل اختياري فلا يُرسم إلا حين يُمرَّر
+    updated: String? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Box(
@@ -173,16 +175,20 @@ private fun LegalScaffold(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(Color.White.copy(alpha = 0.06f))
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                ) {
-                    Text(text = updated, color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp, fontWeight = FontWeight.Medium)
-                }
+                if (updated != null) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(Color.White.copy(alpha = 0.06f))
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text(text = updated, color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                    }
 
-                Spacer(modifier = Modifier.height(22.dp))
+                    Spacer(modifier = Modifier.height(22.dp))
+                } else {
+                    Spacer(modifier = Modifier.height(22.dp))
+                }
 
                 content()
 
