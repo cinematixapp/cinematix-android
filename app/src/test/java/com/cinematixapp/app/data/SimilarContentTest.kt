@@ -83,21 +83,20 @@ class SimilarContentTest {
 
     @Test
     fun theClosestTitlesSurviveTheLimit() {
-        // عمل يشترك في تصنيف واحد فقط لا يزاحم عملاً يشترك في أربعة، حتى لو
-        // كان معرّفه يأتي أولاً في الترتيب الأبجدي
-        val weak = movie("0Weak", "بعيد", listOf(), listOf("عائلي"))
-        val catalogue = listOf(weak, swapped, bolt, cars)
+        // نفس العمل: تصنيفان. القريب يشترك في الاثنين، والبعيد في واحد فقط
+        // ومعرّفه يتقدّم أبجدياً. الحد ١: القريب هو الذي يبقى، ولو كان الترتيب
+        // بالمعرّف وحده لعاد البعيد
+        val current = movie("Cur", "الحالي", listOf("أفلام أنيميشن", "Netflix"), emptyList())
+        val weak = movie("0Weak", "بعيد", listOf("Netflix"), emptyList())
+        val strong = movie("9Strong", "قريب", listOf("أفلام أنيميشن", "Netflix"), emptyList())
         val picked = SimilarContentPicker.pick(
-            source = catalogue,
-            currentId = swapped.safeId,
-            categories = swapped.categories + swapped.type,
-            limit = 2,
+            source = listOf(weak, current, strong),
+            currentId = current.safeId,
+            categories = current.categories + current.type,
+            limit = 1,
             isAdmin = false
         )
-        assertEquals(
-            listOf("9evAkLLzJhyCWe9O7xNu", "BmTkIxVGn77RY9XjZrRo"),
-            picked.map { it.safeId }
-        )
+        assertEquals(listOf("9Strong"), picked.map { it.safeId })
     }
 
     @Test
