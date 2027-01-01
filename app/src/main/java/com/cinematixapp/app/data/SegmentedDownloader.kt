@@ -219,7 +219,6 @@ object SegmentedDownloader {
         var attempt = 0
         var lastSaveAt = 0L
         var noProgress = 0
-        var lastProgressAt = System.currentTimeMillis()
         val host = hostOf(state.url)
         while (!current.done) {
             val beforeAttempt = current.downloaded

@@ -477,7 +477,13 @@ object DownloadsRepository {
         val dir = SegmentedDownloadState.dir(ctx)
         val files = dir.walkTopDown().filter { it.isFile && it.name.endsWith(".json") }.toList()
         files.forEach { f ->
-            val id = f.name.removeSuffix(".json")
+            // اسم الملف على القرص بصمة، لا المعرّف: المعرّف الحقيقي داخل
+            // الملف، ومنه يُحسب اسم الملف. قراءته من الاسم كانت تعطي بصمة
+            // أخرى فلا يوجد ملف حالة أصلاً
+            val id = runCatching {
+                org.json.JSONObject(f.readText()).optString("id")
+            }.getOrNull().orEmpty()
+            if (id.isEmpty()) return@forEach
             if (segmentedJobs[id]?.isActive == true) return@forEach
             val state = SegmentedDownloadState.load(ctx, id) ?: return@forEach
             if (state.isComplete) return@forEach
@@ -596,7 +602,11 @@ object DownloadsRepository {
         if (segmentedIds.contains(id)) {
             segmentedJobs[id]?.cancel()
             metadata[id]?.let { m ->
-                publishSegmented(id, m, Download.STATE_STOPPED, 0f, segmentedItems[id]?.bytesDownloaded ?: 0L, segmentedItems[id]?.contentLength ?: -1L)
+                val done = segmentedItems[id]?.bytesDownloaded ?: 0L
+                val total = segmentedItems[id]?.contentLength ?: -1L
+                // التوقّف لا يمحو ما نُزّل: النسبة من البايتات الحقيقية
+                val pct = if (total > 0) (done * 100f / total).coerceIn(0f, 100f) else 0f
+                publishSegmented(id, m, Download.STATE_STOPPED, pct, done, total)
             }
             return
         }
@@ -819,6 +829,10 @@ object DownloadsRepository {
                 val uri = meta.exportedUri
                 if (uri == null && !segmentedIds.contains(id)) return@forEach
                 if (items.none { it.id == id }) {
+                    // صف لم يكتمل: بايتاته من حالته المحفوظة، لا صفر مكانها
+                    val st = if (uri == null) appContext?.let { SegmentedDownloadState.load(it, id) } else null
+                    val done = st?.completedBytes ?: 0L
+                    val total = st?.totalBytes ?: -1L
                     items.add(
                         DownloadItemUi(
                             id = id,
@@ -828,9 +842,13 @@ object DownloadsRepository {
                             contentType = meta.contentType,
                             url = meta.url,
                             state = if (uri != null) Download.STATE_COMPLETED else Download.STATE_STOPPED,
-                            progress = if (uri != null) 100f else 0f,
-                            bytesDownloaded = 0L,
-                            contentLength = 0L,
+                            progress = when {
+                                uri != null -> 100f
+                                total > 0 -> (done * 100f / total).coerceIn(0f, 100f)
+                                else -> 0f
+                            },
+                            bytesDownloaded = done,
+                            contentLength = total,
                             exportedUri = uri,
                             seriesTitle = meta.seriesTitle,
                             seasonNumber = meta.seasonNumber,
