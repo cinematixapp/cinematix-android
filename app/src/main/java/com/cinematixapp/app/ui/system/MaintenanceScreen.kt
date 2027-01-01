@@ -21,7 +21,6 @@ import androidx.compose.ui.unit.sp
 import com.airbnb.lottie.compose.*
 import com.cinematixapp.app.ui.theme.CinematixBackground
 import com.cinematixapp.app.ui.theme.CinematixCyan
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.cinematixapp.app.ui.components.CupIcons
 import androidx.compose.ui.res.stringResource
@@ -180,7 +179,7 @@ fun MaintenanceScreen(
                                     } catch (e: Exception) {
                                         e.printStackTrace()
                                     }
-                                    delay(1500) // محاكاة وقت الاتصال بالسيرفر
+                                    // لا تأخير مصطنع: المؤشر يتبع الطلب نفسه
                                     isRefreshing = false
                                 }
                             }
