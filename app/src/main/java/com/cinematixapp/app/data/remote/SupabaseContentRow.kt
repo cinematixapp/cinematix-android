@@ -109,9 +109,9 @@ object SupabaseContentRow {
     @Volatile
     private var episodeSeriesIndex: Map<String, String>? = null
 
-    suspend fun findEpisodeById(episodeId: String): Pair<String, Episode>? = withContext(Dispatchers.IO) {
+    suspend fun findEpisodeById(episodeId: String, seriesHint: String? = null): Pair<String, Episode>? = withContext(Dispatchers.IO) {
         if (episodeId.isBlank() || !isConfigured()) return@withContext null
-        val seriesId = seriesIdForEpisode(episodeId) ?: return@withContext null
+        val seriesId = seriesIdForEpisode(episodeId, seriesHint) ?: return@withContext null
         // الحلقة كاملة من صفّ عملها وحده: لا نحتفظ بعشرة آلاف حلقة في الذاكرة
         val episodes = fetchEpisodes(seriesId) ?: return@withContext null
         val episode = episodes.firstOrNull { it.safeId == episodeId || sameId(it.id, episodeId) }
@@ -130,11 +130,47 @@ object SupabaseContentRow {
         return java.math.BigDecimal.valueOf(d).stripTrailingZeros().toPlainString()
     }
 
-    /** مرة واحدة في الجلسة: ٩ ميجابايت مرة واحدة أرخص من مسح عند كل تشغيل */
-    private suspend fun seriesIdForEpisode(episodeId: String): String? {
+    /**
+     * معرّف العمل من معرّف الحلقة. ثلاث حالات بالترتيب:
+     * ١) المعرّف الدقيق موجود: يُعاد عمله مباشرة.
+     * ٢) معرّفه المقصوص يدلّ على حلقة واحدة: تُقبل، لأن السجلّات القديمة
+     *    تحمل المقصوص (ولم تُهاجَر حين كان ملتبساً).
+     * ٣) إن عُرف العمل من السجلّ، يُبحث المقصوص داخل حلقاته وحدها.
+     * وما زاد على ذلك يُعاد null، فيُقال للمستخدم إن التقدّم لا يُستكمل
+     * بدل ادّعاء أن الحلقة غير موجودة.
+     */
+    private suspend fun seriesIdForEpisode(episodeId: String, seriesHint: String? = null): String? {
         val index = ensureEpisodeIndex() ?: return null
-        return index[keyOf(episodeId)]
+        index[keyOf(episodeId)]?.let { return it }
+        val truncated = truncatedKey(episodeId)
+        val candidates = index.entries.filter { truncatedKey(it.key) == truncated }.map { it.value }.distinct()
+        if (candidates.size == 1) {
+            Log.i(TAG, "episode id $episodeId resolved by its truncated form")
+            return candidates[0]
+        }
+        if (!seriesHint.isNullOrBlank()) {
+            val inSeries = candidates.filter { it == seriesHint }
+            if (inSeries.size == 1) {
+                Log.i(TAG, "episode id $episodeId resolved inside its own series")
+                return inSeries[0]
+            }
+        }
+        if (candidates.size > 1) {
+            Log.w(TAG, "episode id $episodeId is ambiguous (${candidates.size} candidates)")
+        }
+        return null
     }
+
+    /** هل هذا المعرّف ملتبس فعلاً: مقصوصه يدلّ على أكثر من حلقة؟ */
+    suspend fun isEpisodeIdAmbiguous(episodeId: String): Boolean {
+        val index = ensureEpisodeIndex() ?: return false
+        if (index.containsKey(keyOf(episodeId))) return false
+        val truncated = truncatedKey(episodeId)
+        return index.keys.count { truncatedKey(it) == truncated } > 1
+    }
+
+    private fun truncatedKey(raw: String): String =
+        raw.toDoubleOrNull()?.toLong()?.toString() ?: raw
 
     /** رحلة واحدة فقط: بناءان متوازيان كانا يجرّان نفس الجسم مرتين */
     private val indexMutex = Mutex()
@@ -205,10 +241,17 @@ object SupabaseContentRow {
         }
     }
 
-    /** يُنادى عند وصول حمولة جديدة: الحلقة المضافة بعد البناء تظهر بلا إعادة تشغيل */
+    /**
+     * حمولة جديدة: الفهرس القديم يبقى في الخدمة حتى يجهز البديل.
+     * إسقاطه إلى null كان يفتح نافذة يعود فيها كل بحث عن حلقة بلا نتيجة،
+     * فيظهر «الحلقة غير موجودة» على حلقة سليمة. يُحذف ملف القرص وحده،
+     * والبناء التالي يبنيه من الشبكة.
+     */
     fun clearEpisodeIndex() {
-        episodeSeriesIndex = null
         runCatching { cacheFile?.delete() }
+        indexState = 0
+        indexGeneration++
+        warmScope.launch { runCatching { ensureEpisodeIndex() } }
     }
 
     /**
@@ -241,8 +284,8 @@ object SupabaseContentRow {
         if (payloadBuiltAt == cacheKey) return
         cacheKey = payloadBuiltAt
         indexGeneration++
-        // أي فهرس في الذاكرة يخص حمولة سابقة: لا يُختم على القرص أبداً
-        episodeSeriesIndex = null
+        // الفهرس في الذاكرة يبقى يخدم حتى يجهز بديله: إسقاطه كان يجعل كل
+        // بحث يفشل في نافذة البناء، وهي اللحظة التي يفتح فيها المستخدم الحلقة
         indexState = 0
         // والبناء يبدأ الآن، بعد أن صار المفتاح معروفاً: من القرص إن طابق،
         // وإلا من الشبكة. البناء قبل المفتاح كان يُنتج ملفاً لا يُقرأ أبداً
@@ -299,6 +342,15 @@ object SupabaseContentRow {
     private var indexState = 0
 
     fun isEpisodeIndexReady(): Boolean = indexState == 2
+
+    /** حالة الفهرس بكلمة واحدة، تُكتب في التشخيص فيُعرف السبب بلا تحليل */
+    fun episodeIndexStateLabel(): String = when (indexState) {
+        0 -> "not-started"
+        1 -> "building"
+        2 -> "ready(${(episodeSeriesIndex ?: emptyMap<String, String>()).size})"
+        3 -> "failed"
+        else -> "unknown($indexState)"
+    }
 
     /** للهجرة وحدها: يبني الفهرس إن لزم ثم يعيده. لا يعدّله أحد من خارجه */
     suspend fun ensureEpisodeIndexForMigration(): Map<String, String>? = ensureEpisodeIndex()

@@ -2752,15 +2752,19 @@ class ContentRepository private constructor() {
         return retry?.filter { ep -> ep.shouldDisplay(isAdmin) }
     }
 
-    suspend fun fetchEpisodeById(id: String, isAdmin: Boolean = false): Episode? {
+    suspend fun fetchEpisodeById(id: String, isAdmin: Boolean = false, seriesHint: String? = null): Episode? {
         if (id.isBlank()) return null
-        // لا Firestore في مسار التشغيل: ما حُمِّل من مواسم، ثم صفوف سوبابيز
+        // لا Firestore في مسار التشغيل: ما حُمِّل من مواسم، ثم صفوف سوبابيز.
+        // نسخة الكاش بلا سيرفرات لا تُعدّ جواباً: تُترك للقراءة من الصفّ
         episodesMemoryCache.values.forEach { list ->
-            list.firstOrNull { it.safeId == id }?.let { return it }
+            list.firstOrNull { it.safeId == id && it.servers.isNotEmpty() }?.let { return it }
         }
-        com.cinematixapp.app.data.remote.SupabaseContentRow.findEpisodeById(id)?.let { (seriesId, ep) ->
-            if (ep.shouldDisplay(isAdmin)) return ep.copy(seriesId = seriesId)
-        }
+        // الصفّ يُقرأ والفهرس يُنتظر إن كان يُبنى. الرجوع الفوري null كان
+        // يُسقط المشغّل إلى الكتالوج، ونسخة الكارت بلا سيرفرات
+        com.cinematixapp.app.data.remote.SupabaseContentRow.findEpisodeById(id, seriesHint)
+            ?.let { (seriesId, ep) ->
+                if (ep.shouldDisplay(isAdmin)) return ep.copy(seriesId = seriesId)
+            }
         return null
     }
 

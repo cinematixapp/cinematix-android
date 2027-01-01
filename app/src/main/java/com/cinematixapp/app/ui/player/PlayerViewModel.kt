@@ -623,19 +623,10 @@ class PlayerViewModel : ViewModel() {
             var parentContent: Content? = null
 
             if (currentEp == null) {
-                // تعديل هام: استخدام Dispatchers.IO لجلب البيانات بدلاً من Default
-                val allContent = withContext(Dispatchers.IO) { repository.fetchAllActiveContent(isAdmin) }
-                for (c in allContent) {
-                    for (s in c.seasons) {
-                        val foundEp = s.episodes.find { it.safeId == id }
-                        if (foundEp != null) {
-                            currentEp = foundEp
-                            parentContent = c
-                            break
-                        }
-                    }
-                    if (currentEp != null) break
-                }
+                // لا سقوط إلى الكتالوج: نسخة الكارت بلا سيرفرات، فتُنتج «لا مصدر»
+                // على حلقة سليمة. محاولة ثانية واحدة، والفهرس يُنتظر داخلها
+                kotlinx.coroutines.delay(400)
+                currentEp = withContext(Dispatchers.IO) { repository.fetchEpisodeById(id, isAdmin) }
             } else {
                 val ep = currentEp
                 if (ep != null) {
@@ -758,7 +749,22 @@ class PlayerViewModel : ViewModel() {
                 )
                 return true
             } else {
-                _uiState.value = PlayerUiState.Error("", messageRes = R.string.player_error_episode_not_found)
+                // الحلقة وُجدت لكن لا مصدر يُشغَّل: الرسالة تقول ذلك بدل ادّعاء
+                // أن الحلقة غير موجودة، والتشخيص يسجّل الحالة ومن أين جاءت
+                val indexLabel = com.cinematixapp.app.data.remote.SupabaseContentRow.episodeIndexStateLabel()
+                com.cinematixapp.app.data.Diagnostics.error(
+                    "play",
+                    "episode $id: resolved, servers=${ep?.servers?.size ?: 0}, " +
+                        "videoUrl=${videoUrl != null}, index=$indexLabel"
+                )
+                val ambiguous = runCatching {
+                    com.cinematixapp.app.data.remote.SupabaseContentRow.isEpisodeIdAmbiguous(id)
+                }.getOrDefault(false)
+                _uiState.value = PlayerUiState.Error(
+                    "",
+                    messageRes = if (ambiguous) R.string.player_error_progress_unresumable
+                    else R.string.details_source_not_ready
+                )
                 return true
             }
         }

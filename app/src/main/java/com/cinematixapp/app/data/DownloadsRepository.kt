@@ -184,6 +184,9 @@ object DownloadsRepository {
         // الخدمة وحدها، والخدمة لا تُبدأ إلا بتنزيل جديد، فسحب التطبيق ثم
         // فتحه كان يترك الأجزاء على القرص بلا صف وبلا استكمال
         scope.launch { resumeSegmentedPending(ctx) }
+        // سجلّ بلا ملف يبقى «مكتملاً» في الواجهة ويُشغّل عنواناً لا وجود له.
+        // يُنظَّف عند الإقلاع مرة واحدة، بلا لمس أي ملف
+        scope.launch { runCatching { purgeStaleRecords() } }
     }
 
     /** مدير التنزيل الوحيد. الخدمة والواجهة يستخدمان نفس النسخة. */
@@ -293,6 +296,14 @@ object DownloadsRepository {
             _downloads.value.firstOrNull { it.id == id }?.isComplete == true ||
             (ctx != null && SegmentedDownloadState.load(ctx, id)?.isComplete == true)
         if (!complete) return null
+        // السجلّ ليس دليلاً: ملف حُذف من مدير الملفات كان يبقى «مكتملاً» في
+        // السجلّ، فيُشغَّل عنوان لم يبق له ملف. يُتحقق من القرص، وإن غاب
+        // الملف يُمسح السجلّ ويُعاد null فيُشغَّل من الشبكة بلا خطأ
+        if (!fileExistsFor(id, meta.exportedUri, ctx)) {
+            android.util.Log.i(TAG, "download record $id has no file; purging and streaming")
+            purgeRecord(id)
+            return null
+        }
         return DownloadedPlayback(
             title = meta.title,
             poster = meta.poster,
@@ -303,6 +314,39 @@ object DownloadsRepository {
             episodeNumber = meta.episodeNumber,
             seriesId = meta.seriesId
         )
+    }
+
+    /** هل الملف المكتمل موجود فعلاً على الجهاز؟ */
+    private fun fileExistsFor(id: String, exportedUri: String?, ctx: android.content.Context?): Boolean {
+        exportedUri?.let { path ->
+            runCatching { if (File(path).exists() && File(path).length() > 0L) return true }
+            runCatching {
+                val uri = android.net.Uri.parse(path)
+                ctx?.contentResolver?.openInputStream(uri)?.use { return true }
+            }
+            // مسار مسجَّل ولا يُفتح: لا يُعدّ موجوداً
+            return false
+        }
+        val dir = ctx?.getExternalFilesDir(android.os.Environment.DIRECTORY_MOVIES)
+        val plain = File(dir, "$id.mp4")
+        return plain.exists() && plain.length() > 0L
+    }
+
+    /** يمسح سجلّاً ميتاً: البيانات الوصفية وحالة الأجزاء، بلا لمس أي ملف */
+    private fun purgeRecord(id: String) {
+        runCatching {
+            if (metadata.remove(id) != null) persistMeta()
+        }
+        runCatching { appContext?.let { SegmentedDownloadState.deleteAll(it, id) } }
+    }
+
+    /** تنظيف عند الإقلاع: كل سجلّ بلا ملف يُمسح، فلا يبقى «محمّل» بلا ملف */
+    fun purgeStaleRecords() {
+        val ctx = appContext ?: return
+        val dead = metadata.entries.filter { !fileExistsFor(it.key, it.value.exportedUri, ctx) }.map { it.key }
+        if (dead.isEmpty()) return
+        dead.forEach { purgeRecord(it) }
+        android.util.Log.i(TAG, "purged ${dead.size} stale download record(s)")
     }
 
     /** «movie» و«film» و«movies» نوع واحد، و«episode» و«series» كذلك */

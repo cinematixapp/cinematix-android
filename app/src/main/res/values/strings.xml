@@ -11,6 +11,7 @@
     <string name="player_error_loading">خطأ في تحميل الفيديو</string>
     <string name="player_error_trailer_unavailable">الإعلان غير متوفر</string>
     <string name="player_error_episode_not_found">الحلقة غير موجودة</string>
+    <string name="player_error_progress_unresumable">لا يمكن استكمال هذا التقدّم</string>
     <string name="player_error_content_not_found">المحتوى غير موجود</string>
     <string name="player_movie_default_title">الفيلم</string>
     <string name="player_episode_generic_title">الحلقة</string>

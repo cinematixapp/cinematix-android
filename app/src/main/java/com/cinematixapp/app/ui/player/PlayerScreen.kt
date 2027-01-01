@@ -1174,6 +1174,21 @@ fun ProfessionalPlayer(
         }
     }
 
+    // مشغّل يبقى «يحمّل» بلا نهاية ليس حالة تُترك: سقف زمني يُعلن العطل
+    // ويُظهر زر إعادة المحاولة، بدل دوّار لا ينتهي على حلقة سليمة
+    LaunchedEffect(playbackState, retryTrigger) {
+        if (playbackState == Player.STATE_BUFFERING) {
+            val started = android.os.SystemClock.elapsedRealtime()
+            while (android.os.SystemClock.elapsedRealtime() - started < 30_000L) {
+                kotlinx.coroutines.delay(500)
+                if (playbackState != Player.STATE_BUFFERING) return@LaunchedEffect
+            }
+            if (playbackState == Player.STATE_BUFFERING) {
+                viewModel.setPlaybackError(msgPlaybackError, "stuck buffering for 30s")
+            }
+        }
+    }
+
     LaunchedEffect(contentReadyToShow) {
         if (contentReadyToShow && playbackState != Player.STATE_ENDED) {
             exoPlayer.playWhenReady = true

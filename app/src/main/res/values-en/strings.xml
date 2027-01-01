@@ -15,6 +15,7 @@
     <string name="player_error_loading">Could not load the video</string>
     <string name="player_error_trailer_unavailable">Trailer unavailable</string>
     <string name="player_error_episode_not_found">Episode not found</string>
+    <string name="player_error_progress_unresumable">This progress cannot be resumed</string>
     <string name="player_error_content_not_found">Title not found</string>
     <string name="player_movie_default_title">Film</string>
     <string name="player_episode_generic_title">Episode</string>
