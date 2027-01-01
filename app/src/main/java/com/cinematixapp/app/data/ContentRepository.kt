@@ -885,6 +885,8 @@ class ContentRepository private constructor() {
         // تعتمد على فايربيز وحده فتفشل حين يفشل
         payload.cards.forEach { contentMemoryCache[it.safeId] = it }
         _catalog.value = DataWithMetadata(payload.cards, false)
+        // حمولة جديدة = كتالوج جديد: فهرس الحلقة يُبنى من جديد عند أول طلب
+        com.cinematixapp.app.data.remote.SupabaseContentRow.clearEpisodeIndex()
         Diagnostics.emitted(payload.cards.size, false)
         rememberCatalog(payload.cards, revision)
         logServedPath(path, payload.cards.size)

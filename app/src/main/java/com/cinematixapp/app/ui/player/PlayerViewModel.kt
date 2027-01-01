@@ -235,7 +235,11 @@ class PlayerViewModel : ViewModel() {
             try {
                 // سقف زمني للتحميل: كان طلب لا ينتهي يترك اللودر إلى الأبد
                 // بلا خطأ ولا زر، والمخرج الوحيد زر الرجوع
-                val handled = kotlinx.coroutines.withTimeoutOrNull(20_000L) {
+                // حلقة وفهرس الحلقة لم يُبنَ بعد: البناء له مهلته لا مهلته
+                val budget = if (type == "episode" &&
+                    !com.cinematixapp.app.data.remote.SupabaseContentRow.isEpisodeIndexReady()
+                ) 60_000L else 20_000L
+                val handled = kotlinx.coroutines.withTimeoutOrNull(budget) {
                     // تنزيل مكتمل يُشغَّل من سجله المحلي وحده: لا كتالوج ولا
                     // Firestore. هذا هو المسار الذي كان يرمي PERMISSION_DENIED
                     if (handleDownloadedPlayback(id, type, savedProgress)) {

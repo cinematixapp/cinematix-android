@@ -168,9 +168,16 @@ object SupabaseContentRow {
         }
     }
 
-    /** يُنادى عند مسح الكتالوج من جديد */
+    /** يُنادى عند وصول حمولة جديدة: الحلقة المضافة بعد البناء تظهر بلا إعادة تشغيل */
     fun clearEpisodeIndex() {
         episodeSeriesIndex = null
+    }
+
+    fun isEpisodeIndexReady(): Boolean = episodeSeriesIndex != null
+
+    /** بناء الفهرس خارج مسار التشغيل: عند الإقلاع، فلا يُنفق من مهلته */
+    suspend fun warmEpisodeIndex() {
+        seriesIdForEpisode("")
     }
 
     private fun sameId(raw: Any?, wanted: String): Boolean {

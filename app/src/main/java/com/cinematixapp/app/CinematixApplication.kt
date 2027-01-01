@@ -47,6 +47,11 @@ class CinematixApplication : Application() {
                 DataSource.get()
                 ContentRepository.getInstance().warmUp(this@CinematixApplication)
             }
+            // فهرس الحلقة → عملها يُبنى مع الإقلاع لا داخل مشغّل: بناؤه في
+            // مسار التشغيل كان يُنفق من مهلة العشرين ثانية ويُخرج الخطأ
+            step("episode-index") {
+                com.cinematixapp.app.data.remote.SupabaseContentRow.warmEpisodeIndex()
+            }
             // خروج لم تكتمل تصفيته على الخادم: يُعاد هنا، لا عند فتح
             // صفحة الحساب فقط — من لا يفتحها كانت جلسةه تبقى حيّة للأبد
             step("signout-cleanup") {
