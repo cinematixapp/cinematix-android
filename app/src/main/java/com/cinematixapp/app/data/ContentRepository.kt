@@ -72,6 +72,18 @@ class ContentRepository private constructor() {
     @Volatile
     private var copyVerdict: CopyVerdict = CopyVerdict.Unverified
 
+    /**
+     * هل وصلت نتيجة جلب ووُضعت على الشاشة؟ بعدها لا يكتب أحد سواها: قراءة
+     * الرقم قد تنتهي بعد الجلب، وكانت ترسم نسخة القرص فوق نتيجة أحدث منها.
+     * الجلب هو الكاتب الوحيد، والرقم إذن لا بوابة
+     */
+    @Volatile
+    private var fetchApplied = false
+
+    /** متى بدأت المحاولة الجارية: سقف «بطيء» يُقاس منها لا من أول فشل. */
+    @Volatile
+    private var attemptStartedAt = 0L
+
     @Volatile
     private var cachedCatalog: List<Content>? = null
     companion object {
@@ -125,6 +137,12 @@ class ContentRepository private constructor() {
         // طلب الحمولة على شبكة بطيئة يأخذ ثواني، والهيكل الفارغ أثناءها
         // أسوأ من كتالوج قديم مع تنبيه أنه لم يُحدَّث
         private const val PAYLOAD_SLOW_MS = 6_000L
+
+        /**
+         * سقف «شبكة موجودة لكنها بطيئة»: الهيكل يبقى حتى هذه المدة قبل أن
+         * يُعرض زر إعادة المحاولة. الفشل الفوري للشبكة المقطوعة، لا للبطيئة
+         */
+        private const val SLOW_CAP_MS = 12_000L
 
         // سقف كاش Firestore المستمر (الافتراضي 100MB ولا يصغر أبداً)
         private const val FIRESTORE_CACHE_BYTES = 32L * 1024 * 1024
@@ -631,6 +649,10 @@ class ContentRepository private constructor() {
     }
 
     private fun paintDeviceCopy(copy: HomeCatalogCache.Payload, verdict: String) {
+        if (fetchApplied) {
+            Diagnostics.note("look", "device copy NOT painted: a fetch already served this open")
+            return
+        }
         copyVerdict = when (verdict) {
             "current" -> CopyVerdict.Current
             "unverified" -> CopyVerdict.Unverified
@@ -729,6 +751,17 @@ class ContentRepository private constructor() {
      */
     fun setForeground(foreground: Boolean) {
         if (foreground) {
+            // تسخين عند العودة: رقم واحد صغير. تحرّك الرقم يعني أن ما على
+            // الجهاز قديم، فيُجلب قبل أن يفتح هو الشاشة — لا بعدها
+            repositoryScope.launch {
+                val server = SupabaseRevision.read() ?: return@launch
+                val known = catalogCache?.read()?.revision
+                if (known == null || known != server) {
+                    copyVerdict = CopyVerdict.KnownStale
+                    Diagnostics.note("warm", "resume: revision $server != device $known; refetching")
+                    retryCatalog()
+                }
+            }
             if (catalogMode == CatalogMode.PAYLOAD || catalogMode == CatalogMode.SUPABASE) {
                 startPayloadPolling()
             } else if (catalogSnapshots == 0) {
@@ -884,6 +917,8 @@ class ContentRepository private constructor() {
         mode: CatalogMode,
         revision: Long? = null
     ) {
+        fetchApplied = true
+        Diagnostics.note("fetch", "served from $path (${payload.cards.size} cards)")
         catalogMode = mode
         Diagnostics.catalogMode = if (mode == CatalogMode.SUPABASE) "SUPABASE" else "PAYLOAD"
         appliedPayloadBuiltAt = payload.builtAtMs
@@ -1328,6 +1363,7 @@ class ContentRepository private constructor() {
      */
     private suspend fun loadCatalogOnce(gate: CompletableDeferred<Unit>) {
         try {
+            attemptStartedAt = System.currentTimeMillis()
             // الرقم يُقرأ داخل مسار الجلب نفسه (trySupabaseOnce) ويُمرَّر
             // كوسيط إلى الكتابة، لا كحقل مشترك بين كوروتين
             armPayloadWatchdog()
@@ -1341,8 +1377,10 @@ class ContentRepository private constructor() {
                     Diagnostics.catalogAttempts = attempt
                     Diagnostics.catalogProblem(R.string.catalog_problem_no_network)
                     Diagnostics.note("net", "no network; attempt $attempt skipped")
-                    if (attempt >= RETRY_MAX_ATTEMPTS) {
-                        Diagnostics.error("net", "no network after $attempt attempts")
+                    // بلا شبكة لا معنى للانتظار الطويل: محاولة سماح واحدة
+                    // (قد تسبق جاهزية الشبكة بجزء من الثانية) ثم تُقال الحالة
+                    if (attempt >= 2) {
+                        Diagnostics.error("net", "no network; giving up after $attempt attempts")
                         markCatalogFailedIfEmpty()
                         return
                     }
@@ -1449,7 +1487,10 @@ class ContentRepository private constructor() {
         // بلا نسخة على الجهاز لا شيء يُعرض: تُقال الحالة صراحةً بدل هيكل أبدي.
         // من المحاولة الثانية، لا الأولى: الأولى قد تسبق جاهزية الشبكة بجزء
         // من الثانية، ووميض خطأ ثم محتوى أسوأ من هيكل لحظة
-        if (attempt >= 2) markCatalogFailedIfEmpty()
+        // شبكة موجودة والطلب بطيء: يُنتظر حتى السقف قبل أن يُعرض الزر،
+        // فالانتظار على اتصال بطيء أفضل من إعلان فشل على اتصال يعمل
+        val elapsed = System.currentTimeMillis() - attemptStartedAt
+        if (elapsed >= SLOW_CAP_MS || !hasNetwork()) markCatalogFailedIfEmpty()
         delay(delayMs)
         Diagnostics.nextRetryAt = 0L
     }
