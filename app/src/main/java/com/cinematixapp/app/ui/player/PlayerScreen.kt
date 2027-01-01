@@ -257,9 +257,18 @@ fun PlayerScreen(
     LaunchedEffect(id, type, videoUrl, isNetworkConnected) {
         if (isNetworkConnected && uiState is PlayerUiState.Error) {
             viewModel.loadVideo(context, id, type, videoUrl, isResume)
-        } else if (uiState is PlayerUiState.Idle) {
+        } else if (uiState is PlayerUiState.Idle || uiState is PlayerUiState.External) {
+            // External: تسليم سابق (فتح التريلر مرّة أخرى) — يُعاد الفتح
             viewModel.loadVideo(context, id, type, videoUrl, isResume)
         }
+    }
+
+    // فُتح مشغّل التريلر المستقل: تُغلق هذه الشاشة بدل أن تبقى تحته بحالة
+    // تحضير. الرجوع من الفيديو يعود إلى التفاصيل، لا إلى ملصق ودوّار
+    val handoffSeq by viewModel.externalHandoffSeq.collectAsState()
+    val handoffAtEntry = remember { handoffSeq }
+    LaunchedEffect(handoffSeq) {
+        if (handoffSeq != handoffAtEntry) onBack()
     }
 
     var isVideoReady by remember { mutableStateOf(false) }
