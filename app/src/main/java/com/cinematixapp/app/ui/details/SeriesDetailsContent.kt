@@ -720,48 +720,61 @@ fun SeriesDetailsContent(
                             top = DetailsSpacing.SecondaryActionsPadding,
                             bottom = 2.dp
                         ),
-                    horizontalArrangement = Arrangement.SpaceEvenly
+                    horizontalArrangement = Arrangement.Start,
+                    verticalAlignment = Alignment.Top
                 ) {
-                    // داخل لامبدا: النصوص تُقرأ هنا
-                    val shareChooserTitle = stringResource(R.string.details_share_series)
-                    val shareTemplate = stringResource(R.string.details_share_text)
-
-                    MovieActionIcon(
-                        icon = CupIcons.Reply,
-                        label = stringResource(R.string.details_action_share),
-                        onClick = {
-                            val shareText = shareTemplate.format(content.title)
-                            val intent = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_TEXT, shareText)
-                            }
-                            context.startActivity(Intent.createChooser(intent, shareChooserTitle))
-                        }
-                    )
-
-                    if (onCommentsClick != null) {
-                        MovieActionIcon(
-                            icon = CupIcons.Comment,
-                            label = stringResource(R.string.details_action_comments),
-                            onClick = { onCommentsClick?.invoke() }
-                        )
-                    }
-
                     val effectiveAdLink = when {
                         !selectedSeason?.trailerUrl.isNullOrEmpty() -> selectedSeason?.trailerUrl
                         !selectedSeason?.adLink.isNullOrEmpty() -> selectedSeason?.adLink
                         else -> null
                     }
+                    // رابط الموسم لا يصل إلا مع المستند الكامل
+                    val trailerResolved = (uiState as? DetailsUiState.Success)?.documentLoaded == true
 
-                    // الزر حاضر في الصفّ من الإطار الأول دائماً، ويُعطَّل حتى
-                    // يُعرف الرابط: رابط الموسم لا يصل إلا مع الموسم، فكان
-                    // الزر يظهر بعد رسم الصفّ فيتحرّك الصفّ كله
-                    MovieActionIcon(
-                        icon = CupIcons.PlayCircleFilled,
-                        label = stringResource(R.string.details_action_trailer),
-                        enabled = !effectiveAdLink.isNullOrEmpty(),
-                        onClick = { effectiveAdLink?.let { onPlayClick(it, "trailer", null) } }
-                    )
+                    if (!effectiveAdLink.isNullOrEmpty()) {
+                        LaunchedEffect(effectiveAdLink) {
+                            TrailerPlayerActivity.prefetch(context, effectiveAdLink, content.poster)
+                        }
+                    }
+
+                    // خانات ثابتة: الزر يبقى باهتاً حتى يُعرف الرابط، ثم يختفي
+                    // إن لم يوجد، ولا يتحرّك غيره
+                    ActionSlot {
+                        if (!effectiveAdLink.isNullOrEmpty() || !trailerResolved) {
+                            MovieActionIcon(
+                                icon = CupIcons.PlayCircleFilled,
+                                label = stringResource(R.string.details_action_trailer),
+                                enabled = !effectiveAdLink.isNullOrEmpty(),
+                                onClick = { effectiveAdLink?.let { onPlayClick(it, "trailer", null) } }
+                            )
+                        }
+                    }
+                    ActionSlot {
+                        // داخل لامبدا: النصوص تُقرأ هنا
+                        val shareChooserTitle = stringResource(R.string.details_share_series)
+                        val shareTemplate = stringResource(R.string.details_share_text)
+                        MovieActionIcon(
+                            icon = CupIcons.Reply,
+                            label = stringResource(R.string.details_action_share),
+                            onClick = {
+                                val shareText = shareTemplate.format(content.title)
+                                val intent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_TEXT, shareText)
+                                }
+                                context.startActivity(Intent.createChooser(intent, shareChooserTitle))
+                            }
+                        )
+                    }
+                    ActionSlot {
+                        if (onCommentsClick != null) {
+                            MovieActionIcon(
+                                icon = CupIcons.Comment,
+                                label = stringResource(R.string.details_action_comments),
+                                onClick = { onCommentsClick?.invoke() }
+                            )
+                        }
+                    }
                 }
             }
 

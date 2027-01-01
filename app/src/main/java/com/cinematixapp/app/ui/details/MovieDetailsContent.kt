@@ -48,6 +48,7 @@ import coil.size.Precision
 import com.cinematixapp.app.data.Content
 import com.cinematixapp.app.ui.details.components.rememberComingSoonReminder
 import com.cinematixapp.app.data.DetailsUiState
+import com.cinematixapp.app.ui.player.TrailerPlayerActivity
 import com.cinematixapp.app.ui.components.*
 import com.cinematixapp.app.ui.details.components.*
 import com.cinematixapp.app.ui.theme.CinematixBackground
@@ -500,36 +501,50 @@ fun MovieDetailsContent(
                             top = DetailsSpacing.SecondaryActionsPadding,
                             bottom = 2.dp
                         ),
-                    horizontalArrangement = Arrangement.SpaceEvenly
+                    horizontalArrangement = Arrangement.Start,
+                    verticalAlignment = Alignment.Top
                 ) {
                     val hasDownloadServers =
-                        content.servers.any { (it.isActive || content.isConcert) && it.downloadUrl.isNotEmpty() }
-
-                    if (hasDownloadServers && !content.isUpcoming) {
-                        MovieActionIcon(
-                            icon = CupIcons.FileDownload,
-                            label = stringResource(R.string.details_action_download),
-                            onClick = { onDownloadClick("") }
-                        )
-                    }
+                        content.servers.any { (it.isActive || it.isConcert) && it.downloadUrl.isNotEmpty() }
 
                     val effectiveAdLink = content.trailerUrl?.takeIf { it.isNotEmpty() }
                         ?: content.adLink.takeIf { it.isNotEmpty() }
+                    // الجواب معروف حين يصل المستند كاملاً: رابط الموسم ورابط
+                    // الإعلان ليسا في الكارت، فالحكم بغيابهما قبله حكم بلا علم
+                    val trailerResolved = (uiState as? DetailsUiState.Success)?.documentLoaded == true
 
-                    // الزر حاضر في الصفّ من الإطار الأول دائماً: كان ظهوره
-                    // ينتظر رابطاً يأتي مع الموسم أو مع الإعلان، فيصل بعد رسم
-                    // الصفّ فيتحرّك الصفّ كله. يُعطَّل حتى يُعرف الرابط ولا يختفي
-                    MovieActionIcon(
-                        icon = CupIcons.PlayCircleFilled,
-                        label = stringResource(R.string.details_action_trailer),
-                        enabled = !effectiveAdLink.isNullOrEmpty(),
-                        onClick = { effectiveAdLink?.let { onPlayClick(it, "trailer", null) } }
-                    )
+                    if (!effectiveAdLink.isNullOrEmpty()) {
+                        // الملصق مسبقاً: أول إطار للمشغّل يجب أن يكون الصورة
+                        LaunchedEffect(effectiveAdLink) {
+                            TrailerPlayerActivity.prefetch(context, effectiveAdLink, content.poster)
+                        }
+                    }
 
+                    // خمس خانات ثابتة: ما لا يُعرض يترك خانته فارغة فلا يتحرّك
+                    // زر. الزر يبقى باهتاً حتى يُعرف الرابط ثم يختفي إن لم يوجد
+                    ActionSlot {
+                        if (hasDownloadServers && !content.isUpcoming) {
+                            MovieActionIcon(
+                                icon = CupIcons.FileDownload,
+                                label = stringResource(R.string.details_action_download),
+                                onClick = { onDownloadClick("") }
+                            )
+                        }
+                    }
+                    ActionSlot {
+                        if (!effectiveAdLink.isNullOrEmpty() || !trailerResolved) {
+                            MovieActionIcon(
+                                icon = CupIcons.PlayCircleFilled,
+                                label = stringResource(R.string.details_action_trailer),
+                                enabled = !effectiveAdLink.isNullOrEmpty(),
+                                onClick = { effectiveAdLink?.let { onPlayClick(it, "trailer", null) } }
+                            )
+                        }
+                    }
+                    ActionSlot {
                         // داخل لامبدا: النصوص تُقرأ هنا
                         val shareChooserTitle = stringResource(R.string.details_share_movie)
                         val shareTemplate = stringResource(R.string.details_share_text)
-
                         MovieActionIcon(
                             icon = CupIcons.Reply,
                             label = stringResource(R.string.details_action_share),
@@ -542,7 +557,8 @@ fun MovieDetailsContent(
                                 context.startActivity(Intent.createChooser(intent, shareChooserTitle))
                             }
                         )
-
+                    }
+                    ActionSlot {
                         if (onCommentsClick != null) {
                             MovieActionIcon(
                                 icon = CupIcons.Comment,
@@ -550,7 +566,8 @@ fun MovieDetailsContent(
                                 onClick = { onCommentsClick?.invoke() }
                             )
                         }
-
+                    }
+                    ActionSlot {
                         MovieActionIcon(
                             icon = CupIcons.PriorityHigh,
                             label = stringResource(R.string.details_action_report),
@@ -558,6 +575,7 @@ fun MovieDetailsContent(
                         )
                     }
                 }
+            }
 
             // 5. Movie Tabs
             item(span = { GridItemSpan(3) }) {

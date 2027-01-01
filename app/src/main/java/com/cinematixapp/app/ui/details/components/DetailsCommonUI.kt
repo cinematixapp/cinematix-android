@@ -162,3 +162,15 @@ fun DetailsFactLine(facts: List<String>, modifier: Modifier = Modifier) {
 }
 
 private val DetailsAccent = Color(0xFF00A7F8)
+
+/**
+ * خانة زر في صفّ الإجراءات: الخانة قائمة دائماً بنفس العرض، وما لا يُعرض
+ * يتركها فارغة. صفّ SpaceEvenly كان يعيد توزيع الباقي عند اختفاء زر، فيتحرّك
+ * كل شيء. بخمس خانات ثابتة يقف كل زر في مكانه أياً كان الظاهر
+ */
+@Composable
+fun RowScope.ActionSlot(content: @Composable () -> Unit) {
+    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
+        content()
+    }
+}

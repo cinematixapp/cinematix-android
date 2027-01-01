@@ -2562,6 +2562,19 @@ class ContentRepository private constructor() {
         (DEFAULT_SECTIONS_CACHE[pageKey] ?: emptyList()).forEach { d ->
             if (!dynamicTitlesNormalized.contains(SearchUtils.normalize(d.title))) merged.add(d)
         }
+        // صف «شرائح» (slides) لا يمرّ من هنا. الكارت لا يحمل الشرائح، وتمريره
+        // إلى الفرع التلقائي بلا فلتر ولا تصنيف كان يعني صفاً يجرف أحدث ١٢
+        // عملاً من «أحدث الإضافات». يُرفض صراحةً ويُسجَّل في التشخيص، لا يسقط صامتاً
+        val slidesRows = merged.count {
+            it.contentType.equals("slides", true) || it.displayType.equals("image_slides", true)
+        }
+        if (slidesRows > 0) {
+            ErrorReporter.noteData("sections[$pageLocation] refused slides rows: $slidesRows")
+            merged.removeAll {
+                it.contentType.equals("slides", true) || it.displayType.equals("image_slides", true)
+            }
+        }
+
         val ordered = merged.sortedBy { it.positionIndex }
         val manualKeys = ordered.filter { it.contentType == "manual" }
             .flatMap { it.selectedContentIds }
@@ -2572,26 +2585,48 @@ class ContentRepository private constructor() {
             extrasTimedOut = true
             emptyMap()
         }
-        // صفٌّ فرغ بعد الترشيح لا يُرسم كرفٍ فارغ
         val resolvedNow = resolveCarouselsLocally(pageKey, ordered, allContent, extras)
-            .filter { it.items.isNotEmpty() }
+            .associateBy { it.id }
+        val previous = lastResolvedByPage[pageKey].orEmpty().associateBy { it.id }
 
-        // صف يدوي انتهت مهلته قبل أن تصل مستنداته (٧٠٠ مللي) لا يُسقط من
-        // الشاشة ثم يعود بعد ثانية: يبقى بنسخته السابقة حتى تصل عناصره.
-        // الإسقاط يبقى حين اكتملت القراءة فعلاً ولم يبقَ للصف عنصر
-        val previous = lastResolvedByPage[pageKey].orEmpty()
-        val resolved = if (extrasTimedOut && previous.isNotEmpty()) {
-            val haveIds = resolvedNow.map { it.id }.toSet()
-            val carried = previous.filter { old ->
-                old.id !in haveIds && ordered.any { it.id == old.id } && old.items.isNotEmpty()
+        // مجموعة الصفوف وترتيبها يُحسمان من قائمة الأقسام وحدها، لا من
+        // العناصر: كل قسم في مكانه من أول انبعاث، وما لم تُحلّ عناصره بعد
+        // يأخذ مكانه فارغاً ولا يُسقط. كان الصف الفارغ يُحذف، فيتغيّر الترتيب
+        // حين تصل عناصره — وهو ما رآه: صف يتقدّم لأن ما فوقه لم يُحلّ بعد.
+        // والصف اليدوي الذي انتهت مهلته (٧٠٠ مللي) يبقى بنسخته السابقة
+        val resolved = ordered.map { section ->
+            val key = section.id.ifEmpty { "default_${section.title}" }
+            val row = resolvedNow[key]
+            when {
+                row != null && row.items.isNotEmpty() -> row
+                extrasTimedOut && previous[key]?.items?.isNotEmpty() == true -> previous.getValue(key)
+                row != null -> row
+                else -> emptyRowOf(section, pageKey)
             }
-            if (carried.isEmpty()) resolvedNow else {
-                val byId = (resolvedNow + carried).associateBy { it.id }
-                ordered.mapNotNull { row -> byId[row.id] }
-            }
-        } else resolvedNow
+        }
         if (resolved.isNotEmpty()) lastResolvedByPage[pageKey] = resolved
         return resolved
+    }
+
+    /** صفٌّ في مكانه بلا عناصر: يحفظ ترتيب الصفحة حتى تُحلّ عناصره */
+    private fun emptyRowOf(section: HomeSection, pageKey: String): ResolvedCarousel = ResolvedCarousel(
+        id = section.id.ifEmpty { "default_${section.title}" },
+        title = section.title,
+        titleRes = section.titleRes,
+        items = emptyList(),
+        displayType = section.displayType,
+        isNew = section.isNew,
+        showRanking = section.displayType.contains("ranking") || section.showRanking,
+        positionIndex = section.positionIndex,
+        filterType = section.filterType,
+        filterCategory = section.filterCategory.joinToString(",").takeIf { it.isNotEmpty() },
+        sourceType = section.sourceType,
+        showEpisodeBadge = section.filterType == "series" || section.id.contains("series"),
+        isKids = pageKey == "kids",
+        isRamadan = pageKey == "ramadan",
+        contentType = section.contentType,
+        selectedContentIds = section.selectedContentIds
+    )
     }
 
     fun getContentByIdFlow(id: String, isAdmin: Boolean = false): Flow<Content?> = callbackFlow {

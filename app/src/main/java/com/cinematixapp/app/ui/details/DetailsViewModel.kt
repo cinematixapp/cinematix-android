@@ -471,7 +471,8 @@ class DetailsViewModel(
                                     secondaryColor = palette.secondary,
                                     darkColor = palette.dark,
                                     accentColor = palette.accent,
-                                    isPaletteReady = true
+                                    isPaletteReady = true,
+                                    documentLoaded = true
                                 )
                             } else {
                                 _uiState.value = DetailsUiState.Success(

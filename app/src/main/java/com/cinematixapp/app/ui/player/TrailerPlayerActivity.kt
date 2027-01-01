@@ -100,6 +100,39 @@ class TrailerPlayerActivity : Activity() {
             )
         }
 
+        /** ملصقات محمّلة مسبقاً، بمفتاح رابطها: أول إطار بلا انتظار */
+        private val posterCache = java.util.concurrent.ConcurrentHashMap<String, Bitmap>()
+        private val YT_ID = Pattern.compile("(?:youtu\\.be/|/embed/|/shorts/|v=)([A-Za-z0-9_-]{11})")
+
+        fun prefetched(url: String?): Bitmap? = url?.let { posterCache[it] }
+
+        /**
+         * تحميل ملصق المشغّل قبل فتحه: صفحة التفاصيل تعرف الرابط قبل اللمس،
+         * فتُحمّل الصورة هنا كي يكون أول إطار للمشغّل هو الصورة لا أسود
+         */
+        fun prefetch(context: Context, trailer: String?, poster: String?) {
+            val raw = trailer?.trim().orEmpty()
+            val id = when {
+                raw.isEmpty() -> null
+                Regex("^[A-Za-z0-9_-]{11}$").matches(raw) -> raw
+                else -> YT_ID.matcher(raw).let { if (it.find()) it.group(1) else null }
+            }
+            val url = if (id != null) "https://i.ytimg.com/vi/$id/hqdefault.jpg"
+            else poster?.takeIf { it.startsWith("http") }
+            if (url.isNullOrBlank() || posterCache.containsKey(url)) return
+            thread(isDaemon = true) {
+                try {
+                    val c = URL(url).openConnection() as HttpURLConnection
+                    c.connectTimeout = 6000
+                    c.readTimeout = 6000
+                    c.instanceFollowRedirects = true
+                    c.inputStream.use { bmp = BitmapFactory.decodeStream(it) }
+                    c.disconnect()
+                    bmp?.let { posterCache[url] = it }
+                } catch (_: Exception) { }
+            }
+        }
+
         /**
          * من سياق التطبيق لا من Activity: المشغّل يُفتح من ViewModel، والسياق هناك
          * سياق تطبيق، فيحتاج علم مهمة جديدة وإلا رفض النظام startActivity.
@@ -176,6 +209,7 @@ class TrailerPlayerActivity : Activity() {
     private var firstCode = ""
     private val chainLog = StringBuilder()
     private var posterShown = false
+    private var posterBitmapAsked = false
     private var chromeVisible = true
 
     // Direct path
@@ -219,6 +253,11 @@ class TrailerPlayerActivity : Activity() {
 
         buildPosterLayer()                     // added first, sits above the video
         buildBackChip()                        // added second, sits above the poster
+
+        // الصورة من الإطار الأول: ما حُمّل مسبقاً يُركَّب قبل أول رسم، وإلا
+        // يُطلب الآن ويُركَّب عند وصوله — والمؤشر الواحد فوقه دائماً
+        companion.prefetched(primaryPosterUrl())?.let { posterImage.setImageBitmap(it) }
+        showPoster()
 
         when {
             src.direct != null -> startDirect(src.direct!!)
@@ -306,44 +345,71 @@ class TrailerPlayerActivity : Activity() {
 
     // ===== [S5] loading layer: thumbnail + spinner, fades on real playback =====
     private fun buildPosterLayer() {
+        // ظاهرة من الإطار الأول: كانت GONE وشفافة وتُظهر بعد ١٦٠ مللي،
+        // فيرى أسود ثم صورة. لا شيء قبل الصورة الآن
         posterLayer = FrameLayout(this).apply {
-            visibility = View.GONE
-            alpha = 0f
+            visibility = View.VISIBLE
+            alpha = 1f
             setBackgroundColor(Color.BLACK)
             isClickable = false
         }
         posterImage = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
         posterLayer.addView(posterImage, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        // نفس طبقة التحضير التي في مشغّل التطبيق: دائرة 44dp بلون المشغل
-        // #00A7F8 وسماكة 3dp، وحلقة خلفها بلون أبيض 5% — نفس المقاس واللون
-        // والسلوك، لا مؤشراً آخر بحجم آخر
-        posterLayer.addView(RingView(this), FrameLayout.LayoutParams(dp(44), dp(44), Gravity.CENTER))
-        val spinner = ProgressBar(this).apply {
-            indeterminateTintList = android.content.res.ColorStateList.valueOf(PLAYER_ACCENT)
-        }
-        posterLayer.addView(spinner, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.CENTER))
+        // مؤشر واحد فقط، ٥٧dp (نحو ٣٠٪ أكبر من ٤٤dp). كان هنا مؤشران فوق
+        // بعضهما — حلقة ثم دوّار — فيُرى دورانان متتاليان
+        posterLayer.addView(
+            TrailerIndicator(this),
+            FrameLayout.LayoutParams(dp(57), dp(57), Gravity.CENTER)
+        )
         root.addView(posterLayer, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }
 
-    /** حلقة الخلفية خلف الدوّار: نفس المقاس والسماكة واللون الخافت في مشغل التطبيق. */
-    private inner class RingView(context: Context) : View(context) {
-        private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+    /**
+     * المؤشر الوحيد: قوس يدور على حلقة خافتة، ٥٧dp، بلون المشغل #00A7F8.
+     * يبقى حتى يرسم الفيديو إطاره، ثم يختفي مع طبقة الملصق كلها
+     */
+    private inner class TrailerIndicator(context: Context) : View(context) {
+        private val track = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
             style = android.graphics.Paint.Style.STROKE
             strokeWidth = dp(3).toFloat()
-            color = Color.argb(13, 255, 255, 255)   // 5%
+            color = Color.argb(13, 255, 255, 255)
+        }
+        private val arc = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            style = android.graphics.Paint.Style.STROKE
+            strokeWidth = dp(3).toFloat()
+            strokeCap = android.graphics.Paint.Cap.ROUND
+            color = PLAYER_ACCENT
+        }
+        private var angle = 0f
+        private val spin = object : Runnable {
+            override fun run() {
+                angle = (angle + 7f) % 360f
+                invalidate()
+                postDelayed(this, 16L)
+            }
+        }
+
+        init { post(spin) }
+
+        override fun onDetachedFromWindow() {
+            removeCallbacks(spin)
+            super.onDetachedFromWindow()
         }
 
         override fun onDraw(canvas: android.graphics.Canvas) {
-            val r = (minOf(width, height) - paint.strokeWidth) / 2f
-            canvas.drawCircle(width / 2f, height / 2f, r, paint)
+            val r = (minOf(width, height) - arc.strokeWidth) / 2f
+            val cx = width / 2f
+            val cy = height / 2f
+            canvas.drawCircle(cx, cy, r, track)
+            canvas.drawArc(cx - r, cy - r, cx + r, cy + r, angle, 100f, false, arc)
         }
     }
 
     private fun showPoster() {
-        if (failed || posterShown) return
+        if (failed) return
         posterShown = true
         posterLayer.visibility = View.VISIBLE
-        posterLayer.animate().alpha(1f).setDuration(FADE_MS).start()
+        posterLayer.alpha = 1f
         // في مسار يوتيوب يبقى الملصق حتى "playing"، لا مؤقتاً — وإلا ظهر المشغّل
         // فارغاً أو سوداء في المنتصف أثناء التحميل
         if (src.youtubeId == null) {
@@ -351,18 +417,23 @@ class TrailerPlayerActivity : Activity() {
             ui.postDelayed(posterCap, POSTER_CAP_MS)
         }
 
-        val primary = if (src.youtubeId != null)
-            "https://i.ytimg.com/vi/${src.youtubeId}/maxresdefault.jpg" else posterUrl
-        if (primary.isNullOrEmpty()) return                    // black + spinner only
+        if (posterBitmapAsked) return
+        posterBitmapAsked = true
+        val primary = primaryPosterUrl()
+        if (primary.isNullOrEmpty()) return                    // black + indicator only
+        // hq أولاً: موجود لكل فيديو وصغير، فيصل قبل أول رسم. ثم الأكبر إن وُجد
         loadBitmap(primary) { bmp ->
-            if (bmp != null) { posterImage.setImageBitmap(bmp); return@loadBitmap }
+            if (bmp != null) posterImage.setImageBitmap(bmp)
             if (src.youtubeId == null) return@loadBitmap
-            // old videos have no maxres thumbnail
-            loadBitmap("https://i.ytimg.com/vi/${src.youtubeId}/hqdefault.jpg") { fb ->
-                if (fb != null) posterImage.setImageBitmap(fb)
+            loadBitmap("https://i.ytimg.com/vi/${src.youtubeId}/maxresdefault.jpg") { hi ->
+                if (hi != null) posterImage.setImageBitmap(hi)
             }
         }
     }
+
+    private fun primaryPosterUrl(): String? =
+        if (src.youtubeId != null) "https://i.ytimg.com/vi/${src.youtubeId}/hqdefault.jpg"
+        else posterUrl
 
     private fun hidePoster() {
         ui.removeCallbacks(posterCap)
@@ -460,7 +531,7 @@ class TrailerPlayerActivity : Activity() {
         }
 
         openAttempt(0)
-        ui.postDelayed(posterShow, POSTER_DELAY_MS)
+        showPoster()
     }
 
     /**
@@ -488,8 +559,7 @@ class TrailerPlayerActivity : Activity() {
         ui.postDelayed(watchdog, if (n == 0) WRAPPER_WATCHDOG_MS else WATCHDOG_MS)
         // كل محاولة تبدأ بالملصق والدوّار: المحاولة التالية بعد فشل كانت تبدأ
         // سوداء بلا شيء، و«إعادة المحاولة» تعيد الشاشة فارغة
-        ui.removeCallbacks(posterShow)
-        ui.postDelayed(posterShow, POSTER_DELAY_MS)
+        showPoster()
         showChrome()
     }
 
@@ -662,7 +732,7 @@ class TrailerPlayerActivity : Activity() {
             }
         })
 
-        ui.postDelayed(posterShow, POSTER_DELAY_MS)
+        showPoster()
         ui.removeCallbacks(firstFrame)
         ui.postDelayed(firstFrame, 250)
     }

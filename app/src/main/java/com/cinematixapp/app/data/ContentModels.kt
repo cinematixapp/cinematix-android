@@ -720,7 +720,12 @@ sealed class DetailsUiState {
         val secondaryColor: Color? = null,
         val darkColor: Color? = null,
         val accentColor: Color? = null,
-        val isPaletteReady: Boolean = false
+        val isPaletteReady: Boolean = false,
+        /**
+         * هل وصل المستند الكامل؟ الإطار الأول يُرسم من كارت الإسقاط، وفيه لا
+         * رابط موسم ولا رابط إعلان — فلا يجوز الحكم بغياب الفيديو قبل وصوله
+         */
+        val documentLoaded: Boolean = false
     ) : DetailsUiState()
     data class Error(
         val message: String,

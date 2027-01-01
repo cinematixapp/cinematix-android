@@ -34,6 +34,9 @@ fun LazyListScope.standardDynamicSections(
             items = dynamicSections,
             key = { _, section -> section.id }
         ) { index, section ->
+            // صف بلا عناصر بعد اكتمال البناء لا يُرسم كرف فارغ. مكانه محفوظ
+            // في القائمة، فحين تصل عناصره يظهر بين جاريه لا في مكان آخر
+            if (section.items.isEmpty()) return@itemsIndexed
             // العنوان يُحلّ هنا: اللامدا أدناه ليست composable فلا تقرأ الموارد
             val sectionTitle = section.titleRes?.let { stringResource(it) } ?: section.title
             DynamicSection(

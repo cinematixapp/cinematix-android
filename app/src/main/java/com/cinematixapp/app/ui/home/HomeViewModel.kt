@@ -514,9 +514,10 @@ class HomeViewModel : ViewModel() {
     ): List<com.cinematixapp.app.data.ResolvedCarousel> {
         if (scope == null) return sections
         val wantSeries = scope == "series"
-        return sections.mapNotNull { section ->
+        // الصف لا يُحذف حين يفرغ في هذا التاب: مكانه محفوظ، ويرسم فارغاً
+        return sections.map { section ->
             val items = section.items.filter { if (wantSeries) it.isEpisodic else !it.isEpisodic }
-            if (items.isEmpty()) null else section.copy(items = items)
+            section.copy(items = items)
         }
     }
 
@@ -539,10 +540,11 @@ class HomeViewModel : ViewModel() {
                             if (currentMax > lastSavedMax) {
                                 prefs?.saveLastCacheMaxUpdatedAt(currentMax)
                             }
-                            // صفٌّ فرغ بعد الترشيح لا يُرسم كرفٍ فارغ
+                            // المجموعة كاملة وبترتيبها من أول انبعاث: الصف
+                            // الفارغ يبقى في مكانه ولا يُحذف، فلا يتغيّر
+                            // الترتيب حين تصل عناصره
                             _dynamicSections.value =
                                 scopeToKidsTab(sections, _kidsScope.value)
-                                    .filter { it.items.isNotEmpty() }
                             _isDynamicLoading.value = false
                         }
                         is Load.Empty, is Load.Failed -> _isDynamicLoading.value = false
