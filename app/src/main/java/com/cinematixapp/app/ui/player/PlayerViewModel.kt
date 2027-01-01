@@ -499,11 +499,22 @@ class PlayerViewModel : ViewModel() {
     ): Boolean {
         val local = DownloadsRepository.completedPlaybackFor(id, type) ?: return false
         if (local.url.isBlank()) return false
+        // العنوان كما في مسار الكتالوج بالحرف: اسم المسلسل عنواناً، وسطر
+        // «الموسم - الحلقة» تحته. كان السجل يحمل الاسمين ولا يُقرأ منهما
+        // إلا واحد، فتُفتح الحلقة بعنوانها وبسطر فارغ
+        val seriesTitle = local.seriesTitle?.trim().orEmpty()
+        val isEpisode = seriesTitle.isNotEmpty() && local.episodeNumber > 0
+        val episodeLabel = local.title.ifBlank {
+            getString(R.string.player_episode_default_title, num(local.episodeNumber))
+        }
         _uiState.value = PlayerUiState.Success(
             contentId = id,
             videoUrl = local.url,
-            title = local.title,
+            title = if (isEpisode) seriesTitle else local.title,
             subtitle = "",
+            episodeInfo = if (isEpisode) {
+                getString(R.string.player_episode_subtitle, num(local.seasonNumber), episodeLabel)
+            } else null,
             poster = local.poster,
             type = type,
             seasonNumber = local.seasonNumber,
