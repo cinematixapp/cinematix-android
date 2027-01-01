@@ -106,6 +106,8 @@ class ContentRepository private constructor() {
 
         // الحمولة الواحدة: الكتالوج كله في وثيقة واحدة، قراءة واحدة لكل إقلاع
         private const val HOME_PAYLOAD_COLLECTION = "app_status"
+    // مهلة انتظار الكتالوج لحساب «المشابه»: بعدها يُعدّ غيابه فشل قراءة لا فراغاً
+    private const val SIMILAR_WAIT_MS = 5_000L
         private const val HOME_PAYLOAD_DOC = "home_payload"
         // مهلة قصيرة: الوثيقة الغائبة يردّ بها Firestore في رحلة واحدة، والمهلة
         // هنا فقط لقطع قراءة معلّقة — لا انتظار سخي على حساب أول إطار
@@ -2932,24 +2934,26 @@ class ContentRepository private constructor() {
         isAdmin: Boolean = false
     ): List<Content>? {
         if (categories.isEmpty()) return emptyList()
-        return try {
-            val snap = firestore.collection("content")
-                .whereArrayContainsAny("categories", categories.take(10))
-                .limit(limit.toLong() + 2)
-                .get()
-                .await()
-            snap.documents
-                .mapNotNull { doc -> doc.toObject(Content::class.java)?.apply { id = doc.id } }
-                .filter {
-                    it.safeId != currentId && it.shouldDisplay(isAdmin) &&
-                        (!_kidsOnly.value || it.isKidsSafe())
-                }
-                .take(limit)
-        } catch (e: Exception) {
-            // null لا emptyList: الفراغ كان يقول «لا يوجد مشابه» على قراءة فشلت
-            android.util.Log.e("ContentRepository", "fetchSimilarContent failed: ${e.message}")
-            null
+        // من الكتالوج المحمَّل نفسه: الكتالوج كله يأتي من Supabase، فقراءة
+        // فايربيس هنا كانت قراءة ثانية لنفس البيانات. وإن لم يصل الكتالوج بعد
+        // يُنتظر قليلاً بدل إعلان «لا يوجد مشابه» على قراءة لم تحدث
+        val inMemory = (cachedCatalog ?: _catalog.value?.data).orEmpty()
+        val source = if (inMemory.isNotEmpty()) inMemory else {
+            withTimeoutOrNull(SIMILAR_WAIT_MS) {
+                catalogFlow.first { it.data.isNotEmpty() }.data
+            }.orEmpty()
         }
+        if (source.isEmpty()) {
+            // null لا emptyList: الفراغ كان يقول «لا يوجد مشابه» على قراءة فشلت
+            android.util.Log.e("ContentRepository", "fetchSimilarContent: catalogue not available")
+            return null
+        }
+        val wanted = categories.map { SearchUtils.normalize(it) }.toSet()
+        return source.filter { item ->
+            item.safeId != currentId && item.shouldDisplay(isAdmin) &&
+                (!_kidsOnly.value || item.isKidsSafe()) &&
+                (item.displayCategories + item.displayGenres).any { SearchUtils.normalize(it) in wanted }
+        }.take(limit)
     }
 
     suspend fun fetchSimilarContentEnriched(categories: List<String>, currentId: String, isAdmin: Boolean = false): List<Content>? = fetchSimilarContent(categories, currentId, isAdmin = isAdmin)
