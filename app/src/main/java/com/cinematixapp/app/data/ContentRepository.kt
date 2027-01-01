@@ -2851,18 +2851,19 @@ class ContentRepository private constructor() {
     suspend fun fetchPeopleByNames(names: List<String>): List<Person> {
         if (names.isEmpty()) return emptyList()
         val wanted = names.take(30)
-        // Supabase أولاً، ثم Firestore للأسماء التي لا توجد هناك فقط: الجدول
-        // أصغر من مجموعة Firestore، فقراءة Supabase وحدها تُسقط أسماء بصمت
+        // جدول people في سوبابيز وحده: لم يبقَ له بديل في فايربيس. والاسم الذي
+        // لا يوجد فيه يُسجَّل بدل أن يُسقط بصمت، فتُعرف الفجوة بدل أن تُخفى
         val fromSupabase = com.cinematixapp.app.data.remote.SupabaseSettings.peopleByNames(wanted)
-        val missing = if (fromSupabase == null) wanted
-        else wanted.filter { name -> fromSupabase.none { it.name == name } }
-        val fromFirestore = if (missing.isEmpty()) emptyList() else {
-            val snap = firestore.collection("people").whereIn("name", missing).get().await()
-            snap.documents.mapNotNull { doc ->
-                runCatching { doc.toObject(Person::class.java)?.apply { id = doc.id } }.getOrNull()
-            }
+        if (fromSupabase == null) {
+            Diagnostics.error("read", "people: Supabase read failed for ${wanted.size} names")
+            return emptyList()
         }
-        return (fromSupabase ?: emptyList()) + fromFirestore
+        val found = fromSupabase.mapNotNull { it.name }.toSet()
+        val missing = wanted.filter { it !in found }
+        if (missing.isNotEmpty()) {
+            Diagnostics.error("read", "people: ${missing.size} name(s) not in Supabase: ${missing.take(5)}")
+        }
+        return fromSupabase
     }
 
     fun getSimilarContentFlow(categories: List<String>, currentId: String, limit: Int = 12, isAdmin: Boolean = false): Flow<List<Content>> = flow {
