@@ -27,16 +27,6 @@ object AccountSession {
         val source: String
     )
 
-    /**
-     * ثلاث حالات لا اثنتان: لم يُسأل بعد، داخل، خارج. الشاشة التي تعتمد على
-     * الدخول لا ترسم شيئاً في الحالة الأولى، فلا تظهر بوابة الدخول لحظة على
-     * من هو داخل ثم تختفي بعد وصول الجواب.
-     */
-    enum class Gate { Unknown, SignedIn, SignedOut }
-
-    private val _gate = MutableStateFlow(Gate.Unknown)
-    val gate: StateFlow<Gate> = _gate.asStateFlow()
-
     private val _identity = MutableStateFlow<Identity?>(null)
 
     // «لا جلسة» و«لم يُسأل بعد» كانا الجواب نفسه (null)، فصفحة الحساب ترسم
@@ -69,9 +59,11 @@ object AccountSession {
         if (signedOutBlock) {
             _identity.value = null
             _resolved.value = true
-            _gate.value = Gate.SignedOut
             return null
         }
+        // الجلسة المخزّنة تُقرأ قبل أن تُحكم: بدون هذا الانتظار كان أول
+        // resolve على إقلاع بارد يرى Initializing فيقول «لا جلسة»
+        SupabaseClient.awaitAuthReady()
         val supabaseUid = SupabaseClient.currentUserIdOrNull()
         if (!supabaseUid.isNullOrBlank()) {
             val identity = Identity(
@@ -84,7 +76,6 @@ object AccountSession {
             )
             _identity.value = identity
             _resolved.value = true
-            _gate.value = Gate.SignedIn
             return identity
         }
         val firebaseUser = try {
@@ -99,7 +90,6 @@ object AccountSession {
             // الخروج نفسه (clear) أو حتى لا تكون هناك هوية سابقة أصلاً
             _resolved.value = true
             if (_identity.value != null) return _identity.value
-            _gate.value = Gate.SignedOut
             return null
         }
         val identity = Identity(
@@ -110,7 +100,6 @@ object AccountSession {
         )
         _identity.value = identity
         _resolved.value = true
-        _gate.value = Gate.SignedIn
         return identity
     }
 

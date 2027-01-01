@@ -42,6 +42,25 @@ object SupabaseClient {
         null
     }
 
+    /**
+     * ينتظر انتهاء تهيئة مصادقة Supabase قبل أي قراءة للجلسة.
+     *
+     * currentSessionOrNull() تُرجع null ما دامت الحالة Initializing، أي أن
+     * «لم تُقرأ الجلسة بعد» و«لا جلسة» كانا الجواب نفسه — ومنه جاء وميض
+     * بوابة الدخول على إقلاع بارد لمن هو داخل. awaitInitialization ينتظر حتى
+     * تصبح الحالة Authenticated أو NotAuthenticated أو RefreshError، أي جواباً
+     * حقيقياً. السقف الزمني: انتظار بلا نهاية أسوأ من جواب لا يُنتظر.
+     */
+    suspend fun awaitAuthReady(timeoutMs: Long = 5_000L) {
+        try {
+            kotlinx.coroutines.withTimeoutOrNull(timeoutMs) {
+                client.auth.awaitInitialization()
+            }
+        } catch (e: Exception) {
+            // تُترك القراءة بعدها تُرجع ما هو متاح
+        }
+    }
+
     /** معرّف الحساب في Supabase، أو null إن لم تكن هناك جلسة بعد. */
     suspend fun currentUserIdOrNull(): String? = try {
         client.auth.currentSessionOrNull()?.user?.id

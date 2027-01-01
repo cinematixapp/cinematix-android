@@ -74,7 +74,9 @@ fun SeriesScreen(
             CinematixRefreshable(
                 atTop = { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 },
                 // الشاشة تستخدم HomeViewModel نفسه: تحديثه يعرف صفحته
-                onRefreshWork = { viewModel.refreshContentAndWait() }
+                onRefreshWork = { viewModel.refreshContentAndWait() },
+                // سحب بلا جواب يبدو عطلاً: نفس رسالة الرئيسية
+                showResultToast = true
             ) {
             LazyColumn(
                 state = listState,
