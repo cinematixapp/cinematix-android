@@ -14,6 +14,7 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
+import java.io.File
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
@@ -150,6 +151,24 @@ class TrailerPlayerActivity : Activity() {
 
         fun prefetched(url: String?): Bitmap? = url?.let { posterCache[it] }
 
+        /** ملف الملصق على القرص: يُقرأ متزامناً قبل setContentView */
+        private fun diskFile(context: Context, url: String): File =
+            File(File(context.cacheDir, "trailer-poster"), Integer.toHexString(url.hashCode()) + ".jpg")
+
+        /**
+         * قراءة متزامنة: الذاكرة أولاً ثم القرص. بها يكون أول إطار للمشغّل
+         * الصورة حتى لو أُعيد تشغيل العملية أو كان هذا أول فتح
+         */
+        fun prefetchedSync(context: Context, url: String?): Bitmap? {
+            if (url.isNullOrBlank()) return null
+            posterCache[url]?.let { return it }
+            val f = diskFile(context, url)
+            if (!f.exists()) return null
+            val bmp = runCatching { BitmapFactory.decodeFile(f.absolutePath) }.getOrNull() ?: return null
+            posterCache[url] = bmp
+            return bmp
+        }
+
         /**
          * تحميل ملصق المشغّل قبل فتحه: صفحة التفاصيل تعرف الرابط قبل اللمس،
          * فتُحمّل الصورة هنا كي يكون أول إطار للمشغّل هو الصورة لا أسود
@@ -174,7 +193,17 @@ class TrailerPlayerActivity : Activity() {
                     c.inputStream.use { bmp = BitmapFactory.decodeStream(it) }
                     c.disconnect()
                 } catch (_: Exception) { }
-                bmp?.let { posterCache[url] = it }
+                bmp?.let {
+                    posterCache[url] = it
+                    // على القرص أيضاً: الفتح التالي لا يعتمد على الشبكة
+                    runCatching {
+                        val f = diskFile(context, url)
+                        f.parentFile?.mkdirs()
+                        java.io.FileOutputStream(f).use { out ->
+                            it.compress(Bitmap.CompressFormat.JPEG, 88, out)
+                        }
+                    }
+                }
             }
         }
 
@@ -296,7 +325,7 @@ class TrailerPlayerActivity : Activity() {
         // كانت خلفية الثيم #141B29 هي أول ما يُرى. بلا ملصق محمّل مسبقاً
         // تبقى سوداء — لون المشغّل — لا حلي.
         window.setBackgroundDrawable(
-            TrailerPlayerActivity.prefetched(primaryPosterUrl())
+            TrailerPlayerActivity.prefetchedSync(this, primaryPosterUrl())
                 ?.let { PosterBackdropDrawable(it) }
                 ?: ColorDrawable(Color.BLACK)
         )
@@ -312,7 +341,7 @@ class TrailerPlayerActivity : Activity() {
 
         // الصورة من الإطار الأول: ما حُمّل مسبقاً يُركَّب قبل أول رسم، وإلا
         // يُطلب الآن ويُركَّب عند وصوله — والمؤشر الواحد فوقه دائماً
-        TrailerPlayerActivity.prefetched(primaryPosterUrl())?.let { posterImage.setImageBitmap(it) }
+        TrailerPlayerActivity.prefetchedSync(this, primaryPosterUrl())?.let { posterImage.setImageBitmap(it) }
         showPoster()
 
         when {
