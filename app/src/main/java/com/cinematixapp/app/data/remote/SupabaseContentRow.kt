@@ -300,8 +300,8 @@ object SupabaseContentRow {
 
     fun isEpisodeIndexReady(): Boolean = indexState == 2
 
-    /** المعرّف الدقيق → معرّف العمل. يُقرأ للهجرة فقط، ولا يُعدَّل من خارجه */
-    fun episodeIndexSnapshot(): Map<String, String>? = episodeSeriesIndex
+    /** للهجرة وحدها: يبني الفهرس إن لزم ثم يعيده. لا يعدّله أحد من خارجه */
+    suspend fun ensureEpisodeIndexForMigration(): Map<String, String>? = ensureEpisodeIndex()
     /** لم يبدأ أو يُبنى الآن: كلاهما «قيد الانتظار»، ومهلته أطول */
     fun isEpisodeIndexBuilding(): Boolean = indexState == 0 || indexState == 1
 

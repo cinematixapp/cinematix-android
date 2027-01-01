@@ -649,6 +649,10 @@ class PreferencesManager private constructor(private val context: Context) {
         return getWatchHistory().find { it.seriesId == seriesId && it.type == "episode" }
     }
 
+    /** هل في السجلّ ما يستحق الهجرة؟ بلا سجلّ حلقة لا يُطلب الفهرس */
+    fun hasEpisodeWatchHistory(): Boolean =
+        getWatchHistory().any { it.type == "episode" }
+
     /**
      * هجرة أول تشغيل بعد إصلاح المعرّفات.
      *
@@ -674,6 +678,9 @@ class PreferencesManager private constructor(private val context: Context) {
         val history = getWatchHistory()
         var changed = 0
         val migrated = history.map { record ->
+            // الأفلام لا تُهاجَر: معرّفها ليس معرّف حلقة، وقصّه قد يصادف
+            // معرّف حلقة بالمصادفة فيُكتب سجلّ الفيلم على حلقة ليست له
+            if (record.type != "episode") return@map record
             var id = record.contentId
             var seriesId = record.seriesId
             var touched = false

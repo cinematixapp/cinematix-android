@@ -49,23 +49,6 @@ class CinematixApplication : Application() {
             }
             // فهرس الحلقة في كوروتين خاص به لا في الطابور المتسلسل: وضعه في
             // الطابور كان يُؤخّر Coil وشاشة أولى لا علاقة لها به
-            // هجرة معرّفات الحلقات: بعد أن يصبح الفهرس جاهزاً، يُعاد كتابة
-            // سجلّات المشاهدة بالمعرّف الدقيق بدل المقصوص
-            launch {
-                runCatching {
-                    val row = com.cinematixapp.app.data.remote.SupabaseContentRow
-                    var waited = 0L
-                    while (!row.isEpisodeIndexReady() && waited < 20_000L) {
-                        kotlinx.coroutines.delay(250)
-                        waited += 250
-                    }
-                    row.episodeIndexSnapshot()?.let { index ->
-                        com.cinematixapp.app.PreferencesManager
-                            .getInstance(this@CinematixApplication)
-                            .migrateEpisodeIds(index)
-                    }
-                }
-            }
             // مسار الكاش فقط. البناء نفسه يبدأ من onPayloadApplied بعد أن
             // يصبح builtAt معروفاً: بناء قبل ذلك كان يُنتج ملفاً لا يُقرأ
             step("episode-index-path") {
@@ -73,6 +56,20 @@ class CinematixApplication : Application() {
                     java.io.File(cacheDir, "episode-index.tsv"),
                     com.cinematixapp.app.data.ContentRepository.getInstance().appliedBuiltAt()
                 )
+            }
+            // هجرة معرّفات الحلقات: بعد أن يصبح الفهرس جاهزاً (من القرص عادةً)
+            // تُعاد كتابة سجلّات المشاهدة بالمعرّف الدقيق بدل المقصوص. ولا
+            // تكلفة على من لا سجلّ حلقة له: الفهرس لا يُطلب أصلاً
+            launch {
+                runCatching {
+                    val prefs = com.cinematixapp.app.PreferencesManager
+                        .getInstance(this@CinematixApplication)
+                    if (prefs.hasEpisodeWatchHistory()) {
+                        com.cinematixapp.app.data.remote.SupabaseContentRow
+                            .ensureEpisodeIndexForMigration()
+                            ?.let { prefs.migrateEpisodeIds(it) }
+                    }
+                }
             }
             // خروج لم تكتمل تصفيته على الخادم: يُعاد هنا، لا عند فتح
             // صفحة الحساب فقط — من لا يفتحها كانت جلسةه تبقى حيّة للأبد
