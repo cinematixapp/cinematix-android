@@ -202,10 +202,10 @@ class SegmentedDownloaderTest {
     fun twoFilesTogetherRespectThePerHostCap() = runBlocking {
         // ملفان في الوقت نفسه: الاتصالات المتزامنة لا تتجاوز سقف المضيف
         val other = File(createTempDir("seg-out-2"), "second.mp4")
-        val a = kotlinx.coroutines.async(kotlinx.coroutines.Dispatchers.IO) {
+        val a = async {
             SegmentedDownloader.downloadIn(root, "cap-a", url, target)
         }
-        val b = kotlinx.coroutines.async(kotlinx.coroutines.Dispatchers.IO) {
+        val b = async {
             SegmentedDownloader.downloadIn(root, "cap-b", url, other)
         }
         val ra = withTimeout(120_000) { a.await() }
