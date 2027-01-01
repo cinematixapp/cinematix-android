@@ -76,6 +76,8 @@ fun MovieDetailsContent(
     onMyListClick: () -> Unit,
     onReportClick: () -> Unit,
     onCommentsClick: (() -> Unit)? = {},
+    // هل قُرئ مفتاح التعليقات؟ قبل ذلك تبقى خانته محجوزة لا غائبة
+    commentsResolved: Boolean = true,
     isAddedToMyList: Boolean = false,
     hasProgress: Boolean = false,
     isDynamicColorsEnabled: Boolean = true
@@ -501,6 +503,41 @@ fun MovieDetailsContent(
             }
 
             item(span = { GridItemSpan(3) }) {
+                val hasDownloadServers =
+                    content.servers.any { (it.isActive || content.isConcert) && it.downloadUrl.isNotEmpty() }
+
+                val effectiveAdLink = content.trailerUrl?.takeIf { it.isNotEmpty() }
+                    ?: content.adLink.takeIf { it.isNotEmpty() }
+                // الجواب معروف حين يصل المستند كاملاً: رابط الموسم ورابط
+                // الإعلان ليسا في الكارت، فالحكم بغيابهما قبله حكم بلا علم
+                val documentResolved = (uiState as? DetailsUiState.Success)?.documentLoaded == true
+
+                if (!effectiveAdLink.isNullOrEmpty()) {
+                    // الملصق مسبقاً: أول إطار للمشغّل يجب أن يكون الصورة
+                    LaunchedEffect(effectiveAdLink) {
+                        TrailerPlayerActivity.prefetch(context, effectiveAdLink, content.poster)
+                    }
+                }
+
+                // لكل خانة حالتان لا ثالثة: محجوزة حتى يُعرف الجواب، ثم زر أو
+                // لا شيء. الخانة التي تعرف أنها فارغة تخرج من الصفّ فيتوزّع
+                // الباقي على العرض كلّه بالتساوي، بلا فراغ ولا انزياح
+                val downloadState = when {
+                    !documentResolved -> ActionSlotState.Pending
+                    hasDownloadServers && !content.isUpcoming -> ActionSlotState.Present
+                    else -> ActionSlotState.Absent
+                }
+                val trailerState = when {
+                    !effectiveAdLink.isNullOrEmpty() -> ActionSlotState.Present
+                    !documentResolved -> ActionSlotState.Pending
+                    else -> ActionSlotState.Absent
+                }
+                val commentsState = when {
+                    onCommentsClick != null -> ActionSlotState.Present
+                    commentsResolved -> ActionSlotState.Absent
+                    else -> ActionSlotState.Pending
+                }
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -508,47 +545,23 @@ fun MovieDetailsContent(
                             top = DetailsSpacing.SecondaryActionsPadding,
                             bottom = 2.dp
                         ),
-                    horizontalArrangement = Arrangement.Start,
                     verticalAlignment = Alignment.Top
                 ) {
-                    val hasDownloadServers =
-                        content.servers.any { (it.isActive || content.isConcert) && it.downloadUrl.isNotEmpty() }
-
-                    val effectiveAdLink = content.trailerUrl?.takeIf { it.isNotEmpty() }
-                        ?: content.adLink.takeIf { it.isNotEmpty() }
-                    // الجواب معروف حين يصل المستند كاملاً: رابط الموسم ورابط
-                    // الإعلان ليسا في الكارت، فالحكم بغيابهما قبله حكم بلا علم
-                    val trailerResolved = (uiState as? DetailsUiState.Success)?.documentLoaded == true
-
-                    if (!effectiveAdLink.isNullOrEmpty()) {
-                        // الملصق مسبقاً: أول إطار للمشغّل يجب أن يكون الصورة
-                        LaunchedEffect(effectiveAdLink) {
-                            TrailerPlayerActivity.prefetch(context, effectiveAdLink, content.poster)
-                        }
+                    ActionCell(downloadState) {
+                        MovieActionIcon(
+                            icon = CupIcons.FileDownload,
+                            label = stringResource(R.string.details_action_download),
+                            onClick = { onDownloadClick("") }
+                        )
                     }
-
-                    // خمس خانات ثابتة: ما لا يُعرض يترك خانته فارغة فلا يتحرّك
-                    // زر. الزر يبقى باهتاً حتى يُعرف الرابط ثم يختفي إن لم يوجد
-                    ActionSlot {
-                        if (hasDownloadServers && !content.isUpcoming) {
-                            MovieActionIcon(
-                                icon = CupIcons.FileDownload,
-                                label = stringResource(R.string.details_action_download),
-                                onClick = { onDownloadClick("") }
-                            )
-                        }
+                    ActionCell(trailerState) {
+                        MovieActionIcon(
+                            icon = CupIcons.PlayCircleFilled,
+                            label = stringResource(R.string.details_action_trailer),
+                            onClick = { effectiveAdLink?.let { onPlayClick(it, "trailer", null) } }
+                        )
                     }
-                    ActionSlot {
-                        if (!effectiveAdLink.isNullOrEmpty() || !trailerResolved) {
-                            MovieActionIcon(
-                                icon = CupIcons.PlayCircleFilled,
-                                label = stringResource(R.string.details_action_trailer),
-                                enabled = !effectiveAdLink.isNullOrEmpty(),
-                                onClick = { effectiveAdLink?.let { onPlayClick(it, "trailer", null) } }
-                            )
-                        }
-                    }
-                    ActionSlot {
+                    ActionCell(ActionSlotState.Present) {
                         // داخل لامبدا: النصوص تُقرأ هنا
                         val shareChooserTitle = stringResource(R.string.details_share_movie)
                         val shareTemplate = stringResource(R.string.details_share_text)
@@ -565,16 +578,14 @@ fun MovieDetailsContent(
                             }
                         )
                     }
-                    ActionSlot {
-                        if (onCommentsClick != null) {
-                            MovieActionIcon(
-                                icon = CupIcons.Comment,
-                                label = stringResource(R.string.details_action_comments),
-                                onClick = { onCommentsClick?.invoke() }
-                            )
-                        }
+                    ActionCell(commentsState) {
+                        MovieActionIcon(
+                            icon = CupIcons.Comment,
+                            label = stringResource(R.string.details_action_comments),
+                            onClick = { onCommentsClick?.invoke() }
+                        )
                     }
-                    ActionSlot {
+                    ActionCell(ActionSlotState.Present) {
                         MovieActionIcon(
                             icon = CupIcons.PriorityHigh,
                             label = stringResource(R.string.details_action_report),

@@ -61,7 +61,7 @@
             android:exported="false"
             android:screenOrientation="sensorLandscape"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|keyboard|keyboardHidden|navigation"
-            android:theme="@style/Theme.Cinematix" />
+            android:theme="@style/Theme.Cinematix.Trailer" />
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

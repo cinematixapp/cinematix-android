@@ -198,13 +198,23 @@ fun DetailsFactsList(facts: List<DetailsFact>, modifier: Modifier = Modifier) {
 private val DetailsAccent = Color(0xFF00A7F8)
 
 /**
- * خانة زر في صفّ الإجراءات: الخانة قائمة دائماً بنفس العرض، وما لا يُعرض
- * يتركها فارغة. صفّ SpaceEvenly كان يعيد توزيع الباقي عند اختفاء زر، فيتحرّك
- * كل شيء. بخمس خانات ثابتة يقف كل زر في مكانه أياً كان الظاهر
+ * حالة خانة واحدة في صفّ الإجراءات. حالتان لا ثالثة بعد أن يُعرف الجواب:
+ * الزر موجود أو الخانة اختفت. وقبل المعرفة تبقى الخانة محجوزة.
+ */
+enum class ActionSlotState { Pending, Present, Absent }
+
+/**
+ * خانة في صفّ الإجراءات.
+ *
+ * المحجوزة تأخذ وزنها ولا ترسم شيئاً، فلا يظهر زر متأخر ولا يتحرّك غيره.
+ * وحين يصبح الجواب «لا يوجد» تخرج الخانة من الصفّ، فيتوزّع الباقي على العرض
+ * كلّه بالتساوي — لا فراغ في الطرف ولا مجموعة منزاحة. التغيّر يقع مرة واحدة
+ * عند وصول الجواب، بلا حركة ولا انتقال
  */
 @Composable
-fun RowScope.ActionSlot(content: @Composable () -> Unit) {
+fun RowScope.ActionCell(state: ActionSlotState, content: @Composable () -> Unit) {
+    if (state == ActionSlotState.Absent) return
     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
-        content()
+        if (state == ActionSlotState.Present) content()
     }
 }

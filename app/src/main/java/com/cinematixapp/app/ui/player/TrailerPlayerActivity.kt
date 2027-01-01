@@ -18,7 +18,15 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorFilter
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
@@ -58,6 +66,42 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.regex.Pattern
 import kotlin.concurrent.thread
+
+/**
+ * خلفية النافذة: الملصق نفسه بمقاس النافذة (centerCrop) — نفس تحجيم طبقة
+ * الملصق التي تُرسم فوقه، فلا يتحرك شيء ولا يتبدّل بين أول إطار والمحتوى.
+ */
+private class PosterBackdropDrawable(private val bitmap: Bitmap) : Drawable() {
+    private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val src = Rect()
+    private val dst = RectF()
+
+    override fun draw(canvas: Canvas) {
+        val b = bounds
+        if (b.width() <= 0 || b.height() <= 0 || bitmap.isRecycled) return
+        val scale = maxOf(b.width() / bitmap.width.toFloat(), b.height() / bitmap.height.toFloat())
+        if (scale <= 0f) return
+        val w = b.width() / scale
+        val h = b.height() / scale
+        src.set(
+            ((bitmap.width - w) / 2f).toInt().coerceAtLeast(0),
+            ((bitmap.height - h) / 2f).toInt().coerceAtLeast(0),
+            ((bitmap.width + w) / 2f).toInt().coerceAtMost(bitmap.width),
+            ((bitmap.height + h) / 2f).toInt().coerceAtMost(bitmap.height)
+        )
+        dst.set(0f, 0f, b.width().toFloat(), b.height().toFloat())
+        canvas.save()
+        canvas.translate(b.left.toFloat(), b.top.toFloat())
+        canvas.clipRect(dst)
+        canvas.drawBitmap(bitmap, src, dst, paint)
+        canvas.restore()
+    }
+
+    override fun setAlpha(alpha: Int) { paint.alpha = alpha }
+    override fun setColorFilter(colorFilter: ColorFilter?) { paint.colorFilter = colorFilter }
+    @Deprecated("Deprecated in Drawable")
+    override fun getOpacity(): Int = PixelFormat.OPAQUE
+}
 
 // ===== [S1] constants + how the app opens the player =====
 class TrailerPlayerActivity : Activity() {
@@ -246,6 +290,16 @@ class TrailerPlayerActivity : Activity() {
         src = parseSrc(intent.getStringExtra(EXTRA_TRAILER))
         title = intent.getStringExtra(EXTRA_TITLE).orEmpty()
         posterUrl = intent.getStringExtra(EXTRA_POSTER)
+
+        // خلفية النافذة قبل أي محتوى: نظام الرسم يرسم خلفية النافذة أولاً،
+        // فحين تكون هي الملصق نفسه لا يوجد إطار واحد يسبقه لون التطبيق.
+        // كانت خلفية الثيم #141B29 هي أول ما يُرى. بلا ملصق محمّل مسبقاً
+        // تبقى سوداء — لون المشغّل — لا حلي.
+        window.setBackgroundDrawable(
+            TrailerPlayerActivity.prefetched(primaryPosterUrl())
+                ?.let { PosterBackdropDrawable(it) }
+                ?: ColorDrawable(Color.BLACK)
+        )
 
         root = RootLayout(this).apply {
             setBackgroundColor(Color.BLACK)

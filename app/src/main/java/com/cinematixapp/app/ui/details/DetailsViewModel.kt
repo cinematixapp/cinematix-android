@@ -112,6 +112,11 @@ class DetailsViewModel(
     private val _commentsAllowed = MutableStateFlow(true)
     val commentsAllowed: StateFlow<Boolean> = _commentsAllowed.asStateFlow()
 
+    // هل قُرئ المفتاح من الإعدادات بعد؟ الشاشة تحجز خانته حتى يُقرأ، فلا
+    // يظهر الزر ثم يختفي حين تكون التعليقات مغلقة من اللوحة
+    private val _commentsSettingLoaded = MutableStateFlow(false)
+    val commentsSettingLoaded: StateFlow<Boolean> = _commentsSettingLoaded.asStateFlow()
+
     private val _commentError = MutableStateFlow<String?>(null)
     val commentError: StateFlow<String?> = _commentError.asStateFlow()
 
@@ -312,6 +317,7 @@ class DetailsViewModel(
             viewModelScope.launch {
                 repository.getSiteSettingsFlow().collect { settings ->
                     _commentsAllowed.value = settings?.appConfig?.showDetailPageComments ?: true
+                    _commentsSettingLoaded.value = true
                     val remoteEnabled = settings?.appConfig?.enableDynamicColors ?: settings?.enableDynamicColors ?: true
                     val userOverride = preferencesManager?.isDynamicColorsUserOverride() ?: false
                     val localEnabled = preferencesManager?.isDynamicColorsEnabled() ?: true

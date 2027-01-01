@@ -90,6 +90,8 @@ fun SeriesDetailsContent(
     onMyListClick: () -> Unit,
     onReportClick: (Episode?) -> Unit,
     onCommentsClick: (() -> Unit)? = {},
+    // هل قُرئ مفتاح التعليقات؟ قبل ذلك تبقى خانته محجوزة لا غائبة
+    commentsResolved: Boolean = true,
     isAddedToMyList: Boolean = false,
     latestProgress: PlaybackProgress? = null,
     isDynamicColorsEnabled: Boolean = true,
@@ -717,23 +719,13 @@ fun SeriesDetailsContent(
             }
 
             item(span = { GridItemSpan(3) }) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(
-                            top = DetailsSpacing.SecondaryActionsPadding,
-                            bottom = 2.dp
-                        ),
-                    horizontalArrangement = Arrangement.Start,
-                    verticalAlignment = Alignment.Top
-                ) {
-                    val effectiveAdLink = when {
+                val effectiveAdLink = when {
                         !selectedSeason?.trailerUrl.isNullOrEmpty() -> selectedSeason?.trailerUrl
                         !selectedSeason?.adLink.isNullOrEmpty() -> selectedSeason?.adLink
                         else -> null
                     }
                     // رابط الموسم لا يصل إلا مع المستند الكامل
-                    val trailerResolved = (uiState as? DetailsUiState.Success)?.documentLoaded == true
+                    val documentResolved = (uiState as? DetailsUiState.Success)?.documentLoaded == true
 
                     if (!effectiveAdLink.isNullOrEmpty()) {
                         LaunchedEffect(effectiveAdLink) {
@@ -741,37 +733,54 @@ fun SeriesDetailsContent(
                         }
                     }
 
-                    // خانات ثابتة: الزر يبقى باهتاً حتى يُعرف الرابط، ثم يختفي
-                    // إن لم يوجد، ولا يتحرّك غيره
-                    ActionSlot {
-                        if (!effectiveAdLink.isNullOrEmpty() || !trailerResolved) {
+                    // لكل خانة حالتان لا ثالثة: محجوزة حتى يُعرف الجواب، ثم زر
+                    // أو لا شيء. الفارغة تخرج من الصفّ فيتوزّع الباقي على العرض
+                    // كلّه بالتساوي، بلا فراغ في الطرف ولا مجموعة منزاحة
+                    val trailerState = when {
+                        !effectiveAdLink.isNullOrEmpty() -> ActionSlotState.Present
+                        !documentResolved -> ActionSlotState.Pending
+                        else -> ActionSlotState.Absent
+                    }
+                    val commentsState = when {
+                        onCommentsClick != null -> ActionSlotState.Present
+                        commentsResolved -> ActionSlotState.Absent
+                        else -> ActionSlotState.Pending
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                top = DetailsSpacing.SecondaryActionsPadding,
+                                bottom = 2.dp
+                            ),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        ActionCell(trailerState) {
                             MovieActionIcon(
                                 icon = CupIcons.PlayCircleFilled,
                                 label = stringResource(R.string.details_action_trailer),
-                                enabled = !effectiveAdLink.isNullOrEmpty(),
                                 onClick = { effectiveAdLink?.let { onPlayClick(it, "trailer", null) } }
                             )
                         }
-                    }
-                    ActionSlot {
-                        // داخل لامبدا: النصوص تُقرأ هنا
-                        val shareChooserTitle = stringResource(R.string.details_share_series)
-                        val shareTemplate = stringResource(R.string.details_share_text)
-                        MovieActionIcon(
-                            icon = CupIcons.Reply,
-                            label = stringResource(R.string.details_action_share),
-                            onClick = {
-                                val shareText = shareTemplate.format(content.title)
-                                val intent = Intent(Intent.ACTION_SEND).apply {
-                                    type = "text/plain"
-                                    putExtra(Intent.EXTRA_TEXT, shareText)
+                        ActionCell(ActionSlotState.Present) {
+                            // داخل لامبدا: النصوص تُقرأ هنا
+                            val shareChooserTitle = stringResource(R.string.details_share_series)
+                            val shareTemplate = stringResource(R.string.details_share_text)
+                            MovieActionIcon(
+                                icon = CupIcons.Reply,
+                                label = stringResource(R.string.details_action_share),
+                                onClick = {
+                                    val shareText = shareTemplate.format(content.title)
+                                    val intent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_TEXT, shareText)
+                                    }
+                                    context.startActivity(Intent.createChooser(intent, shareChooserTitle))
                                 }
-                                context.startActivity(Intent.createChooser(intent, shareChooserTitle))
-                            }
-                        )
-                    }
-                    ActionSlot {
-                        if (onCommentsClick != null) {
+                            )
+                        }
+                        ActionCell(commentsState) {
                             MovieActionIcon(
                                 icon = CupIcons.Comment,
                                 label = stringResource(R.string.details_action_comments),
@@ -779,7 +788,6 @@ fun SeriesDetailsContent(
                             )
                         }
                     }
-                }
             }
 
             // 5. Series Tabs

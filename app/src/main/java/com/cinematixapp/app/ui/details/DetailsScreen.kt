@@ -122,6 +122,7 @@ fun DetailsScreen(
     val autoOpenComments by viewModel.autoOpenComments.collectAsStateWithLifecycle()
     val kidsModeActive = kidsMode || sessionKids
     val commentsAllowed by viewModel.commentsAllowed.collectAsStateWithLifecycle()
+    val commentsSettingLoaded by viewModel.commentsSettingLoaded.collectAsStateWithLifecycle()
     val initialParentCommentId by viewModel.initialParentCommentId.collectAsStateWithLifecycle()
 
     var showEpisodeSheet by remember { mutableStateOf(false) }
@@ -437,6 +438,7 @@ fun DetailsScreen(
                                 onMoreInfoClick = { showMoreInfoSheet = true },
                                 onMyListClick = { viewModel.toggleMyList(state.content) },
                                 onCommentsClick = if (kidsModeActive || !commentsAllowed) null else { { showCommentsSheet = true } },
+                                commentsResolved = commentsSettingLoaded || kidsModeActive,
                                 isAddedToMyList = isAddedToMyList,
                                 hasProgress = hasProgress,
                                 onDownloadClick = { _ ->
@@ -509,6 +511,7 @@ fun DetailsScreen(
                                 onMoreInfoClick = { showMoreInfoSheet = true },
                                 onMyListClick = { viewModel.toggleMyList(state.content) },
                                 onCommentsClick = if (kidsModeActive || !commentsAllowed) null else { { showCommentsSheet = true } },
+                                commentsResolved = commentsSettingLoaded || kidsModeActive,
                                 onReportClick = { episode ->
                                     if (episode != null) {
                                         selectedEpisodeForSheet = episode

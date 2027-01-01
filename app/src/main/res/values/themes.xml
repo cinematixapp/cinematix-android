@@ -6,6 +6,19 @@
         <item name="android:windowSplashScreenBackground">#141B29</item>
     </style>
 
+
+    <!--
+      مشغّل التريلر: لا نافذة بداية بلون التطبيق. نافذة النظام الأولى ترسم خلفية
+      الثيم قبل أي محتوى، وكانت #141B29 فتظهر لحظة قبل الملصق. هنا نافذة البداية
+      ملغاة، وخلفية النافذة تُوضع في onCreate من الملصق المحمّل مسبقاً قبل
+      setContentView، فما يُرسم أولاً هو الصورة. أسود هو الاحتياط حين لا ملصق.
+    -->
+    <style name="Theme.Cinematix.Trailer" parent="Theme.Cinematix">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:windowDisablePreview">true</item>
+        <item name="android:windowSplashScreenBackground">@android:color/black</item>
+    </style>
+
     <!-- Splash Screen Theme -->
     <style name="Theme.Cinematix.Starting" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">#141B29</item>
