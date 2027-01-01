@@ -441,6 +441,7 @@
     <string name="details_label_age">Age rating:</string>
     <string name="details_label_runtime">Episode length:</string>
     <string name="details_label_cast">Cast:</string>
+    <string name="details_cast_title">Top Cast</string>
     <string name="details_share_movie">Share this film</string>
     <string name="details_label_type">Genre:</string>
     <string name="details_label_year">Release year:</string>

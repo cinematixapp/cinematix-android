@@ -1161,52 +1161,10 @@ fun SeriesDetailsContent(
                                     Spacer(Modifier.height(16.dp))
                                 }
 
-                                if (content.cast.isNotEmpty()) {
-                                    Text(
-                                        stringResource(R.string.details_label_cast),
-                                        color = Color.White,
-                                        fontSize = 16.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Spacer(Modifier.height(12.dp))
-
-                                    FlowRow(
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        content.cast.forEach { actor ->
-                                            val glassBackground = Brush.linearGradient(
-                                                colors = listOf(
-                                                    Color.White.copy(alpha = 0.08f),
-                                                    Color.White.copy(alpha = 0.05f)
-                                                )
-                                            )
-                                            val glassBorder = Brush.linearGradient(
-                                                colors = listOf(
-                                                    Color.White.copy(alpha = 0.15f),
-                                                    Color.White.copy(alpha = 0.05f)
-                                                )
-                                            )
-
-                                            Box(
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(8.dp))
-                                                    .background(glassBackground)
-                                                    .border(0.5.dp, glassBorder, RoundedCornerShape(8.dp))
-                                                    .padding(horizontal = 12.dp, vertical = 6.dp)
-                                            ) {
-                                                Text(
-                                                    text = actor,
-                                                    color = Color.White.copy(alpha = 0.9f),
-                                                    fontSize = 13.sp,
-                                                    fontWeight = FontWeight.Medium
-                                                )
-                                            }
-                                        }
-                                    }
-                                    Spacer(Modifier.height(16.dp))
-                                }
+                                CastSection(
+                                contentId = content.safeId,
+                                modifier = Modifier.padding(top = 16.dp)
+                            )
                             }
                         }
                     }

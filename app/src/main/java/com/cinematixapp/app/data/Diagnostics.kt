@@ -74,6 +74,14 @@ object Diagnostics {
     @Volatile
     var downloads: String = "-"
 
+    /**
+     * حالة طاقم العمل آخر مرة: عدد الأسماء، أو «لا شيء»، أو نصّ الفشل كما وصل.
+     * القسم يختفي حين لا يوجد طاقم، فالفرق بين «لا يوجد» و«فشل الطلب» لا يُرى
+     * على الشاشة — وهذا السطر هو الفرق.
+     */
+    @Volatile
+    var cast: String = "-"
+
     /** عدد محاولات جلب الكتالوج في هذه الجلسة. */
     @Volatile
     var catalogAttempts: Int = 0
@@ -181,6 +189,7 @@ object Diagnostics {
         // «كم جولة جلب بدأت لهذه الفتحة»: الرقم القديم كان يُصفَّر عند كل
         // بداية، فيقول ١ بينما السجل يعرض ثلاث بدايات
         text.append("جولات الجلب لهذه الفتحة: ").append(catalogAttempts).append('\n')
+        text.append("طاقم العمل (آخر طلب): ").append(cast).append('\n')
         val retryIn = if (nextRetryAt <= 0L) {
             "-"
         } else {
