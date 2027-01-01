@@ -2627,7 +2627,6 @@ class ContentRepository private constructor() {
         contentType = section.contentType,
         selectedContentIds = section.selectedContentIds
     )
-    }
 
     fun getContentByIdFlow(id: String, isAdmin: Boolean = false): Flow<Content?> = callbackFlow {
         if (id.isEmpty()) { trySend(null); close(); return@callbackFlow }
