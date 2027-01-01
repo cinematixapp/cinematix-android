@@ -630,7 +630,7 @@ fun MovieDetailsContent(
             item(span = { GridItemSpan(3) }) {
                 // التبويب يتبع الحسم نفسه لا المستند: عمل إعلانه في الكارت
                 // يُظهر التبويب من أول إطار، ولا يظهر تبويب بعد وصول المستند
-                val hasTrailerTab = actions?.hasTrailer == true
+                val hasTrailerTab = (uiState as? DetailsUiState.Success)?.actions?.hasTrailer == true
                 val tabs = mutableListOf("ذات صلة")
                 if (hasTrailerTab) {
                     tabs.add("إعلانات ترويجية")
