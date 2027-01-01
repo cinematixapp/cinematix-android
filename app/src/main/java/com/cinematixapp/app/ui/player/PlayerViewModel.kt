@@ -768,6 +768,16 @@ class PlayerViewModel : ViewModel() {
                     findBestServer(correctedEp.servers, savedQuality, isResume)
                 }
 
+                // سطر واحد يُجيب من الجهاز: ما طُلب، وما وُجد، وما سيُرسل
+                // إلى /api/play. الرقم المرسَل يأتي من الحلقة نفسها، والرقم
+                // المعروض يأتي من موضعها في القائمة — وهما تعبيران مختلفان،
+                // فأي اختلاف بينهما يظهر هنا صريحاً بدل أن يُخمَّن
+                com.cinematixapp.app.data.Diagnostics.error(
+                    "play",
+                    "episode request: tapped=$id resolved=${ep.safeId} played=${correctedEp.safeId} " +
+                        "playedTitle=${correctedEp.title} playedNumber=${correctedEp.safeEpisodeNumber} " +
+                        "shownNumber=$calculatedNum season=$displaySeason list=${allEpisodes.size}"
+                )
                 val finalUrl = playUrlFor(
                     contentId = parentContent.safeId,
                     server = server,
