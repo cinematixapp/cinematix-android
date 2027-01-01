@@ -552,90 +552,6 @@ class ContentRepository private constructor() {
         Diagnostics.note("catalog", "content listener disabled: Firebase is notifications only")
     }
 
-    @Suppress("unused")
-    private fun attachContentListenerLegacy() {
-        catalogMode = CatalogMode.CONTENT
-        Diagnostics.catalogMode = "CONTENT"
-        synchronized(this) {
-            if (catalogListener != null) return
-            // الاستعلام يأتي من catalogQuery(): بلا حد ما دام العدد داخل السقف،
-            // ومع الحد بمعرّف الوثيقة فقط فوقه. لا orderBy على updatedAt، لأنه
-            // كان يُسقط كل وثيقة بلا هذا الحقل. الترتيب للواجهة في الذاكرة.
-            catalogListener = try {
-                catalogQuery().addSnapshotListener { snapshot, error ->
-                    if (error != null) {
-                        android.util.Log.e("ContentRepository", "Catalog listener error: ${error.message}")
-                        Diagnostics.error(
-                            "listener",
-                            "${error.javaClass.name}: ${error.message}"
-                        )
-                        // مستمع ساقط يبقى غير null فيمنع أي إعادة ربط تلقائية
-                        // ويحجب المسار الصحيح: يُزال ويُصفَّر
-                        synchronized(this) {
-                            catalogListener?.remove()
-                            catalogListener = null
-                        }
-                        // مستمع ساقط مع بيانات من القرص = كتالوج صامت لا يتحدث
-                        _catalogStale.value = true
-                        if (_catalog.value == null) {
-                            _catalog.value = DataWithMetadata(emptyList(), false)
-                        }
-                        if (cachedCatalog == null) _catalogFailed.value = true
-                        return@addSnapshotListener
-                    }
-                    if (snapshot == null) return@addSnapshotListener
-                    // لا رسم من الكاش قبل رد الخادم — إلا حين لا شيء معروض
-                    // إطلاقاً: نسخة قديمة معلَّمة أفضل من هيكل لا ينتهي
-                    if (snapshot.metadata.isFromCache && _catalog.value != null) {
-                        return@addSnapshotListener
-                    }
-                    catalogSnapshots++
-                    if (_catalogStale.value) _catalogStale.value = false
-                    _catalogFailed.value = false
-                    markHadSnapshot()
-                    val list = snapshot.documents.mapNotNull { doc ->
-                        try {
-                            // المستند الخام لا يحمل v، والكارت يخرج بنسخة الإسقاط
-                            val data = doc.data
-                            val content = if (data != null) {
-                                ContentCard.fromData(doc.id, data)
-                                    .copy(v = ContentCard.PROJECTION_VERSION)
-                                    .toContent()
-                            } else {
-                                doc.toObject(Content::class.java)?.apply { id = doc.id }
-                            }
-                            content?.also { contentMemoryCache[doc.id] = it }
-                        } catch (e: Exception) {
-                            android.util.Log.e("ContentRepository", "Content mapping error for ${doc.id}: ${e.message}")
-                            Diagnostics.note(
-                                "map",
-                                "${doc.id}: ${e.javaClass.simpleName}: ${e.message}"
-                            )
-                            null
-                        }
-                    }
-                    // القرار يُحفظ بلا عدّاد: لقطة بلغت السقف تعني أن هناك المزيد
-                    if (!catalogWindowed && list.size >= CATALOG_LIMIT.toInt()) {
-                        catalogWindowed = true
-                        catalogPrefs?.edit()?.putBoolean(KEY_WINDOWED, true)?.apply()
-                    }
-                    _catalogEmpty.value = list.isEmpty()
-                    Diagnostics.snapshots = catalogSnapshots
-                    Diagnostics.documents = snapshot.documents.size
-                    Diagnostics.note("snapshot", "docs=${snapshot.documents.size} mapped=${list.size}")
-                    Diagnostics.emitted(list.size, snapshot.metadata.isFromCache)
-                    _catalog.value = DataWithMetadata(list, snapshot.metadata.isFromCache)
-                    // مخزنان كانا يُقرآن ولا يُكتبان قط: يُملآن من اللقطة نفسها
-                    snapshot.documents.forEach { doc -> snapshotCache[doc.id] = doc }
-                    allContentWithSnapshots = list to snapshot.documents
-                    rememberCatalog(list, null)
-                }
-            } catch (e: Exception) {
-                android.util.Log.e("ContentRepository", "Catalog listener attach failed: ${e.message}")
-                null
-            }
-        }
-    }
 
     /** يحفظ الكتالوج على الجهاز بعد نجاح الطلب، ويجعله أول إطار في التشغيل التالي. */
     /**
@@ -2207,105 +2123,6 @@ class ContentRepository private constructor() {
         }
     }
 
-    private inline fun <reified T : Any> Query.addSnapshotListenerFlow(): Flow<DataWithMetadata<List<T>>> = callbackFlow {
-        val source = try {
-            this@addSnapshotListenerFlow.toString().take(200)
-        } catch (e: Exception) {
-            "query"
-        }
-        val listener = addSnapshotListener { snapshot, error ->
-            // الخطأ يُمرَّر لا يُطرح أرضاً: قناة تُغلق بخطأ تُخرج Failed فوراً
-            // عند القارئ، بدل أن تُصمت وتترك الشاشة تنتظر
-            if (error != null) {
-                // وفي اللوحة أيضاً: فشل مستمع الأقسام/البطل/top10 كان غير
-                // مرئي تماماً، ولهذا بدا سجلّ الجهاز نظيفاً بلا سبب
-                Diagnostics.error(
-                    "listener",
-                    "${T::class.java.simpleName} $source: ${error.javaClass.name}: ${error.message}"
-                )
-                // لا تُغلق القناة بخطأ: الإغلاق بمسبَّب يرميه في كورتينة
-                // القارئ بلا معالج فيموت التطبيق. يُزال المستمع ويُسلَّم فراغ
-                trySend(DataWithMetadata(emptyList(), false))
-                close()
-                return@addSnapshotListener
-            }
-            if (snapshot != null) {
-                val list = snapshot.documents.mapNotNull { doc ->
-                    try {
-                        val obj = doc.toObject(T::class.java)
-                        if (obj is HomeSection) {
-                            obj.id = doc.id
-                            val d = doc.data ?: emptyMap()
-                            
-                            // Handle visibility
-                            if (d.containsKey("visible")) obj.isVisible = doc.getBoolean("visible") ?: true
-                            else if (d.containsKey("isVisible")) obj.isVisible = doc.getBoolean("isVisible") ?: true
-                            
-                            // Handle filterCategory (support both String and List<String>)
-                            val catField = listOf("filterCategory", "filterCategories", "category", "categories")
-                                .find { d.containsKey(it) }
-                            if (catField != null) {
-                                val value = d[catField]
-                                obj.filterCategory = when (value) {
-                                    is List<*> -> value.filterIsInstance<String>()
-                                    is String -> value.split(",").map { it.trim() }.filter { it.isNotEmpty() }
-                                    else -> obj.filterCategory
-                                }
-                            }
-                            
-                            // Handle selectedContentIds (support both String and List<String>)
-                            val idField = listOf("selectedContentIds", "contentIds", "items")
-                                .find { d.containsKey(it) }
-                            if (idField != null) {
-                                val value = d[idField]
-                                obj.selectedContentIds = when (value) {
-                                    is List<*> -> value.filterIsInstance<String>()
-                                    is String -> value.split(",").map { it.trim() }.filter { it.isNotEmpty() }
-                                    else -> obj.selectedContentIds
-                                }
-                            }
-                        }
-                        obj
-                    } catch (e: Exception) { null }
-                }
-                trySend(DataWithMetadata(list, snapshot.metadata.isFromCache))
-            } else trySend(DataWithMetadata(emptyList(), false))
-        }
-        awaitClose { listener.remove() }
-    }
-
-    private inline fun <reified T : Any> com.google.firebase.firestore.DocumentReference.addDocumentSnapshotListenerFlow(): Flow<DataWithMetadata<T?>> = callbackFlow {
-        val source = try {
-            this@addDocumentSnapshotListenerFlow.path
-        } catch (e: Exception) {
-            "document"
-        }
-        val listener = addSnapshotListener { snapshot, error ->
-            if (error != null) {
-                // في اللوحة أيضاً: انظر تعليق النسخة الأخرى
-                Diagnostics.error(
-                    "listener",
-                    "${T::class.java.simpleName} $source: ${error.javaClass.name}: ${error.message}"
-                )
-                // كما في نسخة القائمة: فراغ صريح بدل إغلاق بمسبَّب
-                trySend(DataWithMetadata(null, false))
-                close()
-                return@addSnapshotListener
-            }
-            if (snapshot != null && snapshot.exists()) {
-                try {
-                    val obj = snapshot.toObject(T::class.java)
-                    trySend(DataWithMetadata(obj, snapshot.metadata.isFromCache))
-                } catch (e: Exception) {
-                    trySend(DataWithMetadata(null, snapshot.metadata.isFromCache))
-                }
-            } else {
-                trySend(DataWithMetadata(null, snapshot?.metadata?.isFromCache ?: false))
-            }
-        }
-        awaitClose { listener.remove() }
-    }
-
     fun getContentByCategoryFlow(type: String? = null, categories: List<String>? = null, altType: String? = null, altCategory: String? = null, limit: Int = 10, kidsMode: Boolean = false, sortBy: String? = null, isAdmin: Boolean = false): Flow<List<Content>> = getAllActiveContentFlow(isAdmin).map { metadataWrapper ->
         val all = metadataWrapper.data
         val normCategories = categories?.map { SearchUtils.normalize(it) }
@@ -2650,26 +2467,21 @@ class ContentRepository private constructor() {
 
     fun getContentByIdFlow(id: String, isAdmin: Boolean = false): Flow<Content?> = callbackFlow {
         if (id.isEmpty()) { trySend(null); close(); return@callbackFlow }
-        val listener = firestore.collection("content").document(id).addSnapshotListener { snapshot, error ->
-            if (error != null) { trySend(null); return@addSnapshotListener }
-            try {
-                val c = snapshot?.toObject(Content::class.java)?.apply { this.id = snapshot.id }
-                // بالمعرّف أيضاً: طفل يفتح إشعاراً أو رابطاً عميقاً لِعمَل غير
-                // مسموح كان يرى صفحته كاملة. القراءة تعيد null فتظهر حالة
-                // «لا يوجد محتوى» القائمة، لا صفحة عادية
-                if (c != null && c.shouldDisplay(isAdmin) &&
-                    (!_kidsOnly.value || c.isKidsSafe())
-                ) trySend(c) else trySend(null)
+        // قراءة واحدة لا مستمع
+        launch {
+            val content = try {
+                val snapshot = firestore.collection("content").document(id).get().await()
+                snapshot.toObject(Content::class.java)?.apply { this.id = snapshot.id }
             } catch (e: Exception) {
-                android.util.Log.e("ContentRepository", "Content mapping error for $id: ${e.message}")
-                            Diagnostics.note(
-                                "map",
-                                "$id: ${e.javaClass.simpleName}: ${e.message}"
-                            )
-                trySend(null)
+                Diagnostics.note("map", "$id: ${e.javaClass.simpleName}: ${e.message}")
+                null
             }
+            if (content != null && content.shouldDisplay(isAdmin) &&
+                (!_kidsOnly.value || content.isKidsSafe())
+            ) trySend(content) else trySend(null)
+            close()
         }
-        awaitClose { listener.remove() }
+        awaitClose { }
     }
 
     /**
@@ -2948,21 +2760,31 @@ class ContentRepository private constructor() {
             embeddedAnsweredEmpty = embedded.isEmpty()
             trySend(embedded)
         }
-        val listener = firestore.collection("episodes").whereEqualTo("seriesId", seriesId).orderBy("episodeNumber", Query.Direction.ASCENDING)
-            .addSnapshotListener { snapshot, _ ->
-                // وثيقة بحقل سيئ النوع كانت تُسقط التطبيق من داخل المستمع
-                val list = snapshot?.documents?.mapNotNull { doc ->
+        // قراءة واحدة لا مستمع: فايربيس للإشعارات فقط. المستمع كان يرمي
+        // PERMISSION_DENIED في الخيط الخلفي فيموت التطبيق
+        launch {
+            val list = try {
+                val snapshot = firestore.collection("episodes")
+                    .whereEqualTo("seriesId", seriesId)
+                    .orderBy("episodeNumber", Query.Direction.ASCENDING)
+                    .get()
+                    .await()
+                snapshot.documents.mapNotNull { doc ->
                     runCatching { doc.toObject(Episode::class.java)?.apply { id = doc.id } }.getOrNull()
-                }?.filter { it.shouldDisplay(isAdmin) } ?: emptyList()
-                if (list.isNotEmpty()) {
-                    episodesMemoryCache[seriesId] = list
-                }
-                // فراغ المستمع لا يمحو حلقات مضمّنة وصلت بالفعل
-                if (list.isNotEmpty() || embeddedAnsweredEmpty) {
-                    trySend(list)
-                }
+                }.filter { it.shouldDisplay(isAdmin) }
+            } catch (e: Exception) {
+                Diagnostics.error("read", "episodes: ${e.javaClass.name}: ${e.message}")
+                emptyList()
             }
-        awaitClose { listener.remove() }
+            if (list.isNotEmpty()) {
+                episodesMemoryCache[seriesId] = list
+                trySend(list)
+            } else if (embeddedAnsweredEmpty) {
+                trySend(list)
+            }
+            close()
+        }
+        awaitClose { }
     }
 
     @OptIn(io.github.jan.supabase.annotations.SupabaseExperimental::class)
@@ -3055,20 +2877,21 @@ class ContentRepository private constructor() {
         return (fromSupabase ?: emptyList()) + fromFirestore
     }
 
-    fun getSimilarContentFlow(categories: List<String>, currentId: String, limit: Int = 12, isAdmin: Boolean = false): Flow<List<Content>> = callbackFlow {
-        if (categories.isEmpty()) { trySend(emptyList()); close(); return@callbackFlow }
-        val listener = firestore.collection("content").whereArrayContainsAny("categories", categories.take(10)).limit(limit.toLong() + 5)
-            .addSnapshotListener { snapshot, _ ->
-                val list = snapshot?.documents?.mapNotNull { doc ->
-                    runCatching { doc.toObject(Content::class.java)?.apply { id = doc.id } }.getOrNull()
-                }?.filter {
-                    it.safeId != currentId && it.shouldDisplay(isAdmin) &&
-                        (!_kidsOnly.value || it.isKidsSafe())
-                }?.take(limit) ?: emptyList()
-                trySend(list)
-            }
-        awaitClose { listener.remove() }
+    fun getSimilarContentFlow(categories: List<String>, currentId: String, limit: Int = 12, isAdmin: Boolean = false): Flow<List<Content>> = flow {
+        if (categories.isEmpty()) { emit(emptyList()); return@flow }
+        // من الكتالوج المحمَّل نفسه: كان مستمع فايربيس، والكتالوج كله من
+        // Supabase أصلاً، فالمستمع كان قراءة مكرّرة ترمي PERMISSION_DENIED
+        val source = cachedCatalog ?: _catalog.value?.data.orEmpty()
+        val wanted = categories.map { SearchUtils.normalize(it) }.toSet()
+        val list = source.filter { item ->
+            item.safeId != currentId && item.shouldDisplay(isAdmin) &&
+                (!_kidsOnly.value || it_isKidsSafe(item)) &&
+                (item.displayCategories + item.displayGenres).any { SearchUtils.normalize(it) in wanted }
+        }.take(limit)
+        emit(list)
     }
+
+    private fun it_isKidsSafe(item: Content): Boolean = item.isKidsSafe()
 
     suspend fun fetchAllActiveContent(isAdmin: Boolean = false): List<Content> {
         return fetchAllContentFromServer().filter { it.shouldDisplay(isAdmin) }
@@ -3247,26 +3070,25 @@ class ContentRepository private constructor() {
             return@callbackFlow
         }
 
-        val listener = profileWatchlist(userId, profileId)
-            .orderBy("addedAt", Query.Direction.DESCENDING)
-            .addSnapshotListener { snapshot, error ->
-                if (error != null) {
-                    android.util.Log.e("ContentRepository", "Watchlist listener error: ${error.message}")
-                    // فشل المستمع ليس «قائمة فارغة»: من يحتاج التمييز (المزامنة)
-                    // يطلب الخطأ صريحاً بدل أن يقرأ الفراغ ويظنه الحقيقة
-                    // ولا هنا: الإغلاق بمسبَّب يرمي في كورتينة القارئ. الخطأ
-                    // يُعلَن عبر الحالة لا عبر قناة مُغلقة
-                    trySend(emptyList())
-                    return@addSnapshotListener
-                }
-
-                val list = snapshot?.documents?.mapNotNull { doc ->
+        // قراءة واحدة لا مستمع: هذا هو المستمع الذي أسقط التطبيق عند فتح
+        // «متابعة المشاهدة». فايربيس للإشعارات فقط
+        launch {
+            val list = try {
+                val snapshot = profileWatchlist(userId, profileId)
+                    .orderBy("addedAt", Query.Direction.DESCENDING)
+                    .get()
+                    .await()
+                snapshot.documents.mapNotNull { doc ->
                     runCatching { doc.toObject(Content::class.java)?.apply { id = doc.id } }.getOrNull()
-                } ?: emptyList()
-                
-                trySend(list)
+                }
+            } catch (e: Exception) {
+                Diagnostics.error("read", "watchlist: ${e.javaClass.name}: ${e.message}")
+                emptyList()
             }
-        awaitClose { listener.remove() }
+            trySend(list)
+            close()
+        }
+        awaitClose { }
     }
 
     /**
@@ -3433,12 +3255,17 @@ class ContentRepository private constructor() {
             return@callbackFlow
         }
 
-        val listener = profileWatchlist(userId, profileId)
-            .document(contentId)
-            .addSnapshotListener { snapshot, _ ->
-                trySend(snapshot?.exists() ?: false)
+        launch {
+            val exists = try {
+                profileWatchlist(userId, profileId).document(contentId).get().await().exists()
+            } catch (e: Exception) {
+                Diagnostics.error("read", "watchlist-doc: ${e.javaClass.name}: ${e.message}")
+                false
             }
-        awaitClose { listener.remove() }
+            trySend(exists)
+            close()
+        }
+        awaitClose { }
     }
 }
 
