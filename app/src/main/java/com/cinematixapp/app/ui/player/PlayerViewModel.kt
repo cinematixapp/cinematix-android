@@ -208,6 +208,10 @@ class PlayerViewModel : ViewModel() {
         return servers.firstOrNull()
     }
 
+    /** هوية الحلقة: نصّان متساويان بعد التطبيع، لا أكثر */
+    private fun sameEpisodeId(a: String, b: String): Boolean =
+        a.isNotBlank() && a.trim() == b.trim()
+
     private fun isExternalUrl(url: String): Boolean {
         val lowerUrl = url.lowercase()
         return !lowerUrl.contains(".mp4") &&
@@ -233,7 +237,12 @@ class PlayerViewModel : ViewModel() {
                 "tapped id=$id type=$type url=${videoUrl != null}"
             )
             val sharedData = HomeViewModel.currentPlaybackData.value
-            if (sharedData != null && handleSharedDataPlayback(id, type, videoUrl, isResume, sharedData, savedProgress)) {
+            // الحلقة: هويتها من الـintent وحده. الكائن المشترك يقرّر التريلر
+            // والفيلم، ولا يُسأل عن الحلقة أبداً - هو ما كان يُشغّل حلقة غير
+            // التي ضغط عليها المستخدم
+            if (type != "episode" && sharedData != null &&
+                handleSharedDataPlayback(id, type, videoUrl, isResume, sharedData, savedProgress)
+            ) {
                 return@launch
             }
 
@@ -653,6 +662,16 @@ class PlayerViewModel : ViewModel() {
             }
 
             val ep = currentEp
+            // ثابت صارم: ما طُلب وما وُجد يجب أن يكونا نفس الحلقة. لا تشغيل
+            // بالنيابة، ولا استبدال، ويُسجَّل المعرّفان معاً على التشخيص
+            if (ep != null && !sameEpisodeId(ep.safeId, id)) {
+                com.cinematixapp.app.data.Diagnostics.error(
+                    "play",
+                    "invariant broken: tapped=$id resolved=${ep.safeId}"
+                )
+                _uiState.value = PlayerUiState.Error("", messageRes = R.string.player_error_episode_not_found)
+                return true
+            }
             if (ep != null && parentContent != null) {
                 val savedQuality = getSavedQuality(id, ep.safeSeriesId)
                 val cachedEpisodes = repository.getEpisodesFromCache(parentContent.safeId) ?: emptyList()
