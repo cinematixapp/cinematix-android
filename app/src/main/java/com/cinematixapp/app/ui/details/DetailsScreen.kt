@@ -195,7 +195,7 @@ fun DetailsScreen(
     // الملصق يُحمَّل بمجرد أن تعرف الشاشة الرابط، لا عند لمس الزر: التحميل
     // عند اللمس كان يصل بعد فتح المشغّل، فيظهر إطار بلا صورة
     (uiState as? DetailsUiState.Success)?.content?.let { c ->
-        val link = c.trailerUrl.takeIf { it.isNotEmpty() } ?: c.adLink.takeIf { it.isNotEmpty() }
+        val link = c.trailerUrl?.takeIf { it.isNotEmpty() } ?: c.adLink?.takeIf { it.isNotEmpty() }
         if (!link.isNullOrEmpty()) {
             LaunchedEffect(link, c.poster) {
                 com.cinematixapp.app.ui.player.TrailerPlayerActivity.prefetch(context, link, c.poster)
