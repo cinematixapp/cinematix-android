@@ -54,7 +54,7 @@ import android.content.Intent
 import android.net.Uri
 import com.cinematixapp.app.ui.components.CinematixBottomNavigation
 import com.cinematixapp.app.ui.components.BundledImage
-import com.cinematixapp.app.ui.components.BundledImages
+import com.cinematixapp.app.ui.components.shimmerBrush
 import com.cinematixapp.app.ui.components.CinematixPrimaryButton
 import com.cinematixapp.app.data.Content
 import com.cinematixapp.app.data.WatchlistSync
@@ -371,14 +371,9 @@ fun AccountScreen(
         com.cinematixapp.app.PreferencesManager.getInstance(context).getProfiles().isNotEmpty()
     }
     if (!sessionResolved || (!hasLocalProfile && (isInitialLoading || !profilesLoaded))) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(PremiumBackgroundGradient),
-            contentAlignment = Alignment.Center
-        ) {
-            CircularProgressIndicator(color = CinematixCyan, strokeWidth = 2.dp)
-        }
+        // صفحة الحساب لا تفتح على مؤشر في منتصف الشاشة: هيكل بشكل الصفحة
+        // نفسها - ترويسة وصورة وصفوف - فيقرأ الفتح كتحميل لا كبطء
+        AccountPageSkeleton()
     } else if (accountEmail == null) {
         // No account, no profile, and no way to make one: the gate is the whole screen, and it
         // is decided by the session rather than by whatever profile this device happens to
@@ -2152,6 +2147,68 @@ private fun PersonalInfoPrompt(missing: List<String>, onClick: () -> Unit) {
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold
             )
+        }
+    }
+}
+
+/**
+ * هيكل صفحة الحساب أثناء حلّ الجلسة أو الملف: نفس شكل الصفحة، بلا مؤشر
+ * يدور في المنتصف. يُبنى من نفس فرشاة اللمعان المستخدمة في بقية الشاشات.
+ */
+@Composable
+private fun AccountPageSkeleton() {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(PremiumBackgroundGradient)
+            .statusBarsPadding()
+            .padding(horizontal = 20.dp)
+    ) {
+        Spacer(modifier = Modifier.height(12.dp))
+        Box(
+            modifier = Modifier
+                .width(120.dp)
+                .height(26.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(shimmerBrush())
+        )
+        Spacer(modifier = Modifier.height(28.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(64.dp)
+                    .clip(CircleShape)
+                    .background(shimmerBrush())
+            )
+            Spacer(modifier = Modifier.width(14.dp))
+            Column {
+                Box(
+                    modifier = Modifier
+                        .width(140.dp)
+                        .height(18.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(shimmerBrush())
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Box(
+                    modifier = Modifier
+                        .width(90.dp)
+                        .height(14.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(shimmerBrush())
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(28.dp))
+        repeat(5) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(shimmerBrush())
+            )
+            Spacer(modifier = Modifier.height(10.dp))
         }
     }
 }

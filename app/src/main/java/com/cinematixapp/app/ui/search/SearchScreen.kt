@@ -50,6 +50,7 @@ import com.cinematixapp.app.ui.theme.CairoFontFamily
 import com.cinematixapp.app.ui.theme.CinematixBackground
 import com.cinematixapp.app.ui.theme.CinematixCyan
 import com.cinematixapp.app.ui.components.CinematixRefreshable
+import com.cinematixapp.app.ui.components.StandardShimmerCarousel
 import com.cinematixapp.app.ui.components.CupIcons
 
 @Composable
@@ -514,8 +515,12 @@ fun SearchContentExact(
         // 3. النتائج أو التحميل
         // الكتالوج لم يصل بعد: هذا تحميل لا «لا نتائج»
         if (isSearching || (!isContentReady && query.isNotEmpty() && results.isEmpty())) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = CinematixCyan)
+            // هيكل بشكل النتائج نفسها بدل دائرة في منتصف الشاشة: الصفوف
+            // تنبني في مكانها فتقرأ الشاشة كتحميل لا كتعطّل
+            Column(modifier = Modifier.fillMaxSize()) {
+                StandardShimmerCarousel()
+                StandardShimmerCarousel()
+                StandardShimmerCarousel()
             }
         } else if (results.isEmpty() && query.isNotEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
