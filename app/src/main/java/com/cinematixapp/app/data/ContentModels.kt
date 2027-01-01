@@ -655,13 +655,26 @@ data class PlaybackProgress(
     val progressAsFloat: Float get() = try { if (duration > 0) position.toFloat() / duration else 0f } catch (_: Exception) { 0f }
 }
 
+/**
+ * المعرّف كما هو، بلا قطع. كان `Double -> toLong()` يقصّ كل معرّف حلقة كسري
+ * (١٠٣٠٠ من ١٠٥٢٥ معرّفاً كسري)، فتتشابه حلقات مواسم مختلفة على نفس المعرّف:
+ * حلقة في الموسم الثاني تفتح الأولى، والتقدّم يعلّم الحلقة الخطأ، و«التالي»
+ * ينتقل موسماً للخلف. الرقم يُكتب بصيغته العشرية الكاملة لا بصيغة أُسّية،
+ * فتتطابق كل المسارات على نفس النص.
+ */
 fun safeString(value: Any?): String = try {
     when (value) {
-        is String -> value
-        is Double -> value.toLong().toString()
+        is String -> value.trim()
+        is Double -> java.math.BigDecimal.valueOf(value)
+            .stripTrailingZeros()
+            .toPlainString()
+        is Float -> java.math.BigDecimal(value.toDouble())
+            .stripTrailingZeros()
+            .toPlainString()
         is Long -> value.toString()
+        is Number -> value.toString()
         null -> ""
-        else -> value.toString()
+        else -> value.toString().trim()
     }
 } catch (_: Exception) { "" }
 
