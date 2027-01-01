@@ -84,6 +84,16 @@ data class SegmentedDownloadState(
         fun partFile(context: Context, id: String, index: Int): File =
             File(dir(context), "${safeName(id)}.part$index")
 
+        /** كل ملفات معرّف واحد: حالته وأجزاؤه ومؤقته */
+        fun deleteAll(context: Context, id: String) {
+            runCatching {
+                val base = safeName(id)
+                dir(context).listFiles { f ->
+                    f.name == "$base.json" || f.name == "$base.json.tmp" || f.name.startsWith("$base.part")
+                }?.forEach { it.delete() }
+            }
+        }
+
         fun load(context: Context, id: String): SegmentedDownloadState? = try {
             val f = stateFile(context, id)
             if (!f.exists()) null else fromJson(JSONObject(f.readText()))

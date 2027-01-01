@@ -171,10 +171,11 @@ object SegmentedDownloader {
                     }
                 }.awaitAll()
             }
-            // التكيّف: معدّل حقيقي لهذا المضيف، لا تخمين
+            // التكيّف: معدّل حقيقي وعدد الأخطاء الحقيقي لهذا المضيف، لا تخمين
             val elapsed = (System.currentTimeMillis() - started).coerceAtLeast(1L)
             val rate = ((doneBytes.get() - bytesBefore) * 1000L) / elapsed
-            tuneHost(hostOf(url), rate, 0)
+            val errors = hostErrors.remove(hostOf(url))?.get() ?: 0
+            tuneHost(hostOf(url), rate, errors)
 
             // سيرفر يتجاهل المدى: كل جزء يحمل الملف كاملاً، فالجمع يخرج بأربع
             // نسخ. تُلاحظ من الحجم وتُعالَج بمسار واحد بدل أن يموت التنزيل
@@ -284,6 +285,8 @@ object SegmentedDownloader {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                hostErrors.getOrPut(host) { java.util.concurrent.atomic.AtomicInteger() }
+                    .incrementAndGet()
                 attempt++
                 if (attempt >= MAX_ATTEMPTS) throw e
                 // مهلة متزايدة: ثانية، ثانيتان، أربع... بحد أقصى ٣٠ ثانية
@@ -399,6 +402,10 @@ object SegmentedDownloader {
             hostActive[host] = (hostActive[host] ?: 0) + 1
         }
     }
+
+    /** أخطاء كل مضيف منذ آخر قياس: تُغذّي tuneHost، وكانت دائماً صفراً */
+    private val hostErrors =
+        java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicInteger>()
 
     private fun releaseHostSlot(host: String) {
         synchronized(hostActive) {

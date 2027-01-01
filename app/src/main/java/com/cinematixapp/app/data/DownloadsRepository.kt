@@ -176,7 +176,12 @@ object DownloadsRepository {
     // ------------------------------------------------------------------ setup
 
     fun init(context: Context) {
-        manager(context)
+        val ctx = context.applicationContext
+        manager(ctx)
+        // بداية باردة: ما لم يكتمل يُكمَل من مواضعه. الاستئناف كان يُنادى من
+        // الخدمة وحدها، والخدمة لا تُبدأ إلا بتنزيل جديد، فسحب التطبيق ثم
+        // فتحه كان يترك الأجزاء على القرص بلا صف وبلا استكمال
+        scope.launch { resumeSegmentedPending(ctx) }
     }
 
     /** مدير التنزيل الوحيد. الخدمة والواجهة يستخدمان نفس النسخة. */
@@ -429,6 +434,8 @@ object DownloadsRepository {
             metadata.remove(oldId)
             failureNotes.remove(oldId)
             verifyRetried.remove(oldId)
+            // حالة وأجزاء المعرّف القديم تُحذف معه، وإلا بقيت يتيمة على القرص
+            SegmentedDownloadState.deleteAll(ctx, oldId)
         }
 
         val id = downloadId(contentId, url)
@@ -472,6 +479,10 @@ object DownloadsRepository {
     /** هل هناك تنزيل مجزَّأ يعمل الآن؟ الخدمة تُغلق نفسها حين لا يبقى شيء */
     fun hasActiveSegmented(): Boolean = segmentedJobs.values.any { it.isActive }
 
+    /** هل بقي على القرص ما لم يكتمل؟ الخدمة تسأل قبل أن تُغلق نفسها */
+    fun hasPendingSegmentedState(ctx: Context): Boolean =
+        SegmentedDownloadState.dir(ctx).walkTopDown().any { it.isFile && it.name.endsWith(".json") }
+
     /** يُكمل ما توقف قبل إغلاق التطبيق: الحالة المحفوظة هي الحقيقة */
     fun resumeSegmentedPending(ctx: Context) {
         val dir = SegmentedDownloadState.dir(ctx)
@@ -487,7 +498,12 @@ object DownloadsRepository {
             if (segmentedJobs[id]?.isActive == true) return@forEach
             val state = SegmentedDownloadState.load(ctx, id) ?: return@forEach
             if (state.isComplete) return@forEach
-            val meta = metadata[id] ?: return@forEach
+            val meta = metadata[id]
+            if (meta == null) {
+                // لا بيانات وصفية = لا صف ولا استكمال ممكن: ملفات يتيمة
+                SegmentedDownloadState.deleteAll(ctx, id)
+                return@forEach
+            }
             startSegmented(ctx, id, meta)
         }
     }
@@ -495,9 +511,9 @@ object DownloadsRepository {
     private fun startSegmented(ctx: Context, id: String, meta: Meta): Boolean {
         if (segmentedJobs[id]?.isActive == true) return true
         segmentedIds.add(id)
-        CinematixSegmentedService.start(ctx)
         publishSegmented(id, meta, Download.STATE_QUEUED, 0f, 0L, -1L)
         val job = scope.launch {
+            try {
             fileLimiter.withPermit {
                 publishSegmented(id, meta, Download.STATE_DOWNLOADING, 0f, 0L, -1L)
                 val moviesDir: File = ctx.getExternalFilesDir(Environment.DIRECTORY_MOVIES)
@@ -513,15 +529,25 @@ object DownloadsRepository {
                 ) { done, total ->
                     val pct = if (total > 0) (done * 100f / total).toInt() else 0
                     publishSegmented(id, meta, Download.STATE_DOWNLOADING, pct.toFloat(), done, total)
-                    // الإشعار مرة في الثانية لا مع كل قطعة: كان يُنشر ١١ ألف مرة
+                    // الإشعار مرة في الثانية، ويحمل المجموع: إشعار واحد مشترك
+                    // كان يتبدّل بين الملفين بالاسم والنسبة
                     val nowMs = System.currentTimeMillis()
                     if (nowMs - lastNotifyAt >= 1_000L) {
                         lastNotifyAt = nowMs
-                        CinematixSegmentedService.publish(ctx, id, pct, total <= 0)
+                        val running = segmentedItems.values
+                            .filter { it.state == Download.STATE_DOWNLOADING }
+                        val sumDone = running.sumOf { it.bytesDownloaded.coerceAtLeast(0L) }
+                        val sumTotal = running.sumOf { it.contentLength.coerceAtLeast(0L) }
+                        val aggPct = if (sumTotal > 0) {
+                            ((sumDone * 100L) / sumTotal).toInt().coerceIn(0, 100)
+                        } else 0
+                        CinematixSegmentedService.publish(
+                            ctx,
+                            if (running.size <= 1) id else null,
+                            aggPct,
+                            sumTotal <= 0L
+                        )
                     }
-                }
-                if (segmentedJobs.filterKeys { it != id }.values.none { it.isActive }) {
-                    CinematixSegmentedService.stop(ctx)
                 }
                 result.onSuccess { file ->
                     metadata[id] = (metadata[id] ?: meta).copy(exportedUri = file.absolutePath)
@@ -537,9 +563,18 @@ object DownloadsRepository {
                     )
                     DownloadNotifications.failed(ctx, displayNameFor(ctx, id))
                 }
+            } finally {
+                // الإلغاء (إيقاف مؤقت) كان يتخطّى إغلاق الخدمة، فتبقى الخدمة
+                // وإشعارها وقفلها شغّالة على تنزيل متوقف
+                if (segmentedJobs.filterKeys { it != id }.values.none { it.isActive }) {
+                    CinematixSegmentedService.stop(ctx)
+                }
             }
         }
         segmentedJobs[id] = job
+        // الخدمة تُبدأ بعد تسجيل العمل: onStartCommand يسأل هل هناك عمل،
+        // وكان يسأل قبل أن يوجد فيوقف نفسه ويترك التنزيل بلا حماية
+        CinematixSegmentedService.start(ctx)
         return true
     }
 
@@ -601,6 +636,10 @@ object DownloadsRepository {
         val ctx = appContext ?: return
         if (segmentedIds.contains(id)) {
             segmentedJobs[id]?.cancel()
+            // الإلغاء غير متزامن: الإيقاف هنا فوري، وإلا بقي إشعار مستمر
+            if (segmentedJobs.filterKeys { it != id }.values.none { it.isActive }) {
+                CinematixSegmentedService.stop(ctx)
+            }
             metadata[id]?.let { m ->
                 val done = segmentedItems[id]?.bytesDownloaded ?: 0L
                 val total = segmentedItems[id]?.contentLength ?: -1L
@@ -826,11 +865,13 @@ object DownloadsRepository {
                 if (items.none { it.id == id } && segmentedItems.containsKey(id)) return@forEach
                 // صف لم يكتمل بعد إعادة التشغيل يبقى ظاهراً بحالته لا يختفي:
                 // غيابه كان يعني تنزيلاً مفقوداً بلا صف وبلا استئناف
+                // صف لم يكتمل يكفيه أن حالته على القرص. الاعتماد على مجموعة
+                // في الذاكرة كان يُخفي الصف بعد كل إعادة تشغيل
                 val uri = meta.exportedUri
-                if (uri == null && !segmentedIds.contains(id)) return@forEach
+                val st = if (uri == null) appContext?.let { SegmentedDownloadState.load(it, id) } else null
+                if (uri == null && st == null) return@forEach
                 if (items.none { it.id == id }) {
-                    // صف لم يكتمل: بايتاته من حالته المحفوظة، لا صفر مكانها
-                    val st = if (uri == null) appContext?.let { SegmentedDownloadState.load(it, id) } else null
+                    // بايتاته من حالته المحفوظة، لا صفر مكانها
                     val done = st?.completedBytes ?: 0L
                     val total = st?.totalBytes ?: -1L
                     items.add(

@@ -50,10 +50,15 @@ class CinematixSegmentedService : Service() {
         @Volatile
         private var instance: CinematixSegmentedService? = null
 
-        fun publish(context: Context, id: String, percent: Int, indeterminate: Boolean) {
+        /** [id] فارغ يعني أكثر من تنزيل واحد: العنوان العام، والنسبة للمجموع */
+        fun publish(context: Context, id: String?, percent: Int, indeterminate: Boolean) {
             val svc = instance ?: return
             runCatching {
-                svc.publishProgress(DownloadsRepository.displayNameFor(context, id), percent, indeterminate)
+                svc.publishProgress(
+                    id?.let { DownloadsRepository.displayNameFor(context, it) },
+                    percent,
+                    indeterminate
+                )
             }
         }
 
@@ -91,7 +96,10 @@ class CinematixSegmentedService : Service() {
                 startForeground(NOTIFICATION_ID, buildNotification(0, true))
                 // ما توقف قبل إغلاق التطبيق يُكمَل من مواضعه لا من الصفر
                 DownloadsRepository.resumeSegmentedPending(this)
-                if (!DownloadsRepository.hasActiveSegmented()) {
+                // لا تُغلق قبل أن يُسجَّل العمل القادم من الاستئناف
+                if (!DownloadsRepository.hasActiveSegmented() &&
+                    !DownloadsRepository.hasPendingSegmentedState(this)
+                ) {
                     stopForegroundCompat()
                     stopSelf()
                 }
