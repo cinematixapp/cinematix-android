@@ -89,8 +89,8 @@ fun MovieDetailsContent(
 
     val ratingValue = remember(content.safeRating) { content.safeRating.toDoubleOrNull() ?: 0.0 }
     val showRating = ratingValue > 0.0
-    // حالة واحدة للطاقم على هذه الشاشة: الشريط والتبويب يقرآن نفس القيمة،
-    // فلا يظهر اسم ثم يُستبدل باسم آخر
+    // حالة واحدة لحلّ طاقم التبويب: يُقرأ مرة ويُمرَّر إلى CastSection.
+    // الشريط لا يقرأها بقصد — انظر تعليق الشريط أدناه
     val resolvedCast = rememberResolvedCast(content)
 
     // الاتجاه يتبع اللغة: عربي من اليمين وإنجليزي من اليسار. فرض اليمين كان
@@ -473,10 +473,10 @@ fun MovieDetailsContent(
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    // نفس الطاقم المحلول الذي يقرأه تبويب التفاصيل. لا شيء
-                    // قبل أن يُحلّ: عرض طاقم المستند ثم استبداله كان يُظهر
-                    // أسماءه ثم يغيّرها
-                    val stripCast = (resolvedCast ?: emptyList()).map { it.name }
+                    // الشريط العلوي: طاقم المستند دائماً، أي ما كتبه هو في اللوحة.
+                    // لا TMDB هنا ولا استبدال — قائمته المختصرة تبقى كما هي،
+                    // ويُرسم مرة واحدة من بيانات الصفحة نفسها
+                    val stripCast = content.cast
                     if (stripCast.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(DetailsSpacing.DescriptionToCast))
                         Text(

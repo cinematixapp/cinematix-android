@@ -108,7 +108,7 @@ fun SeriesDetailsContent(
 
     val ratingValue = remember(content.safeRating) { content.safeRating.toDoubleOrNull() ?: 0.0 }
     val showRating = ratingValue > 0.0
-    // حالة واحدة للطاقم على هذه الشاشة
+    // حالة واحدة لحلّ طاقم التبويب؛ الشريط يقرأ المستند مباشرة
     val resolvedCast = rememberResolvedCast(content)
 
     val gridState = rememberLazyGridState()
@@ -691,8 +691,8 @@ fun SeriesDetailsContent(
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    // نفس الطاقم المحلول؛ لا شيء قبل أن يُحلّ
-                    val stripCast = (resolvedCast ?: emptyList()).map { it.name }
+                    // الشريط العلوي: طاقم المستند دائماً، لا TMDB ولا استبدال
+                    val stripCast = content.cast
                     if (stripCast.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(DetailsSpacing.DescriptionToCast))
                         Text(
