@@ -315,7 +315,7 @@ object SegmentedDownloader {
                 delay(min(30_000L, 1_000L shl (attempt - 1)))
             }
         }
-        Result.failure(IllegalStateException("single stream failed"))
+        return Result.failure(IllegalStateException("single stream failed"))
     }
 
     /** يجمع الأجزاء بترتيبها في ملف واحد */
