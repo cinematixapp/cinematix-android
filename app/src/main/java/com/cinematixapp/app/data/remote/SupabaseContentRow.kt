@@ -11,6 +11,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.util.concurrent.TimeUnit
 
 /**
@@ -134,7 +135,12 @@ object SupabaseContentRow {
         return indexMutex.withLock {
             episodeSeriesIndex ?: run {
                 indexState = 1
-                val built = buildEpisodeIndex()
+                // القرص أولاً: نفس الحمولة تعني نفس الفهرس
+                var built = readCache()
+                if (built == null) {
+                    built = buildEpisodeIndex()
+                    if (built != null) writeCache(built)
+                }
                 indexState = if (built != null) 2 else 3
                 built?.also { episodeSeriesIndex = it }
             }
@@ -184,6 +190,54 @@ object SupabaseContentRow {
     /** يُنادى عند وصول حمولة جديدة: الحلقة المضافة بعد البناء تظهر بلا إعادة تشغيل */
     fun clearEpisodeIndex() {
         episodeSeriesIndex = null
+    }
+
+    /**
+     * قرص للفهرس: يُقرأ عند الإقلاع بدل الشبكة، ومفتاحه builtAt للحمولة،
+     * فحمولة جديدة تُبطله وحده. كان كل إقلاع يدفع ~١ ميجابايت مضغوطة.
+     */
+    @Volatile
+    private var cacheFile: File? = null
+    @Volatile
+    private var cacheKey: Long = 0L
+
+    fun initCache(file: File?, payloadBuiltAt: Long) {
+        cacheFile = file
+        cacheKey = payloadBuiltAt
+    }
+
+    private fun readCache(): Map<String, String>? {
+        val f = cacheFile ?: return null
+        if (!f.exists()) return null
+        return try {
+            val lines = f.readLines()
+            if (lines.isEmpty() || lines[0].trim().toLongOrNull() != cacheKey) return null
+            val map = HashMap<String, String>(4096)
+            for (i in 1 until lines.size) {
+                val line = lines[i]
+                if (line.isEmpty()) continue
+                val tab = line.indexOf('\t')
+                if (tab <= 0) continue
+                map[line.substring(0, tab)] = line.substring(tab + 1)
+            }
+            if (map.isEmpty()) null else map
+        } catch (e: Exception) {
+            Log.w(TAG, "episode cache read failed: ${e.javaClass.simpleName}")
+            null
+        }
+    }
+
+    private fun writeCache(map: Map<String, String>) {
+        val f = cacheFile ?: return
+        runCatching {
+            f.parentFile?.mkdirs()
+            val sb = StringBuilder(1 shl 20)
+            sb.append(cacheKey).append('\n')
+            map.forEach { (k, v) -> sb.append(k).append('\t').append(v).append('\n') }
+            val tmp = File(f.parentFile, f.name + ".tmp")
+            tmp.writeText(sb.toString())
+            if (!tmp.renameTo(f)) { tmp.copyTo(f, overwrite = true); tmp.delete() }
+        }
     }
 
     /** 0 لم يبدأ، 1 يُبنى، 2 جاهز، 3 فشل: المهلة في المشغّل تعتمد على الحالة */

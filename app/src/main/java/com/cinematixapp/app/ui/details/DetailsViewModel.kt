@@ -454,7 +454,7 @@ class DetailsViewModel(
                         content.id = id
                         val currentAdmin = _isAdmin.value
 
-                        val finalContent = withContext(Dispatchers.Default) {
+                        var finalContent = withContext(Dispatchers.Default) {
                             val currentEpisodes = repository.getEpisodesFromCache(id) ?: lastFetchedEpisodes
                             val watchedIds = _watchedEpisodeIds.value
 
@@ -510,6 +510,28 @@ class DetailsViewModel(
                                     // المستند الكامل وصل: الفتح من إشعار لا يمرّ
                                     // بكارت أولاً، فلا يجوز أن يبقى الزر باهتاً
                                     documentLoaded = true
+                                )
+                            }
+                        }
+
+                        // زرّا الإعلان والتنزيل يقرّرهما الكارت وحده. المستند
+                        // يُثري الباقي ولا يضيف زراً ولا يشيله، فما رُسم أول
+                        // مرة لا يتغيّر بعده - وهذا هو الزر الذي كان يختفي
+                        cachedContent?.let { card ->
+                            if (card.safeId == finalContent.safeId) {
+                                if (card.hasTrailer != finalContent.hasTrailer ||
+                                    card.hasDownload != finalContent.hasDownload
+                                ) {
+                                    com.cinematixapp.app.data.Diagnostics.error(
+                                        "cards",
+                                        "flags disagree ${finalContent.safeId}: " +
+                                            "card(trailer=${card.hasTrailer},download=${card.hasDownload}) " +
+                                            "doc(trailer=${finalContent.hasTrailer},download=${finalContent.hasDownload})"
+                                    )
+                                }
+                                finalContent = finalContent.copy(
+                                    hasTrailer = card.hasTrailer,
+                                    hasDownload = card.hasDownload
                                 )
                             }
                         }

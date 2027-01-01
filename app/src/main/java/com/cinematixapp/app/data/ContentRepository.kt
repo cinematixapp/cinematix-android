@@ -388,6 +388,9 @@ class ContentRepository private constructor() {
     @Volatile
     private var appliedPayloadBuiltAt = 0L
 
+    /** مفتاح كاش فهرس الحلقات: يتغيّر مع كل حمولة، فتُبطَل معها */
+    fun appliedBuiltAt(): Long = appliedPayloadBuiltAt
+
     /**
      * انتهى أول طلب للحمولة، نجح أو فشل.
      *

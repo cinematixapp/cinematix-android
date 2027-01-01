@@ -51,7 +51,12 @@ class CinematixApplication : Application() {
             // الطابور كان يُؤخّر Coil وشاشة أولى لا علاقة لها به
             launch {
                 runCatching {
-                    com.cinematixapp.app.data.remote.SupabaseContentRow.warmEpisodeIndex()
+                    val row = com.cinematixapp.app.data.remote.SupabaseContentRow
+                    row.initCache(
+                        java.io.File(cacheDir, "episode-index.tsv"),
+                        com.cinematixapp.app.data.ContentRepository.getInstance().appliedBuiltAt()
+                    )
+                    row.warmEpisodeIndex()
                 }
             }
             // خروج لم تكتمل تصفيته على الخادم: يُعاد هنا، لا عند فتح
