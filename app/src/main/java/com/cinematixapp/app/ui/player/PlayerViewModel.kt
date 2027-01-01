@@ -116,14 +116,23 @@ class PlayerViewModel : ViewModel() {
         prepJob?.cancel()
         _prepSeconds.value = PREP_SECONDS
         _prepProgress.value = 1f
-        prepJob = viewModelScope.launch {
+        // العدّاد كان ينبض كل ١٠٠ مللي على الخيط الرئيسي: ١٥٠ إعادة رسم
+        // لشجرة المشغّل كاملة في نافذة التحضير، تتقاطع مع تركيب المشغّل وربط
+        // المصدر فتتجمد الشاشة لحظة عند الثانية ١٣-١٤. الآن ينبض على خيط
+        // خلفي، وينشر عند تغيّر الثانية وحدها، فتصير ١٥ نشرة بدل ١٥٠
+        prepJob = viewModelScope.launch(Dispatchers.Default) {
             var elapsed = 0
+            var lastShown = -1
             while (elapsed < PREP_SECONDS * 1000) {
-                delay(100)
-                elapsed += 100
+                delay(200)
+                elapsed += 200
                 val left = PREP_SECONDS * 1000 - elapsed
-                _prepSeconds.value = (left / 1000).coerceAtLeast(0)
-                _prepProgress.value = (left / (PREP_SECONDS * 1000f)).coerceIn(0f, 1f)
+                val shown = (left / 1000).coerceAtLeast(0)
+                if (shown != lastShown) {
+                    lastShown = shown
+                    _prepSeconds.value = shown
+                    _prepProgress.value = (left / (PREP_SECONDS * 1000f)).coerceIn(0f, 1f)
+                }
             }
         }
     }
