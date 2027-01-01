@@ -636,9 +636,14 @@ class PreferencesManager private constructor(private val context: Context) {
         }
     }
 
-    // المطابقة بالعنوان الفرعي أُزيلت: «الظل» تُطابق «في الظل مدبلج»، وعشرة
-    // عناوين مكرّرة، فكانت صفحة عمل تعرض تقدّم عمل آخر. المطابقة بالمعرّف
-    // وحدها: getLatestProgressForSeriesById
+    /**
+     * هل لهذا العمل تقدّم؟ بالمعرّف لا بالعنوان: المطابقة بالعنوان الفرعي
+     * كانت تجعل «الظل» تُطابق «في الظل مدبلج»، وعشرة عناوين مكرّرة تُطابق
+     * بعضها، فتظهر علامة «شوهد» على عمل لم يُفتح
+     */
+    fun hasProgressForSeries(seriesId: String): Boolean {
+        return getWatchHistory().any { it.type == "episode" && it.seriesId == seriesId }
+    }
 
     fun getLatestProgressForSeriesById(seriesId: String): PlaybackProgress? {
         return getWatchHistory().find { it.seriesId == seriesId && it.type == "episode" }

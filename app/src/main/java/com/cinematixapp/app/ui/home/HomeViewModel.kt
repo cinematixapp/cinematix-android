@@ -794,7 +794,9 @@ class HomeViewModel : ViewModel() {
     }
 
     fun isInMyList(contentId: String): Boolean = prefs?.isInMyList(contentId) ?: false
-    fun hasProgress(content: Content): Boolean = if (content.isEpisodic) prefs?.hasProgressForSeries(content.title) == true else prefs?.getProgressForContent(content.safeId) != null
+    fun hasProgress(content: Content): Boolean =
+        if (content.isEpisodic) prefs?.hasProgressForSeries(content.safeId) == true
+        else prefs?.getProgressForContent(content.safeId) != null
 
     suspend fun fetchFreshHomeData(force: Boolean = false) {
         // الصفحة التي تُعرض الآن، لا «home» حرفياً: الشاشات الأربع تتشارك
