@@ -84,6 +84,7 @@ fun HomeScreen(
     val top10Items by viewModel.top10State.collectAsStateWithLifecycle()
     val dynamicSections by viewModel.dynamicSections.collectAsStateWithLifecycle()
     val isDynamicLoading by viewModel.isDynamicLoading.collectAsStateWithLifecycle()
+    val isPageRefreshing by viewModel.isPageRefreshing.collectAsStateWithLifecycle()
     val catalogFailed by viewModel.catalogFailed.collectAsStateWithLifecycle()
     val catalogEmpty by viewModel.catalogEmpty.collectAsStateWithLifecycle()
     val pageKey by viewModel.pageKey.collectAsStateWithLifecycle()
@@ -225,7 +226,9 @@ fun HomeScreen(
                         )
                     } else {
                         SharedHeroCarousel(
-                            heroState = heroState,
+                            // السحب يعيد الصفحة إلى شكل بدايتها الباردة: هيكل
+                            // عظمي كامل بدل الصفحة القديمة، ثم تُرسم الجديدة مرة
+                            heroState = if (isPageRefreshing) UiState.Loading else heroState,
                             onDetailsClick = onDetailsClick,
                             onMoreInfoClick = onMoreInfoClick,
                             onToggleMyList = onToggleMyList,
@@ -238,10 +241,12 @@ fun HomeScreen(
 
                 // 2. Dynamic Sections (Includes merged original sections)
                 standardDynamicSections(
-                    dynamicSections = dynamicSections,
+                    // أثناء السحب لا صفوف قديمة تحت الهيكل: الصفحة كلها هيكل
+                    dynamicSections = if (isPageRefreshing) emptyList() else dynamicSections,
                     // ولا مع مؤشر السحب: الترتيب مؤشر يدور، ثم يختفي، ثم
                     // هيكل، ثم محتوى. اجتماعهما كان يقرأ مؤشرين
-                    isDynamicLoading = isDynamicLoading && !nothingToShow && !isRefreshing,
+                    isDynamicLoading = (isPageRefreshing && !nothingToShow) ||
+                        (isDynamicLoading && !nothingToShow && !isRefreshing),
                     onItemClick = onItemClick,
                     onViewAllClick = onViewAllClick,
                     onSectionInjected = { section, _ ->

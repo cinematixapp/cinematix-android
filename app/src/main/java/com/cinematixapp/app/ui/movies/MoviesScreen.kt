@@ -50,6 +50,7 @@ fun MoviesScreen(
     val top10Items by viewModel.top10State.collectAsState()
     val dynamicSections by viewModel.dynamicSections.collectAsState()
     val isDynamicLoading by viewModel.isDynamicLoading.collectAsState()
+    val isPageRefreshing by viewModel.isPageRefreshing.collectAsState()
     val catalogFailed by viewModel.catalogFailed.collectAsState()
     val catalogEmpty by viewModel.catalogEmpty.collectAsState()
 
@@ -98,7 +99,8 @@ fun MoviesScreen(
                     // 1. Hero Section
                     item(key = "hero_section_movies") {
                         SharedHeroCarousel(
-                            heroState = heroState,
+                            // سحب: شكل البداية الباردة — هيكل عظمي كامل ثم الصفحة
+                            heroState = if (isPageRefreshing) UiState.Loading else heroState,
                             showShimmer = !nothingToShow,
                             onDetailsClick = onDetailsClick,
                             onMoreInfoClick = { content ->
@@ -114,8 +116,9 @@ fun MoviesScreen(
 
                     // 2. Dynamic Sections
                     standardDynamicSections(
-                        dynamicSections = dynamicSections,
-                        isDynamicLoading = isDynamicLoading && !nothingToShow,
+                        dynamicSections = if (isPageRefreshing) emptyList() else dynamicSections,
+                        isDynamicLoading = (isPageRefreshing && !nothingToShow) ||
+                            (isDynamicLoading && !nothingToShow),
                         onItemClick = onItemClick,
                         onViewAllClick = onViewAllClick,
                         defaultType = "movie",

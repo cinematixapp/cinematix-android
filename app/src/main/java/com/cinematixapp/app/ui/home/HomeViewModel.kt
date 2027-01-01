@@ -380,6 +380,14 @@ class HomeViewModel : ViewModel() {
     private val _pageKey = MutableStateFlow("home")
     val pageKey: StateFlow<String> = _pageKey
 
+    /**
+     * سحب للتحديث جارٍ. الشاشة تعرض هيكلها العظمي بدل الصفحة القديمة حتى
+     * تُركَّب الجديدة، ثم تُرسم مرة واحدة. يُطفأ عند انتهاء العمل نفسه أو
+     * إلغائه (سقف الثواني في الشاشة)، لا بعد مؤقّت منفصل.
+     */
+    private val _isPageRefreshing = MutableStateFlow(false)
+    val isPageRefreshing: StateFlow<Boolean> = _isPageRefreshing.asStateFlow()
+
     private val _top10State = MutableStateFlow<List<Content>>(emptyList())
     val top10State: StateFlow<List<Content>> = _top10State.asStateFlow()
 
@@ -702,19 +710,26 @@ class HomeViewModel : ViewModel() {
      * ويُخفيه قبل أن ينتهي الطلب حين يتأخر.
      */
     suspend fun refreshContentAndWait() {
-        // الأقسام لا تُمسح عند السحب: مسحها كان يجعل أول ما يُنشر بعد
-        // الريفريش صفوفاً قياسية بلا صفوف اللوحة، ثم تعود اللوحة بعدها.
-        // آخر صفحة مكتملة تبقى على الشاشة حتى تُستبدل بالجديدة مرة واحدة
-        repository.clearCache(keepSections = true)
-        lastTop10PageKey = null
-        // الريفريش القصد لا يُشبع من النسخة المحفوظة: طلب كتالوج جديد فعلياً.
-        // كان الريفريش يعيد قراءة الأقسام والهيرو فقط، فالكتالوج نفسه يبقى
-        // كما هو — وهو ما جعل «سحبت ولا تغيّر شيء» يبدو عطلاً
-        repository.retryCatalog()
-        prioritizePage(_pageKey.value)
-        checkAndQueueStartupAds()
-        // Force server fetch on manual refresh
-        fetchFreshHomeData(force = true)
+        _isPageRefreshing.value = true
+        try {
+            // الأقسام لا تُمسح عند السحب: مسحها كان يجعل أول ما يُنشر بعد
+            // الريفريش صفوفاً قياسية بلا صفوف اللوحة، ثم تعود اللوحة بعدها.
+            // آخر صفحة مكتملة تبقى في الذاكرة حتى تُستبدل بالجديدة مرة واحدة
+            repository.clearCache(keepSections = true)
+            lastTop10PageKey = null
+            // الريفريش القصد لا يُشبع من النسخة المحفوظة: طلب كتالوج جديد فعلياً.
+            // كان الريفريش يعيد قراءة الأقسام والهيرو فقط، فالكتالوج نفسه يبقى
+            // كما هو — وهو ما جعل «سحبت ولا تغيّر شيء» يبدو عطلاً
+            repository.retryCatalog()
+            prioritizePage(_pageKey.value)
+            checkAndQueueStartupAds()
+            // Force server fetch on manual refresh
+            fetchFreshHomeData(force = true)
+        } finally {
+            // الهيكل العظمي ينطفئ مع نهاية العمل نفسه: وصول الصفحة، أو فشلها،
+            // أو إلغاء الطلب بسقف الثواني — ولا يبقى على الشاشة أبداً
+            _isPageRefreshing.value = false
+        }
     }
 
     fun checkAndQueueStartupAds() {
