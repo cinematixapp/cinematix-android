@@ -3184,23 +3184,88 @@ class ContentRepository private constructor() {
      */
     // ------------------------------------------------------------ المستخدم والطلبات والبلاغات
 
+    // ---------- ملف المستخدم: accounts.site_user عبر البوابة ----------
+
     /**
-     * null تعني «الوثيقة غير موجودة» فقط. فشل القراءة (صلاحيات، نوع حقل، شبكة)
-     * يُرمى كما هو، فلا يخلط المستدعي بين غياب الوثيقة وفشل قراءتها.
+     * وثيقة المستخدم من الخادم. `null` تعني «لا وثيقة بعد» لا «فشلت القراءة»:
+     * الحالة الأولى تُقرأ من فايربيس مرة واحدة ثم تُكتب من خلال البوابة،
+     * والثانية ترمي استثناءً فيصل للمستدعي كما هو.
+     */
+    private suspend fun siteUserDocument(): org.json.JSONObject? {
+        val res = GatewayClient.call("get_site_user")
+        val doc = res.opt("document")
+        if (doc == null || doc == org.json.JSONObject.NULL) return null
+        return res.optJSONObject("document")
+    }
+
+    /** كتابة حقول في وثيقة المستخدم. merge: لا تمحو ما لم يُذكر. */
+    private suspend fun saveSiteUser(fields: Map<String, Any?>): Boolean = try {
+        GatewayClient.call(
+            "save_site_user",
+            mapOf("document" to org.json.JSONObject(fields), "merge" to true)
+        )
+        true
+    } catch (e: Exception) {
+        Diagnostics.error("write", "site_user save: ${e.javaClass.simpleName}: ${e.message}")
+        false
+    }
+
+    private fun userDocCopied(uid: String): Boolean =
+        appContext?.getSharedPreferences("watchlist_migration", android.content.Context.MODE_PRIVATE)
+            ?.getBoolean("user_doc_$uid", false) ?: false
+
+    private fun markUserDocCopied(uid: String) {
+        appContext?.getSharedPreferences("watchlist_migration", android.content.Context.MODE_PRIVATE)
+            ?.edit()?.putBoolean("user_doc_$uid", true)?.apply()
+    }
+
+    private fun userProfileFrom(doc: org.json.JSONObject, uid: String): UserProfile = UserProfile(
+        uid = uid,
+        firstName = doc.optString("firstName").ifEmpty { doc.optString("userName") },
+        lastName = doc.optString("lastName"),
+        email = doc.optString("email"),
+        avatarUrl = doc.optString("avatarUrl").ifEmpty { doc.optString("avatar") },
+        isAdmin = doc.optString("role") == "admin" || doc.optBoolean("isAdmin", false),
+        userName = doc.optString("userName"),
+        setupCompleted = if (doc.has("setupCompleted")) doc.optBoolean("setupCompleted") else true
+    )
+
+    /**
+     * ملف المستخدم من وثيقته في سوبابيز. `null` تعني «لا وثيقة» فقط.
+     *
+     * أول قراءة بعد التحديث تجد الوثيقة غائبة، فتُقرأ القديمة من فايربيس مرة
+     * واحدة وتُكتب من خلال البوابة، ثم تُقرأ من هناك وحدها. وفشل الكتابة لا
+     * يُفقد الملف: يُعاد للمستدعي ما قُرئ، ويُعاد النقل في المرة القادمة.
      */
     suspend fun fetchUserProfile(uid: String): UserProfile? {
         if (uid.isEmpty()) return null
-        val doc = firestore.collection("users").document(uid).get().await()
-        if (!doc.exists()) return null
+        siteUserDocument()?.let { doc ->
+            markUserDocCopied(uid)
+            return userProfileFrom(doc, uid)
+        }
+        val legacy = firestore.collection("users").document(uid).get().await()
+        if (!legacy.exists()) return null
+        val fields = hashMapOf<String, Any?>(
+            "firstName" to (legacy.getString("firstName") ?: legacy.getString("userName") ?: ""),
+            "lastName" to (legacy.getString("lastName") ?: ""),
+            "email" to (legacy.getString("email") ?: ""),
+            "avatarUrl" to (legacy.getString("avatarUrl") ?: legacy.getString("avatar") ?: ""),
+            "userName" to (legacy.getString("userName") ?: ""),
+            "setupCompleted" to (legacy.getBoolean("setupCompleted") ?: true),
+            // الدور يُنقل، وisAdmin لا يُكتب من التطبيق أبداً كما كان
+            "role" to (legacy.getString("role")
+                ?: if (legacy.getBoolean("isAdmin") == true) "admin" else "user")
+        )
+        if (saveSiteUser(fields)) markUserDocCopied(uid)
         return UserProfile(
             uid = uid,
-            firstName = doc.getString("firstName") ?: doc.getString("userName") ?: "",
-            lastName = doc.getString("lastName") ?: "",
-            email = doc.getString("email") ?: "",
-            avatarUrl = doc.getString("avatarUrl") ?: doc.getString("avatar") ?: "",
-            isAdmin = doc.getBoolean("isAdmin") ?: false,
-            userName = doc.getString("userName") ?: "",
-            setupCompleted = doc.getBoolean("setupCompleted") ?: true
+            firstName = legacy.getString("firstName") ?: legacy.getString("userName") ?: "",
+            lastName = legacy.getString("lastName") ?: "",
+            email = legacy.getString("email") ?: "",
+            avatarUrl = legacy.getString("avatarUrl") ?: legacy.getString("avatar") ?: "",
+            isAdmin = legacy.getBoolean("isAdmin") ?: false,
+            userName = legacy.getString("userName") ?: "",
+            setupCompleted = legacy.getBoolean("setupCompleted") ?: true
         )
     }
 
@@ -3220,11 +3285,24 @@ class ContentRepository private constructor() {
                 "setupCompleted" to false,
                 "createdAt" to com.google.firebase.Timestamp.now()
             )
-            // بلا مهلة: الكتابة تُحسم حين يصل الخادم أو تبقى في طابور الـ SDK،
-            // ومهلة هنا كانت تُحوّل انتظاراً مشروعاً إلى فشل مُختلق
-            firestore.collection("users").document(uid)
-                .set(data, com.google.firebase.firestore.SetOptions.merge())
-                .await()
+            val serverOk = saveSiteUser(
+                hashMapOf<String, Any?>(
+                    "firstName" to firstName,
+                    "email" to email,
+                    "role" to "user",
+                    "setupCompleted" to false,
+                    "createdAt" to System.currentTimeMillis()
+                )
+            )
+            // كتابة مزدوجة حتى تُنقل وثيقة هذا الحساب: من يرجع لنسخة قديمة يجد ملفه
+            if (serverOk) markUserDocCopied(uid)
+            if (!serverOk || !userDocCopied(uid)) {
+                // بلا مهلة: الكتابة تُحسم حين يصل الخادم أو تبقى في طابور الـ SDK،
+                // ومهلة هنا كانت تُحوّل انتظاراً مشروعاً إلى فشل مُختلق
+                firestore.collection("users").document(uid)
+                    .set(data, com.google.firebase.firestore.SetOptions.merge())
+                    .await()
+            }
             true
         } catch (e: Exception) {
             android.util.Log.e("ContentRepository", "createUserProfile failed: ${e.message}")
@@ -3237,14 +3315,18 @@ class ContentRepository private constructor() {
         if (uid.isEmpty()) {
             false
         } else {
-            withTimeoutOrNull(WRITE_TIMEOUT_MS) {
-                firestore.collection("users").document(uid)
-                    .set(
-                        hashMapOf<String, Any>("setupCompleted" to completed),
-                        com.google.firebase.firestore.SetOptions.merge()
-                    )
-                    .await()
-            } ?: throw Exception("setupCompleted write timed out")
+            val serverOk = saveSiteUser(hashMapOf<String, Any?>("setupCompleted" to completed))
+            if (serverOk) markUserDocCopied(uid)
+            if (!userDocCopied(uid)) {
+                withTimeoutOrNull(WRITE_TIMEOUT_MS) {
+                    firestore.collection("users").document(uid)
+                        .set(
+                            hashMapOf<String, Any>("setupCompleted" to completed),
+                            com.google.firebase.firestore.SetOptions.merge()
+                        )
+                        .await()
+                } ?: throw Exception("setupCompleted write timed out")
+            }
             true
         }
     } catch (e: Exception) {
@@ -3271,11 +3353,25 @@ class ContentRepository private constructor() {
                 "email" to email,
                 "lastUpdated" to com.google.firebase.Timestamp.now()
             )
-            withTimeoutOrNull(WRITE_TIMEOUT_MS) {
-                firestore.collection("users").document(uid)
-                    .set(data, com.google.firebase.firestore.SetOptions.merge())
-                    .await()
-            } ?: throw Exception("profile update timed out")
+            val serverOk = saveSiteUser(
+                hashMapOf<String, Any?>(
+                    "firstName" to firstName,
+                    "lastName" to lastName,
+                    "gender" to gender,
+                    "birthYear" to birthYear,
+                    "birthMonth" to birthMonth,
+                    "email" to email,
+                    "lastUpdated" to System.currentTimeMillis()
+                )
+            )
+            if (serverOk) markUserDocCopied(uid)
+            if (!userDocCopied(uid)) {
+                withTimeoutOrNull(WRITE_TIMEOUT_MS) {
+                    firestore.collection("users").document(uid)
+                        .set(data, com.google.firebase.firestore.SetOptions.merge())
+                        .await()
+                } ?: throw Exception("profile update timed out")
+            }
             true
         } catch (e: Exception) {
             android.util.Log.e("ContentRepository", "updateUserProfile failed: ${e.message}")
