@@ -702,7 +702,10 @@ class HomeViewModel : ViewModel() {
      * ويُخفيه قبل أن ينتهي الطلب حين يتأخر.
      */
     suspend fun refreshContentAndWait() {
-        repository.clearCache()
+        // الأقسام لا تُمسح عند السحب: مسحها كان يجعل أول ما يُنشر بعد
+        // الريفريش صفوفاً قياسية بلا صفوف اللوحة، ثم تعود اللوحة بعدها.
+        // آخر صفحة مكتملة تبقى على الشاشة حتى تُستبدل بالجديدة مرة واحدة
+        repository.clearCache(keepSections = true)
         lastTop10PageKey = null
         // الريفريش القصد لا يُشبع من النسخة المحفوظة: طلب كتالوج جديد فعلياً.
         // كان الريفريش يعيد قراءة الأقسام والهيرو فقط، فالكتالوج نفسه يبقى
@@ -772,6 +775,11 @@ class HomeViewModel : ViewModel() {
     fun hasProgress(content: Content): Boolean = if (content.isEpisodic) prefs?.hasProgressForSeries(content.title) == true else prefs?.getProgressForContent(content.safeId) != null
 
     suspend fun fetchFreshHomeData(force: Boolean = false) {
+        // الصفحة التي تُعرض الآن، لا «home» حرفياً: الشاشات الأربع تتشارك
+        // هذا الـViewModel، وكان الريفريش على الأفلام أو المسلسلات يجلب صفوف
+        // الرئيسية ويكتبها في الحالة المشتركة، فتظهر صفوف الرئيسية على شاشة
+        // أخرى لثانية ثم تُستبدل بصفوفها. الريفريش يخص صفحته وحدها
+        val pageKey = _pageKey.value
         val lastFetch = prefs?.getLastHomeFetchTime() ?: 0L
         val now = System.currentTimeMillis()
         val ttl = 30 * 60 * 1000L // 30 minutes TTL for auto-fetch on startup
@@ -811,13 +819,13 @@ class HomeViewModel : ViewModel() {
                 // Now launch specific fetches concurrently
                 val pinnedTask = async { repository.fetchPinnedDocumentFromServer() }
                 val siteTask = async { repository.fetchTop10DocumentFromServer() }
-                val sectionsTask = async { repository.fetchHomeSectionsFromServer("home") }
+                val sectionsTask = async { repository.fetchHomeSectionsFromServer(pageKey) }
 
                 // Process pinned (Hero) as soon as it's ready
                 launch {
                     val pinnedDoc = pinnedTask.await()
 
-                    val heroItemsConfig = pinnedDoc?.getItemsForPage("home") ?: emptyList()
+                    val heroItemsConfig = pinnedDoc?.getItemsForPage(pageKey) ?: emptyList()
                     // طلب الهيرو انتهى بلا شيء: لا شريط يُنتظر، فلا هيكل عظمي
                     if (heroItemsConfig.isEmpty() && _heroState.value !is UiState.Success) {
                         _heroState.value = UiState.Success(emptyList())
@@ -851,14 +859,14 @@ class HomeViewModel : ViewModel() {
                     // غياب الإعداد أو تعذّر قراءته يعني الإخفاء، لا الظهور.
                     val top10Enabled = runCatching {
                         com.cinematixapp.app.data.remote.SupabaseSettings.site()
-                            ?.isTop10EnabledForPage("home") == true
+                            ?.isTop10EnabledForPage(pageKey) == true
                     }.getOrDefault(false)
                     if (!top10Enabled) {
-                        sessionTop10Cache.remove("home")
+                        sessionTop10Cache.remove(pageKey)
                         _top10State.value = emptyList()
                         return@launch
                     }
-                    val top10Ids = top10Doc?.getItemsForPage("home")?.map { it.safeContentId } ?: emptyList()
+                    val top10Ids = top10Doc?.getItemsForPage(pageKey)?.map { it.safeContentId } ?: emptyList()
                     
                     if (top10Ids.isNotEmpty() && allContent.isNotEmpty()) {
                         val top10Items = top10Ids.mapNotNull { id ->
@@ -872,7 +880,7 @@ class HomeViewModel : ViewModel() {
                 launch {
                     val sections = sectionsTask.await()
                     if (sections.isNotEmpty() && allContent.isNotEmpty()) {
-                        val resolved = repository.resolveCarouselsLocally("home", sections, allContent)
+                        val resolved = repository.resolveCarouselsLocally(pageKey, sections, allContent)
                         if (resolved.isNotEmpty()) {
                             _dynamicSections.value = resolved
                             _isDynamicLoading.value = false

@@ -174,8 +174,10 @@ class ContentRepository private constructor() {
         return episodesMemoryCache[seriesId]
     }
 
-    fun clearCache() {
-        sectionCache.clear()
+    fun clearCache(keepSections: Boolean = false) {
+        // الريفريش يمرّر keepSections: صفوف اللوحة المحسوبة تبقى حتى يصل
+        // بديلها، فلا تُنشر صفحة نصف مبنية في الطريق
+        if (!keepSections) sectionCache.clear()
         heroCache.clear()
         contentMemoryCache.clear()
         episodesMemoryCache.clear()
