@@ -160,6 +160,8 @@ object SegmentedDownloader {
             val total = state.totalBytes
             onProgress(doneBytes.get(), total)
 
+            val started = System.currentTimeMillis()
+            val bytesBefore = doneBytes.get()
             coroutineScope {
                 state.segments.filter { !it.done }.map { segment ->
                     async {
@@ -168,6 +170,21 @@ object SegmentedDownloader {
                         }
                     }
                 }.awaitAll()
+            }
+            // التكيّف: معدّل حقيقي لهذا المضيف، لا تخمين
+            val elapsed = (System.currentTimeMillis() - started).coerceAtLeast(1L)
+            val rate = ((doneBytes.get() - bytesBefore) * 1000L) / elapsed
+            tuneHost(hostOf(url), rate, 0)
+
+            // سيرفر يتجاهل المدى: كل جزء يحمل الملف كاملاً، فالجمع يخرج بأربع
+            // نسخ. تُلاحظ من الحجم وتُعالَج بمسار واحد بدل أن يموت التنزيل
+            val anyPartTooBig = state.segments.any { seg ->
+                val part = SegmentedDownloadState.partFile(context, state.id, seg.index)
+                part.exists() && part.length() > seg.length
+            }
+            if (anyPartTooBig) {
+                state.deleteFiles(context)
+                return@withContext downloadSingleStream(context, id, url, target, headers, onProgress)
             }
 
             val joined = joinSegments(context, state, target)
@@ -200,8 +217,12 @@ object SegmentedDownloader {
     ) {
         var current = segment
         var attempt = 0
+        var lastSaveAt = 0L
+        var noProgress = 0
+        var lastProgressAt = System.currentTimeMillis()
         val host = hostOf(state.url)
         while (!current.done) {
+            val beforeAttempt = current.downloaded
             acquireHostSlot(host)
             try {
                 val conn = open(state.url, headers)
@@ -234,9 +255,15 @@ object SegmentedDownloader {
                                 if (read <= 0) break
                                 raf.write(buf, 0, read)
                                 current = current.copy(downloaded = current.downloaded + read)
-                                state.copy(segments = state.segments.map {
-                                    if (it.index == current.index) current else it
-                                }).save(context)
+                                // الحالة تُكتب مرة في الثانية لا مع كل قطعة: كانت
+                                // أربع كوروتينات تكتب الملف نفسه ١١ ألف مرة في الفيلم
+                                val now = System.currentTimeMillis()
+                                if (now - lastSaveAt >= 1_000L) {
+                                    lastSaveAt = now
+                                    state.copy(segments = state.segments.map {
+                                        if (it.index == current.index) current else it
+                                    }).save(context)
+                                }
                                 onBytes(read.toLong())
                                 if (current.done) break
                             }
@@ -245,7 +272,16 @@ object SegmentedDownloader {
                 } finally {
                     runCatching { conn.disconnect() }
                 }
-                attempt = 0
+                // اتصال فُتح ولم يكتب بايتاً لا يُصفَّر العدّاد: سيرفر يقبل المدى
+                // ثم يغلق كان يترك الحلقة تدور بلا نهاية
+                val progressed = current.downloaded > beforeAttempt
+                if (progressed) {
+                    attempt = 0
+                    noProgress = 0
+                } else {
+                    noProgress++
+                    if (noProgress >= 2) throw IllegalStateException("no bytes from segment ${current.index}")
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

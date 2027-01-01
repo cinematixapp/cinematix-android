@@ -156,7 +156,9 @@ class CinematixSegmentedService : Service() {
         val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
         wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "cinematix:segmented-download").apply {
             setReferenceCounted(false)
-            runCatching { acquire(60 * 60 * 1000L) }
+            // بلا مهلة: المهلة كانت تُطفئ القفل بعد ساعة فيتوقف تنزيل طويل.
+            // يُطلق صراحةً عند الفراغ أو التوقف
+            runCatching { acquire() }
         }
     }
 

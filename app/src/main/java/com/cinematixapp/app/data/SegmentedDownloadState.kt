@@ -68,11 +68,21 @@ data class SegmentedDownloadState(
         fun dir(context: Context): File =
             File(context.getExternalFilesDir(null) ?: context.filesDir, DIR).apply { mkdirs() }
 
+        /**
+         * اسم ملف آمن: المعرّف رابط كامل، وشرطاتُه كانت تُنشئ مجلدات فرعية
+         * فلا يجدها الاستئناف. البصمة تُعطي اسماً واحداً ثابتاً بلا مسارات
+         */
+        fun safeName(id: String): String =
+            java.security.MessageDigest.getInstance("SHA-256")
+                .digest(id.toByteArray())
+                .joinToString("") { "%02x".format(it) }
+                .take(32)
+
         fun stateFile(context: Context, id: String): File =
-            File(dir(context), "$id.json")
+            File(dir(context), "${safeName(id)}.json")
 
         fun partFile(context: Context, id: String, index: Int): File =
-            File(dir(context), "$id.part$index")
+            File(dir(context), "${safeName(id)}.part$index")
 
         fun load(context: Context, id: String): SegmentedDownloadState? = try {
             val f = stateFile(context, id)
@@ -105,8 +115,17 @@ data class SegmentedDownloadState(
         }
     }
 
+    /** كتابة ذرّية: ملف مؤقت ثم إعادة تسمية، فلا يبقى نصف JSON لو قُتل التطبيق */
     fun save(context: Context) {
-        runCatching { stateFile(context, id).writeText(toJson()) }
+        runCatching {
+            val target = stateFile(context, id)
+            val tmp = File(target.parentFile, target.name + ".tmp")
+            tmp.writeText(toJson())
+            if (!tmp.renameTo(target)) {
+                tmp.copyTo(target, overwrite = true)
+                tmp.delete()
+            }
+        }
     }
 
     fun deleteFiles(context: Context) {

@@ -461,6 +461,10 @@ object DownloadsRepository {
     /** سقف الملفات التي تُنزَّل معاً: ثلاثة حلقات لا تتنافس على نفس النطاق */
     private val fileLimiter = Semaphore(2, 2)
 
+    /** آخر مرة نُشر فيها إشعار التقدّم: سقف مرة في الثانية */
+    @Volatile
+    private var lastNotifyAt = 0L
+
     /**
      * تنزيل مجزَّأ عبر [SegmentedDownloader]: أسرع، ويكمل من موضعه، ولا يموت
      * بسبب سكون. الملف يُكتب مباشرة في مجلد الأفلام فيجده المشغّل محلياً.
@@ -471,7 +475,7 @@ object DownloadsRepository {
     /** يُكمل ما توقف قبل إغلاق التطبيق: الحالة المحفوظة هي الحقيقة */
     fun resumeSegmentedPending(ctx: Context) {
         val dir = SegmentedDownloadState.dir(ctx)
-        val files = dir.listFiles { f -> f.name.endsWith(".json") } ?: return
+        val files = dir.walkTopDown().filter { it.isFile && it.name.endsWith(".json") }.toList()
         files.forEach { f ->
             val id = f.name.removeSuffix(".json")
             if (segmentedJobs[id]?.isActive == true) return@forEach
@@ -503,7 +507,12 @@ object DownloadsRepository {
                 ) { done, total ->
                     val pct = if (total > 0) (done * 100f / total).toInt() else 0
                     publishSegmented(id, meta, Download.STATE_DOWNLOADING, pct.toFloat(), done, total)
-                    CinematixSegmentedService.publish(ctx, id, pct, total <= 0)
+                    // الإشعار مرة في الثانية لا مع كل قطعة: كان يُنشر ١١ ألف مرة
+                    val nowMs = System.currentTimeMillis()
+                    if (nowMs - lastNotifyAt >= 1_000L) {
+                        lastNotifyAt = nowMs
+                        CinematixSegmentedService.publish(ctx, id, pct, total <= 0)
+                    }
                 }
                 if (segmentedJobs.filterKeys { it != id }.values.none { it.isActive }) {
                     CinematixSegmentedService.stop(ctx)
@@ -804,7 +813,11 @@ object DownloadsRepository {
             // ما اكتمل وتم تصديره ثم حُذفت نسخة الكاش يبقى ظاهراً من البيانات الوصفية
             metadata.keys.toList().forEach { id ->
                 val meta = metadata[id] ?: return@forEach
-                val uri = meta.exportedUri ?: return@forEach
+                if (items.none { it.id == id } && segmentedItems.containsKey(id)) return@forEach
+                // صف لم يكتمل بعد إعادة التشغيل يبقى ظاهراً بحالته لا يختفي:
+                // غيابه كان يعني تنزيلاً مفقوداً بلا صف وبلا استئناف
+                val uri = meta.exportedUri
+                if (uri == null && !segmentedIds.contains(id)) return@forEach
                 if (items.none { it.id == id }) {
                     items.add(
                         DownloadItemUi(
@@ -814,8 +827,8 @@ object DownloadsRepository {
                             poster = meta.poster,
                             contentType = meta.contentType,
                             url = meta.url,
-                            state = Download.STATE_COMPLETED,
-                            progress = 100f,
+                            state = if (uri != null) Download.STATE_COMPLETED else Download.STATE_STOPPED,
+                            progress = if (uri != null) 100f else 0f,
                             bytesDownloaded = 0L,
                             contentLength = 0L,
                             exportedUri = uri,

@@ -184,7 +184,10 @@ data class ContentCard(
                 genres = names("genres"),
                 cast = names("cast"),
                 castFromTmdb = if (data.containsKey("castFromTmdb")) b("castFromTmdb") else true,
-                hasTrailer = b("hasTrailer"),
+                // الكارت يحمل الجوابين. وإن لم يحملهما (حمولة قديمة) يُحسب
+                // الإعلان من حقوله الموجودة فعلاً، فلا يعتمد الزر على إعادة بناء
+                hasTrailer = if (data.containsKey("hasTrailer")) b("hasTrailer")
+                    else s("trailerUrl").isNotBlank() || s("adLink").isNotBlank(),
                 hasDownload = b("hasDownload"),
                 country = s("country"),
                 releaseYear = i("releaseYear"),
