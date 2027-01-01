@@ -724,9 +724,6 @@ fun SeriesDetailsContent(
                         !selectedSeason?.adLink.isNullOrEmpty() -> selectedSeason?.adLink
                         else -> null
                     }
-                    // رابط الموسم لا يصل إلا مع المستند الكامل
-                    val documentResolved = (uiState as? DetailsUiState.Success)?.documentLoaded == true
-
                     if (!effectiveAdLink.isNullOrEmpty()) {
                         LaunchedEffect(effectiveAdLink) {
                             TrailerPlayerActivity.prefetch(context, effectiveAdLink, content.poster)
@@ -736,15 +733,16 @@ fun SeriesDetailsContent(
                     // لكل خانة حالتان لا ثالثة: محجوزة حتى يُعرف الجواب، ثم زر
                     // أو لا شيء. الفارغة تخرج من الصفّ فيتوزّع الباقي على العرض
                     // كلّه بالتساوي، بلا فراغ في الطرف ولا مجموعة منزاحة
-                    val trailerState = when {
-                        !effectiveAdLink.isNullOrEmpty() -> ActionSlotState.Present
-                        !documentResolved -> ActionSlotState.Pending
-                        else -> ActionSlotState.Absent
+                    // حالتان لا ثالثة، والجواب من البيانات لا من انتظار
+                    val trailerState = if (content.hasTrailer) {
+                        ActionSlotState.Present
+                    } else {
+                        ActionSlotState.Absent
                     }
-                    val commentsState = when {
-                        onCommentsClick != null -> ActionSlotState.Present
-                        commentsResolved -> ActionSlotState.Absent
-                        else -> ActionSlotState.Pending
+                    val commentsState = if (onCommentsClick != null) {
+                        ActionSlotState.Present
+                    } else {
+                        ActionSlotState.Absent
                     }
 
                     Row(

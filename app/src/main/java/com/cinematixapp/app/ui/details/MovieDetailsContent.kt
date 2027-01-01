@@ -503,15 +503,8 @@ fun MovieDetailsContent(
             }
 
             item(span = { GridItemSpan(3) }) {
-                val hasDownloadServers =
-                    content.servers.any { (it.isActive || content.isConcert) && it.downloadUrl.isNotEmpty() }
-
                 val effectiveAdLink = content.trailerUrl?.takeIf { it.isNotEmpty() }
                     ?: content.adLink.takeIf { it.isNotEmpty() }
-                // الجواب معروف حين يصل المستند كاملاً: رابط الموسم ورابط
-                // الإعلان ليسا في الكارت، فالحكم بغيابهما قبله حكم بلا علم
-                val documentResolved = (uiState as? DetailsUiState.Success)?.documentLoaded == true
-
                 if (!effectiveAdLink.isNullOrEmpty()) {
                     // الملصق مسبقاً: أول إطار للمشغّل يجب أن يكون الصورة
                     LaunchedEffect(effectiveAdLink) {
@@ -519,23 +512,23 @@ fun MovieDetailsContent(
                     }
                 }
 
-                // لكل خانة حالتان لا ثالثة: محجوزة حتى يُعرف الجواب، ثم زر أو
-                // لا شيء. الخانة التي تعرف أنها فارغة تخرج من الصفّ فيتوزّع
-                // الباقي على العرض كلّه بالتساوي، بلا فراغ ولا انزياح
-                val downloadState = when {
-                    !documentResolved -> ActionSlotState.Pending
-                    hasDownloadServers && !content.isUpcoming -> ActionSlotState.Present
-                    else -> ActionSlotState.Absent
+                // حالتان لا ثالثة، والجواب كله من البيانات: hasTrailer
+                // وhasDownload يصلان مع الكارت، فالصفّ يُبنى نهائياً من أول
+                // رسم. لا خانة محجوزة، ولا زر يظهر متأخراً أو يختفي
+                val downloadState = if (content.hasDownload && !content.isUpcoming) {
+                    ActionSlotState.Present
+                } else {
+                    ActionSlotState.Absent
                 }
-                val trailerState = when {
-                    !effectiveAdLink.isNullOrEmpty() -> ActionSlotState.Present
-                    !documentResolved -> ActionSlotState.Pending
-                    else -> ActionSlotState.Absent
+                val trailerState = if (content.hasTrailer) {
+                    ActionSlotState.Present
+                } else {
+                    ActionSlotState.Absent
                 }
-                val commentsState = when {
-                    onCommentsClick != null -> ActionSlotState.Present
-                    commentsResolved -> ActionSlotState.Absent
-                    else -> ActionSlotState.Pending
+                val commentsState = if (onCommentsClick != null) {
+                    ActionSlotState.Present
+                } else {
+                    ActionSlotState.Absent
                 }
 
                 Row(

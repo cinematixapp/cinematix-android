@@ -55,6 +55,9 @@ data class ContentCard(
     val cast: List<String> = emptyList(),
     /** مفتاح اللوحة لمصدر الطاقم: الغياب يعني TMDB */
     val castFromTmdb: Boolean = true,
+    /** جواب زرّي الإعلان والتحميل، يأتي مع الكارت قبل المستند */
+    val hasTrailer: Boolean = false,
+    val hasDownload: Boolean = false,
     val country: String = "",
     val releaseYear: Int = 0,
     val rating: Double = 0.0,
@@ -102,6 +105,8 @@ data class ContentCard(
         genres = genres,
         cast = cast,
         castFromTmdb = castFromTmdb,
+        hasTrailer = hasTrailer,
+        hasDownload = hasDownload,
         bannerNote = bannerNote,
         originalTitle = originalTitle,
         slug = slug,
@@ -179,6 +184,8 @@ data class ContentCard(
                 genres = names("genres"),
                 cast = names("cast"),
                 castFromTmdb = if (data.containsKey("castFromTmdb")) b("castFromTmdb") else true,
+                hasTrailer = b("hasTrailer"),
+                hasDownload = b("hasDownload"),
                 country = s("country"),
                 releaseYear = i("releaseYear"),
                 rating = (data["rating"] as? Number)?.toDouble() ?: 0.0,

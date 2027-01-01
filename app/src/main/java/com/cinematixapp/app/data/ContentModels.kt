@@ -375,6 +375,12 @@ data class Content(
      * الغياب يعني true: كل عمل قديم بلا المفتاح يتصرّف كما كان
      */
     @get:PropertyName("castFromTmdb") @set:PropertyName("castFromTmdb") var castFromTmdb: Boolean = true,
+    /**
+     * هل لهذا العمل إعلان وسيرفر تحميل؟ يأتي الجواب مع الكارت، فصفّ الأزرار
+     * يُبنى نهائياً من أول رسم — لا زر باهت ينتظر ولا زر يظهر ثم يختفي
+     */
+    @get:PropertyName("hasTrailer") @set:PropertyName("hasTrailer") var hasTrailer: Boolean = false,
+    @get:PropertyName("hasDownload") @set:PropertyName("hasDownload") var hasDownload: Boolean = false,
     @get:PropertyName("bannerNote") @set:PropertyName("bannerNote") var bannerNote: String = "",
     @get:PropertyName("ageRating") @set:PropertyName("ageRating") var ageRating: String? = null,
     @get:PropertyName("duration") @set:PropertyName("duration") var duration: String? = null,
@@ -493,7 +499,9 @@ data class Content(
             type = this.type,
             categories = this.categories,
             cast = this.cast,
-            castFromTmdb = this.castFromTmdb
+            castFromTmdb = this.castFromTmdb,
+            hasTrailer = this.hasTrailer,
+            hasDownload = this.hasDownload
         )
     }
 

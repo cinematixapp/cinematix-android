@@ -164,6 +164,15 @@ object SupabaseContent {
             cast = strings(data.optJSONArray("cast")),
             // مفتاح اللوحة: الغياب يعني TMDB، كما كان قبل المفتاح
             castFromTmdb = if (data.has("castFromTmdb")) data.optBoolean("castFromTmdb", true) else true,
+            // الكارت يحمل الجواب صريحاً. والمستند الخام لا يحمله، فيُحسب من
+            // بياناته بنفس القاعدة التي يستخدمها مولّد الكارت، فلا يتبدّل
+            // الزر عند وصول المستند
+            hasTrailer = if (data.has("hasTrailer")) data.optBoolean("hasTrailer")
+                else data.optString("trailerUrl").isNotBlank() || data.optString("adLink").isNotBlank(),
+            hasDownload = if (data.has("hasDownload")) data.optBoolean("hasDownload")
+                else servers(data.optJSONArray("servers")).any {
+                    (it.isActive || data.optBoolean("isConcert")) && it.downloadUrl.isNotEmpty()
+                },
             bannerNote = data.optString("bannerNote"),
             ageRating = data.optString("ageRating").takeIf { it.isNotBlank() },
             duration = data.optString("duration").takeIf { it.isNotBlank() },
