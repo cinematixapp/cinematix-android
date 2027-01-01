@@ -48,7 +48,13 @@ class EpisodePlaybackResolver(
                 EPISODE_MISSING,
 
                 /** قُرئت حلقة، لكنها ليست المطلوبة: يُرفض التشغيل ويُسجَّل الاثنان. */
-                ID_MISMATCH
+                ID_MISMATCH,
+
+                /**
+                 * الصفّ نفسه يحمل المعرّف مرتين: خطأ بيانات، لا يُختار أحدهما
+                 * بصمت. الفشل يُقال ويُسجَّل المعرّف المكرّر.
+                 */
+                DUPLICATE_EPISODE_KEY
             }
         }
     }
@@ -73,6 +79,21 @@ class EpisodePlaybackResolver(
                 // لا جواب: خطأ قراءة، وتُعاد المحاولة داخل الحدّ
                 reason = Result.Failed.Reason.READ_FAILED
                 continue
+            }
+            // مفتاح مكرّر في الصفّ نفسه: خطأ بيانات يُقال، ولا يُختار أحد
+            // الاثنين بصمت كما كان يحدث حين كانت خريطة تكتب فوق المفتاح
+            val duplicate = episodes
+                .groupBy { EpisodePlaybackGate.canonical(it.safeId) }
+                .entries
+                .firstOrNull { it.key.isNotEmpty() && it.value.size > 1 }
+            if (duplicate != null) {
+                return Result.Failed(
+                    Result.Failed.Reason.DUPLICATE_EPISODE_KEY,
+                    tapped,
+                    content,
+                    duplicate.key,
+                    attempt
+                )
             }
             val exact = episodes.firstOrNull { EpisodePlaybackGate.sameId(tapped, it.safeId) }
             if (exact == null) {

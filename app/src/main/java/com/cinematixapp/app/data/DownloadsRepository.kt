@@ -351,8 +351,10 @@ object DownloadsRepository {
         // أي معرّف له ملف حالة محفوظ هو تنزيل قائم: لا يُمسّ مهما غاب ملفه
         // المكتمل، لأن غيابه هو تعريف «لم يكتمل بعد»
         val dead = metadata.entries.filter { entry ->
-            SegmentedDownloadState.load(ctx, entry.key) == null &&
-                !fileExistsFor(entry.key, entry.value.exportedUri, ctx)
+            DownloadPurgePolicy.isDead(
+                hasSegmentedState = SegmentedDownloadState.load(ctx, entry.key) != null,
+                hasFile = fileExistsFor(entry.key, entry.value.exportedUri, ctx)
+            )
         }.map { it.key }
         if (dead.isEmpty()) return
         dead.forEach { purgeRecord(it) }

@@ -1,104 +1,155 @@
 package com.cinematixapp.app.data
 
+import com.cinematixapp.app.data.remote.EpisodeRowParser
 import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * إثبات مسار الحلقة إلى التشغيل على المعرّفات الحقيقية للمسلسل
- * kcHIBxhCNadQuGZ6N633 (نص الشعب اسمه محمد، ١٥ حلقة): الحلقات ١ و٣ و٧ و١٥،
- * على مسار المحاولة الأولى ومسار إعادة المحاولة، وعلى حالات الفشل.
+ * الحلقة المطلوبة هي الحلقة التي تُشغَّل — على الصفّ الحقيقي نفسه.
+ *
+ * القراءة هنا ليست نسخة مصنوعة: `EpisodeRowParser.parse` هي الدالة التي
+ * يستدعيها التطبيق على صفّ سوبابيز، والملفّان في test/resources هما صفّان
+ * حقيقيان من الجدول: kcHIBxhCNadQuGZ6N633 (١٥ حلقة، موسم واحد) و
+ * ZQTaF5x29ORiGookj3Zi (٤ مواسم، ٤٢٧ حلقة). الشيء الوحيد المُستبدل هو النقل:
+ * الشبكة لا تُستخدم في اختبار وحدة.
  */
 class EpisodePlaybackResolverTest {
 
-    private val seriesId = "kcHIBxhCNadQuGZ6N633"
-
-    /** المعرّفات كما في الصفّ، بترتيبها، مع عنوان كل حلقة. */
-    private val episodes: List<Episode> = listOf(
-        1 to "1766941646510.351",
-        2 to "1766941646511.8108",
-        3 to "1766941646512.2239",
-        4 to "1766941646513.4133",
-        5 to "1766941646514.5593",
-        6 to "1766941646515.0627",
-        7 to "1766941646516.6199",
-        8 to "1766941646517.5002",
-        9 to "1766941646518.229",
-        10 to "1766941646519.0327",
-        11 to "1766941646520.145",
-        12 to "1766941646521.4634",
-        13 to "1766941646522.234",
-        14 to "1766941646523.5662",
-        15 to "1766941646524.775"
-    ).map { (number, id) ->
-        Episode(id = id, seriesId = seriesId, title = "الحلقة $number", episodeNumber = number, seasonNumber = 1)
+    private fun load(resource: String): JSONObject {
+        val stream = javaClass.classLoader!!.getResourceAsStream(resource)
+        assertNotNull("fixture $resource is missing", stream)
+        return JSONObject(stream!!.readBytes().toString(Charsets.UTF_8))
     }
 
-    private val wanted = listOf(1, 3, 7, 15)
+    private fun episodesOf(resource: String, seriesId: String): List<Episode> {
+        val parsed = EpisodeRowParser.parse(seriesId, load(resource))
+        assertNotNull("the row must parse into episodes", parsed)
+        return parsed!!
+    }
 
-    private fun resolver(
-        answers: List<List<Episode>?>,
-        attempts: Int = 2
-    ): EpisodePlaybackResolver {
-        var call = 0
-        return EpisodePlaybackResolver(
-            fetchEpisodes = { answers[minOf(call++, answers.lastIndex)] },
-            attempts = attempts,
-            sleep = { }
+    private fun resolverFor(episodes: List<Episode>, attempts: Int = 2) = EpisodePlaybackResolver(
+        fetchEpisodes = { episodes },
+        attempts = attempts,
+        sleep = { }
+    )
+
+    // ---------- المسلسل الأول: ١٥ حلقة، موسم واحد ----------
+
+    private val kcId = "kcHIBxhCNadQuGZ6N633"
+
+    @Test
+    fun kcFirstAttemptPlaysTheTappedEpisode() = runBlocking {
+        val episodes = episodesOf("series_kcHIB.json", kcId)
+        assertEquals(15, episodes.size)
+        for (number in listOf(1, 3, 7, 15)) {
+            val tapped = episodes[number - 1].safeId
+            val result = resolverFor(episodes).resolve(kcId, tapped)
+            assertTrue("الحلقة $number must be playable", result is EpisodePlaybackResolver.Result.Playable)
+            val played = (result as EpisodePlaybackResolver.Result.Playable).episode
+            println("kc first attempt: tapped=$tapped played=${played.safeId} number=${played.safeEpisodeNumber}")
+            assertEquals(tapped, played.safeId)
+            assertEquals(number, played.safeEpisodeNumber)
+            assertEquals(kcId, played.safeSeriesId)
+        }
+    }
+
+    @Test
+    fun kcRetryPlaysTheTappedEpisode() = runBlocking {
+        val episodes = episodesOf("series_kcHIB.json", kcId)
+        for (number in listOf(1, 3, 7, 15)) {
+            val tapped = episodes[number - 1].safeId
+            var call = 0
+            val result = EpisodePlaybackResolver(
+                fetchEpisodes = { if (call++ == 0) null else episodes },
+                attempts = 2,
+                sleep = { }
+            ).resolve(kcId, tapped)
+            assertTrue("الحلقة $number must be playable on the retry", result is EpisodePlaybackResolver.Result.Playable)
+            val played = (result as EpisodePlaybackResolver.Result.Playable).episode
+            println("kc retry: tapped=$tapped played=${played.safeId} number=${played.safeEpisodeNumber}")
+            assertEquals(tapped, played.safeId)
+            assertEquals(number, played.safeEpisodeNumber)
+        }
+    }
+
+    /** لا حلقة واحدة من الـ١٥ تُشغّل غيرها. */
+    @Test
+    fun kcEveryEpisodeResolvesToItself() = runBlocking {
+        val episodes = episodesOf("series_kcHIB.json", kcId)
+        for (episode in episodes) {
+            val result = resolverFor(episodes).resolve(kcId, episode.safeId)
+            val played = (result as EpisodePlaybackResolver.Result.Playable).episode
+            assertEquals(episode.safeId, played.safeId)
+            assertEquals(episode.safeEpisodeNumber, played.safeEpisodeNumber)
+        }
+    }
+
+    // ---------- المسلسل الثاني: ٤ مواسم ----------
+
+    private val multiId = "ZQTaF5x29ORiGookj3Zi"
+
+    @Test
+    fun multiSeasonFirstAttemptAndRetry() = runBlocking {
+        val episodes = episodesOf("series_multi_season.json", multiId)
+        assertEquals(427, episodes.size)
+        val season2 = episodes.filter { it.safeSeasonNumber == 2 }
+        val season4 = episodes.filter { it.safeSeasonNumber == 4 }
+        val probes = listOf(
+            season2.first(),
+            season2[4],
+            season4.first(),
+            season4.last()
         )
-    }
+        for (probe in probes) {
+            val tapped = probe.safeId
+            val first = resolverFor(episodes).resolve(multiId, tapped)
+            assertTrue(first is EpisodePlaybackResolver.Result.Playable)
+            val playedFirst = (first as EpisodePlaybackResolver.Result.Playable).episode
+            assertEquals(tapped, playedFirst.safeId)
+            assertEquals(probe.safeSeasonNumber, playedFirst.safeSeasonNumber)
+            println("multi first: tapped=$tapped played=${playedFirst.safeId} season=${playedFirst.safeSeasonNumber} number=${playedFirst.safeEpisodeNumber}")
 
-    /** المحاولة الأولى تُرجع الصفّ: كل ضغطة تُشغّل حلقتها. */
-    @Test
-    fun firstAttemptPlaysTheTappedEpisode() = runBlocking {
-        for (number in wanted) {
-            val id = episodes[number - 1].safeId
-            val result = resolver(listOf(episodes)).resolve(seriesId, id)
-            assertTrue("episode $number must be playable", result is EpisodePlaybackResolver.Result.Playable)
-            val played = (result as EpisodePlaybackResolver.Result.Playable).episode
-            println("first attempt: tapped=$id played=${played.safeId} number=${played.safeEpisodeNumber}")
-            assertEquals(id, played.safeId)
-            assertEquals(number, played.safeEpisodeNumber)
-            assertEquals(seriesId, played.safeSeriesId)
+            var call = 0
+            val retry = EpisodePlaybackResolver(
+                fetchEpisodes = { if (call++ == 0) null else episodes },
+                attempts = 2,
+                sleep = { }
+            ).resolve(multiId, tapped)
+            assertTrue(retry is EpisodePlaybackResolver.Result.Playable)
+            val playedRetry = (retry as EpisodePlaybackResolver.Result.Playable).episode
+            assertEquals(tapped, playedRetry.safeId)
+            println("multi retry: tapped=$tapped played=${playedRetry.safeId} season=${playedRetry.safeSeasonNumber}")
         }
     }
 
-    /** الأولى بلا جواب، والثانية تُرجع الصفّ: نفس الحلقة، لا غيرها. */
-    @Test
-    fun retryPlaysTheTappedEpisode() = runBlocking {
-        for (number in wanted) {
-            val id = episodes[number - 1].safeId
-            val result = resolver(listOf(null, episodes)).resolve(seriesId, id)
-            assertTrue("episode $number must be playable on the retry", result is EpisodePlaybackResolver.Result.Playable)
-            val played = (result as EpisodePlaybackResolver.Result.Playable).episode
-            println("retry: tapped=$id played=${played.safeId} number=${played.safeEpisodeNumber}")
-            assertEquals(id, played.safeId)
-            assertEquals(number, played.safeEpisodeNumber)
-        }
-    }
+    // ---------- الفشل: مكتوب، لا انتظار ولا بديل ----------
 
-    /** صفّ لا يحوي الحلقة المطلوبة لا يُشغّل غيرها: فشل مكتوب. */
     @Test
     fun aRowWithoutTheEpisodePlaysNothing() = runBlocking {
+        val episodes = episodesOf("series_kcHIB.json", kcId)
         val onlyLast = listOf(episodes.last())
         for (number in listOf(1, 3, 7)) {
-            val id = episodes[number - 1].safeId
-            val result = resolver(listOf(onlyLast)).resolve(seriesId, id)
-            assertTrue(
-                "tapping $number must not play episode 15",
-                result is EpisodePlaybackResolver.Result.Failed
-            )
+            val tapped = episodes[number - 1].safeId
+            val result = resolverFor(onlyLast).resolve(kcId, tapped)
+            assertTrue(result is EpisodePlaybackResolver.Result.Failed)
             val failed = result as EpisodePlaybackResolver.Result.Failed
             println("missing: tapped=${failed.tappedId} reason=${failed.reason} attempts=${failed.attempts}")
             assertEquals(EpisodePlaybackResolver.Result.Failed.Reason.EPISODE_MISSING, failed.reason)
+            assertEquals(2, failed.attempts)
         }
     }
 
-    /** قراءة فاشلة في كل المحاولات: خطأ قراءة يُقال، ولا تشغيل. */
     @Test
-    fun aFailedReadIsAnErrorNotAWait() = runBlocking {
-        val result = resolver(listOf(null)).resolve(seriesId, episodes[0].safeId)
+    fun aFailedReadIsAWrittenError() = runBlocking {
+        val result = EpisodePlaybackResolver(
+            fetchEpisodes = { null },
+            attempts = 2,
+            sleep = { }
+        ).resolve(kcId, "1766941646510.351")
         assertTrue(result is EpisodePlaybackResolver.Result.Failed)
         val failed = result as EpisodePlaybackResolver.Result.Failed
         assertEquals(EpisodePlaybackResolver.Result.Failed.Reason.READ_FAILED, failed.reason)
@@ -106,11 +157,23 @@ class EpisodePlaybackResolverTest {
         println("read failed: reason=${failed.reason} attempts=${failed.attempts}")
     }
 
-    /** بلا معرّف عمل أو بلا معرّف حلقة: لا قراءة أصلاً. */
+    @Test
+    fun aDuplicateKeyIsAHardFailure() = runBlocking {
+        val episodes = episodesOf("series_kcHIB.json", kcId)
+        // نفس الصفّ ومعرّفه مكرَّر: خطأ بيانات، لا اختيار صامت لأحدهما
+        val withDuplicate = episodes + episodes[14]
+        val result = resolverFor(withDuplicate).resolve(kcId, episodes[0].safeId)
+        assertTrue(result is EpisodePlaybackResolver.Result.Failed)
+        val failed = result as EpisodePlaybackResolver.Result.Failed
+        println("duplicate: reason=${failed.reason} id=${failed.resolvedId}")
+        assertEquals(EpisodePlaybackResolver.Result.Failed.Reason.DUPLICATE_EPISODE_KEY, failed.reason)
+        assertEquals(episodes[14].safeId, failed.resolvedId)
+    }
+
     @Test
     fun missingIdsAreReportedWithoutReading() = runBlocking {
-        val noContent = resolver(listOf(episodes)).resolve("", episodes[0].safeId)
-        val noEpisode = resolver(listOf(episodes)).resolve(seriesId, "")
+        val noContent = resolverFor(emptyList()).resolve("", "1766941646510.351")
+        val noEpisode = resolverFor(emptyList()).resolve(kcId, "")
         assertEquals(
             EpisodePlaybackResolver.Result.Failed.Reason.CONTENT_ID_MISSING,
             (noContent as EpisodePlaybackResolver.Result.Failed).reason
@@ -121,10 +184,10 @@ class EpisodePlaybackResolverTest {
         )
     }
 
-    /** المعرّف بصيغته الأسّية يُطابق الحلقة نفسها. */
     @Test
     fun theExponentFormOfTheSameIdResolves() = runBlocking {
-        val result = resolver(listOf(episodes)).resolve(seriesId, "1.766941646510351E12")
+        val episodes = episodesOf("series_kcHIB.json", kcId)
+        val result = resolverFor(episodes).resolve(kcId, "1.766941646510351E12")
         assertTrue(result is EpisodePlaybackResolver.Result.Playable)
         val played = (result as EpisodePlaybackResolver.Result.Playable).episode
         assertEquals("1766941646510.351", played.safeId)

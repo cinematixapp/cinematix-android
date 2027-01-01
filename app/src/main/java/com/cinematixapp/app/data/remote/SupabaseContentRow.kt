@@ -66,47 +66,7 @@ object SupabaseContentRow {
                 val rows = JSONArray(body)
                 if (rows.length() == 0) return@use null
                 val data = rows.optJSONObject(0)?.optJSONObject("data") ?: return@use null
-                val seasons = data.optJSONArray("seasons") ?: return@use null
-                val episodes = ArrayList<Episode>()
-                for (s in 0 until seasons.length()) {
-                    val season = seasons.optJSONObject(s) ?: continue
-                    val seasonNumber = season.optInt("seasonNumber", s + 1)
-                    val list = season.optJSONArray("episodes") ?: continue
-                    for (e in 0 until list.length()) {
-                        val item = list.optJSONObject(e) ?: continue
-                        // رقم الحلقة يصبح حقيقة على الكائن، لا شيئاً يُستنتج
-                        // من عنوانها عند الرسم. الصفّ لا يحمل episodeNumber
-                        // لهذه المسلسلات، فكان الرقم يُقرأ من أرقام العنوان،
-                        // وأي عنوان بلا رقم يجعل كل الصفوف «الحلقة 1» ويجعل
-                        // الترتيب بلا معنى. الترتيب هنا: رقم الصفّ إن وُجد،
-                        // ثم موضعها داخل موسمها.
-                        val rowNumber = when {
-                            !item.has("episodeNumber") || item.isNull("episodeNumber") -> 0
-                            else -> item.optInt("episodeNumber", 0)
-                        }
-                        val resolvedNumber = if (rowNumber > 0) rowNumber else (e + 1)
-                        episodes.add(
-                            Episode(
-                                // المعرّف نصّ دقيق كما في الصفّ، لا Double يُعاد
-                                // تحويله في كل مسار: التحويل المتكرر هو ما يُسقط
-                                // الفروق بين الحلقات في نهاية المطاف
-                                id = keyOf(item.opt("id")),
-                                seriesId = contentId,
-                                title = item.optString("title"),
-                                description = item.optString("description"),
-                                episodeNumber = resolvedNumber,
-                                seasonNumber = seasonNumber,
-                                poster = item.optString("thumbnail"),
-                                thumbnail = item.optString("thumbnail"),
-                                duration = item.opt("duration"),
-                                servers = serversOf(item.optJSONArray("servers")),
-                                isScheduled = item.optBoolean("isScheduled", false),
-                                isLastEpisode = item.optBoolean("isLastEpisode", false)
-                            )
-                        )
-                    }
-                }
-                if (episodes.isEmpty()) null else episodes
+                EpisodeRowParser.parse(contentId, data)
             }
         } catch (e: Exception) {
             Log.w(TAG, "content row failed: ${e.javaClass.simpleName}: ${e.message}")
@@ -140,11 +100,7 @@ object SupabaseContentRow {
      * كان `toString()` على Double يعطي ‎1.78E12‎ من جهة و‎1782087388388.617‎
      * من جهة أخرى، فتخطئ ١٠٢٩٦ من ١٠٥٢٥ عملية بحث عن حلقة موجودة
      */
-    private fun keyOf(raw: Any?): String {
-        val text = raw?.toString()?.trim().orEmpty()
-        val d = text.toDoubleOrNull() ?: return text
-        return java.math.BigDecimal.valueOf(d).stripTrailingZeros().toPlainString()
-    }
+    private fun keyOf(raw: Any?): String = EpisodeRowParser.keyOf(raw)
 
     /**
      * معرّف العمل من معرّف الحلقة. ثلاث حالات بالترتيب:
@@ -390,23 +346,5 @@ object SupabaseContentRow {
         return a.isNotEmpty() && a == b
     }
 
-    private fun serversOf(array: JSONArray?): List<Server> {
-        if (array == null || array.length() == 0) return emptyList()
-        val servers = ArrayList<Server>(array.length())
-        for (i in 0 until array.length()) {
-            val item = array.optJSONObject(i) ?: continue
-            val url = item.optString("url")
-            if (url.isBlank()) continue
-            servers.add(
-                Server(
-                    id = item.opt("id"),
-                    isActive = item.optBoolean("isActive", true),
-                    name = item.optString("name"),
-                    url = url,
-                    downloadUrl = item.optString("downloadUrl")
-                )
-            )
-        }
-        return servers
-    }
+    private fun serversOf(array: JSONArray?): List<Server> = EpisodeRowParser.serversOf(array)
 }

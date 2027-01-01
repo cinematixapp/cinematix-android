@@ -2922,12 +2922,14 @@ class ContentRepository private constructor() {
             android.util.Log.e("ContentRepository", "fetchSimilarContent: catalogue not available")
             return null
         }
-        val wanted = categories.map { SearchUtils.normalize(it) }.toSet()
-        return source.filter { item ->
-            item.safeId != currentId && item.shouldDisplay(isAdmin) &&
-                (!_kidsOnly.value || item.isKidsSafe()) &&
-                (item.displayCategories + item.displayGenres).any { SearchUtils.normalize(it) in wanted }
-        }.take(limit)
+        return SimilarContentPicker.pick(
+            source = source,
+            currentId = currentId,
+            categories = categories,
+            limit = limit,
+            isAdmin = isAdmin,
+            kidsOnly = _kidsOnly.value
+        )
     }
 
     suspend fun fetchSimilarContentEnriched(categories: List<String>, currentId: String, isAdmin: Boolean = false): List<Content>? = fetchSimilarContent(categories, currentId, isAdmin = isAdmin)
