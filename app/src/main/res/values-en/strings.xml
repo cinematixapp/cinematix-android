@@ -934,6 +934,7 @@
     <string name="downloads_notif_failed">Download failed - tap to try again</string>
     <string name="downloads_notif_many">%1$s%% · downloads running</string>
     <string name="downloads_notif_one">Downloading · %1$s%%</string>
+    <string name="downloads_notif_two">Downloading 2 files · %1$s%%</string>
     <string name="downloads_notif_count">Downloading %1$s files · %2$s%%</string>
     <string name="downloads_percent_unknown">Downloading</string>
     <string name="sessions_evicted_unnamed">The session on another device was ended</string>

@@ -128,7 +128,16 @@ object SegmentedDownloader {
     ): Result<File> = withContext(Dispatchers.IO) {
         try {
             val existing = SegmentedDownloadState.load(context, id)
-            val probed = probe(url, headers)
+            // بلا شبكة لا شيء فشل: الأجزاء تبقى، والصف يبقى «متوقف» لا «تعذّر
+            // التنزيل». الاستئناف يعمل أول ما تعود الشبكة
+            val probed = try {
+                probe(url, headers)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (isOffline(e)) return@withContext Result.failure(NoNetworkException(e.message))
+                throw e
+            }
 
             // بصمة مختلفة أو طول مختلف = ملف آخر: ابدأ من جديد بدل خلط قديم بجديد
             val reusable = existing != null &&
@@ -206,6 +215,18 @@ object SegmentedDownloader {
             Log.e(TAG, "download failed: ${e.message}")
             Result.failure(e)
         }
+    }
+
+    /** لا شبكة: لا يُحسب فشلاً، ولا يُقال للمستخدم إن التنزيل تعذّر */
+    class NoNetworkException(message: String?) : Exception(message)
+
+    private fun isOffline(e: Throwable): Boolean = when (e) {
+        is java.net.UnknownHostException,
+        is java.net.ConnectException,
+        is java.net.SocketTimeoutException,
+        is java.net.NoRouteToHostException,
+        is java.io.IOException -> true
+        else -> false
     }
 
     /** جزء واحد بمهلة متزايدة، ويحفظ موضعه بعد كل قطعة */

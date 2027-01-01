@@ -472,6 +472,9 @@ object DownloadsRepository {
     @Volatile
     private var lastNotifyAt = 0L
 
+    /** ما أوقفه المستخدم: يبقى «متوقف» حتى استئناف صريح */
+    private val pausedIds: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
     /**
      * تنزيل مجزَّأ عبر [SegmentedDownloader]: أسرع، ويكمل من موضعه، ولا يموت
      * بسبب سكون. الملف يُكتب مباشرة في مجلد الأفلام فيجده المشغّل محلياً.
@@ -481,7 +484,13 @@ object DownloadsRepository {
 
     /** هل بقي على القرص ما لم يكتمل؟ الخدمة تسأل قبل أن تُغلق نفسها */
     fun hasPendingSegmentedState(ctx: Context): Boolean =
-        SegmentedDownloadState.dir(ctx).walkTopDown().any { it.isFile && it.name.endsWith(".json") }
+        SegmentedDownloadState.dir(ctx).walkTopDown().any { f ->
+            if (!f.isFile || !f.name.endsWith(".json")) return@any false
+            val id = runCatching {
+                org.json.JSONObject(f.readText()).optString("id")
+            }.getOrNull().orEmpty()
+            id.isNotEmpty() && metadata.containsKey(id)
+        }
 
     /** يُكمل ما توقف قبل إغلاق التطبيق: الحالة المحفوظة هي الحقيقة */
     fun resumeSegmentedPending(ctx: Context) {
@@ -498,18 +507,16 @@ object DownloadsRepository {
             if (segmentedJobs[id]?.isActive == true) return@forEach
             val state = SegmentedDownloadState.load(ctx, id) ?: return@forEach
             if (state.isComplete) return@forEach
-            val meta = metadata[id]
-            if (meta == null) {
-                // لا بيانات وصفية = لا صف ولا استكمال ممكن: ملفات يتيمة
-                SegmentedDownloadState.deleteAll(ctx, id)
-                return@forEach
-            }
+            // لا بيانات وصفية = لا صف الآن. الملفات تبقى على القرص: حذفها
+            // كان يُضيع ما نُزّل لو ضاعت البيانات الوصفية يوماً
+            val meta = metadata[id] ?: return@forEach
             startSegmented(ctx, id, meta)
         }
     }
 
     private fun startSegmented(ctx: Context, id: String, meta: Meta): Boolean {
         if (segmentedJobs[id]?.isActive == true) return true
+        pausedIds.remove(id)
         segmentedIds.add(id)
         publishSegmented(id, meta, Download.STATE_QUEUED, 0f, 0L, -1L)
         val job = scope.launch {
@@ -527,6 +534,9 @@ object DownloadsRepository {
                         target = target,
                         headers = meta.headers
                     ) { done, total ->
+                        // الإلغاء تعاوني: القارئ يكمل حتى يعود المقبس، فكانت آخر قطعة
+                        // تُرجع الصف إلى «جارٍ التنزيل» بعد الإيقاف
+                        if (pausedIds.contains(id)) return@download
                         val pct = if (total > 0) (done * 100f / total).toInt() else 0
                         publishSegmented(id, meta, Download.STATE_DOWNLOADING, pct.toFloat(), done, total)
                         // الإشعار مرة في الثانية، ويحمل المجموع: إشعار واحد مشترك
@@ -556,13 +566,23 @@ object DownloadsRepository {
                         publishSegmented(id, meta, Download.STATE_COMPLETED, 100f, file.length(), file.length())
                         DownloadNotifications.completed(ctx, displayNameFor(ctx, id))
                     }.onFailure { e ->
-                        Log.e(TAG, "segmented download failed: ${e.message}")
-                        failureNotes[id] = R.string.dl_note_incomplete
-                        publishSegmented(
-                            id, meta, Download.STATE_FAILED, 0f,
-                            segmentedItems[id]?.bytesDownloaded ?: 0L, -1L
-                        )
-                        DownloadNotifications.failed(ctx, displayNameFor(ctx, id))
+                        if (e is SegmentedDownloader.NoNetworkException) {
+                            // بلا شبكة: الصف يبقى «متوقف» بما نُزّل، بلا ملاحظة فشل وبلا
+                            // إشعار. يُستأنف حين تعود الشبكة
+                            Log.i(TAG, "segmented download paused offline: ${e.message}")
+                            val done = segmentedItems[id]?.bytesDownloaded ?: 0L
+                            val total = segmentedItems[id]?.contentLength ?: -1L
+                            val pct = if (total > 0) (done * 100f / total).coerceIn(0f, 100f) else 0f
+                            publishSegmented(id, meta, Download.STATE_STOPPED, pct, done, total)
+                        } else {
+                            Log.e(TAG, "segmented download failed: ${e.message}")
+                            failureNotes[id] = R.string.dl_note_incomplete
+                            publishSegmented(
+                                id, meta, Download.STATE_FAILED, 0f,
+                                segmentedItems[id]?.bytesDownloaded ?: 0L, -1L
+                            )
+                            DownloadNotifications.failed(ctx, displayNameFor(ctx, id))
+                        }
                     }
                 }
             } finally {
@@ -637,6 +657,7 @@ object DownloadsRepository {
     fun pause(id: String) {
         val ctx = appContext ?: return
         if (segmentedIds.contains(id)) {
+            pausedIds.add(id)
             segmentedJobs[id]?.cancel()
             // الإلغاء غير متزامن: الإيقاف هنا فوري، وإلا بقي إشعار مستمر
             if (segmentedJobs.filterKeys { it != id }.values.none { it.isActive }) {

@@ -157,7 +157,9 @@ class CinematixSegmentedService : Service() {
             .setContentText(
                 when {
                     indeterminate -> getString(R.string.downloads_percent_unknown)
-                    running > 1 -> getString(
+                    // العربية تفرّق بين المثنى والجمع: «ملفين» لا «٢ ملفات»
+                    running == 2 -> getString(R.string.downloads_notif_two, num)
+                    running > 2 -> getString(
                         R.string.downloads_notif_count,
                         com.cinematixapp.app.util.num(running),
                         num

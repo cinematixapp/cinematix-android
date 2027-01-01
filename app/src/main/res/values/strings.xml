@@ -929,6 +929,7 @@
     <string name="no_internet_offline_button">التنزيلات · %1$s</string>
     <string name="downloads_percent_unknown">جارٍ التنزيل</string>
     <string name="downloads_notif_one">جارٍ التنزيل · %1$s%%</string>
+    <string name="downloads_notif_two">جارٍ تنزيل ملفين · %1$s%%</string>
     <string name="downloads_notif_count">جارٍ تنزيل %1$s ملفات · %2$s%%</string>
     <string name="downloads_notif_many">%1$s%% · تنزيلات جارية</string>
     <string name="downloads_notif_done">جاهز للمشاهدة — افتح التنزيلات</string>
