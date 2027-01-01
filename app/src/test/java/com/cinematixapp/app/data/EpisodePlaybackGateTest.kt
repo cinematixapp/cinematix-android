@@ -49,7 +49,8 @@ class EpisodePlaybackGateTest {
     /** إعادة المحاولة لا تستطيع أن تُبدّل الحلقة: أي حلقة أخرى تُرفض. */
     @Test
     fun retryCannotSubstituteAnotherEpisode() {
-        for ((number, id) in ids) {
+        // ١٥ ليست استبدالاً لنفسها، فالمدى ١ و٣ و٧
+        for ((number, id) in ids.filterKeys { it != 15 }) {
             val wrong = ids.getValue(15)
             val result = EpisodePlaybackGate.accept(id, episode(wrong, "الحلقة 15"))
             assertTrue(

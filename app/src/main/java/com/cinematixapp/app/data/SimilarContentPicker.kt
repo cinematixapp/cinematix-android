@@ -32,7 +32,12 @@ object SimilarContentPicker {
                 item.safeId != currentId &&
                     item.shouldDisplay(isAdmin) &&
                     (!kidsOnly || item.isKidsSafe()) &&
-                    (item.displayCategories + item.displayGenres).any { SearchUtils.normalize(it) in wanted }
+                    // التصنيفات الخام، لا المعروضة: displayCategories تحذف
+                    // تصنيفات من الواجهة (نتفليكس، أنيميشن…) وكانت هي نفسها
+                    // المستخدمة في المطابقة، فكل فيلم تصنيفاته كلها محذوفة من
+                    // العرض لم يطابق شيئاً أبداً — لذلك كانت «ذات صلة» فارغة
+                    // في الأفلام دائماً
+                    (item.categories + item.genres).any { SearchUtils.normalize(it) in wanted }
             }
             .take(limit)
             .toList()
