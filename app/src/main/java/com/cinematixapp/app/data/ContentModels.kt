@@ -491,7 +491,9 @@ data class Content(
             title = this.title,
             poster = this.poster,
             type = this.type,
-            categories = this.categories
+            categories = this.categories,
+            cast = this.cast,
+            castFromTmdb = this.castFromTmdb
         )
     }
 

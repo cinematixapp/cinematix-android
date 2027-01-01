@@ -93,7 +93,7 @@ fun CastSection(
      * الطاقم المحلول من rememberResolvedCast. يُمرَّر من الشاشة كي يقرأ
      * السطحان القيمة نفسها ولا يفترقا مرة أخرى
      */
-    resolved: List<CreditsEndpoint.Member>? = null,
+    resolved: List<CreditsEndpoint.Member>?,
     modifier: Modifier = Modifier
 ) {
     val members = resolved
@@ -110,8 +110,9 @@ fun CastSection(
             // لا طاقم لهذا العمل: يُقال، ولا يُخفى القسم ولا يُملأ من TMDB
             Text(
                 text = stringResource(R.string.details_cast_empty),
-                color = Color.White.copy(alpha = 0.55f),
-                fontSize = 13.sp
+                color = Color.White.copy(alpha = 0.5f),
+                fontSize = 13.sp,
+                lineHeight = 20.sp
             )
         } else if (members == null) {
             CastShimmer()

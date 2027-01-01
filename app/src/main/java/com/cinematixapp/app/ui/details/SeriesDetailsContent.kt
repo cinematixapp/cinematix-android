@@ -108,6 +108,8 @@ fun SeriesDetailsContent(
 
     val ratingValue = remember(content.safeRating) { content.safeRating.toDoubleOrNull() ?: 0.0 }
     val showRating = ratingValue > 0.0
+    // حالة واحدة للطاقم على هذه الشاشة
+    val resolvedCast = rememberResolvedCast(content)
 
     val gridState = rememberLazyGridState()
     // الإبراز مشروط بالموسم. لو حُذف موسم الإشعار بقيت الصفحة على موسمها
@@ -689,10 +691,8 @@ fun SeriesDetailsContent(
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    // نفس الطاقم المحلول الذي يقرأه تبويب التفاصيل
-                    val resolvedCast = rememberResolvedCast(content)
+                    // نفس الطاقم المحلول؛ لا شيء قبل أن يُحلّ
                     val stripCast = (resolvedCast ?: emptyList()).map { it.name }
-                        .ifEmpty { content.cast }
                     if (stripCast.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(DetailsSpacing.DescriptionToCast))
                         Text(
@@ -1093,7 +1093,7 @@ fun SeriesDetailsContent(
                                 Spacer(Modifier.height(DetailsSpacing.TabSectionGap))
                                 CastSection(
                                     contentId = content.safeId,
-                                    resolved = rememberResolvedCast(content)
+                                    resolved = resolvedCast
                                 )
                             }
                         }

@@ -162,6 +162,8 @@ object SupabaseContent {
             categories = strings(data.optJSONArray("categories")),
             genres = strings(data.optJSONArray("genres")),
             cast = strings(data.optJSONArray("cast")),
+            // مفتاح اللوحة: الغياب يعني TMDB، كما كان قبل المفتاح
+            castFromTmdb = if (data.has("castFromTmdb")) data.optBoolean("castFromTmdb", true) else true,
             bannerNote = data.optString("bannerNote"),
             ageRating = data.optString("ageRating").takeIf { it.isNotBlank() },
             duration = data.optString("duration").takeIf { it.isNotBlank() },
