@@ -472,9 +472,10 @@ object DownloadsRepository {
         val job = scope.launch {
             fileLimiter.withPermit {
                 publishSegmented(id, meta, Download.STATE_DOWNLOADING, 0f, 0L, -1L)
-                val dir = File(ctx.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: ctx.filesDir)
-                dir.mkdirs()
-                val target = File(dir, "$id.mp4")
+                val moviesDir: File = ctx.getExternalFilesDir(Environment.DIRECTORY_MOVIES)
+                    ?: ctx.filesDir
+                moviesDir.mkdirs()
+                val target = java.io.File(moviesDir, "$id.mp4")
                 val result = SegmentedDownloader.download(
                     context = ctx,
                     id = id,
