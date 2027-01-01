@@ -142,7 +142,6 @@ fun RamadanScreen(
     if (showMoreInfoSheet && sheetContent != null) {
         MoreInfoBottomSheet(
             content = sheetContent,
-            isInMyList = viewModel.isInMyList(sheetContent.safeId),
             onDismiss = { showMoreInfoSheet = false },
             onDetailsClick = {
                 showMoreInfoSheet = false

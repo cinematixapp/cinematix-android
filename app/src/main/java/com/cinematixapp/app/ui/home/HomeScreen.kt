@@ -315,7 +315,6 @@ fun HomeScreen(
         MoreInfoBottomSheet(
             content = sheetContent,
             selectedSeason = selectedSeasonForSheet,
-            isInMyList = viewModel.isInMyList(sheetContent.safeId),
             onDismiss = { showMoreInfoSheet = false },
             onDetailsClick = {
                 showMoreInfoSheet = false

@@ -321,13 +321,10 @@ class PlayerViewModel : ViewModel() {
         // تفاصيل أخرى، فيُشغّل تريلر محتوى سابق بدل الرابط المطلوب
         if (type == "trailer" && (content.safeId == id || (videoUrl != null && sharedData.trailerUrl == videoUrl))) {
             val finalUrl = videoUrl ?: sharedData.trailerUrl ?: content.trailerUrl
-            // يوتيوب وحده يذهب إلى مشغّل التريلر المستقل؛ وإن تعذّر فتحه يكمل
-            // المسار إلى النجاح أدناه فيشغّله مشغّل التطبيق نفسه
-            if (!finalUrl.isNullOrEmpty() && isYouTubeTrailer(finalUrl) &&
-                handOffToTrailerPlayer(finalUrl, content.title, content.poster)
-            ) {
-                return true
-            }
+            // التريلر يُشغَّل في مشغّل التطبيق نفسه، كما كان قبل 188: طبقة
+            // التحضير هنا (ملصق + دوّار المشغل) هي التي رآها وطلبها، ومشغّل
+            // التريلر المستقل يرسم دوّاراً آخر. لا تسليم لشاشة ثانية
+            // ((isYouTubeTrailer يبقى للاستخدام في مواضع أخرى)
             if (!finalUrl.isNullOrEmpty()) {
                 _uiState.value = PlayerUiState.Success(
                     contentId = id,
@@ -516,13 +513,7 @@ class PlayerViewModel : ViewModel() {
         if (type == "trailer") {
             val content = withContext(Dispatchers.IO) { repository.fetchContentById(id, isAdmin) }
             val finalUrl = if (!videoUrl.isNullOrEmpty()) videoUrl else if (id.startsWith("http")) id else content?.trailerUrl
-            // يوتيوب وحده يذهب إلى مشغّل التريلر المستقل، وإن تعذّر فتحه يكمل
-            // المسار إلى النجاح أدناه
-            if (!finalUrl.isNullOrEmpty() && isYouTubeTrailer(finalUrl) &&
-                handOffToTrailerPlayer(finalUrl, content?.title.orEmpty(), content?.poster.orEmpty())
-            ) {
-                return true
-            }
+            // كما في المسار المشترك: التريلر في مشغّل التطبيق نفسه
             if (!finalUrl.isNullOrEmpty()) {
                 _uiState.value = PlayerUiState.Success(
                     contentId = id,

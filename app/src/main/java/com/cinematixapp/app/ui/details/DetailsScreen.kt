@@ -633,7 +633,6 @@ fun DetailsScreen(
                     MoreInfoBottomSheet(
                         content = state.content,
                         selectedSeason = selectedSeason,
-                        isInMyList = isAddedToMyList,
                         onDismiss = { showMoreInfoSheet = false },
                         onDetailsClick = { showMoreInfoSheet = false },
                         onTrailerClick = { trailerUrl ->

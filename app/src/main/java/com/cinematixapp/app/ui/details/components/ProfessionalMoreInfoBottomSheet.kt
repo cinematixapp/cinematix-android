@@ -8,6 +8,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -46,7 +48,6 @@ import com.cinematixapp.app.util.num
 fun MoreInfoBottomSheet(
     content: Content,
     selectedSeason: Season? = null,
-    isInMyList: Boolean = false,
     onDismiss: () -> Unit,
     onDetailsClick: () -> Unit,
     onTrailerClick: (String) -> Unit,
@@ -56,6 +57,17 @@ fun MoreInfoBottomSheet(
     darkColor: Color? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    // العضوية تُقرأ من نفس الـFlow الذي تُرسم منه «قائمتي» نفسها، لا من قيمة
+    // مرّرت لحظة الفتح. القيمة المررَّرة كانت لقطة: الضغط داخل الورقة يغيّر
+    // القائمة، والورقة تظل تعرض ما وصلها عند الفتح — فلا يتغيّر شيء حتى
+    // تُغلق وتُفتح. وهذا يسري على كل ورقة من هذا النوع، لا على تفاصيل وحدها
+    val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val myList by remember(appContext) {
+        com.cinematixapp.app.PreferencesManager.getInstance(appContext).myListFlow
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+        myList.any { it.safeId == content.safeId }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,

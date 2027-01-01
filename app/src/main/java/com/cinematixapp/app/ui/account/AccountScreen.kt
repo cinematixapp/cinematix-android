@@ -651,7 +651,6 @@ fun AccountScreen(
                 MoreInfoBottomSheet(
                     content = sheetContent,
                     selectedSeason = selectedSeasonForSheet,
-                    isInMyList = viewModel.isInMyList(context, sheetContent.safeId),
                     onDismiss = { showMoreInfoSheet = false },
                     onDetailsClick = {
                         showMoreInfoSheet = false

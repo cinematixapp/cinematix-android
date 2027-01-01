@@ -59,6 +59,7 @@
         <activity
             android:name=".ui.player.TrailerPlayerActivity"
             android:exported="false"
+            android:screenOrientation="sensorLandscape"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|keyboard|keyboardHidden|navigation"
             android:theme="@style/Theme.Cinematix" />
         <provider

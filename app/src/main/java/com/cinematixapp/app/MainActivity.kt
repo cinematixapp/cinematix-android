@@ -853,6 +853,7 @@ fun CinematixApp(
                                     onPlayClick = { id, type ->
                                         if (id.isNotEmpty()) {
                                             val encodedId = Uri.encode(id)
+                                            requestPlayerLandscape(context)
                                             navController.navigate("player/$encodedId/$type?resume=true") {
                                                 launchSingleTop = true
                                             }
@@ -895,6 +896,7 @@ fun CinematixApp(
                                     onPlayClick = { id, type ->
                                         if (id.isNotEmpty()) {
                                             val encodedId = Uri.encode(id)
+                                            requestPlayerLandscape(context)
                                             navController.navigate("player/$encodedId/$type?resume=true") {
                                                 launchSingleTop = true
                                             }
@@ -947,6 +949,7 @@ fun CinematixApp(
                                     onPlayClick = { id, type ->
                                         if (id.isNotEmpty()) {
                                             val encodedId = Uri.encode(id)
+                                            requestPlayerLandscape(context)
                                             navController.navigate("player/$encodedId/$type?resume=true") {
                                                 launchSingleTop = true
                                             }
@@ -1076,6 +1079,7 @@ fun CinematixApp(
                                     },
                                     onPlayClick = { id, type ->
                                         val encodedId = Uri.encode(id)
+                                        requestPlayerLandscape(context)
                                         navController.navigate("player/$encodedId/$type") {
                                             launchSingleTop = true
                                         }
@@ -1116,6 +1120,7 @@ fun CinematixApp(
                                     onPlayClick = { id, type ->
                                         if (id.isNotEmpty()) {
                                             val encodedId = Uri.encode(id)
+                                            requestPlayerLandscape(context)
                                             navController.navigate("player/$encodedId/$type?resume=true") {
                                                 launchSingleTop = true
                                             }
@@ -1154,6 +1159,7 @@ fun CinematixApp(
                                     },
                                     onPlayClick = { id, type ->
                                         val encodedId = Uri.encode(id)
+                                        requestPlayerLandscape(context)
                                         navController.navigate("player/$encodedId/$type") {
                                             launchSingleTop = true
                                         }
@@ -1200,6 +1206,7 @@ fun CinematixApp(
                                     },
                                     onPlayClick = { id, type ->
                                         val encodedId = Uri.encode(id)
+                                        requestPlayerLandscape(context)
                                         navController.navigate("player/$encodedId/$type") {
                                             launchSingleTop = true
                                         }
@@ -1247,6 +1254,7 @@ fun CinematixApp(
                                     onPlay = { id, type ->
                                         if (id.isNotEmpty()) {
                                             val encodedId = Uri.encode(id)
+                                            requestPlayerLandscape(context)
                                             navController.navigate("player/$encodedId/$type?resume=true") {
                                                 launchSingleTop = true
                                             }
@@ -1487,6 +1495,7 @@ fun CinematixApp(
                                         if (isResume) {
                                             route += if (route.contains("?")) "&resume=true" else "?resume=true"
                                         }
+                                        requestPlayerLandscape(context)
                                         navController.navigate(route) {
                                             launchSingleTop = true
                                         }
@@ -1494,6 +1503,7 @@ fun CinematixApp(
                                     onContinueWatchingClick = { id, type ->
                                         if (id.isNotEmpty()) {
                                             val encodedId = Uri.encode(id)
+                                            requestPlayerLandscape(context)
                                             navController.navigate("player/$encodedId/$type?resume=true") {
                                                 launchSingleTop = true
                                             }
@@ -1552,11 +1562,13 @@ fun CinematixApp(
                                         if (isResume) {
                                             route += if (route.contains("?")) "&resume=true" else "?resume=true"
                                         }
+                                        requestPlayerLandscape(context)
                                         navController.navigate(route) { launchSingleTop = true }
                                     },
                                     onContinueWatchingClick = { id, type ->
                                         if (id.isNotEmpty()) {
                                             val encodedId = Uri.encode(id)
+                                            requestPlayerLandscape(context)
                                             navController.navigate("player/$encodedId/$type?resume=true") {
                                                 launchSingleTop = true
                                             }
@@ -1978,6 +1990,17 @@ private fun StaleCatalogBanner(onRetry: () -> Unit, onDismiss: () -> Unit) {
  * ضغط عليه المستخدم فعلاً. التسجيل الكامل يحتاج قراراً: إما الإرسال بلا كتلة
  * notification ليصل كل شيء إلى onMessageReceived، أو قائمة تُقرأ من الخادم.
  */
+/**
+ * الوضع الأفقي يُطلب قبل الانتقال إلى المشغل، لا بعده.
+ *
+ * الطلب من داخل شاشة المشغل يصل بعد أن تُركَّب أول لقطة، فتُرى لقطة عمودية ثم
+ * يدور الجهاز. هنا يبدأ الدوران مع الانتقال نفسه، فلا يوجد إطار عمودي يُرى.
+ */
+private fun requestPlayerLandscape(context: android.content.Context) {
+    (context as? android.app.Activity)?.requestedOrientation =
+        android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+}
+
 fun recordOpenedNotification(context: android.content.Context, intent: Intent, contentId: String) {
     val title = intent.getStringExtra("title") ?: intent.getStringExtra("TITLE") ?: return
     val message = intent.getStringExtra("message") ?: intent.getStringExtra("body") ?: ""
