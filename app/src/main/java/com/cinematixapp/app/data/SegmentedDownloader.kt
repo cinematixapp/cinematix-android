@@ -316,11 +316,6 @@ object SegmentedDownloader {
             }
         }
         Result.failure(IllegalStateException("single stream failed"))
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
     }
 
     /** يجمع الأجزاء بترتيبها في ملف واحد */
