@@ -122,10 +122,18 @@ object SupabaseContentRow {
 
     /** مرة واحدة في الجلسة: ٩ ميجابايت مرة واحدة أرخص من مسح عند كل تشغيل */
     private suspend fun seriesIdForEpisode(episodeId: String): String? {
-        episodeSeriesIndex?.let { return it[keyOf(episodeId)] }
-        val built = buildEpisodeIndex() ?: return null
-        episodeSeriesIndex = built
-        return built[keyOf(episodeId)]
+        val index = ensureEpisodeIndex() ?: return null
+        return index[keyOf(episodeId)]
+    }
+
+    /** رحلة واحدة فقط: بناءان متوازيان كانا يجرّان نفس الجسم مرتين */
+    private val indexMutex = kotlinx.coroutines.sync.Mutex()
+
+    private suspend fun ensureEpisodeIndex(): Map<String, String>? {
+        episodeSeriesIndex?.let { return it }
+        return indexMutex.withLock {
+            episodeSeriesIndex ?: buildEpisodeIndex()?.also { episodeSeriesIndex = it }
+        }
     }
 
     private suspend fun buildEpisodeIndex(): Map<String, String>? = withContext(Dispatchers.IO) {
@@ -177,7 +185,7 @@ object SupabaseContentRow {
 
     /** بناء الفهرس خارج مسار التشغيل: عند الإقلاع، فلا يُنفق من مهلته */
     suspend fun warmEpisodeIndex() {
-        seriesIdForEpisode("")
+        ensureEpisodeIndex()
     }
 
     private fun sameId(raw: Any?, wanted: String): Boolean {
