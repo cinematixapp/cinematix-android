@@ -42,8 +42,8 @@ android {
         applicationId = "com.cinematixapp.app"
         minSdk = 24
         targetSdk = 37
-        versionCode = 38
-        versionName = "1.0.39"
+        versionCode = 39
+        versionName = "1.0.40"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
