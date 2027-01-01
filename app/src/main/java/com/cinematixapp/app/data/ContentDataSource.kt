@@ -136,6 +136,12 @@ interface ContentDataSource {
 
     suspend fun fetchEpisodeById(id: String, isAdmin: Boolean = false): Episode?
 
+    /**
+     * حلقات عمل، كما هي في صفّه: seasons[].episodes[]. نقطة القراءة الوحيدة
+     * التي يبني عليها المشغّل قرار «أي حلقة تُشغَّل».
+     */
+    suspend fun fetchEmbeddedEpisodes(seriesId: String, isAdmin: Boolean = false): List<Episode>?
+
     fun getEpisodesFlow(seriesId: String, isAdmin: Boolean = false): Flow<List<Episode>>
 
     fun getCommentsFlow(contentId: String): Flow<List<Comment>>

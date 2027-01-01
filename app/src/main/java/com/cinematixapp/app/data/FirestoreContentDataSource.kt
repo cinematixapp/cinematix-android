@@ -80,6 +80,8 @@ class FirestoreContentDataSource(
 
 
     override suspend fun fetchEpisodeById(id: String, isAdmin: Boolean): Episode? = repo.fetchEpisodeById(id, isAdmin)
+    override suspend fun fetchEmbeddedEpisodes(seriesId: String, isAdmin: Boolean): List<Episode>? =
+        repo.fetchEmbeddedEpisodes(seriesId, isAdmin)
 
     override fun getEpisodesFlow(seriesId: String, isAdmin: Boolean): Flow<List<Episode>> = repo.getEpisodesFlow(seriesId, isAdmin)
 

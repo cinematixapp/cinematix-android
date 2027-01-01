@@ -84,13 +84,6 @@ sealed class PlayerUiState {
 }
 
 @SuppressLint("StaticFieldLeak") // تم السماح بها لأننا نستخدم Application Context فقط
-/**
- * حدّ إنتاج الحلقة: محاولتان بفاصل قصير. الحدّ موجود لأن إعادة المحاولة كانت
- * مفتوحة المدى: كل فشل يجرّ محاولة أخرى، وكل محاولة فرصة لحلقة أخرى تُشغَّل.
- */
-private const val EPISODE_RESOLVE_ATTEMPTS = 2
-private const val EPISODE_RESOLVE_RETRY_MS = 400L
-
 class PlayerViewModel : ViewModel() {
 
     private companion object {
@@ -249,7 +242,14 @@ class PlayerViewModel : ViewModel() {
                 !lowerUrl.contains(".m4v")
     }
 
-    fun loadVideo(context: Context, id: String, type: String, videoUrl: String? = null, isResume: Boolean = false) {
+    fun loadVideo(
+        context: Context,
+        id: String,
+        type: String,
+        videoUrl: String? = null,
+        isResume: Boolean = false,
+        contentId: String? = null
+    ) {
         GlobalPriorityManager.setPlayerActive(true)
         appContext = context.applicationContext
         val prefsManager = PreferencesManager.getInstance(context)
@@ -295,7 +295,7 @@ class PlayerViewModel : ViewModel() {
                         return@withTimeoutOrNull true
                     }
 
-                    if (handleRepositoryPlayback(id, type, videoUrl, isResume, isAdmin, savedProgress)) {
+                    if (handleRepositoryPlayback(id, type, videoUrl, isResume, isAdmin, savedProgress, contentId)) {
                         return@withTimeoutOrNull true
                     }
                     false
@@ -620,7 +620,8 @@ class PlayerViewModel : ViewModel() {
         videoUrl: String?,
         isResume: Boolean,
         isAdmin: Boolean,
-        savedProgress: PlaybackProgress?
+        savedProgress: PlaybackProgress?,
+        contentId: String? = null
     ): Boolean {
         if (type == "trailer") {
             val content = withContext(Dispatchers.IO) { repository.fetchContentById(id, isAdmin) }
@@ -662,105 +663,70 @@ class PlayerViewModel : ViewModel() {
         }
 
         if (type == "episode") {
-            // نقطة إنتاج واحدة: كل مسار يمكن أن يُخرج حلقة (أول محاولة،
-            // إعادة محاولة، كاش، أي شيء) يمرّ من EpisodePlaybackGate.
-            // الثابت كان على فرع المحاولة الأولى وحدها، فمرّت حلقة خاطئة من
-            // إعادة المحاولة بلا فحص. الآن لا حلقة تُشغَّل قبل أن تُقبل هنا.
-            var parentContent: Content? = null
-            var currentEp: Episode? = null
-            var attempt = 0
-            while (attempt < EPISODE_RESOLVE_ATTEMPTS && currentEp == null) {
-                if (attempt > 0) kotlinx.coroutines.delay(EPISODE_RESOLVE_RETRY_MS)
-                val candidate = withContext(Dispatchers.IO) { repository.fetchEpisodeById(id, isAdmin) }
-                attempt++
-                when (val gate = EpisodePlaybackGate.accept(id, candidate)) {
-                    is EpisodePlaybackGate.Resolution.Accepted -> currentEp = gate.episode
-                    is EpisodePlaybackGate.Resolution.Missing -> {
-                        // لا جواب: تُعاد المحاولة داخل الحدّ، ولا يُستبدل بغيره
-                    }
-                    is EpisodePlaybackGate.Resolution.Mismatch -> {
-                        com.cinematixapp.app.data.Diagnostics.error(
-                            "play",
-                            "invariant broken: tapped=${gate.tappedId} resolved=${gate.resolvedId} attempt=$attempt"
-                        )
-                        _uiState.value = PlayerUiState.Error("", messageRes = R.string.player_error_episode_not_found)
-                        return true
-                    }
+            // مدخل واحد: معرّف العمل ومعرّف الحلقة، ولا شيء آخر يقرّر أي حلقة
+            // تُشغَّل. الحلقة تُقرأ من صفّ عملها بمعرّفها، أو يُقال إنها لم
+            // تُقرأ. لا كاش، ولا فهرس حلقة، ولا خريطة تُعيد كائناً آخر، ولا
+            // «آخر حلقة معروفة».
+            val seriesId = contentId?.takeIf { it.isNotBlank() }
+                ?: withContext(Dispatchers.IO) {
+                    com.cinematixapp.app.data.remote.SupabaseContentRow.seriesForEpisode(id)
                 }
-            }
+                ?: ""
+            val resolution = com.cinematixapp.app.data.EpisodePlaybackResolver(
+                fetchEpisodes = { series -> repository.fetchEmbeddedEpisodes(series, isAdmin) }
+            ).resolve(seriesId, id)
 
-            currentEp?.let { resolved ->
-                parentContent = repository.getContentFromCache(resolved.safeSeriesId)
-                    ?: withContext(Dispatchers.IO) { repository.fetchContentById(resolved.safeSeriesId, isAdmin) }
-            }
-
-            // الكتالوج قد يكون كروتاً بلا مواسم: نطلب المستند الكامل للسلسلة
-            // حتى تُبنى قائمة الحلقات داخل المشغل كما هي اليوم
-            // علامة الشكل الكارتي: cardEpisodic لا تكون true إلا لما جاء من
-            // الكارت، والمستند الكامل يحملها false دائماً
-            val partialParent = parentContent
-            if (partialParent != null && partialParent.cardEpisodic) {
-                val seriesId = partialParent.safeId
-                parentContent = withContext(Dispatchers.IO) {
-                    repository.fetchContentById(seriesId, isAdmin)
-                } ?: partialParent
-            }
-
-            val ep = currentEp
-            // حزام ثانٍ: البوابة أعلاه هي الفحص، وهذا يبقى ليؤكد أن ما وصل
-            // إلى هنا هو المطلوب. لا يمكن أن يقع، ولو وقع يُسجَّل ويُرفض
-            if (ep != null && !EpisodePlaybackGate.sameId(id, ep.safeId)) {
+            val resolvedEp = (resolution as? com.cinematixapp.app.data.EpisodePlaybackResolver.Result.Playable)?.episode
+            if (resolvedEp == null) {
+                val failure = resolution as com.cinematixapp.app.data.EpisodePlaybackResolver.Result.Failed
                 com.cinematixapp.app.data.Diagnostics.error(
                     "play",
-                    "invariant broken: tapped=$id resolved=${ep.safeId}"
+                    "episode resolution failed: reason=${failure.reason} tapped=${failure.tappedId} " +
+                        "content=${failure.contentId} resolved=${failure.resolvedId ?: "-"} attempts=${failure.attempts}"
                 )
-                _uiState.value = PlayerUiState.Error("", messageRes = R.string.player_error_episode_not_found)
+                _uiState.value = PlayerUiState.Error(
+                    "",
+                    messageRes = when (failure.reason) {
+                        com.cinematixapp.app.data.EpisodePlaybackResolver.Result.Failed.Reason.ID_MISMATCH,
+                        com.cinematixapp.app.data.EpisodePlaybackResolver.Result.Failed.Reason.EPISODE_MISSING ->
+                            R.string.player_error_episode_not_found
+                        else -> R.string.details_source_not_ready
+                    }
+                )
                 return true
             }
-            if (ep != null && parentContent != null) {
-                val savedQuality = getSavedQuality(id, ep.safeSeriesId)
-                val cachedEpisodes = repository.getEpisodesFromCache(parentContent.safeId) ?: emptyList()
 
-                val embeddedEpisodes = parentContent.seasons.flatMap { season ->
+            val parentContent = repository.getContentFromCache(resolvedEp.safeSeriesId)
+                ?: withContext(Dispatchers.IO) { repository.fetchContentById(resolvedEp.safeSeriesId, isAdmin) }
+
+            if (parentContent != null) {
+                val ep = resolvedEp
+                val savedQuality = getSavedQuality(id, ep.safeSeriesId)
+
+                // القائمة للملاحة وحدها (التالي والسابق). ما يُشغَّل هو ep نفسه،
+                // لا كائن آخر يُقرأ من خريطة أو كاش
+                val allEpisodes = parentContent.seasons.flatMap { season ->
                     season.episodes.map { episodeItem ->
                         if (episodeItem.seasonNumber == null || episodeItem.safeSeasonNumber == 0) {
                             episodeItem.copy(seasonNumber = season.seasonNumber)
                         } else episodeItem
                     }
                 }.filter { it.shouldDisplay(isAdmin) }
+                    .sortedWith(compareBy<Episode> { it.safeSeasonNumber }.thenBy { it.safeEpisodeNumber })
 
-                // الصفّ الحيّ يتقدّم على الكاش: العكس كان يجعل نسخة قديمة بلا
-                // سيرفرات تطغى على الحلقة الحقيقية. والمفتاح المكرّر يُسجَّل
-                // ولا يُكتب فوقه بصمت
-                val merged = LinkedHashMap<String, Episode>()
-                for (item in cachedEpisodes + embeddedEpisodes) {
-                    if (merged.containsKey(item.safeId)) {
-                        com.cinematixapp.app.data.Diagnostics.error(
-                            "play", "duplicate episode id in list: ${item.safeId}"
-                        )
-                    }
-                    merged[item.safeId] = item
-                }
-                val allEpisodesMap = merged
-                val allEpisodes = allEpisodesMap.values.toList().sortedWith(
-                    compareBy<Episode> { it.safeSeasonNumber }.thenBy { it.safeEpisodeNumber }
-                )
-
-                val accurateEp = allEpisodesMap[ep.safeId] ?: ep
-                val displaySeason = if (accurateEp.safeSeasonNumber > 0) {
-                    accurateEp.safeSeasonNumber
+                val displaySeason = if (ep.safeSeasonNumber > 0) ep.safeSeasonNumber else 1
+                // الرقم خاصية على الحلقة، تُقرأ عند بناء الصفّ. التسمية
+                // والترتيب والطلب كلهم يقرأون هذه الخاصية نفسها، فلا يمكن أن
+                // يختلف الرقم المعروض عن الرقم المطلوب
+                val calculatedNum = if (ep.safeEpisodeNumber > 0) {
+                    ep.safeEpisodeNumber
                 } else {
-                    allEpisodesMap[accurateEp.safeId]?.safeSeasonNumber?.takeIf { it > 0 } ?: 1
+                    val byPosition = allEpisodes
+                        .filter { it.safeSeasonNumber == displaySeason }
+                        .indexOfFirst { com.cinematixapp.app.data.EpisodePlaybackGate.sameId(ep.safeId, it.safeId) } + 1
+                    if (byPosition > 0) byPosition else 0
                 }
-
-                val correctedEp = accurateEp.copy(
-                    seasonNumber = displaySeason,
-                    seriesId = accurateEp.seriesId ?: parentContent.id
-                )
-
-                val seasonEpisodes = allEpisodes.filter { it.safeSeasonNumber == displaySeason }
-                val epIndex = seasonEpisodes.indexOfFirst { it.safeId == id }
-                val calculatedNum = if (epIndex != -1) epIndex + 1 else correctedEp.safeEpisodeNumber
+                val correctedEp = ep
 
                 val server = if (videoUrl != null) {
                     correctedEp.servers.find { it.url == videoUrl } ?: correctedEp.servers.firstOrNull()
@@ -768,10 +734,6 @@ class PlayerViewModel : ViewModel() {
                     findBestServer(correctedEp.servers, savedQuality, isResume)
                 }
 
-                // سطر واحد يُجيب من الجهاز: ما طُلب، وما وُجد، وما سيُرسل
-                // إلى /api/play. الرقم المرسَل يأتي من الحلقة نفسها، والرقم
-                // المعروض يأتي من موضعها في القائمة — وهما تعبيران مختلفان،
-                // فأي اختلاف بينهما يظهر هنا صريحاً بدل أن يُخمَّن
                 com.cinematixapp.app.data.Diagnostics.error(
                     "play",
                     "episode request: tapped=$id resolved=${ep.safeId} played=${correctedEp.safeId} " +
@@ -822,7 +784,7 @@ class PlayerViewModel : ViewModel() {
             }
 
             if (!videoUrl.isNullOrEmpty()) {
-                val savedQuality = getSavedQuality(id, ep?.safeSeriesId)
+                val savedQuality = getSavedQuality(id, resolvedEp.safeSeriesId)
                 _uiState.value = PlayerUiState.Success(
                     contentId = id,
                     videoUrl = videoUrl,
@@ -830,23 +792,22 @@ class PlayerViewModel : ViewModel() {
                     titleRes = R.string.player_episode_generic_title,
                     subtitle = "",
                     type = "episode",
-                    logoUrl = ep?.let { it.poster } ?: parentContent?.logoUrl ?: savedProgress?.logoUrl ?: "",
+                    logoUrl = resolvedEp.poster,
                     isExternal = isExternalUrl(videoUrl),
                     initialPosition = savedProgress?.position ?: 0L,
                     initialDuration = savedProgress?.duration ?: 0L,
                     initialQuality = savedQuality,
-                    currentEpisode = ep,
+                    currentEpisode = resolvedEp,
                     headers = getBypassHeaders(videoUrl)
                 )
                 return true
             } else {
                 // الحلقة وُجدت لكن لا مصدر يُشغَّل: الرسالة تقول ذلك بدل ادّعاء
-                // أن الحلقة غير موجودة، والتشخيص يسجّل الحالة ومن أين جاءت
-                val indexLabel = com.cinematixapp.app.data.remote.SupabaseContentRow.episodeIndexStateLabel()
+                // أن الحلقة غير موجودة، والتشخيص يسجّل الحالة
                 com.cinematixapp.app.data.Diagnostics.error(
                     "play",
-                    "episode $id: resolved, servers=${ep?.servers?.size ?: 0}, " +
-                        "videoUrl=${videoUrl != null}, index=$indexLabel"
+                    "episode $id: resolved, servers=${resolvedEp.servers.size}, " +
+                        "videoUrl=${videoUrl != null}"
                 )
                 val ambiguous = runCatching {
                     com.cinematixapp.app.data.remote.SupabaseContentRow.isEpisodeIdAmbiguous(id)

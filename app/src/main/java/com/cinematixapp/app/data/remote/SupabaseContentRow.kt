@@ -155,6 +155,10 @@ object SupabaseContentRow {
      * وما زاد على ذلك يُعاد null، فيُقال للمستخدم إن التقدّم لا يُستكمل
      * بدل ادّعاء أن الحلقة غير موجودة.
      */
+    /** عمل الحلقة من معرّفها: بحث في الفهرس، لا مصدر للحلقة نفسها. */
+    suspend fun seriesForEpisode(episodeId: String): String? =
+        seriesIdForEpisode(episodeId, null)
+
     private suspend fun seriesIdForEpisode(episodeId: String, seriesHint: String? = null): String? {
         val index = ensureEpisodeIndex() ?: return null
         index[keyOf(episodeId)]?.let { return it }

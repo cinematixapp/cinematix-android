@@ -638,62 +638,67 @@ class DetailsViewModel(
     private var commentsJobContentId: String? = null
     private var hasFetchedSimilar = false
 
+    /**
+     * «ذات صلة» تُقرأ دائماً، بلا شرط توقيت.
+     *
+     * كان هنا `withTimeoutOrNull(10s)` ينتظر إشارة «الشاشة نشطة» ويرمي
+     * CancellationException ليكمل. إن لم تصل الإشارة في عشر ثوانٍ انتهى
+     * الانتظار بلا استثناء، فلم تُقرأ القائمة ولم تتغيّر الحالة: التبويب
+     * يبقى فارغاً إلى الأبد. لذلك كان الفراغ يعتمد على التوقيت — دائماً في
+     * الأفلام، وأحياناً في المسلسلات.
+     *
+     * الآن: قراءة واحدة مباشرة. النجاح يملأ القائمة، والفشل يُقال ويُعاد.
+     */
+    private suspend fun fetchSimilarNow(content: Content) {
+        val searchCategories = content.categories.toMutableList()
+        if (content.type.isNotEmpty() && !searchCategories.contains(content.type)) {
+            searchCategories.add(content.type)
+        }
+        val result = try {
+            repository.fetchSimilarContent(
+                categories = searchCategories,
+                currentId = content.safeId,
+                limit = initialSimilarSize,
+                isAdmin = _isAdmin.value
+            )
+        } catch (e: Exception) {
+            com.cinematixapp.app.data.Diagnostics.error(
+                "details",
+                "similar content read failed: ${e.javaClass.simpleName}: ${e.message}"
+            )
+            null
+        }
+        val currentState = _uiState.value
+        if (currentState is DetailsUiState.Success) {
+            _uiState.value = if (result == null) {
+                // لا يُعلن فراغاً على قراءة فشلت، ولا يمحو ما هو معروض
+                currentState.copy(isSimilarLoading = false, similarFailed = true)
+            } else {
+                currentState.copy(
+                    similarContent = result.take(initialSimilarSize),
+                    isSimilarLoading = false,
+                    similarFailed = false
+                )
+            }
+        }
+        if (result != null) hasFetchedSimilar = true
+    }
+
+    /** إعادة المحاولة من الشاشة: الفشل ليس نهائياً */
+    fun retrySimilar() {
+        if (enrichmentJob?.isActive == true) return
+        val current = _uiState.value
+        if (current is DetailsUiState.Success) {
+            hasFetchedSimilar = false
+            _uiState.value = current.copy(isSimilarLoading = true, similarFailed = false)
+            enrichDetails(current.content)
+        }
+    }
+
     private fun enrichDetails(content: Content) {
         if (!hasFetchedSimilar && (enrichmentJob == null || enrichmentJob?.isActive == false)) {
             hasFetchedSimilar = true
-            enrichmentJob = viewModelScope.launch(Dispatchers.IO) {
-                try {
-                    val searchCategories = content.categories.toMutableList()
-                    if (content.type.isNotEmpty() && !searchCategories.contains(content.type)) {
-                        searchCategories.add(content.type)
-                    }
-
-                    withTimeoutOrNull(10.seconds) {
-                        combine(
-                            GlobalPriorityManager.isPlayerActive,
-                            GlobalPriorityManager.activeScreen
-                        ) { isPlayerActive, activeScreen ->
-                            isPlayerActive || activeScreen != "details_$contentId"
-                        }.collect { shouldPause ->
-                            if (!shouldPause) {
-                                throw CancellationException("Proceed")
-                            }
-                        }
-                        null
-                    }
-                } catch (_: CancellationException) {
-                    val searchCategories = content.categories.toMutableList()
-                    if (content.type.isNotEmpty() && !searchCategories.contains(content.type)) {
-                        searchCategories.add(content.type)
-                    }
-
-                    val result = repository.fetchSimilarContent(
-                        categories = searchCategories,
-                        currentId = content.safeId,
-                        limit = initialSimilarSize,
-                        isAdmin = _isAdmin.value
-                    )
-
-                    val currentState = _uiState.value
-                    if (currentState is DetailsUiState.Success) {
-                        // فشل القراءة (null) لا يمحو ما هو معروض ولا يدّعي فراغاً
-                        _uiState.value = if (result == null) {
-                            currentState.copy(isSimilarLoading = false)
-                        } else {
-                            currentState.copy(
-                                similarContent = result.take(initialSimilarSize),
-                                isSimilarLoading = false
-                            )
-                        }
-                    }
-                } catch (e: Exception) {
-                    Log.e("DetailsViewModel", "Error fetching similar content: ${e.message}", e)
-                    val currentState = _uiState.value
-                    if (currentState is DetailsUiState.Success) {
-                        _uiState.value = currentState.copy(isSimilarLoading = false)
-                    }
-                }
-            }
+            enrichmentJob = viewModelScope.launch(Dispatchers.IO) { fetchSimilarNow(content) }
         }
 
         if (episodesJob == null || episodesJob?.isActive == false) {

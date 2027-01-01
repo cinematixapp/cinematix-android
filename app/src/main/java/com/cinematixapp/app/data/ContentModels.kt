@@ -746,6 +746,8 @@ sealed class DetailsUiState {
         val isSimilarLastPage: Boolean = false,
         val isSimilarLoadingNextPage: Boolean = false,
         val isSimilarLoading: Boolean = false,
+        /** فشل قراءة «ذات صلة»: الشاشة تقول ذلك وتتيح المحاولة، ولا تدّعي فراغاً */
+        val similarFailed: Boolean = false,
         val isEpisodesLoading: Boolean = true,
         val primaryColor: Color? = null,
         val secondaryColor: Color? = null,

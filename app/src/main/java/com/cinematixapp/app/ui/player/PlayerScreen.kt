@@ -170,6 +170,7 @@ fun PlayerScreen(
     type: String,
     videoUrl: String? = null,
     isResume: Boolean = false,
+    contentId: String? = null,
     onBack: () -> Unit,
     viewModel: PlayerViewModel = viewModel()
 ) {
@@ -254,12 +255,12 @@ fun PlayerScreen(
         }
     }
 
-    LaunchedEffect(id, type, videoUrl, isNetworkConnected) {
+    LaunchedEffect(id, type, videoUrl, isNetworkConnected, contentId) {
         if (isNetworkConnected && uiState is PlayerUiState.Error) {
-            viewModel.loadVideo(context, id, type, videoUrl, isResume)
+            viewModel.loadVideo(context, id, type, videoUrl, isResume, contentId)
         } else if (uiState is PlayerUiState.Idle || uiState is PlayerUiState.External) {
             // External: تسليم سابق (فتح التريلر مرّة أخرى) — يُعاد الفتح
-            viewModel.loadVideo(context, id, type, videoUrl, isResume)
+            viewModel.loadVideo(context, id, type, videoUrl, isResume, contentId)
         }
     }
 
@@ -315,7 +316,7 @@ fun PlayerScreen(
                                 val currentServerName = state.servers.find { it.url == state.videoUrl }?.name
                                 val nextEp = state.episodes.find { it.safeId == nextId }
                                 val nextUrl = nextEp?.servers?.find { it.name == currentServerName }?.url
-                                viewModel.loadVideo(context, nextId, "episode", nextUrl, false)
+                                viewModel.loadVideo(context, nextId, "episode", nextUrl, false, contentId)
                             },
                             onSwitchServer = { newUrl ->
                                 isPlayerBuffering = true
@@ -386,7 +387,7 @@ fun PlayerScreen(
                                             isVideoReady = false
                                             // إعادة محاولة يدوية = جلسة جديدة: العدّاد يبدأ من 15
                                             retryTrigger++
-                                            viewModel.loadVideo(context, id, type, videoUrl)
+                                            viewModel.loadVideo(context, id, type, videoUrl, false, contentId)
                                         },
                                         colors = ButtonDefaults.buttonColors(containerColor = PlayerAccentBlue),
                                         shape = RoundedCornerShape(8.dp)

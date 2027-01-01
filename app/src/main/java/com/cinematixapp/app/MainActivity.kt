@@ -1497,11 +1497,12 @@ fun CinematixApp(
                                     },
                                     onPlayClick = { id, type, url, isResume, _ ->
                                         val encodedId = Uri.encode(id)
+                                        val encodedContent = Uri.encode(contentId)
                                         var route = if (!url.isNullOrEmpty()) {
                                             val encodedUrl = Uri.encode(url)
-                                            "player/$encodedId/$type?url=$encodedUrl"
+                                            "player/$encodedId/$type?url=$encodedUrl&content=$encodedContent"
                                         } else {
-                                            "player/$encodedId/$type"
+                                            "player/$encodedId/$type?content=$encodedContent"
                                         }
                                         if (isResume) {
                                             route += if (route.contains("?")) "&resume=true" else "?resume=true"
@@ -1515,7 +1516,7 @@ fun CinematixApp(
                                         if (id.isNotEmpty()) {
                                             val encodedId = Uri.encode(id)
                                             requestPlayerLandscape(context)
-                                            navController.navigate("player/$encodedId/$type?resume=true") {
+                                            navController.navigate("player/$encodedId/$type?resume=true&content=$encodedId") {
                                                 launchSingleTop = true
                                             }
                                         }
@@ -1591,7 +1592,7 @@ fun CinematixApp(
                                 )
                             }
                             composable(
-                                route = "player/{id}/{type}?url={url}&resume={resume}",
+                                route = "player/{id}/{type}?url={url}&resume={resume}&content={content}",
                                 arguments = listOf(
                                     navArgument("id") { type = NavType.StringType },
                                     navArgument("type") { type = NavType.StringType },
@@ -1603,6 +1604,13 @@ fun CinematixApp(
                                     navArgument("resume") {
                                         type = NavType.BoolType
                                         defaultValue = false
+                                    },
+                                    // معرّف العمل يُمرَّر مع الحلقة: المشغّل لا
+                                    // يخمّنه من كائن مشترك ولا من آخر اختيار
+                                    navArgument("content") {
+                                        type = NavType.StringType
+                                        nullable = true
+                                        defaultValue = null
                                     }
                                 )
                             ) { backStackEntry ->
@@ -1610,12 +1618,14 @@ fun CinematixApp(
                                 val type = backStackEntry.arguments?.getString("type") ?: ""
                                 val url = backStackEntry.arguments?.getString("url")
                                 val resume = backStackEntry.arguments?.getBoolean("resume") ?: false
+                                val contentArg = backStackEntry.arguments?.getString("content")
 
                                 PlayerScreen(
                                     id = id,
                                     type = type,
                                     videoUrl = url,
                                     isResume = resume,
+                                    contentId = contentArg,
                                     onBack = { navController.popBackStack() }
                                 )
                             }

@@ -71,6 +71,8 @@ fun SeriesDetailsContent(
     similarContent: List<Content>,
     backgroundColor: Color,
     uiState: DetailsUiState,
+    isSimilarFailed: Boolean = false,
+    onRetrySimilar: () -> Unit = {},
     effectiveIsSoon: Boolean = false,
     episodeSortOrder: String = "ASC",
     isGridView: Boolean = false,
@@ -1141,6 +1143,33 @@ fun SeriesDetailsContent(
                             items(12) {
                                 Box(modifier = Modifier.padding(vertical = 8.dp)) {
                                     ShimmerMovieCard()
+                                }
+                            }
+                        } else if (similarContent.isEmpty()) {
+                            // لا يوجد مشابه فعلاً، أو تعذّرت قراءته: لكلٍّ نصّه
+                            item(span = { GridItemSpan(3) }) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 40.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text(
+                                            text = stringResource(
+                                                if (isSimilarFailed) R.string.details_related_failed
+                                                else R.string.details_related_empty
+                                            ),
+                                            color = Color.Gray,
+                                            fontSize = 16.sp,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                        if (isSimilarFailed) {
+                                            TextButton(onClick = onRetrySimilar) {
+                                                Text(stringResource(R.string.common_retry), color = CinematixCyan)
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         } else {

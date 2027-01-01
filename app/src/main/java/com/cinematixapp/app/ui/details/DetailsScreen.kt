@@ -451,6 +451,8 @@ fun DetailsScreen(
                                 selectedTab = selectedTab,
                                 similarContent = state.similarContent,
                                 uiState = state,
+                                isSimilarFailed = state.similarFailed,
+                                onRetrySimilar = { viewModel.retrySimilar() },
                                 effectiveIsSoon = effectiveIsSoon,
                                 onTabSelect = { viewModel.selectTab(it) },
                                 onBackClick = {
@@ -497,6 +499,8 @@ fun DetailsScreen(
                                 similarContent = state.similarContent,
                                 backgroundColor = Color.Transparent,
                                 uiState = state,
+                                isSimilarFailed = state.similarFailed,
+                                onRetrySimilar = { viewModel.retrySimilar() },
                                 effectiveIsSoon = effectiveIsSoon,
                                 episodeSortOrder = episodeSortOrder,
                                 isGridView = isGridView,

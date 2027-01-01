@@ -46,6 +46,7 @@
     <string name="details_action_trailer">Trailer</string>
     <string name="details_action_report">Report</string>
     <string name="details_related_empty">Nothing related right now</string>
+    <string name="details_related_failed">Could not load related titles</string>
     <string name="details_story">Story</string>
     <string name="details_fact_year">Year</string>
     <string name="details_fact_rating">Rating</string>

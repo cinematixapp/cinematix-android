@@ -65,6 +65,8 @@ fun MovieDetailsContent(
     selectedTab: String,
     similarContent: List<Content>,
     uiState: DetailsUiState,
+    isSimilarFailed: Boolean = false,
+    onRetrySimilar: () -> Unit = {},
     effectiveIsSoon: Boolean = false,
     onTabSelect: (String) -> Unit,
     onBackClick: () -> Unit,
@@ -672,7 +674,8 @@ fun MovieDetailsContent(
                             }
                         }
                     } else if (similarContent.isEmpty()) {
-                        // التعديل: إضافة معالجة القائمة الفارغة حتى لا يختفي التخطيط
+                        // الفراغ له معنيان مختلفان: لا يوجد مشابه فعلاً، أو
+                        // تعذّرت قراءته. الأول نصّ، والثاني نصّ وزر إعادة
                         item(span = { GridItemSpan(3) }) {
                             Box(
                                 modifier = Modifier
@@ -680,12 +683,22 @@ fun MovieDetailsContent(
                                     .padding(vertical = 40.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(
-                                    text = stringResource(R.string.details_related_empty),
-                                    color = Color.Gray,
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Medium
-                                )
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(
+                                        text = stringResource(
+                                            if (isSimilarFailed) R.string.details_related_failed
+                                            else R.string.details_related_empty
+                                        ),
+                                        color = Color.Gray,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    if (isSimilarFailed) {
+                                        TextButton(onClick = onRetrySimilar) {
+                                            Text(stringResource(R.string.common_retry), color = CinematixCyan)
+                                        }
+                                    }
+                                }
                             }
                         }
                     } else {
