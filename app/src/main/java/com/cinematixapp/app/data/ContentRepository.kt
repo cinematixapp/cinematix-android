@@ -618,6 +618,13 @@ class ContentRepository private constructor() {
     private fun rememberCatalog(items: List<Content>, revision: Long?) {
         if (items.isEmpty()) return
         cachedCatalog = items
+        // نسخة بلا رقم لا تُكتب: التشغيل التالي كان يحجبها ويجلب من جديد
+        // بهيكل عظمي — عقوبة سرعة على كل إقلاع، من الآلية التي وُضعت لتُسرّع.
+        // مسار لا يعرف رقمه لا يمسح النسخة الموسومة، بل يتركها كما هي
+        if (revision == null) {
+            Diagnostics.note("cache", "not written: this path has no revision to stamp")
+            return
+        }
         // لا يُكتب إلا كتالوج وصل من مصدر مرّ بفحوصه: الحمولة المقبولة أو لقطة
         // المجموعة. الوسم بإصدار الإسقاط يمنع نسخة قديمة من أن تُرسم بعد رفعه
         repositoryScope.launch { catalogCache?.write(items, ContentCard.PROJECTION_VERSION, revision) }
@@ -1455,7 +1462,10 @@ class ContentRepository private constructor() {
     /** الشاشة الفارغة: لا شيء معروض ولا نسخة على الجهاز. */
     private fun markCatalogFailedIfEmpty() {
         if (_catalog.value != null) return
-        if (cachedCatalog != null) return
+        // نسخة محجوبة لأن الرقم أثبت أنها قديمة = لا شيء يُعرض. كانت تُحسب
+        // «لدينا نسخة» فيمتنع إعلان الفشل، ويبقى المستخدم أمام هيكل عظمي
+        // بلا رسالة ولا زر — نفس الشكوى التي قالها عن صفحة الحساب
+        if (cachedCatalog != null && copyVerdict != CopyVerdict.KnownStale) return
         _catalogFailed.value = true
     }
 
