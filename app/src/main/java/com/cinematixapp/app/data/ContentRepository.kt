@@ -60,6 +60,18 @@ class ContentRepository private constructor() {
      */
     private var catalogCache: HomeCatalogCache? = null
 
+    /**
+     * حكم نسخة الجهاز مقابل رقم الخادم. ثلاث حالات لا اثنتان:
+     * Current ما أثبت الرقم أنه حاليه، وUnverified ما لم يُقرأ الرقم عنه،
+     * وKnownStale ما أثبت الرقم أنه قديم. القديم المعروف لا يُرسم أبداً،
+     * ولو طال الطلب دقيقة: المراقبات كانت ترسمه بعد ست ثوانٍ وتسميه «قديماً»،
+     * وهو نفس ما رآه المستخدم.
+     */
+    private enum class CopyVerdict { Current, Unverified, KnownStale }
+
+    @Volatile
+    private var copyVerdict: CopyVerdict = CopyVerdict.Unverified
+
     @Volatile
     private var cachedCatalog: List<Content>? = null
     companion object {
@@ -580,7 +592,7 @@ class ContentRepository private constructor() {
                     // مخزنان كانا يُقرآن ولا يُكتبان قط: يُملآن من اللقطة نفسها
                     snapshot.documents.forEach { doc -> snapshotCache[doc.id] = doc }
                     allContentWithSnapshots = list to snapshot.documents
-                    rememberCatalog(list)
+                    rememberCatalog(list, null)
                 }
             } catch (e: Exception) {
                 android.util.Log.e("ContentRepository", "Catalog listener attach failed: ${e.message}")
@@ -590,23 +602,26 @@ class ContentRepository private constructor() {
     }
 
     /** يحفظ الكتالوج على الجهاز بعد نجاح الطلب، ويجعله أول إطار في التشغيل التالي. */
-    private fun rememberCatalog(items: List<Content>) {
+    /**
+     * [revision] رقم الخادم الذي جُلبت عنده هذه الكروت، ويُمرَّر كوسيط لا
+     * كحقل مشترك: كتابتان متوازيتان كانتا تُوسمان محتوى قديماً برقم أحدث،
+     * فيبدو حالياً في التشغيل التالي إلى الأبد
+     */
+    private fun rememberCatalog(items: List<Content>, revision: Long?) {
         if (items.isEmpty()) return
         cachedCatalog = items
         // لا يُكتب إلا كتالوج وصل من مصدر مرّ بفحوصه: الحمولة المقبولة أو لقطة
         // المجموعة. الوسم بإصدار الإسقاط يمنع نسخة قديمة من أن تُرسم بعد رفعه
-        // الرقم يُقرأ قبل الجلب ويُكتب مع الكروت. قراءته بعده تخاطر بأن
-        // تُوسم نسخة أقدم برقم أحدث، فتظن حالية وهي ليست كذلك
-        val revision = revisionAtFetch
-        revisionAtFetch = null
         repositoryScope.launch { catalogCache?.write(items, ContentCard.PROJECTION_VERSION, revision) }
     }
 
-    /** رقم الخادم الذي جُلبت عنده النسخة الحالية: يُكتب مع الكتالوج على القرص. */
-    @Volatile
-    private var revisionAtFetch: Long? = null
-
     private fun paintDeviceCopy(copy: HomeCatalogCache.Payload, verdict: String) {
+        copyVerdict = when (verdict) {
+            "current" -> CopyVerdict.Current
+            "unverified" -> CopyVerdict.Unverified
+            else -> CopyVerdict.KnownStale
+        }
+        if (copyVerdict == CopyVerdict.KnownStale) return
         _catalog.value = DataWithMetadata(copy.items, true)
         Diagnostics.note(
             "warmup",
@@ -628,7 +643,7 @@ class ContentRepository private constructor() {
                 _catalogStale.value = false
                 Diagnostics.note("warmup", "device copy confirmed current on retry $attempt")
             } else {
-                revisionAtFetch = server
+                copyVerdict = CopyVerdict.KnownStale
                 Diagnostics.note("warmup", "device copy stale on retry $attempt: refetching")
                 retryCatalog()
             }
@@ -671,7 +686,8 @@ class ContentRepository private constructor() {
             }
             if (catalogSnapshots > 0) return@launch
             _catalogStale.value = true
-            if (_catalog.value == null) {
+            // القديم المعروف لا يُرسم هنا ولا في أي مراقب
+            if (_catalog.value == null && copyVerdict != CopyVerdict.KnownStale) {
                 val fallback = cachedCatalog
                 _catalog.value = DataWithMetadata(fallback ?: emptyList(), fallback != null)
             }
@@ -745,6 +761,9 @@ class ContentRepository private constructor() {
      * لا يحدث إلا بعده.
      */
     private suspend fun trySupabaseOnce(): SourceOutcome {
+        // الرقم قبل قراءة الكتالوج لا بعدها، ويُمرَّر كوسيط: وسم محتوى
+        // أقدم برقم أحدث يجعله يبدو حالياً في التشغيل التالي
+        val revisionForThisFetch = SupabaseRevision.read()
         if (!SupabaseCatalogPayload.isConfigured()) {
             Diagnostics.error(
                 "supabase",
@@ -789,7 +808,8 @@ class ContentRepository private constructor() {
         serveCatalog(
             HomePayload(payload.cards.map { it.toContent() }, payload.builtAtMs, payload.stale),
             "supabase",
-            CatalogMode.SUPABASE
+            CatalogMode.SUPABASE,
+            revisionForThisFetch
         )
         return SourceOutcome.SERVED
     }
@@ -843,7 +863,12 @@ class ContentRepository private constructor() {
      * تسليم الكتالوج من مصدره: الحالة والمسار والعدّاد في مكان واحد، فلا
      * يخدم مصدرٌ الكتالوج ولوحة التشخيص تقول غيره.
      */
-    private fun serveCatalog(payload: HomePayload, path: String, mode: CatalogMode) {
+    private fun serveCatalog(
+        payload: HomePayload,
+        path: String,
+        mode: CatalogMode,
+        revision: Long? = null
+    ) {
         catalogMode = mode
         Diagnostics.catalogMode = if (mode == CatalogMode.SUPABASE) "SUPABASE" else "PAYLOAD"
         appliedPayloadBuiltAt = payload.builtAtMs
@@ -864,7 +889,7 @@ class ContentRepository private constructor() {
         payload.cards.forEach { contentMemoryCache[it.safeId] = it }
         _catalog.value = DataWithMetadata(payload.cards, false)
         Diagnostics.emitted(payload.cards.size, false)
-        rememberCatalog(payload.cards)
+        rememberCatalog(payload.cards, revision)
         logServedPath(path, payload.cards.size)
         Diagnostics.catalogProblem(null)
         startPayloadPolling()
@@ -883,6 +908,10 @@ class ContentRepository private constructor() {
             delay(PAYLOAD_SLOW_MS)
             if (catalogSnapshots > 0) return@launch
             if (_catalog.value != null) return@launch
+            if (copyVerdict == CopyVerdict.KnownStale) {
+                Diagnostics.note("watchdog", "device copy NOT shown: the revision says it is stale")
+                return@launch
+            }
             _catalogStale.value = true
             _catalog.value = DataWithMetadata(cached, true)
             Diagnostics.note(
@@ -1247,7 +1276,7 @@ class ContentRepository private constructor() {
         val cards = fresh.cards.map { it.toContent() }
         cards.forEach { contentMemoryCache[it.safeId] = it }
         _catalog.value = DataWithMetadata(cards, false)
-        rememberCatalog(cards)
+        rememberCatalog(cards, null)
         Diagnostics.note("supabase", "payload refreshed in place (${cards.size} items)")
     }
 
@@ -1265,7 +1294,7 @@ class ContentRepository private constructor() {
         if (fresh.builtAtMs == appliedPayloadBuiltAt) return
         appliedPayloadBuiltAt = fresh.builtAtMs
         _catalog.value = DataWithMetadata(fresh.cards, false)
-        rememberCatalog(fresh.cards)
+        rememberCatalog(fresh.cards, null)
         android.util.Log.i(
             "ContentRepository",
             "Home payload refreshed in place (${fresh.cards.size} items)"
@@ -1284,9 +1313,8 @@ class ContentRepository private constructor() {
      */
     private suspend fun loadCatalogOnce(gate: CompletableDeferred<Unit>) {
         try {
-            // الرقم قبل الجلب لا بعده: وسمُ محتوى قديم برقم أحدث يجعله يبدو
-            // حالياً في التشغيل التالي، وهو أسوأ من رقم ناقص
-            revisionAtFetch = SupabaseRevision.read()
+            // الرقم يُقرأ داخل مسار الجلب نفسه (trySupabaseOnce) ويُمرَّر
+            // كوسيط إلى الكتابة، لا كحقل مشترك بين كوروتين
             armPayloadWatchdog()
             var attempt = 0
             while (true) {
@@ -1549,7 +1577,7 @@ class ContentRepository private constructor() {
                     }
                     else -> {
                         // قديمة: لا تُرسم. الشاشة على هيكلها حتى يصل الجديد
-                        revisionAtFetch = server
+                        copyVerdict = CopyVerdict.KnownStale
                         Diagnostics.note(
                             "warmup",
                             "device copy withheld: stored revision ${stored ?: "none"} != server $server"
@@ -1565,7 +1593,7 @@ class ContentRepository private constructor() {
                 SupabaseRevision.changes().collect { server ->
                     val known = catalogCache?.read()?.revision
                     if (known == null || known != server) {
-                        revisionAtFetch = server
+                        copyVerdict = CopyVerdict.KnownStale
                         Diagnostics.note("revision", "live revision $server != device $known; refetching")
                         retryCatalog()
                     }
@@ -1778,7 +1806,13 @@ class ContentRepository private constructor() {
             // الإطار الأول على اتصال بطيء لا يملك أي صف. الكتالوج كان محفوظاً
             // ولم تكن صفوفه، فينتظر المستخدم شريط التحميل بلا سبب
             if (last.isEmpty()) {
-                readPanelSections(pageKey, SupabaseRevision.read())?.let { cached ->
+                // الرقم يُقرأ بمهلة قصيرة: صفوف القرص لا تُحبَس خلف قراءة
+                // شبكة كاملة. لم يصل الرقم في الوقت → تُرسم غير متحقّقة؛
+                // ووصل مخالفاً → لا تُرسم، والقراءة الجارية تملأ الشاشة
+                val quickRevision = kotlinx.coroutines.withTimeoutOrNull(400L) {
+                    SupabaseRevision.read(400L)
+                }
+                readPanelSections(pageKey, quickRevision)?.let { cached ->
                     last = cached
                     lastSectionsByPage[pageKey] = cached
                 }

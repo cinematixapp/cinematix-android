@@ -47,6 +47,11 @@ class CinematixApplication : Application() {
                 DataSource.get()
                 ContentRepository.getInstance().warmUp(this@CinematixApplication)
             }
+            // خروج لم تكتمل تصفيته على الخادم: يُعاد هنا، لا عند فتح
+            // صفحة الحساب فقط — من لا يفتحها كانت جلسةه تبقى حيّة للأبد
+            step("signout-cleanup") {
+                com.cinematixapp.app.data.SignOutCleanup.resumeIfPending(this@CinematixApplication)
+            }
             step("coil") { setupCoil() }
             // انهيارات الإقلاع السابق: تُرسل مرة واحدة هنا، وما لا يُرسل يبقى
             // في الملف حتى الإقلاع التالي

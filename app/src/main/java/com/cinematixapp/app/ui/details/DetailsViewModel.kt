@@ -96,7 +96,7 @@ class DetailsViewModel(
 
     private val _currentUserName = MutableStateFlow("")
     @Suppress("unused")
-    val currentUserName: StateFlow<String> = _currentUserName.asStateFlow()
+    // لا وصول عام: القيمة تُقرأ داخلياً عند كتابة تعليق، ولا شاشة تقرؤها
 
     private val _comments = MutableStateFlow<List<Comment>>(emptyList())
     val comments: StateFlow<List<Comment>> = _comments.asStateFlow()

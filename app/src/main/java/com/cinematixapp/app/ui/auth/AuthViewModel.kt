@@ -288,20 +288,9 @@ class AuthViewModel : ViewModel() {
     }
 
     private suspend fun retryPendingSignOutCleanup(context: android.content.Context?) {
-        repeat(6) { attempt ->
-            try {
-                SupabaseAuth.signOut()
-                try {
-                    context?.let { PreferencesManager.getInstance(it).setSignOutCleanupPending(false) }
-                } catch (e: Exception) { /* العلامة تبقى، والمحاولة القادمة تكفي */ }
-                return
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                android.util.Log.w("AuthViewModel", "pending sign-out cleanup attempt ${attempt + 1} failed: ${e.message}")
-                kotlinx.coroutines.delay(30_000L * (attempt + 1))
-            }
-        }
+        // التصفية نفسها في [SignOutCleanup] لأنها تُنادى من الإقلاع أيضاً،
+        // لا من شاشة الحساب وحدها
+        context?.let { com.cinematixapp.app.data.SignOutCleanup.run(it) }
     }
 
     fun logoutUser(context: android.content.Context? = null) {
