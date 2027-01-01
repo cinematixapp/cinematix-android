@@ -136,18 +136,27 @@ object SupabaseContentRow {
     private suspend fun ensureEpisodeIndex(): Map<String, String>? {
         episodeSeriesIndex?.let { return it }
         return indexMutex.withLock {
-            episodeSeriesIndex ?: run {
-                indexState = 1
-                // القرص أولاً: نفس الحمولة تعني نفس الفهرس
-                var built = readCache()
-                if (built == null) {
-                    built = buildEpisodeIndex()
-                    if (built != null) writeCache(built)
-                }
-                indexState = if (built != null) 2 else 3
-                built?.also { episodeSeriesIndex = it }
-            }
+            episodeSeriesIndex ?: buildGuarded()
         }
+    }
+
+    /** بناء يعرف الجيل الذي بدأ فيه، فلا ينشر نتيجة لا تخص الحمولة الحالية */
+    private suspend fun buildGuarded(): Map<String, String>? {
+        val generation = indexGeneration
+        indexState = 1
+        // القرص أولاً: نفس الحمولة تعني نفس الفهرس
+        var built = readCache()
+        if (built == null) {
+            built = buildEpisodeIndex()
+            if (built != null && generation == indexGeneration) writeCache(built)
+        }
+        if (generation != indexGeneration) {
+            // الحمولة تغيّرت أثناء البناء: النتيجة تُهمَل ويُعاد البناء
+            indexState = 0
+            return null
+        }
+        indexState = if (built != null) 2 else 3
+        return built?.also { episodeSeriesIndex = it }
     }
 
     private suspend fun buildEpisodeIndex(): Map<String, String>? = withContext(Dispatchers.IO) {
@@ -225,6 +234,7 @@ object SupabaseContentRow {
         if (payloadBuiltAt <= 0L) return
         if (payloadBuiltAt == cacheKey) return
         cacheKey = payloadBuiltAt
+        indexGeneration++
         // أي فهرس في الذاكرة يخص حمولة سابقة: لا يُختم على القرص أبداً
         episodeSeriesIndex = null
         indexState = 0
@@ -270,6 +280,14 @@ object SupabaseContentRow {
         }
     }
 
+    /**
+     * جيل الفهرس: يزيد مع كل حمولة تُطبَّق. بناء بدأ قبل التغيير لا يحقّ له
+     * أن ينشر نتيجته ولا أن يكتبها على القرص، وإلا خدم فهرس قديم الجلسة
+     * كلها وكُتب بمفتاح حمولة أخرى
+     */
+    @Volatile
+    private var indexGeneration = 0
+
     /** 0 لم يبدأ، 1 يُبنى، 2 جاهز، 3 فشل: المهلة في المشغّل تعتمد على الحالة */
     @Volatile
     private var indexState = 0
@@ -277,11 +295,6 @@ object SupabaseContentRow {
     fun isEpisodeIndexReady(): Boolean = indexState == 2
     /** لم يبدأ أو يُبنى الآن: كلاهما «قيد الانتظار»، ومهلته أطول */
     fun isEpisodeIndexBuilding(): Boolean = indexState == 0 || indexState == 1
-
-    /** بناء الفهرس خارج مسار التشغيل: عند الإقلاع، فلا يُنفق من مهلته */
-    suspend fun warmEpisodeIndex() {
-        ensureEpisodeIndex()
-    }
 
     private fun sameId(raw: Any?, wanted: String): Boolean {
         val rawText = raw?.toString()?.trim().orEmpty()
