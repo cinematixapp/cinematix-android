@@ -636,17 +636,9 @@ class PreferencesManager private constructor(private val context: Context) {
         }
     }
 
-    fun hasProgressForSeries(seriesTitle: String): Boolean {
-        return getWatchHistory().any {
-            it.type == "episode" && it.title.contains(seriesTitle, ignoreCase = true)
-        }
-    }
-
-    fun getLatestProgressForSeries(seriesTitle: String): PlaybackProgress? {
-        return getWatchHistory().find {
-            it.type == "episode" && it.title.contains(seriesTitle, ignoreCase = true)
-        }
-    }
+    // المطابقة بالعنوان الفرعي أُزيلت: «الظل» تُطابق «في الظل مدبلج»، وعشرة
+    // عناوين مكرّرة، فكانت صفحة عمل تعرض تقدّم عمل آخر. المطابقة بالمعرّف
+    // وحدها: getLatestProgressForSeriesById
 
     fun getLatestProgressForSeriesById(seriesId: String): PlaybackProgress? {
         return getWatchHistory().find { it.seriesId == seriesId && it.type == "episode" }

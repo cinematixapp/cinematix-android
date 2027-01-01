@@ -119,9 +119,15 @@ object SupabaseContentRow {
         Pair(seriesId, episode.copy(seriesId = seriesId))
     }
 
+    /**
+     * مفتاح موحّد: الرقم بصيغته العشرية الكاملة، بلا قطع وبلا أُسّ.
+     * كان `toString()` على Double يعطي ‎1.78E12‎ من جهة و‎1782087388388.617‎
+     * من جهة أخرى، فتخطئ ١٠٢٩٦ من ١٠٥٢٥ عملية بحث عن حلقة موجودة
+     */
     private fun keyOf(raw: Any?): String {
         val text = raw?.toString()?.trim().orEmpty()
-        return text.toDoubleOrNull()?.toString() ?: text
+        val d = text.toDoubleOrNull() ?: return text
+        return java.math.BigDecimal.valueOf(d).stripTrailingZeros().toPlainString()
     }
 
     /** مرة واحدة في الجلسة: ٩ ميجابايت مرة واحدة أرخص من مسح عند كل تشغيل */
