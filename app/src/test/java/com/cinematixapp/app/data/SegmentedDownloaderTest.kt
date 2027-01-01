@@ -39,7 +39,9 @@ class SegmentedDownloaderTest {
         private const val MODE_RANGE = "range"
         private const val MODE_WHOLE = "whole"
         private const val MODE_SILENT = "silent"
-        private const val SIZE = 512 * 1024
+        // أكبر من أربعة أضعاف حدّ الجزء (١ ميجابايت)، وإلا خطّط المحرّك جزءاً
+        // واحداً صحيحاً ولم يكن هناك ما يُقسَّم
+        private const val SIZE = 5 * 1024 * 1024
     }
 
     @Before
