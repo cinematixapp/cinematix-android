@@ -158,16 +158,24 @@ class EpisodePlaybackResolverTest {
     }
 
     @Test
-    fun aDuplicateKeyIsAHardFailure() = runBlocking {
+    fun aDuplicateKeyIsAHardFailureForThatEpisodeOnly() = runBlocking {
         val episodes = episodesOf("series_kcHIB.json", kcId)
         // نفس الصفّ ومعرّفه مكرَّر: خطأ بيانات، لا اختيار صامت لأحدهما
+        val duplicatedId = episodes[14].safeId
         val withDuplicate = episodes + episodes[14]
-        val result = resolverFor(withDuplicate).resolve(kcId, episodes[0].safeId)
-        assertTrue(result is EpisodePlaybackResolver.Result.Failed)
-        val failed = result as EpisodePlaybackResolver.Result.Failed
+
+        val tapped = resolverFor(withDuplicate).resolve(kcId, duplicatedId)
+        assertTrue("the duplicated episode must fail", tapped is EpisodePlaybackResolver.Result.Failed)
+        val failed = tapped as EpisodePlaybackResolver.Result.Failed
         println("duplicate: reason=${failed.reason} id=${failed.resolvedId}")
         assertEquals(EpisodePlaybackResolver.Result.Failed.Reason.DUPLICATE_EPISODE_KEY, failed.reason)
-        assertEquals(episodes[14].safeId, failed.resolvedId)
+        assertEquals(duplicatedId, failed.resolvedId)
+
+        // الحلقات الأخرى في العمل نفسه تبقى تعمل: صفّ واحد سيّئ لا يُسقط مسلسلاً
+        val other = resolverFor(withDuplicate).resolve(kcId, episodes[0].safeId)
+        assertTrue("the rest of the series must keep working", other is EpisodePlaybackResolver.Result.Playable)
+        assertEquals(episodes[0].safeId, (other as EpisodePlaybackResolver.Result.Playable).episode.safeId)
+        println("duplicate scoped: الحلقة 1 still plays while 15 is ambiguous")
     }
 
     @Test
