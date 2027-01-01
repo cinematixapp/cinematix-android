@@ -835,12 +835,16 @@ fun SeriesDetailsContent(
                 val episodesCount = episodes.size
                 // التبويب يتبع الحسم نفسه: عمل إعلانه في الكارت يُظهر التبويب
                 // من أول إطار، ولا يظهر تبويب بعد وصول المستند
-                val hasTrailerTab = (uiState as? DetailsUiState.Success)?.actions?.hasTrailer == true
+                val settledActions = (uiState as? DetailsUiState.Success)?.actions
+                val hasTrailerTab = settledActions?.hasTrailer == true
+                // العدد من الحسم لا من وصول الحلقات: عنوان التبويب لا يتغيّر
+                // عرضه بعد أول رسم
+                val settledEpisodeCount = settledActions?.episodeCount ?: 0
                 val tabs = if (content.isEpisodic) {
                     val list = mutableListOf<String>()
 
                     if (!effectiveIsSoon) {
-                        list.add(if (episodesKnown) "الحلقات ($episodesCount)" else "الحلقات")
+                        list.add(if (settledEpisodeCount > 0) "الحلقات ($settledEpisodeCount)" else "الحلقات")
                     }
 
                     if (hasTrailerTab) {

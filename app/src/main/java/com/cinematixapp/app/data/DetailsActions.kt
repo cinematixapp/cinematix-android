@@ -12,7 +12,9 @@ package com.cinematixapp.app.data
 data class DetailsActions(
     val hasTrailer: Boolean,
     val hasDownload: Boolean,
-    val isUpcoming: Boolean
+    val isUpcoming: Boolean,
+    /** عدد حلقات الموسم الأخير كما يعرفه الكارت، فلا يتغيّر عنوان التبويب */
+    val episodeCount: Int
 ) {
     companion object {
         /** هل تحمل هذه النسخة جواباً؟ مفتاح غائب في الكارت = لا رأي بعد */
@@ -22,7 +24,8 @@ data class DetailsActions(
         fun of(content: Content): DetailsActions = DetailsActions(
             hasTrailer = content.hasTrailer,
             hasDownload = content.hasDownload,
-            isUpcoming = content.isUpcoming
+            isUpcoming = content.isUpcoming,
+            episodeCount = content.getMaxEpisodeNumber()
         )
     }
 }
