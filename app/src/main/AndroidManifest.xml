@@ -52,16 +52,6 @@
             </intent-filter>
         </activity>
 
-        <!--
-          مشغّل التريلر: يوتيوب داخل WebView على صفحة التضمين نفسها، وأي رابط آخر
-          عبر Media3 كما هو. نشاط مستقل حتى لا يمسّ مشغّل الحلقات الحالي.
-        -->
-        <activity
-            android:name=".ui.player.TrailerPlayerActivity"
-            android:exported="false"
-            android:screenOrientation="sensorLandscape"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|keyboard|keyboardHidden|navigation"
-            android:theme="@style/Theme.Cinematix" />
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

@@ -63,9 +63,12 @@ fun MoreInfoBottomSheet(
     // القائمة، والورقة تظل تعرض ما وصلها عند الفتح — فلا يتغيّر شيء حتى
     // تُغلق وتُفتح. وهذا يسري على كل ورقة من هذا النوع، لا على تفاصيل وحدها
     val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
-    val myList by remember(appContext) {
-        com.cinematixapp.app.PreferencesManager.getInstance(appContext).myListFlow
-    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val prefs = remember(appContext) { com.cinematixapp.app.PreferencesManager.getInstance(appContext) }
+    // القيمة الحالية تُقرأ فوراً، لا من قائمة فارغة: البدء بفارغ يُظهر «ليست
+    // في قائمتي» لإطار واحد على عمل محفوظ، فيُقرأ وميضاً ثم يتبدّل
+    val myList by prefs.myListFlow.collectAsStateWithLifecycle(
+        initialValue = remember(prefs) { prefs.getMyList() }
+    )
     val isInMyList = remember(myList, content.safeId) {
         myList.any { it.safeId == content.safeId }
     }

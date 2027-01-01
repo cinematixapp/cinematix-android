@@ -36,14 +36,6 @@ import com.cinematixapp.app.util.num
 sealed class PlayerUiState {
     object Idle : PlayerUiState()
     object Loading : PlayerUiState()
-
-    /**
-     * سُلِّم العمل إلى مشغّل آخر (تريلر يوتيوب في TrailerPlayerActivity).
-     * ليست حالة انتظار: لا دوّار ولا ملصق، والشاشة تُغلق بمجرّد أن يفتح المشغّل
-     * الآخر. بقاء «قيد التحضير» هنا هو ما جعل الرجوع من الفيديو يعطي ملصقاً
-     * ودوّاراً بلا نهاية — الحالة كانت تُدخل عند الفتح وتُرى عند الخروج.
-     */
-    object External : PlayerUiState()
     data class Success(
         val contentId: String,
         val videoUrl: String,
@@ -280,32 +272,6 @@ class PlayerViewModel : ViewModel() {
         return PlayEndpoint.resolve(contentId, server?.name, url, season, episode)
     }
 
-    /**
-     * عدّاد تسليم التريلر إلى مشغّل يوتيوب المستقل. الشاشة تراقبه: كل زيادة
-     * تعني «فُتح المشغّل الآخر الآن» فتُغلق نفسها. أوّل قراءة عند الدخول ليست
-     * حدثاً، فما بقي من تسليم سابق لا يُغلق شاشة جديدة.
-     */
-    private val _externalHandoffSeq = MutableStateFlow(0L)
-    val externalHandoffSeq: StateFlow<Long> = _externalHandoffSeq.asStateFlow()
-
-    /**
-     * يفتح التريلر في TrailerPlayerActivity ويعيد true إن فُتح فعلاً. ولو تعذّر
-     * الفتح نكمل في مشغّل التطبيق نفسه (يستخرج رابط يوتيوب ويشغّله، وبطاقة
-     * الفشل وإعادة المحاولة جاهزتان) بدل أن نترك الشاشة في تحضير أبدي.
-     */
-    private fun handOffToTrailerPlayer(url: String, title: String, poster: String): Boolean {
-        val context = appContext ?: return false
-        return try {
-            TrailerPlayerActivity.startFrom(context, url, title, poster)
-            _uiState.value = PlayerUiState.External
-            _externalHandoffSeq.value = _externalHandoffSeq.value + 1
-            true
-        } catch (e: Exception) {
-            Log.w("PlayerViewModel", "trailer player unavailable, playing in-app: ${e.message}")
-            false
-        }
-    }
-
     private suspend fun handleSharedDataPlayback(
         id: String,
         type: String,
@@ -321,10 +287,8 @@ class PlayerViewModel : ViewModel() {
         // تفاصيل أخرى، فيُشغّل تريلر محتوى سابق بدل الرابط المطلوب
         if (type == "trailer" && (content.safeId == id || (videoUrl != null && sharedData.trailerUrl == videoUrl))) {
             val finalUrl = videoUrl ?: sharedData.trailerUrl ?: content.trailerUrl
-            // التريلر يُشغَّل في مشغّل التطبيق نفسه، كما كان قبل 188: طبقة
-            // التحضير هنا (ملصق + دوّار المشغل) هي التي رآها وطلبها، ومشغّل
-            // التريلر المستقل يرسم دوّاراً آخر. لا تسليم لشاشة ثانية
-            // ((isYouTubeTrailer يبقى للاستخدام في مواضع أخرى)
+            // التريلر يُشغَّل في مشغّل التطبيق نفسه: طبقة التحضير هنا
+            // (ملصق + دوّار المشغل) هي التي رآها وطلبها
             if (!finalUrl.isNullOrEmpty()) {
                 _uiState.value = PlayerUiState.Success(
                     contentId = id,
