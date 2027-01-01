@@ -148,6 +148,11 @@ class PlayerViewModel : ViewModel() {
         prepJob?.cancel()
         prepJob = null
         prepSession = null
+        // الصفر عند الإيقاف: بلا هذا يبقى آخر رقم في الحالة بعد أن يصبح
+        // المشغّل جاهزاً، فتظهر لثانية عند التشغيل التالي. الطبقة مخفيّة
+        // حين يكون جاهزاً، فالنشرة لا تُرى ولا تومض
+        _prepSeconds.value = 0
+        _prepProgress.value = 0f
     }
     val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
 
