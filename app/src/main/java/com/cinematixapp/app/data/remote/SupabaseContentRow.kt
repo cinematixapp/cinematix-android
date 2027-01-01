@@ -3,6 +3,7 @@ package com.cinematixapp.app.data.remote
 import android.net.Uri
 import android.util.Log
 import com.cinematixapp.app.BuildConfig
+import com.cinematixapp.app.data.Diagnostics
 import com.cinematixapp.app.data.Episode
 import com.cinematixapp.app.data.Server
 import kotlinx.coroutines.Dispatchers
@@ -75,7 +76,10 @@ object SupabaseContentRow {
                         val item = list.optJSONObject(e) ?: continue
                         episodes.add(
                             Episode(
-                                id = item.opt("id"),
+                                // المعرّف نصّ دقيق كما في الصفّ، لا Double يُعاد
+                                // تحويله في كل مسار: التحويل المتكرر هو ما يُسقط
+                                // الفروق بين الحلقات في نهاية المطاف
+                                id = keyOf(item.opt("id")),
                                 seriesId = contentId,
                                 title = item.optString("title"),
                                 description = item.optString("description"),
@@ -229,7 +233,14 @@ object SupabaseContentRow {
                         for (ei in 0 until list.length()) {
                             val item = list.optJSONObject(ei) ?: continue
                             val key = keyOf(item.opt("id"))
-                            if (key.isNotEmpty()) map[key] = contentId
+                            if (key.isEmpty()) continue
+                            val previous = map.put(key, contentId)
+                            if (previous != null) {
+                                // مفتاح مكرّر لا يُكتب فوقه بصمت: يُقال صراحةً
+                                // ويُسجَّل، لأنه يعني أن حلقتين تتصادمان
+                                Log.e(TAG, "episode index duplicate key $key: $previous -> $contentId")
+                                Diagnostics.error("read", "episode index duplicate key $key")
+                            }
                         }
                     }
                 }
