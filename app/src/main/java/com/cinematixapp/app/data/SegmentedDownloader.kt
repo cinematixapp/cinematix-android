@@ -36,9 +36,19 @@ object SegmentedDownloader {
 
     private const val TAG = "SegmentedDownloader"
 
-    /** عدد الأجزاء الابتدائي، والحد الأعلى الذي قد يصل إليه التكيّف */
-    private const val INITIAL_SEGMENTS = 4
-    private const val MAX_SEGMENTS = 8
+    /**
+     * الأجزاء: البداية ٨، والسقف ٣٢ — والسقف حدّ لا هدف. يُرفع العدد فقط
+     * ما دام المعدّل يتحسّن، ويُنزل عند أي خطأ أو رفض، ويثبت عند أي رفض
+     * صريح (429/403) لمدة تهدئة. حجم الجزء لا ينزل تحت ١ ميجابايت، فملف
+     * صغير لا يفتح ٣٢ اتصالاً بلا فائدة.
+     */
+    private const val START_SEGMENTS = 8
+    private const val MAX_SEGMENTS = 32
+    /** سقف الاتصالات لمضيف واحد: أقل بكثير مما يُغضب سيرفراً، مهما كان الملف */
+    private const val HOST_CAP = 16
+    /** بعد رفض صريح: عدد صغير، ويبقى حتى نهاية التهدئة */
+    private const val REFUSED_SEGMENTS = 2
+    private const val REFUSAL_COOLDOWN_MS = 60_000L
     private const val MIN_SEGMENT_BYTES = 1L * 1024 * 1024
 
     /** سقف الاتصالات لكل مضيف، حتى لا يبتلع ملف واحد السيرفر */
@@ -98,14 +108,18 @@ object SegmentedDownloader {
     }
 
     /** خطة الأجزاء: أجزاء متساوية، أو جزء واحد حين لا تقسيم */
-    fun plan(probe: Probe): List<SegmentedDownloadState.Segment> {
+    fun plan(
+        probe: Probe,
+        wanted: Int = START_SEGMENTS
+    ): List<SegmentedDownloadState.Segment> {
         if (!probe.acceptsRanges || probe.totalBytes <= 0) {
             return listOf(
                 SegmentedDownloadState.Segment(0, 0L, max(0L, probe.totalBytes - 1L))
             )
         }
         val bySize = (probe.totalBytes / MIN_SEGMENT_BYTES).toInt().coerceAtLeast(1)
-        val count = min(INITIAL_SEGMENTS, min(MAX_SEGMENTS, bySize)).coerceAtLeast(1)
+        // العدد المطلوب (سقف المضيف الحالي) مقيّداً بالسقف العام وبحجم الملف
+        val count = min(min(wanted, MAX_SEGMENTS), bySize).coerceAtLeast(1)
         val chunk = probe.totalBytes / count
         return (0 until count).map { i ->
             val start = i * chunk
@@ -171,7 +185,7 @@ object SegmentedDownloader {
                     validator = probed.validator,
                     validatorKind = probed.validatorKind,
                     supportsRanges = probed.acceptsRanges,
-                    segments = plan(probed),
+                    segments = plan(probed, perHostLimit.getOrPut(hostOf(url)) { START_SEGMENTS }),
                     createdAt = System.currentTimeMillis()
                 ).also { it.saveIn(root) }
             }
@@ -274,6 +288,8 @@ object SegmentedDownloader {
                     conn.connectTimeout = CONNECT_TIMEOUT_MS
                     conn.readTimeout = READ_TIMEOUT_MS
                     val code = conn.responseCode
+                    // رفض صريح: يُثبَّت المضيف على عدد صغير بدل أن يزيد
+                    if (code == 429 || code == 403) markRefusal(host)
                     if (code == 200) {
                         // السيرفر تجاهل المدى: ملف كامل، فيُكتب من أوله
                         current = current.copy(downloaded = 0L)
@@ -429,13 +445,19 @@ object SegmentedDownloader {
     private fun hostOf(url: String): String =
         runCatching { URL(url).host.orEmpty() }.getOrDefault("")
 
-    private fun acquireHostSlot(host: String) {
-        val limit = perHostLimit.getOrPut(host) { INITIAL_SEGMENTS }
-        synchronized(hostActive) {
-            while ((hostActive[host] ?: 0) >= limit) {
-                (hostActive as java.lang.Object).wait(50)
+    private suspend fun acquireHostSlot(host: String) {
+        // انتظار معلّق لا خيط محجوب: ٣٢ جزءاً كانت تحجز ٣٢ خيطاً من Dispatchers.IO
+        while (true) {
+            val limit = perHostLimit.getOrPut(host) { START_SEGMENTS }.coerceAtMost(HOST_CAP)
+            val admitted = synchronized(hostActive) {
+                val active = hostActive[host] ?: 0
+                if (active < limit) {
+                    hostActive[host] = active + 1
+                    true
+                } else false
             }
-            hostActive[host] = (hostActive[host] ?: 0) + 1
+            if (admitted) return
+            kotlinx.coroutines.delay(50)
         }
     }
 
@@ -446,17 +468,44 @@ object SegmentedDownloader {
     private fun releaseHostSlot(host: String) {
         synchronized(hostActive) {
             hostActive[host] = ((hostActive[host] ?: 1) - 1).coerceAtLeast(0)
-            (hostActive as java.lang.Object).notifyAll()
         }
     }
 
-    /** التكيّف: سيرفر بطيء أو يرفض = اتصالات أقل، لا مزيد من المحاولات */
+    /** آخر معدّل قيس لكل مضيف: الزيادة تُقرَّر بالمقارنة معه لا برقم ثابت */
+    private val hostLastRate = ConcurrentHashMap<String, Long>()
+    /** مضيف رفض صراحةً: يُثبَّت صغيراً حتى نهاية التهدئة */
+    private val hostRefusedAt = ConcurrentHashMap<String, Long>()
+
+    /**
+     * رفض صريح (429 أو 403): يُنزل العدد إلى [REFUSED_SEGMENTS] فوراً ويثبّته
+     * لمدة التهدئة. الاتصال الذي يُرفض لا يُعاد فوراً: مسار المحاولات يهدأ
+     * من نفسه، وهذا يمنع المحاولة بأربعة أضعاف العدد بعد ثانية.
+     */
+    fun markRefusal(host: String) {
+        hostRefusedAt[host] = System.currentTimeMillis()
+        perHostLimit[host] = REFUSED_SEGMENTS
+        Log.w(TAG, "host $host refused: concurrency pinned to $REFUSED_SEGMENTS for ${REFUSAL_COOLDOWN_MS}ms")
+    }
+
+    private fun isRefusedNow(host: String): Boolean {
+        val at = hostRefusedAt[host] ?: return false
+        return System.currentTimeMillis() - at < REFUSAL_COOLDOWN_MS
+    }
+
+    /**
+     * التكيّف: يزيد فقط ما دام المعدّل يتحسّن، وينزل عند أي خطأ، ويبقى عند
+     * السقف. لا يزيد أبداً على [HOST_CAP] مهما كان الملف.
+     */
     fun tuneHost(host: String, throughputBytesPerSec: Long, errors: Int) {
-        val current = perHostLimit.getOrPut(host) { INITIAL_SEGMENTS }
+        if (isRefusedNow(host)) return
+        val current = perHostLimit.getOrPut(host) { START_SEGMENTS }.coerceAtMost(HOST_CAP)
+        val last = hostLastRate.put(host, throughputBytesPerSec) ?: 0L
+        val improving = last > 0L && throughputBytesPerSec > last + last / 5
         val next = when {
             errors > 0 -> max(1, current - 1)
-            throughputBytesPerSec > 2L * 1024 * 1024 -> min(MAX_SEGMENTS, current + 1)
             throughputBytesPerSec < 256L * 1024 -> max(1, current - 1)
+            // أول قياس، أو تحسّن حقيقي: زيادة واحدة فقط
+            (last == 0L || improving) && current < HOST_CAP -> current + 1
             else -> current
         }
         if (next != current) {

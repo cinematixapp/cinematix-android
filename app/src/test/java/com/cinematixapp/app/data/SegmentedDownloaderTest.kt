@@ -32,6 +32,8 @@ class SegmentedDownloaderTest {
 
     private val served = AtomicLong(0)
     private val requests = AtomicLong(0)
+    private val live = java.util.concurrent.atomic.AtomicInteger(0)
+    private val maxLive = java.util.concurrent.atomic.AtomicInteger(0)
 
     @Volatile private var mode = MODE_RANGE
 
@@ -66,6 +68,8 @@ class SegmentedDownloaderTest {
 
     private fun handle(ex: HttpExchange) {
         requests.incrementAndGet()
+        val now = live.incrementAndGet()
+        maxLive.updateAndGet { if (now > it) now else it }
         try {
             val range = ex.requestHeaders.getFirst("Range")
             if (mode == MODE_SILENT) {
@@ -101,6 +105,8 @@ class SegmentedDownloaderTest {
             ex.close()
         } catch (e: Exception) {
             runCatching { ex.close() }
+        } finally {
+            live.decrementAndGet()
         }
     }
 
@@ -167,6 +173,50 @@ class SegmentedDownloaderTest {
         // لو جُمعت أربع نسخ لكان الطول أربعة أضعاف
         assertEquals(SIZE.toLong(), target.length())
         assertTrue(source.contentEquals(target.readBytes()))
+    }
+
+    @Test
+    fun sixteenSegmentsJoinIntoTheSameBytes() = runBlocking {
+        // خطة ١٦ جزءاً على ملف كبير، ثم تنزيل حقيقي بها: الجمع لا يعتمد على العدد
+        val big = ByteArray(20 * 1024 * 1024) { ((it * 17 + 3) % 253).toByte() }
+        source = big
+        val id = "id-16"
+        val probe = SegmentedDownloader.probe(url)
+        val segments = SegmentedDownloader.plan(probe, 16)
+        assertEquals(16, segments.size)
+        val state = SegmentedDownloadState(
+            id = id, url = url, totalBytes = big.size.toLong(), validator = null,
+            validatorKind = null, supportsRanges = true, segments = segments,
+            createdAt = System.currentTimeMillis()
+        )
+        state.saveIn(root)
+        val result = withTimeout(120_000) {
+            SegmentedDownloader.downloadIn(root, id, url, target)
+        }
+        assertTrue("16-segment download failed: ${result.exceptionOrNull()}", result.isSuccess)
+        assertEquals(big.size.toLong(), target.length())
+        assertTrue("bytes differ with 16 segments", big.contentEquals(target.readBytes()))
+    }
+
+    @Test
+    fun twoFilesTogetherRespectThePerHostCap() = runBlocking {
+        // ملفان في الوقت نفسه: الاتصالات المتزامنة لا تتجاوز سقف المضيف
+        val other = File(createTempDir("seg-out-2"), "second.mp4")
+        val a = kotlinx.coroutines.async(kotlinx.coroutines.Dispatchers.IO) {
+            SegmentedDownloader.downloadIn(root, "cap-a", url, target)
+        }
+        val b = kotlinx.coroutines.async(kotlinx.coroutines.Dispatchers.IO) {
+            SegmentedDownloader.downloadIn(root, "cap-b", url, other)
+        }
+        val ra = withTimeout(120_000) { a.await() }
+        val rb = withTimeout(120_000) { b.await() }
+        assertTrue("first failed: ${ra.exceptionOrNull()}", ra.isSuccess)
+        assertTrue("second failed: ${rb.exceptionOrNull()}", rb.isSuccess)
+        assertTrue(source.contentEquals(target.readBytes()))
+        assertTrue(source.contentEquals(other.readBytes()))
+        // السقف ١٦ لكل مضيف، ولا يتجاوزه ملفان معاً
+        assertTrue("max concurrent ${maxLive.get()} exceeded the host cap", maxLive.get() <= 16)
+        assertTrue("expected real parallelism, got ${maxLive.get()}", maxLive.get() > 1)
     }
 
     @Test
