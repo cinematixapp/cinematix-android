@@ -545,7 +545,8 @@ object DownloadsRepository {
                             ctx,
                             if (running.size <= 1) id else null,
                             aggPct,
-                            sumTotal <= 0L
+                            sumTotal <= 0L,
+                            running.size
                         )
                     }
                 }

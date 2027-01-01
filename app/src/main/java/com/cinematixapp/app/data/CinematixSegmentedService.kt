@@ -50,14 +50,18 @@ class CinematixSegmentedService : Service() {
         @Volatile
         private var instance: CinematixSegmentedService? = null
 
-        /** [id] فارغ يعني أكثر من تنزيل واحد: العنوان العام، والنسبة للمجموع */
-        fun publish(context: Context, id: String?, percent: Int, indeterminate: Boolean) {
+        /**
+         * [id] فارغ يعني أكثر من تنزيل واحد: العنوان العام، والنسبة للمجموع،
+         * والعدد في النص. إشعار واحد مشترك لا يحمل اسم ملف واحد كذباً
+         */
+        fun publish(context: Context, id: String?, percent: Int, indeterminate: Boolean, running: Int) {
             val svc = instance ?: return
             runCatching {
                 svc.publishProgress(
                     id?.let { DownloadsRepository.displayNameFor(context, it) },
                     percent,
-                    indeterminate
+                    indeterminate,
+                    running
                 )
             }
         }
@@ -109,9 +113,11 @@ class CinematixSegmentedService : Service() {
     }
 
     /** تُنادى من المستودع مع كل تقدّم: نفس الإشعار، لا إشعار ثانٍ */
-    fun publishProgress(title: String, percent: Int, indeterminate: Boolean) {
+    fun publishProgress(title: String?, percent: Int, indeterminate: Boolean, running: Int) {
         val manager = getSystemService(android.app.NotificationManager::class.java) ?: return
-        runCatching { manager.notify(NOTIFICATION_ID, buildNotification(percent, indeterminate, title)) }
+        runCatching {
+            manager.notify(NOTIFICATION_ID, buildNotification(percent, indeterminate, title, running))
+        }
     }
 
     override fun onDestroy() {
@@ -140,15 +146,24 @@ class CinematixSegmentedService : Service() {
     private fun buildNotification(
         percent: Int,
         indeterminate: Boolean,
-        title: String? = null
+        title: String? = null,
+        running: Int = 1
     ): Notification {
         val name = title?.takeIf { it.isNotBlank() } ?: getString(R.string.downloads_title)
+        val num = com.cinematixapp.app.util.num(percent)
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(name)
             .setContentText(
-                if (indeterminate) getString(R.string.downloads_percent_unknown)
-                else getString(R.string.downloads_notif_one, com.cinematixapp.app.util.num(percent))
+                when {
+                    indeterminate -> getString(R.string.downloads_percent_unknown)
+                    running > 1 -> getString(
+                        R.string.downloads_notif_many,
+                        com.cinematixapp.app.util.num(running),
+                        num
+                    )
+                    else -> getString(R.string.downloads_notif_one, num)
+                }
             )
             .setProgress(100, percent, indeterminate)
             .setOngoing(true)
