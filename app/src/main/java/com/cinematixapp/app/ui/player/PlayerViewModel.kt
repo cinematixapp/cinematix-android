@@ -11,6 +11,7 @@ import androidx.lifecycle.viewModelScope
 import com.cinematixapp.app.PreferencesManager
 import com.cinematixapp.app.R
 import com.cinematixapp.app.data.Content
+import com.cinematixapp.app.data.DownloadsRepository
 import com.cinematixapp.app.data.ContentDataSource
 import com.cinematixapp.app.data.DataSource
 import com.cinematixapp.app.data.Episode
@@ -235,6 +236,12 @@ class PlayerViewModel : ViewModel() {
                 // سقف زمني للتحميل: كان طلب لا ينتهي يترك اللودر إلى الأبد
                 // بلا خطأ ولا زر، والمخرج الوحيد زر الرجوع
                 val handled = kotlinx.coroutines.withTimeoutOrNull(20_000L) {
+                    // تنزيل مكتمل يُشغَّل من سجله المحلي وحده: لا كتالوج ولا
+                    // Firestore. هذا هو المسار الذي كان يرمي PERMISSION_DENIED
+                    if (handleDownloadedPlayback(id, type, savedProgress)) {
+                        return@withTimeoutOrNull true
+                    }
+
                     if (handleLocalFilePlayback(id, savedProgress)) {
                         return@withTimeoutOrNull true
                     }
@@ -475,6 +482,38 @@ class PlayerViewModel : ViewModel() {
             }
         }
         return false
+    }
+
+    /**
+     * تشغيل تنزيل مكتمل من الجهاز.
+     *
+     * مصدره سجل التنزيلات المحلي: العنوان والملصق والرابط الذي نُزّل منه.
+     * ومشغّل الوسائط في هذا التطبيق يقرأ من كاش التنزيلات أولاً
+     * (CinematixCacheManager يبني مصدره فوق DownloadsRepository.getCache)،
+     * فالبايتات تُقرأ من القرص بلا شبكة. لا قراءة كتالوج هنا إطلاقاً
+     */
+    private fun handleDownloadedPlayback(
+        id: String,
+        type: String,
+        savedProgress: PlaybackProgress?
+    ): Boolean {
+        val local = DownloadsRepository.completedPlaybackFor(id, type) ?: return false
+        if (local.url.isBlank()) return false
+        _uiState.value = PlayerUiState.Success(
+            contentId = id,
+            videoUrl = local.url,
+            title = local.title,
+            subtitle = "",
+            poster = local.poster,
+            type = type,
+            seasonNumber = local.seasonNumber,
+            episodeNumber = local.episodeNumber,
+            initialPosition = savedProgress?.position ?: 0L,
+            initialDuration = savedProgress?.duration ?: 0L,
+            initialQuality = getSavedQuality(id),
+            headers = local.headers
+        )
+        return true
     }
 
     private fun handleLocalFilePlayback(id: String, savedProgress: PlaybackProgress?): Boolean {

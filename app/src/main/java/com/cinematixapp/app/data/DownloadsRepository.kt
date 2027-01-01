@@ -201,6 +201,7 @@ object DownloadsRepository {
                         Log.e(TAG, "Download failed: ${download.request.id} ${finalException.message}")
                     }
                     if (download.state == Download.STATE_COMPLETED) {
+                        stallCounts.remove(download.request.id)
                         if (isCompleteAndIntact(download)) {
                             exportIfNeeded(download.request.id)
                             DownloadNotifications.completed(
@@ -246,6 +247,43 @@ object DownloadsRepository {
      * بلا رابط فيحلّ هو العمل من الكتالوج — وقراءة الكتالوج من هناك هي التي
      * تُرفض PERMISSION_DENIED. الرابط المسجَّل يقطع هذه الحاجة أصلاً
      */
+    /** ما يكفي لتشغيل تنزيل مكتمل بلا أي قراءة من الكتالوج */
+    data class DownloadedPlayback(
+        val title: String,
+        val poster: String,
+        val url: String,
+        val headers: Map<String, String>,
+        val seriesTitle: String?,
+        val seasonNumber: Int,
+        val episodeNumber: Int
+    )
+
+    /**
+     * تنزيل مكتمل لهذا العمل، أو null.
+     *
+     * يُقرأ من سجل التنزيلات المحلي فقط — لا Firestore ولا Supabase — لأن
+     * هذا هو الفرق بين التشغيل من صفحة العمل والتشغيل من شاشة التنزيلات:
+     * الأخيرة كانت تفتح المشغّل بلا مصدر فيحلّ هو العمل من الكتالوج ويُرفض
+     */
+    fun completedPlaybackFor(contentId: String, contentType: String): DownloadedPlayback? {
+        val entry = metadata.entries.firstOrNull {
+            it.value.contentId == contentId && it.value.contentType == contentType
+        } ?: return null
+        val id = entry.key
+        val meta = entry.value
+        val download = _downloads.value.firstOrNull { it.id == id } ?: return null
+        if (!download.isComplete) return null
+        return DownloadedPlayback(
+            title = meta.title,
+            poster = meta.poster,
+            url = meta.url,
+            headers = meta.headers,
+            seriesTitle = meta.seriesTitle,
+            seasonNumber = meta.seasonNumber,
+            episodeNumber = meta.episodeNumber
+        )
+    }
+
     fun sourceUrlFor(contentId: String, contentType: String): String? =
         metadata.values.firstOrNull {
             it.contentId == contentId && it.contentType == contentType
@@ -763,18 +801,15 @@ object DownloadsRepository {
                             continue
                         }
 
+                        // لا يُنهى تنزيل بسبب سكون: كل سكون يُدفَع باستئناف
+                        // جديد، والبيانات المحمّلة تبقى. كان السكون الثاني
+                        // يُسجَّل STOP_REASON_STALL ويُترك التنزيل ميتاً عند
+                        // ٢٢٪ — وهذا بالضبط ما كان يحدث
                         val count = (stallCounts[id] ?: 0) + 1
                         stallCounts[id] = count
-                        if (count >= 2) {
-                            Log.e(TAG, "Download stalled twice: $id")
-                            failureNotes[id] = R.string.dl_note_stalled
-                            m.setStopReason(id, STOP_REASON_STALL)
-                            stallCounts.remove(id)
-                        } else {
-                            Log.w(TAG, "Download stalled, retrying: $id")
-                            m.setStopReason(id, STOP_REASON_STALL)
-                            m.setStopReason(id, Download.STOP_REASON_NONE)
-                        }
+                        Log.w(TAG, "Download idle, nudging (attempt $count): $id")
+                        m.setStopReason(id, STOP_REASON_STALL)
+                        m.setStopReason(id, Download.STOP_REASON_NONE)
                     }
                 } catch (e: Exception) {
                     Log.e(TAG, "watchdog failed: ${e.message}")
