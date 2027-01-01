@@ -514,55 +514,56 @@ object DownloadsRepository {
         publishSegmented(id, meta, Download.STATE_QUEUED, 0f, 0L, -1L)
         val job = scope.launch {
             try {
-            fileLimiter.withPermit {
-                publishSegmented(id, meta, Download.STATE_DOWNLOADING, 0f, 0L, -1L)
-                val moviesDir: File = ctx.getExternalFilesDir(Environment.DIRECTORY_MOVIES)
-                    ?: ctx.filesDir
-                moviesDir.mkdirs()
-                val target = java.io.File(moviesDir, "$id.mp4")
-                val result = SegmentedDownloader.download(
-                    context = ctx,
-                    id = id,
-                    url = meta.url,
-                    target = target,
-                    headers = meta.headers
-                ) { done, total ->
-                    val pct = if (total > 0) (done * 100f / total).toInt() else 0
-                    publishSegmented(id, meta, Download.STATE_DOWNLOADING, pct.toFloat(), done, total)
-                    // الإشعار مرة في الثانية، ويحمل المجموع: إشعار واحد مشترك
-                    // كان يتبدّل بين الملفين بالاسم والنسبة
-                    val nowMs = System.currentTimeMillis()
-                    if (nowMs - lastNotifyAt >= 1_000L) {
-                        lastNotifyAt = nowMs
-                        val running = segmentedItems.values
-                            .filter { it.state == Download.STATE_DOWNLOADING }
-                        val sumDone = running.sumOf { it.bytesDownloaded.coerceAtLeast(0L) }
-                        val sumTotal = running.sumOf { it.contentLength.coerceAtLeast(0L) }
-                        val aggPct = if (sumTotal > 0) {
-                            ((sumDone * 100L) / sumTotal).toInt().coerceIn(0, 100)
-                        } else 0
-                        CinematixSegmentedService.publish(
-                            ctx,
-                            if (running.size <= 1) id else null,
-                            aggPct,
-                            sumTotal <= 0L,
-                            running.size
-                        )
+                fileLimiter.withPermit {
+                    publishSegmented(id, meta, Download.STATE_DOWNLOADING, 0f, 0L, -1L)
+                    val moviesDir: File = ctx.getExternalFilesDir(Environment.DIRECTORY_MOVIES)
+                        ?: ctx.filesDir
+                    moviesDir.mkdirs()
+                    val target = java.io.File(moviesDir, "$id.mp4")
+                    val result = SegmentedDownloader.download(
+                        context = ctx,
+                        id = id,
+                        url = meta.url,
+                        target = target,
+                        headers = meta.headers
+                    ) { done, total ->
+                        val pct = if (total > 0) (done * 100f / total).toInt() else 0
+                        publishSegmented(id, meta, Download.STATE_DOWNLOADING, pct.toFloat(), done, total)
+                        // الإشعار مرة في الثانية، ويحمل المجموع: إشعار واحد مشترك
+                        // كان يتبدّل بين الملفين بالاسم والنسبة
+                        val nowMs = System.currentTimeMillis()
+                        if (nowMs - lastNotifyAt >= 1_000L) {
+                            lastNotifyAt = nowMs
+                            val running = segmentedItems.values
+                                .filter { it.state == Download.STATE_DOWNLOADING }
+                            val sumDone = running.sumOf { it.bytesDownloaded.coerceAtLeast(0L) }
+                            val sumTotal = running.sumOf { it.contentLength.coerceAtLeast(0L) }
+                            val aggPct = if (sumTotal > 0) {
+                                ((sumDone * 100L) / sumTotal).toInt().coerceIn(0, 100)
+                            } else 0
+                            CinematixSegmentedService.publish(
+                                ctx,
+                                if (running.size <= 1) id else null,
+                                aggPct,
+                                sumTotal <= 0L,
+                                running.size
+                            )
+                        }
                     }
-                }
-                result.onSuccess { file ->
-                    metadata[id] = (metadata[id] ?: meta).copy(exportedUri = file.absolutePath)
-                    persistMeta()
-                    publishSegmented(id, meta, Download.STATE_COMPLETED, 100f, file.length(), file.length())
-                    DownloadNotifications.completed(ctx, displayNameFor(ctx, id))
-                }.onFailure { e ->
-                    Log.e(TAG, "segmented download failed: ${e.message}")
-                    failureNotes[id] = R.string.dl_note_incomplete
-                    publishSegmented(
-                        id, meta, Download.STATE_FAILED, 0f,
-                        segmentedItems[id]?.bytesDownloaded ?: 0L, -1L
-                    )
-                    DownloadNotifications.failed(ctx, displayNameFor(ctx, id))
+                    result.onSuccess { file ->
+                        metadata[id] = (metadata[id] ?: meta).copy(exportedUri = file.absolutePath)
+                        persistMeta()
+                        publishSegmented(id, meta, Download.STATE_COMPLETED, 100f, file.length(), file.length())
+                        DownloadNotifications.completed(ctx, displayNameFor(ctx, id))
+                    }.onFailure { e ->
+                        Log.e(TAG, "segmented download failed: ${e.message}")
+                        failureNotes[id] = R.string.dl_note_incomplete
+                        publishSegmented(
+                            id, meta, Download.STATE_FAILED, 0f,
+                            segmentedItems[id]?.bytesDownloaded ?: 0L, -1L
+                        )
+                        DownloadNotifications.failed(ctx, displayNameFor(ctx, id))
+                    }
                 }
             } finally {
                 // الإلغاء (إيقاف مؤقت) كان يتخطّى إغلاق الخدمة، فتبقى الخدمة
