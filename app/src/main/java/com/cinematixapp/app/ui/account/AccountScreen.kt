@@ -409,9 +409,11 @@ fun AccountScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .statusBarsPadding()
-                    // الشريط العائم يغطي آخر الصفوف: مساحة سفلية تساوي الشريط
-                    // زائد منطقة الإيماء، فلا يبقى صف تحته لا يُلمس
-                    .padding(bottom = 150.dp)
+                    // المحتوى يمرّ تحت الشريط بدل أن ينتهي فوقه: الحشو السفلي
+                    // على الحاوية كان يقصّ منطقة التمرير عند حدّ الشريط، فيظهر
+                    // خلف الشريط لون الصفحة المسطّح (#141B29) ويُقرأ سطحاً.
+                    // المساحة صارت آخر عنصر داخل التمرير نفسه، فآخر صف يبقى
+                    // قابلاً للوصول والمحتوى يمرّ تحت الزجاج كما في بقية الشاشات
                     .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -633,7 +635,9 @@ fun AccountScreen(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(140.dp))
+                // مساحة الشريط العائم داخل التمرير: ارتفاعه 74 مع فقاعته
+                // وحافة النظام تحته، فآخر صف يُسحب فوق الشريط ويُلمس
+                Spacer(modifier = Modifier.height(160.dp))
             }
 
             val sheetContent = selectedContentForSheet
