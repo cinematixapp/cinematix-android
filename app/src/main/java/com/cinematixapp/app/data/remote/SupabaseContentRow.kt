@@ -6,6 +6,8 @@ import com.cinematixapp.app.BuildConfig
 import com.cinematixapp.app.data.Episode
 import com.cinematixapp.app.data.Server
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -128,7 +130,7 @@ object SupabaseContentRow {
     }
 
     /** رحلة واحدة فقط: بناءان متوازيان كانا يجرّان نفس الجسم مرتين */
-    private val indexMutex = kotlinx.coroutines.sync.Mutex()
+    private val indexMutex = Mutex()
 
     private suspend fun ensureEpisodeIndex(): Map<String, String>? {
         episodeSeriesIndex?.let { return it }
