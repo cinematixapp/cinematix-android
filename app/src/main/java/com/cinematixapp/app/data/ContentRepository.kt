@@ -2565,12 +2565,31 @@ class ContentRepository private constructor() {
         val ordered = merged.sortedBy { it.positionIndex }
         val manualKeys = ordered.filter { it.contentType == "manual" }
             .flatMap { it.selectedContentIds }
+        var extrasTimedOut = false
         val extras = withTimeoutOrNull(FETCH_EXTRAS_TIMEOUT_MS) {
             fetchMissingContent(manualKeys, allContent, isAdmin)
-        } ?: emptyMap()
+        } ?: run {
+            extrasTimedOut = true
+            emptyMap()
+        }
         // صفٌّ فرغ بعد الترشيح لا يُرسم كرفٍ فارغ
-        val resolved = resolveCarouselsLocally(pageKey, ordered, allContent, extras)
+        val resolvedNow = resolveCarouselsLocally(pageKey, ordered, allContent, extras)
             .filter { it.items.isNotEmpty() }
+
+        // صف يدوي انتهت مهلته قبل أن تصل مستنداته (٧٠٠ مللي) لا يُسقط من
+        // الشاشة ثم يعود بعد ثانية: يبقى بنسخته السابقة حتى تصل عناصره.
+        // الإسقاط يبقى حين اكتملت القراءة فعلاً ولم يبقَ للصف عنصر
+        val previous = lastResolvedByPage[pageKey].orEmpty()
+        val resolved = if (extrasTimedOut && previous.isNotEmpty()) {
+            val haveIds = resolvedNow.map { it.id }.toSet()
+            val carried = previous.filter { old ->
+                old.id !in haveIds && ordered.any { it.id == old.id } && old.items.isNotEmpty()
+            }
+            if (carried.isEmpty()) resolvedNow else {
+                val byId = (resolvedNow + carried).associateBy { it.id }
+                ordered.mapNotNull { row -> byId[row.id] }
+            }
+        } else resolvedNow
         if (resolved.isNotEmpty()) lastResolvedByPage[pageKey] = resolved
         return resolved
     }
