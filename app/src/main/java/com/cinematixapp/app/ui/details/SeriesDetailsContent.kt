@@ -756,14 +756,15 @@ fun SeriesDetailsContent(
                             ),
                         verticalAlignment = Alignment.Top
                     ) {
-                        ActionCell(trailerState) {
+                        ActionCell(trailerState) { enabled ->
                             MovieActionIcon(
                                 icon = CupIcons.PlayCircleFilled,
                                 label = stringResource(R.string.details_action_trailer),
+                                enabled = enabled,
                                 onClick = { effectiveAdLink?.let { onPlayClick(it, "trailer", null) } }
                             )
                         }
-                        ActionCell(ActionSlotState.Present) {
+                        ActionCell(ActionSlotState.Present) { _ ->
                             // داخل لامبدا: النصوص تُقرأ هنا
                             val shareChooserTitle = stringResource(R.string.details_share_series)
                             val shareTemplate = stringResource(R.string.details_share_text)
@@ -780,10 +781,11 @@ fun SeriesDetailsContent(
                                 }
                             )
                         }
-                        ActionCell(commentsState) {
+                        ActionCell(commentsState) { enabled ->
                             MovieActionIcon(
                                 icon = CupIcons.Comment,
                                 label = stringResource(R.string.details_action_comments),
+                                enabled = enabled,
                                 onClick = { onCommentsClick?.invoke() }
                             )
                         }

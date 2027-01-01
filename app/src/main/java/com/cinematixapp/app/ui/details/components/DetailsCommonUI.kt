@@ -206,15 +206,18 @@ enum class ActionSlotState { Pending, Present, Absent }
 /**
  * خانة في صفّ الإجراءات.
  *
- * المحجوزة تأخذ وزنها ولا ترسم شيئاً، فلا يظهر زر متأخر ولا يتحرّك غيره.
- * وحين يصبح الجواب «لا يوجد» تخرج الخانة من الصفّ، فيتوزّع الباقي على العرض
- * كلّه بالتساوي — لا فراغ في الطرف ولا مجموعة منزاحة. التغيّر يقع مرة واحدة
- * عند وصول الجواب، بلا حركة ولا انتقال
+ * المحجوزة ترسم زرّها باهتاً ومعطّلاً: لا يظهر زر متأخر ولا يتحرّك غيره،
+ * ولا يُقرأ الزر كأنه يعمل قبل أن يُعرف. وحين يصبح الجواب «لا يوجد» تخرج
+ * الخانة من الصفّ، فيتوزّع الباقي على العرض كلّه بالتساوي — لا فراغ في الطرف
+ * ولا مجموعة منزاحة. التغيّر يقع مرة واحدة عند وصول الجواب، بلا حركة
  */
 @Composable
-fun RowScope.ActionCell(state: ActionSlotState, content: @Composable () -> Unit) {
+fun RowScope.ActionCell(
+    state: ActionSlotState,
+    content: @Composable (enabled: Boolean) -> Unit
+) {
     if (state == ActionSlotState.Absent) return
     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
-        if (state == ActionSlotState.Present) content()
+        content(state == ActionSlotState.Present)
     }
 }

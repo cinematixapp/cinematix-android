@@ -547,21 +547,23 @@ fun MovieDetailsContent(
                         ),
                     verticalAlignment = Alignment.Top
                 ) {
-                    ActionCell(downloadState) {
+                    ActionCell(downloadState) { enabled ->
                         MovieActionIcon(
                             icon = CupIcons.FileDownload,
                             label = stringResource(R.string.details_action_download),
+                            enabled = enabled,
                             onClick = { onDownloadClick("") }
                         )
                     }
-                    ActionCell(trailerState) {
+                    ActionCell(trailerState) { enabled ->
                         MovieActionIcon(
                             icon = CupIcons.PlayCircleFilled,
                             label = stringResource(R.string.details_action_trailer),
+                            enabled = enabled,
                             onClick = { effectiveAdLink?.let { onPlayClick(it, "trailer", null) } }
                         )
                     }
-                    ActionCell(ActionSlotState.Present) {
+                    ActionCell(ActionSlotState.Present) { _ ->
                         // داخل لامبدا: النصوص تُقرأ هنا
                         val shareChooserTitle = stringResource(R.string.details_share_movie)
                         val shareTemplate = stringResource(R.string.details_share_text)
@@ -578,14 +580,15 @@ fun MovieDetailsContent(
                             }
                         )
                     }
-                    ActionCell(commentsState) {
+                    ActionCell(commentsState) { enabled ->
                         MovieActionIcon(
                             icon = CupIcons.Comment,
                             label = stringResource(R.string.details_action_comments),
+                            enabled = enabled,
                             onClick = { onCommentsClick?.invoke() }
                         )
                     }
-                    ActionCell(ActionSlotState.Present) {
+                    ActionCell(ActionSlotState.Present) { _ ->
                         MovieActionIcon(
                             icon = CupIcons.PriorityHigh,
                             label = stringResource(R.string.details_action_report),
