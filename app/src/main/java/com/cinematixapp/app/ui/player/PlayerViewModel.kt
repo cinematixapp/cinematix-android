@@ -36,6 +36,14 @@ import com.cinematixapp.app.util.num
 sealed class PlayerUiState {
     object Idle : PlayerUiState()
     object Loading : PlayerUiState()
+
+    /**
+     * سُلِّم العمل إلى مشغّل آخر (تريلر يوتيوب في TrailerPlayerActivity).
+     * ليست حالة انتظار: لا دوّار ولا ملصق، والشاشة تُغلق بمجرّد أن يفتح المشغّل
+     * الآخر. بقاء «قيد التحضير» هنا هو ما جعل الرجوع من الفيديو يعطي ملصقاً
+     * ودوّاراً بلا نهاية — الحالة كانت تُدخل عند الفتح وتُرى عند الخروج.
+     */
+    object External : PlayerUiState()
     data class Success(
         val contentId: String,
         val videoUrl: String,
@@ -272,6 +280,32 @@ class PlayerViewModel : ViewModel() {
         return PlayEndpoint.resolve(contentId, server?.name, url, season, episode)
     }
 
+    /**
+     * عدّاد تسليم التريلر إلى مشغّل يوتيوب المستقل. الشاشة تراقبه: كل زيادة
+     * تعني «فُتح المشغّل الآخر الآن» فتُغلق نفسها. أوّل قراءة عند الدخول ليست
+     * حدثاً، فما بقي من تسليم سابق لا يُغلق شاشة جديدة.
+     */
+    private val _externalHandoffSeq = MutableStateFlow(0L)
+    val externalHandoffSeq: StateFlow<Long> = _externalHandoffSeq.asStateFlow()
+
+    /**
+     * يفتح التريلر في TrailerPlayerActivity ويعيد true إن فُتح فعلاً. ولو تعذّر
+     * الفتح نكمل في مشغّل التطبيق نفسه (يستخرج رابط يوتيوب ويشغّله، وبطاقة
+     * الفشل وإعادة المحاولة جاهزتان) بدل أن نترك الشاشة في تحضير أبدي.
+     */
+    private fun handOffToTrailerPlayer(url: String, title: String, poster: String): Boolean {
+        val context = appContext ?: return false
+        return try {
+            TrailerPlayerActivity.startFrom(context, url, title, poster)
+            _uiState.value = PlayerUiState.External
+            _externalHandoffSeq.value = _externalHandoffSeq.value + 1
+            true
+        } catch (e: Exception) {
+            Log.w("PlayerViewModel", "trailer player unavailable, playing in-app: ${e.message}")
+            false
+        }
+    }
+
     private suspend fun handleSharedDataPlayback(
         id: String,
         type: String,
@@ -287,11 +321,11 @@ class PlayerViewModel : ViewModel() {
         // تفاصيل أخرى، فيُشغّل تريلر محتوى سابق بدل الرابط المطلوب
         if (type == "trailer" && (content.safeId == id || (videoUrl != null && sharedData.trailerUrl == videoUrl))) {
             val finalUrl = videoUrl ?: sharedData.trailerUrl ?: content.trailerUrl
-            // يوتيوب وحده يذهب إلى مشغّل التريلر الجديد؛ كل رابط آخر كما هو
-            if (!finalUrl.isNullOrEmpty() && isYouTubeTrailer(finalUrl)) {
-                appContext?.let {
-                    TrailerPlayerActivity.startFrom(it, finalUrl, content.title, content.poster)
-                }
+            // يوتيوب وحده يذهب إلى مشغّل التريلر المستقل؛ وإن تعذّر فتحه يكمل
+            // المسار إلى النجاح أدناه فيشغّله مشغّل التطبيق نفسه
+            if (!finalUrl.isNullOrEmpty() && isYouTubeTrailer(finalUrl) &&
+                handOffToTrailerPlayer(finalUrl, content.title, content.poster)
+            ) {
                 return true
             }
             if (!finalUrl.isNullOrEmpty()) {
@@ -482,11 +516,11 @@ class PlayerViewModel : ViewModel() {
         if (type == "trailer") {
             val content = withContext(Dispatchers.IO) { repository.fetchContentById(id, isAdmin) }
             val finalUrl = if (!videoUrl.isNullOrEmpty()) videoUrl else if (id.startsWith("http")) id else content?.trailerUrl
-            // يوتيوب وحده يذهب إلى مشغّل التريلر الجديد؛ كل رابط آخر كما هو
-            if (!finalUrl.isNullOrEmpty() && isYouTubeTrailer(finalUrl)) {
-                appContext?.let {
-                    TrailerPlayerActivity.startFrom(it, finalUrl, content?.title.orEmpty(), content?.poster)
-                }
+            // يوتيوب وحده يذهب إلى مشغّل التريلر المستقل، وإن تعذّر فتحه يكمل
+            // المسار إلى النجاح أدناه
+            if (!finalUrl.isNullOrEmpty() && isYouTubeTrailer(finalUrl) &&
+                handOffToTrailerPlayer(finalUrl, content?.title.orEmpty(), content?.poster.orEmpty())
+            ) {
                 return true
             }
             if (!finalUrl.isNullOrEmpty()) {

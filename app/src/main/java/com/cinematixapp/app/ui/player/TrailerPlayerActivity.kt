@@ -381,7 +381,9 @@ class TrailerPlayerActivity : Activity() {
         // فيضيق عن العرض وتظهر صورة الملصق على الجانبين. مشغل يوتيوب نفسه يضع
         // الأشرطة السوداء داخل الإطار الممتلئ، فلا يُقصّ شيء
         val box = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-        root.addView(box, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.CENTER))
+        // في الفهرس ٠ تحت طبقة الملصق والدوّار: كانت تُضاف بعده فتُغطّيها،
+        // فلا يُرى تحضير أصلاً — يبدأ الفيديو ويظهر الملصق عند الرجوع فقط
+        root.addView(box, 0, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.CENTER))
 
         val w = WebView(this)
         box.addView(w, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -461,6 +463,10 @@ class TrailerPlayerActivity : Activity() {
             else -> w.loadUrl(embedUrl("www.youtube-nocookie.com"))
         }
         ui.postDelayed(watchdog, if (n == 0) WRAPPER_WATCHDOG_MS else WATCHDOG_MS)
+        // كل محاولة تبدأ بالملصق والدوّار: المحاولة التالية بعد فشل كانت تبدأ
+        // سوداء بلا شيء، و«إعادة المحاولة» تعيد الشاشة فارغة
+        ui.removeCallbacks(posterShow)
+        ui.postDelayed(posterShow, POSTER_DELAY_MS)
         showChrome()
     }
 
@@ -614,7 +620,8 @@ class TrailerPlayerActivity : Activity() {
             resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT   // fit, never crop
             setBackgroundColor(Color.BLACK)
         }
-        root.addView(pv, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        // تحت طبقة الملصق: الملصق والدوّار أوّل ما يُرى، ويُرفع عند أول إطار
+        root.addView(pv, 0, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         videoLayer = pv
 
         val exo = ExoPlayer.Builder(this).build()

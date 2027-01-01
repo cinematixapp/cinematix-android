@@ -176,6 +176,10 @@ fun PlayerScreen(
     val context = LocalContext.current
     val view = LocalView.current
     val uiState by viewModel.uiState.collectAsState()
+    // الحالات التي يجوز أن يُرى فيها دوّار التحضير وحدها: التحضير، والتشغيل
+    // قبل أول إطار. الخطأ له بطاقته، والتسليم لمشغّل آخر يُغلق الشاشة — فلا
+    // دوّار فوق ملصق لا ينتهي، وهو ما ظهر عند الرجوع من الفيديو
+    val isResolving = uiState is PlayerUiState.Loading || uiState is PlayerUiState.Success
     val isNetworkConnected by rememberNetworkConnectivityState()
 
     var isNetworkEffectivelyLost by remember { mutableStateOf(false) }
@@ -253,9 +257,18 @@ fun PlayerScreen(
     LaunchedEffect(id, type, videoUrl, isNetworkConnected) {
         if (isNetworkConnected && uiState is PlayerUiState.Error) {
             viewModel.loadVideo(context, id, type, videoUrl, isResume)
-        } else if (uiState is PlayerUiState.Idle) {
+        } else if (uiState is PlayerUiState.Idle || uiState is PlayerUiState.External) {
+            // External: تسليم سابق (فتح التريلر مرّة أخرى) — يُعاد الفتح
             viewModel.loadVideo(context, id, type, videoUrl, isResume)
         }
+    }
+
+    // فُتح مشغّل التريلر المستقل: تُغلق هذه الشاشة بدل أن تبقى تحته بحالة
+    // تحضير. الرجوع من الفيديو يعود إلى التفاصيل، لا إلى ملصق ودوّار
+    val handoffSeq by viewModel.externalHandoffSeq.collectAsState()
+    val handoffAtEntry = remember { handoffSeq }
+    LaunchedEffect(handoffSeq) {
+        if (handoffSeq != handoffAtEntry) onBack()
     }
 
     var isVideoReady by remember { mutableStateOf(false) }
@@ -401,7 +414,7 @@ fun PlayerScreen(
                     else -> {}
                 }
 
-                if (!isVideoReady && !isYouTubeUrl && uiState !is PlayerUiState.Error && !youtubeFailed) {
+                if (!isVideoReady && !isYouTubeUrl && isResolving && !youtubeFailed) {
                     Box(
                         modifier = Modifier.fillMaxSize().background(Color.Black),
                         contentAlignment = Alignment.Center
@@ -458,7 +471,7 @@ fun PlayerScreen(
                 // يوتيوب: لا عدّاد ولا نسبة، دوّار صغير فقط. كان الشاشة سوداء
                 // بلا شيء أثناء الاستخراج، فيبدو كأن الضغطة لم تُسجَّل. يختفي
                 // في اللحظة التي يصير فيها الفيديو جاهزاً أو تظهر البطاقة
-                if (!isVideoReady && isYouTubeUrl && uiState !is PlayerUiState.Error && !youtubeFailed) {
+                if (!isVideoReady && isYouTubeUrl && isResolving && !youtubeFailed) {
                     Box(
                         modifier = Modifier.fillMaxSize().background(Color.Black),
                         contentAlignment = Alignment.Center
@@ -491,7 +504,7 @@ fun PlayerScreen(
                     }
                 }
 
-                if (isNetworkEffectivelyLost && !isRetryingNetwork && (uiState !is PlayerUiState.Success || isPlayerBuffering)) {
+                if (isNetworkEffectivelyLost && !isRetryingNetwork && isResolving && (uiState !is PlayerUiState.Success || isPlayerBuffering)) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
