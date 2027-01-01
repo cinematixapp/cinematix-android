@@ -82,6 +82,25 @@ class SimilarContentTest {
     }
 
     @Test
+    fun theClosestTitlesSurviveTheLimit() {
+        // عمل يشترك في تصنيف واحد فقط لا يزاحم عملاً يشترك في أربعة، حتى لو
+        // كان معرّفه يأتي أولاً في الترتيب الأبجدي
+        val weak = movie("0Weak", "بعيد", listOf(), listOf("عائلي"))
+        val catalogue = listOf(weak, swapped, bolt, cars)
+        val picked = SimilarContentPicker.pick(
+            source = catalogue,
+            currentId = swapped.safeId,
+            categories = swapped.categories + swapped.type,
+            limit = 2,
+            isAdmin = false
+        )
+        assertEquals(
+            listOf("9evAkLLzJhyCWe9O7xNu", "BmTkIxVGn77RY9XjZrRo"),
+            picked.map { it.safeId }
+        )
+    }
+
+    @Test
     fun theSameTitleAlwaysGetsTheSameList() {
         val catalogue = listOf(swapped, bolt, cars, hebAswad, anotherDrama, comedy)
         val first = SimilarContentPicker.pick(catalogue, swapped.safeId, swapped.categories + swapped.type, 12, false)

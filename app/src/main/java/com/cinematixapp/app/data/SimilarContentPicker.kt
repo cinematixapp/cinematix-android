@@ -39,10 +39,21 @@ object SimilarContentPicker {
                     // في الأفلام دائماً
                     (item.categories + item.genres).any { SearchUtils.normalize(it) in wanted }
             }
-            // الترتيب جزء من الجواب: نفس العمل بنفس الكتالوج يعطي نفس القائمة
-            // بنفس الترتيب، مهما كان ترتيب ما وصل من الكتالوج
-            .sortedBy { it.safeId }
+            // كم تصنيفاً يشترك فعلاً: الأقرب أولاً، فيبقى الأقرب داخل الحد
+            .map { item ->
+                val overlap = (item.categories + item.genres)
+                    .map { SearchUtils.normalize(it) }
+                    .filter { it in wanted }
+                    .distinct()
+                    .size
+                item to overlap
+            }
+            // الترتيب جزء من الجواب: الأكثر اشتراكاً أولاً، والمعرّف يفصل بين
+            // المتساويين. نفس العمل بنفس الكتالوج يعطي نفس القائمة بنفس الترتيب
+            // مهما كان ترتيب ما وصل من الكتالوج
+            .sortedWith(compareByDescending<Pair<Content, Int>> { it.second }.thenBy { it.first.safeId })
             .take(limit)
+            .map { it.first }
             .toList()
     }
 }
