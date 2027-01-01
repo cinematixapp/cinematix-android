@@ -85,7 +85,10 @@ class SimilarContentTest {
     fun theSameTitleAlwaysGetsTheSameList() {
         val catalogue = listOf(swapped, bolt, cars, hebAswad, anotherDrama, comedy)
         val first = SimilarContentPicker.pick(catalogue, swapped.safeId, swapped.categories + swapped.type, 12, false)
-        val second = SimilarContentPicker.pick(catalogue, swapped.safeId, swapped.categories + swapped.type, 12, false)
+        // ترتيب الكتالوج يختلف بين قراءة وأخرى: النتيجة يجب أن تبقى هي نفسها
+        val shuffled = listOf(comedy, anotherDrama, cars, swapped, hebAswad, bolt)
+        val second = SimilarContentPicker.pick(shuffled, swapped.safeId, swapped.categories + swapped.type, 12, false)
+        println("deterministic: " + first.map { it.title } + " vs " + second.map { it.title })
         assertEquals(first.map { it.safeId }, second.map { it.safeId })
     }
 

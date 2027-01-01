@@ -3,20 +3,20 @@ package com.cinematixapp.app.data
 /**
  * نقطة واحدة تُنتج الحلقة التي ستُشغَّل، من معرّفين نصّيين فقط.
  *
- * الشكل القديم كان يقرأ الحلقة من الكاش، ثم من الفهرس، ثم من الصفّ، ثم من
- * الخريطة المدمجة — أربعة مصادر يمكن أن يعود كلٌّ منها بحلقة مختلفة، وفحص
- * واحد على فرعٍ واحد. هنا:
- *
- *  - المدخل اثنان لا ثالث: معرّف العمل ومعرّف الحلقة، كلاهما نصّ دقيق.
+ *  - المدخل اثنان: معرّف العمل ومعرّف الحلقة، كلاهما نصّ دقيق.
  *  - القراءة واحدة: صفّ العمل من سوبابيز، ثم الحلقة داخله بمعرّفها.
  *  - لا كاش، ولا فهرس، ولا «آخر حلقة معروفة»، ولا خريطة تُعيد كائناً آخر.
  *  - ما يُعاد هو الحلقة نفسها التي طُلبت، أو فشل مكتوب. لا استبدال.
  *  - المحاولة محدودة: محاولتان، والفشل بعدهما خطأ يُقال، لا انتظار.
  *
- * الدوال مُمرَّرة من الخارج (fetchEpisodes) لتُختبر القاعدة بلا شبكة.
+ * ومعرّف العمل قد يصل خطأً كمعرّف حلقة (مسار «متابعة المشاهدة» كان يبني
+ * `content=<episodeId>`). عندها لا صفّ يُقرأ، ولا يصحّ أن نقول «المصدر غير
+ * متاح» على حلقة سليمة: يُشتقّ العمل من معرّف الحلقة مرة واحدة، ويُعاد
+ * الاستعلام به. هذا المعرّف الذي كان مع المتصل أصلاً، لا مصدر ثانٍ.
  */
 class EpisodePlaybackResolver(
     private val fetchEpisodes: suspend (contentId: String) -> List<Episode>?,
+    private val resolveSeriesForEpisode: (suspend (episodeId: String) -> String?)? = null,
     private val attempts: Int = DEFAULT_ATTEMPTS,
     private val retryDelayMs: Long = DEFAULT_RETRY_DELAY_MS,
     private val sleep: suspend (Long) -> Unit = { kotlinx.coroutines.delay(it) }
@@ -51,8 +51,8 @@ class EpisodePlaybackResolver(
                 ID_MISMATCH,
 
                 /**
-                 * الصفّ نفسه يحمل المعرّف مرتين: خطأ بيانات، لا يُختار أحدهما
-                 * بصمت. الفشل يُقال ويُسجَّل المعرّف المكرّر.
+                 * الحلقة المطلوبة نفسها مكرّرة في الصفّ: خطأ بيانات، ولا يُختار
+                 * أحد الاثنين بصمت. الحلقات الأخرى في العمل لا تتأثر.
                  */
                 DUPLICATE_EPISODE_KEY
             }
@@ -69,6 +69,28 @@ class EpisodePlaybackResolver(
             return Result.Failed(Result.Failed.Reason.EPISODE_ID_MISSING, tapped, content)
         }
 
+        var candidate = content
+        var derived = false
+        while (true) {
+            val outcome = attempt(candidate, tapped)
+            // معرّف عمل لا صفّ له: يُشتقّ من الحلقة مرة واحدة، لا مراراً
+            if (outcome is Result.Failed &&
+                outcome.reason == Result.Failed.Reason.READ_FAILED &&
+                !derived &&
+                resolveSeriesForEpisode != null
+            ) {
+                derived = true
+                val series = runCatching { resolveSeriesForEpisode.invoke(tapped) }.getOrNull()
+                if (!series.isNullOrBlank() && series.trim() != candidate) {
+                    candidate = series.trim()
+                    continue
+                }
+            }
+            return outcome
+        }
+    }
+
+    private suspend fun attempt(content: String, tapped: String): Result {
         var reason = Result.Failed.Reason.READ_FAILED
         var attempt = 0
         while (attempt < attempts) {
@@ -76,32 +98,31 @@ class EpisodePlaybackResolver(
             attempt++
             val episodes = fetchEpisodes(content)
             if (episodes == null) {
-                // لا جواب: خطأ قراءة، وتُعاد المحاولة داخل الحدّ
                 reason = Result.Failed.Reason.READ_FAILED
                 continue
             }
-            // مفتاح مكرّر في الصفّ نفسه: خطأ بيانات يُقال، ولا يُختار أحد
-            // الاثنين بصمت كما كان يحدث حين كانت خريطة تكتب فوق المفتاح
-            val duplicate = episodes
-                .groupBy { EpisodePlaybackGate.canonical(it.safeId) }
-                .entries
-                .firstOrNull { it.key.isNotEmpty() && it.value.size > 1 }
-            if (duplicate != null) {
+
+            // التكرار يُحكم على الحلقة المطلوبة وحدها: صفّ فيه معرّف مكرّر
+            // لحلقة أخرى لا يمنع تشغيل هذه. الحلقات الأخرى تبقى تعمل،
+            // والمطلوبة المكرّرة تفشل بصوت عالٍ
+            val tappedKey = EpisodePlaybackGate.canonical(tapped)
+            val occurrences = episodes.count { EpisodePlaybackGate.canonical(it.safeId) == tappedKey }
+            if (occurrences > 1) {
                 return Result.Failed(
                     Result.Failed.Reason.DUPLICATE_EPISODE_KEY,
                     tapped,
                     content,
-                    duplicate.key,
+                    tappedKey,
                     attempt
                 )
             }
+
             val exact = episodes.firstOrNull { EpisodePlaybackGate.sameId(tapped, it.safeId) }
             if (exact == null) {
-                // الصفّ قُرئ فعلاً وليس فيه هذه الحلقة: لا شيء يُشغَّل
                 reason = Result.Failed.Reason.EPISODE_MISSING
                 continue
             }
-            // البوابة الأخيرة: نفس الحلقة أو لا شيء. لا تُشغَّل حلقة بالنيابة
+            // البوابة الأخيرة: نفس الحلقة أو لا شيء
             return when (val gate = EpisodePlaybackGate.accept(tapped, exact)) {
                 is EpisodePlaybackGate.Resolution.Accepted ->
                     Result.Playable(gate.episode.copy(seriesId = content))

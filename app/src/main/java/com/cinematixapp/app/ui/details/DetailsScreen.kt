@@ -59,7 +59,7 @@ fun DetailsScreen(
     onBackClick: () -> Unit,
     onContentClick: (String, String) -> Unit,
     onPlayClick: (String, String, String?, Boolean, Episode?) -> Unit,
-    onContinueWatchingClick: (String, String) -> Unit,
+    onContinueWatchingClick: (String, String, String?) -> Unit,
     onNavigateToAccount: () -> Unit,
     /**
      * تفاصيل مفتوحة من الوضع الآمن للأطفال: تبقى داخل الوضع الآمن. لا حساب
@@ -541,7 +541,7 @@ fun DetailsScreen(
                                         )
                                         // تسجيل المشاهدة يدوياً عند متابعة المسلسل (في الخلفية)
                                         viewModel.onActionViewIncrement(progress.contentId)
-                                        onContinueWatchingClick(progress.contentId, progress.type)
+                                        onContinueWatchingClick(progress.contentId, progress.type, progress.seriesId)
                                     }
                                 },
                                 onDownloadClick = { _ -> },

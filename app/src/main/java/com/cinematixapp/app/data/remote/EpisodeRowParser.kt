@@ -16,11 +16,19 @@ import org.json.JSONObject
  */
 object EpisodeRowParser {
 
-    /** الرقم بصيغته العشرية الكاملة، بلا أُسّ وبلا أصفار زائدة. */
+    /**
+     * الرقم بصيغته العشرية الكاملة، بلا أُسّ وبلا أصفار زائدة — من النصّ
+     * نفسه لا من Double. `Double` يمحو آخر خانة من معرّف طويل، ومعرّفان
+     * متجاوران في مسلسل واحد يفترقان في تلك الخانة وحدها.
+     */
     fun keyOf(raw: Any?): String {
         val text = raw?.toString()?.trim().orEmpty()
-        val asDouble = text.toDoubleOrNull() ?: return text
-        return java.math.BigDecimal.valueOf(asDouble).stripTrailingZeros().toPlainString()
+        if (text.isEmpty()) return ""
+        return try {
+            java.math.BigDecimal(text).stripTrailingZeros().toPlainString()
+        } catch (_: Exception) {
+            text
+        }
     }
 
     /** سيرفرات حلقة: كل ما له رابط غير فارغ، مع بقية حقوله كما هي. */

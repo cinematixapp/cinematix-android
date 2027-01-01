@@ -673,7 +673,13 @@ class PlayerViewModel : ViewModel() {
                 }
                 ?: ""
             val resolution = com.cinematixapp.app.data.EpisodePlaybackResolver(
-                fetchEpisodes = { series -> repository.fetchEmbeddedEpisodes(series, isAdmin) }
+                fetchEpisodes = { series -> repository.fetchEmbeddedEpisodes(series, isAdmin) },
+                // معرّف عمل لا صفّ له: يُشتقّ من الحلقة مرة واحدة بدل إعلان فشل
+                resolveSeriesForEpisode = { episodeId ->
+                    withContext(Dispatchers.IO) {
+                        com.cinematixapp.app.data.remote.SupabaseContentRow.seriesForEpisode(episodeId)
+                    }
+                }
             ).resolve(seriesId, id)
 
             val resolvedEp = (resolution as? com.cinematixapp.app.data.EpisodePlaybackResolver.Result.Playable)?.episode

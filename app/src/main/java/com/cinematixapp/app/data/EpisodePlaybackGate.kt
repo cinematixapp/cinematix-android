@@ -39,20 +39,36 @@ object EpisodePlaybackGate {
         }
     }
 
-    /** هل المعرّفان نفس الحلقة. فارغ لا يساوي فارغاً: لا تشغيل بمعرّف مجهول. */
+    /**
+     * هل المعرّفان نفس الحلقة.
+     *
+     * النصّان يُقارنان أولاً كما هما: هذا هو الحكم في الحالة العادية، ولا
+     * يمرّ عبر أي تحويل رقمي. التحويل لا يُستخدم إلا حين يختلف النصّان
+     * وصورة أحدهما أسّية، وحينها يُقرأ النصّ نفسه بـ BigDecimal — لا Double.
+     * الفرق بين معرّفين متجاورين في مسلسل واحد قد يكون رقماً واحداً في آخر
+     * خانة، وDouble يمحوه.
+     */
     fun sameId(a: String, b: String): Boolean {
-        val left = canonical(a)
-        val right = canonical(b)
-        return left.isNotEmpty() && left == right
+        val left = a.trim()
+        val right = b.trim()
+        if (left.isEmpty() || right.isEmpty()) return false
+        if (left == right) return true
+        return canonical(left) == canonical(right)
     }
 
-    /** الرقم بصيغته العشرية الكاملة، بلا أُسّ وبلا أصفار زائدة. */
+    /**
+     * الرقم بصيغته العشرية الكاملة، بلا أُسّ وبلا أصفار زائدة.
+     *
+     * من النصّ مباشرة (`BigDecimal(text)`) لا من Double: `BigDecimal.valueOf`
+     * يمرّ بـ Double.toString ثم يعيد بناء الرقم من جديد، وهو ما يجعل
+     * `1770248958057.474` و`1770248958057.4744` يبدوان متساويين أو مختلفين
+     * بحسب ما التقطه Double. النصّ لا يفقد شيئاً.
+     */
     fun canonical(raw: String): String {
         val text = raw.trim()
         if (text.isEmpty()) return ""
-        val asDouble = text.toDoubleOrNull() ?: return text
         return try {
-            java.math.BigDecimal.valueOf(asDouble).stripTrailingZeros().toPlainString()
+            java.math.BigDecimal(text).stripTrailingZeros().toPlainString()
         } catch (_: Exception) {
             text
         }

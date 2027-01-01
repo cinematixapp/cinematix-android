@@ -1496,27 +1496,31 @@ fun CinematixApp(
                                         navController.navigate("details_screen/$encodedId?contentType=$encodedType")
                                     },
                                     onPlayClick = { id, type, url, isResume, _ ->
-                                        val encodedId = Uri.encode(id)
-                                        val encodedContent = Uri.encode(contentId)
-                                        var route = if (!url.isNullOrEmpty()) {
-                                            val encodedUrl = Uri.encode(url)
-                                            "player/$encodedId/$type?url=$encodedUrl&content=$encodedContent"
-                                        } else {
-                                            "player/$encodedId/$type?content=$encodedContent"
-                                        }
-                                        if (isResume) {
-                                            route += if (route.contains("?")) "&resume=true" else "?resume=true"
-                                        }
+                                        val route = com.cinematixapp.app.data.PlayerRoute.build(
+                                            id = id,
+                                            type = type,
+                                            url = url,
+                                            isResume = isResume,
+                                            contentId = contentId
+                                        )
                                         requestPlayerLandscape(context)
                                         navController.navigate(route) {
                                             launchSingleTop = true
                                         }
                                     },
-                                    onContinueWatchingClick = { id, type ->
+                                    onContinueWatchingClick = { id, type, seriesId ->
                                         if (id.isNotEmpty()) {
-                                            val encodedId = Uri.encode(id)
+                                            // سجلّ الحلقة يحمل معرّفها ومعرّف عملها:
+                                            // كان يُمرَّر معرّف الحلقة مكان العمل،
+                                            // فيُقرأ صفّ بمعرّف حلقة ولا يوجد
+                                            val route = com.cinematixapp.app.data.PlayerRoute.build(
+                                                id = id,
+                                                type = type,
+                                                isResume = true,
+                                                contentId = seriesId
+                                            )
                                             requestPlayerLandscape(context)
-                                            navController.navigate("player/$encodedId/$type?resume=true&content=$encodedId") {
+                                            navController.navigate(route) {
                                                 launchSingleTop = true
                                             }
                                         }
@@ -1564,24 +1568,27 @@ fun CinematixApp(
                                         }
                                     },
                                     onPlayClick = { id, type, url, isResume, _ ->
-                                        val encodedId = Uri.encode(id)
-                                        var route = if (!url.isNullOrEmpty()) {
-                                            val encodedUrl = Uri.encode(url)
-                                            "player/$encodedId/$type?url=$encodedUrl"
-                                        } else {
-                                            "player/$encodedId/$type"
-                                        }
-                                        if (isResume) {
-                                            route += if (route.contains("?")) "&resume=true" else "?resume=true"
-                                        }
+                                        // نفس مدخلات كل مسار تشغيل: العمل والحلقة
+                                        val route = com.cinematixapp.app.data.PlayerRoute.build(
+                                            id = id,
+                                            type = type,
+                                            url = url,
+                                            isResume = isResume,
+                                            contentId = contentId
+                                        )
                                         requestPlayerLandscape(context)
                                         navController.navigate(route) { launchSingleTop = true }
                                     },
-                                    onContinueWatchingClick = { id, type ->
+                                    onContinueWatchingClick = { id, type, seriesId ->
                                         if (id.isNotEmpty()) {
-                                            val encodedId = Uri.encode(id)
+                                            val route = com.cinematixapp.app.data.PlayerRoute.build(
+                                                id = id,
+                                                type = type,
+                                                isResume = true,
+                                                contentId = seriesId
+                                            )
                                             requestPlayerLandscape(context)
-                                            navController.navigate("player/$encodedId/$type?resume=true") {
+                                            navController.navigate(route) {
                                                 launchSingleTop = true
                                             }
                                         }

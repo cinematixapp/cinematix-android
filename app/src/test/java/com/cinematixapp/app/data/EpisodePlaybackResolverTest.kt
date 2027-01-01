@@ -172,8 +172,15 @@ class EpisodePlaybackResolverTest {
 
     @Test
     fun missingIdsAreReportedWithoutReading() = runBlocking {
-        val noContent = resolverFor(emptyList()).resolve("", "1766941646510.351")
-        val noEpisode = resolverFor(emptyList()).resolve(kcId, "")
+        var reads = 0
+        val counting = EpisodePlaybackResolver(
+            fetchEpisodes = { reads++; emptyList() },
+            attempts = 2,
+            sleep = { }
+        )
+        val noContent = counting.resolve("", "1766941646510.351")
+        val noEpisode = counting.resolve(kcId, "")
+        assertEquals("a missing id must not trigger a read", 0, reads)
         assertEquals(
             EpisodePlaybackResolver.Result.Failed.Reason.CONTENT_ID_MISSING,
             (noContent as EpisodePlaybackResolver.Result.Failed).reason
@@ -192,5 +199,75 @@ class EpisodePlaybackResolverTest {
         val played = (result as EpisodePlaybackResolver.Result.Playable).episode
         assertEquals("1766941646510.351", played.safeId)
         assertEquals(1, played.safeEpisodeNumber)
+    }
+
+    // ---------- المعرّف القادم من الواجهة: المسار كما يُبنى فعلاً ----------
+
+    /** مسار «متابعة المشاهدة» يحمل معرّف العمل، لا معرّف الحلقة في مكانه. */
+    @Test
+    fun theResumeRouteCarriesTheSeriesNotTheEpisode() {
+        val episodeId = "1766941646510.351"
+        val route = PlayerRoute.build(
+            id = episodeId,
+            type = "episode",
+            isResume = true,
+            contentId = kcId
+        )
+        println("resume route: $route")
+        assertTrue(route.contains("content=$kcId"))
+        assertTrue("the episode id must not travel as the content id", !route.contains("content=$episodeId"))
+        assertTrue(route.contains("resume=true"))
+    }
+
+    /** سجلّ تقدّم لحلقة: المسار يبني معرّفين صحيحين، والحلقة التي تُشغَّل هي المقصودة. */
+    @Test
+    fun aProgressRecordPlaysTheEpisodeItPointsAt() = runBlocking {
+        val episodes = episodesOf("series_kcHIB.json", kcId)
+        val progressEpisode = episodes[6] // الحلقة 7
+        val route = PlayerRoute.build(
+            id = progressEpisode.safeId,
+            type = "episode",
+            isResume = true,
+            contentId = kcId
+        )
+        val routedId = route.substringAfter("player/").substringBefore("/")
+        val routedContent = route.substringAfter("content=").substringBefore("&")
+        println("progress route: $route -> id=$routedId content=$routedContent")
+        val result = resolverFor(episodes).resolve(routedContent, routedId)
+        assertTrue(result is EpisodePlaybackResolver.Result.Playable)
+        val played = (result as EpisodePlaybackResolver.Result.Playable).episode
+        assertEquals(progressEpisode.safeId, played.safeId)
+        assertEquals(7, played.safeEpisodeNumber)
+    }
+
+    /** معرّف حلقة وصل مكان معرّف العمل: يُشتقّ العمل وتُشغَّل الحلقة نفسها. */
+    @Test
+    fun aContentIdThatIsAnEpisodeIdStillPlaysThatEpisode() = runBlocking {
+        val episodes = episodesOf("series_kcHIB.json", kcId)
+        val tapped = episodes[2].safeId // الحلقة 3
+        val resolver = EpisodePlaybackResolver(
+            fetchEpisodes = { requested -> if (requested == kcId) episodes else null },
+            resolveSeriesForEpisode = { kcId },
+            attempts = 2,
+            sleep = { }
+        )
+        val result = resolver.resolve(tapped, tapped)
+        assertTrue("an episode id used as the content id must still play", result is EpisodePlaybackResolver.Result.Playable)
+        val played = (result as EpisodePlaybackResolver.Result.Playable).episode
+        println("episode-as-content: tapped=$tapped played=${played.safeId}")
+        assertEquals(tapped, played.safeId)
+        assertEquals(3, played.safeEpisodeNumber)
+    }
+
+    /** معرّفان متجاوران في مسلسل واحد لا يُخلطان: الفرق في آخر خانة. */
+    @Test
+    fun idsOneUlpApartStayDifferent() {
+        val a = "1770248958057.474"
+        val b = "1770248958057.4744"
+        assertTrue(!EpisodePlaybackGate.sameId(a, b))
+        assertEquals(a, EpisodePlaybackGate.canonical(a))
+        assertEquals(b, EpisodePlaybackGate.canonical(b))
+        assertTrue(EpisodePlaybackGate.sameId(a, "1.770248958057474E12"))
+        assertTrue(!EpisodePlaybackGate.sameId(b, "1.770248958057474E12"))
     }
 }
