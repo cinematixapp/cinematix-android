@@ -170,6 +170,9 @@
     <string name="downloads_resume">Resume</string>
     <string name="downloads_cancel">Cancel</string>
     <string name="downloads_saved_to_movies">Saved to your Films folder › Cinematix</string>
+    <string name="downloads_name_season">Season %1$s</string>
+    <string name="downloads_name_episode">Episode %1$s</string>
+    <string name="downloads_size_line">%1$s of %2$s</string>
     <string name="downloads_completed">Complete, ready to watch without internet</string>
     <string name="downloads_downloading">Downloading %1$s%%</string>
     <string name="downloads_queued">Waiting to download</string>

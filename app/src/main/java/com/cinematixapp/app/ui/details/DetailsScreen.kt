@@ -192,8 +192,9 @@ fun DetailsScreen(
         pendingDownload = null
     }
 
-    val startDownload: (String, String, String, String, String, Map<String, String>?) -> Unit =
-        { downloadContentId, downloadTitle, downloadPoster, downloadType, downloadUrl, downloadHeaders ->
+    val startDownload: (String, String, String, String, String, Map<String, String>?, String?, Int, Int) -> Unit =
+        { downloadContentId, downloadTitle, downloadPoster, downloadType, downloadUrl, downloadHeaders,
+          downloadSeriesTitle, downloadSeason, downloadEpisode ->
             val run = {
                 val ok = DownloadsRepository.enqueue(
                     contentId = downloadContentId,
@@ -201,7 +202,10 @@ fun DetailsScreen(
                     poster = downloadPoster,
                     contentType = downloadType,
                     url = downloadUrl,
-                    headers = downloadHeaders
+                    headers = downloadHeaders,
+                    seriesTitle = downloadSeriesTitle,
+                    seasonNumber = downloadSeason,
+                    episodeNumber = downloadEpisode
                 )
                 Toast.makeText(
                     context,
@@ -317,13 +321,26 @@ fun DetailsScreen(
                             val headers = serversToDisplay
                                 .firstOrNull { it.downloadUrl == url || it.url == url }
                                 ?.headers
+                            // هوية الحلقة من العمل المعروض: اسم المسلسل ورقم
+                            // الموسم ورقم الحلقة، فلا تبقى البطاقة «الحلقة 1» وحدها
+                            val episodeNumber = (shownEpisode?.episodeNumber as? Number)?.toInt() ?: 0
+                            val seasonNumber = (shownEpisode?.seasonNumber as? Number)?.toInt()
+                                ?: shownContent?.seasons
+                                    ?.firstOrNull { season ->
+                                        season.episodes.any { it.id == shownEpisode?.id }
+                                    }
+                                    ?.let { (it.seasonNumber as? Number)?.toInt() }
+                                ?: 0
                             startDownload(
                                 idOverride ?: contentId,
                                 title,
                                 poster,
                                 contentTypeFromState,
                                 url,
-                                headers
+                                headers,
+                                if (shownEpisode != null) shownContent?.title else null,
+                                seasonNumber,
+                                episodeNumber
                             )
                         }
                     }

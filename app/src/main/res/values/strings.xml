@@ -169,6 +169,9 @@
     <string name="downloads_resume">استئناف</string>
     <string name="downloads_cancel">إلغاء</string>
     <string name="downloads_saved_to_movies">محفوظ في مجلد الأفلام › Cinematix</string>
+    <string name="downloads_name_season">الموسم %1$s</string>
+    <string name="downloads_name_episode">الحلقة %1$s</string>
+    <string name="downloads_size_line">%1$s من %2$s</string>
     <string name="downloads_completed">مكتمل، جاهز للمشاهدة بدون إنترنت</string>
     <string name="downloads_downloading">جاري التنزيل %1$s%%</string>
     <string name="downloads_queued">بانتظار التنزيل</string>

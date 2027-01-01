@@ -61,7 +61,8 @@ class CinematixDownloadService : DownloadService(
     ): Notification {
         val list = downloads.ifEmpty { emptyList() }
         val primary = list.firstOrNull()
-        val title = primary?.let { DownloadsRepository.titleFor(it.request.id) }
+        // نفس اسم البطاقة بالحرف: المسلسل - الموسم - الحلقة، أو اسم الفيلم
+        val title = primary?.let { DownloadsRepository.displayNameFor(this, it.request.id) }
             .orEmpty()
             .ifBlank { getString(R.string.downloads_title) }
 

@@ -30,6 +30,7 @@ import android.widget.Toast
 import androidx.media3.exoplayer.offline.Download
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.cinematixapp.app.data.DownloadNaming
 import com.cinematixapp.app.data.DownloadsRepository
 import com.cinematixapp.app.data.DownloadsRepository.DownloadItemUi
 import com.cinematixapp.app.ui.theme.CinematixBackground
@@ -254,7 +255,7 @@ private fun DownloadsSectionHeader(title: String, count: Int) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 8.dp, bottom = 2.dp),
+            .padding(top = 2.dp, bottom = 0.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
@@ -276,9 +277,11 @@ private fun DownloadsSectionHeader(title: String, count: Int) {
 /** رأس الصفحة: رقمك وحجمك في بطاقتين، لا بطاقة واحدة طويلة */
 @Composable
 private fun DownloadsSummary(downloads: List<DownloadItemUi>) {
-    val totalBytes = downloads.sumOf { it.bytesDownloaded.coerceAtLeast(0L) }
-    val activeCount = downloads.count { it.isActive }
+    // الرقم هو عدد الملفات المكتملة فعلاً: كان downloads.size فيعدّ ما يُنزَّل
+    // الآن ملفاً على الجهاز قبل أن يوجد
     val readyCount = downloads.count { it.isComplete }
+    val activeCount = downloads.count { it.isActive }
+    val totalBytes = downloads.filter { it.isComplete }.sumOf { it.bytesDownloaded.coerceAtLeast(0L) }
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -286,7 +289,7 @@ private fun DownloadsSummary(downloads: List<DownloadItemUi>) {
     ) {
         StatTile(
             modifier = Modifier.weight(1f),
-            value = num(downloads.size),
+            value = num(readyCount),
             label = stringResource(R.string.downloads_summary_count_label),
             accent = CinematixCyan
         )
@@ -483,11 +486,17 @@ private fun DownloadCard(
                     .padding(horizontal = 16.dp, vertical = 14.dp)
             ) {
                 Text(
-                    item.title,
+                    DownloadNaming.displayName(
+                        context = context,
+                        title = item.title,
+                        seriesTitle = item.seriesTitle,
+                        seasonNumber = item.seasonNumber,
+                        episodeNumber = item.episodeNumber
+                    ),
                     color = Color.White,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(Modifier.height(6.dp))
@@ -525,7 +534,21 @@ private fun DownloadCard(
                         fontWeight = FontWeight.Bold
                     )
                 }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(8.dp))
+            }
+
+            // الحجم: المحمّل من الكلي. الرقم المجرّد لا يقول كم بقي
+            if (item.contentLength > 0L) {
+                Text(
+                    text = stringResource(
+                        R.string.downloads_size_line,
+                        formatSize(item.bytesDownloaded.coerceAtLeast(0L)),
+                        formatSize(item.contentLength)
+                    ),
+                    color = Color.White.copy(alpha = 0.55f),
+                    fontSize = 12.sp
+                )
+                Spacer(Modifier.height(10.dp))
             }
 
             Row(verticalAlignment = Alignment.CenterVertically) {

@@ -81,7 +81,10 @@ object DownloadsRepository {
         val stopReason: Int = 0,
         val failureReason: Int = 0,
         val exportedUri: String? = null,
-        val failureNoteRes: Int? = null
+        val failureNoteRes: Int? = null,
+        val seriesTitle: String? = null,
+        val seasonNumber: Int = 0,
+        val episodeNumber: Int = 0
     ) {
         // STATE_STOPPED هو «موقوف مؤقتاً» في Media3 1.10.1؛ وSTATE_QUEUED انتظار لا إيقاف
         val isActive: Boolean
@@ -100,7 +103,12 @@ object DownloadsRepository {
         val contentType: String,
         val url: String,
         val headers: Map<String, String> = emptyMap(),
-        val exportedUri: String? = null
+        val exportedUri: String? = null,
+        // هوية الحلقة: بلا هذه لا تعرف البطاقة ولا الإشعار أي مسلسل هذا.
+        // تُكتب في آخر السطر، فملف قديم بلا هذه الحقول يُقرأ كما هو
+        val seriesTitle: String? = null,
+        val seasonNumber: Int = 0,
+        val episodeNumber: Int = 0
     )
 
     // خيطان لا خيط واحد: DownloadManager يستخدم الأول للتنزيل، والثاني
@@ -197,7 +205,7 @@ object DownloadsRepository {
                             exportIfNeeded(download.request.id)
                             DownloadNotifications.completed(
                                 ctx,
-                                metadata[download.request.id]?.title.orEmpty()
+                                displayNameFor(ctx, download.request.id)
                             )
                         } else {
                             requeueBrokenDownload(download)
@@ -206,7 +214,7 @@ object DownloadsRepository {
                     if (download.state == Download.STATE_FAILED) {
                         DownloadNotifications.failed(
                             ctx,
-                            metadata[download.request.id]?.title.orEmpty()
+                            displayNameFor(ctx, download.request.id)
                         )
                     }
                     refresh()
@@ -230,6 +238,18 @@ object DownloadsRepository {
     /** كاش التنزيلات، يستخدمه المشغل ليقرأ ما لم يُصدَّر بعد. */
     /** عنوان العمل لإشعار التقدّم: الإشعار يحمل اسماً لا معرّفاً. */
     fun titleFor(id: String): String = metadata[id]?.title.orEmpty()
+
+    /** الاسم كما يُعرض في البطاقة والإشعار: دالة واحدة للمكانين */
+    fun displayNameFor(context: Context, id: String): String {
+        val meta = metadata[id]
+        return DownloadNaming.displayName(
+            context = context,
+            title = meta?.title.orEmpty(),
+            seriesTitle = meta?.seriesTitle,
+            seasonNumber = meta?.seasonNumber ?: 0,
+            episodeNumber = meta?.episodeNumber ?: 0
+        )
+    }
 
     fun getCache(): Cache? {
         if (cache == null) appContext?.let { manager(it) }
@@ -315,7 +335,11 @@ object DownloadsRepository {
         poster: String,
         contentType: String,
         url: String,
-        headers: Map<String, String>?
+        headers: Map<String, String>?,
+        // هوية الحلقة اختيارية: نداء قديم بلاها يبقى كما كان
+        seriesTitle: String? = null,
+        seasonNumber: Int = 0,
+        episodeNumber: Int = 0
     ): Boolean {
         lastEnqueueErrorRes = null
         val ctx = appContext ?: return false
@@ -355,7 +379,17 @@ object DownloadsRepository {
         }
 
         val id = downloadId(contentId, url)
-        val meta = Meta(contentId, title, poster, contentType, url, headers ?: emptyMap())
+        val meta = Meta(
+            contentId = contentId,
+            title = title,
+            poster = poster,
+            contentType = contentType,
+            url = url,
+            headers = headers ?: emptyMap(),
+            seriesTitle = seriesTitle,
+            seasonNumber = seasonNumber,
+            episodeNumber = episodeNumber
+        )
         metadata[id] = meta
         persistMeta()
         failureNotes.remove(id)
@@ -565,7 +599,10 @@ object DownloadsRepository {
                                 stopReason = download.stopReason,
                                 failureReason = download.failureReason,
                                 exportedUri = meta?.exportedUri,
-                                failureNoteRes = failureNotes[download.request.id]
+                                failureNoteRes = failureNotes[download.request.id],
+                                seriesTitle = meta?.seriesTitle,
+                                seasonNumber = meta?.seasonNumber ?: 0,
+                                episodeNumber = meta?.episodeNumber ?: 0
                             )
                         )
                     }
@@ -594,7 +631,10 @@ object DownloadsRepository {
                             progress = 100f,
                             bytesDownloaded = 0L,
                             contentLength = 0L,
-                            exportedUri = uri
+                            exportedUri = uri,
+                            seriesTitle = meta.seriesTitle,
+                            seasonNumber = meta.seasonNumber,
+                            episodeNumber = meta.episodeNumber
                         )
                     )
                 }
@@ -961,7 +1001,10 @@ object DownloadsRepository {
                         contentType = parts[4],
                         url = parts[5],
                         headers = if (parts.size >= 7) decodeHeaders(parts[6]) else emptyMap(),
-                        exportedUri = if (parts.size >= 8) parts[7].ifEmpty { null } else null
+                        exportedUri = if (parts.size >= 8) parts[7].ifEmpty { null } else null,
+                        seriesTitle = if (parts.size >= 9) parts[8].ifEmpty { null } else null,
+                        seasonNumber = if (parts.size >= 10) parts[9].toIntOrNull() ?: 0 else 0,
+                        episodeNumber = if (parts.size >= 11) parts[10].toIntOrNull() ?: 0 else 0
                     )
                 }
             }
@@ -983,7 +1026,10 @@ object DownloadsRepository {
                     .append(m.contentType).append('\u0001')
                     .append(m.url).append('\u0001')
                     .append(encodeHeaders(m.headers)).append('\u0001')
-                    .append(m.exportedUri ?: "").append('\n')
+                    .append(m.exportedUri ?: "").append('\u0001')
+                    .append(m.seriesTitle.orEmpty().replace('\n', ' ')).append('\u0001')
+                    .append(m.seasonNumber.toString()).append('\u0001')
+                    .append(m.episodeNumber.toString()).append('\n')
             }
             metaFile(ctx).writeText(sb.toString())
         } catch (e: Exception) {
