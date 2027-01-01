@@ -121,6 +121,7 @@ class TrailerPlayerActivity : Activity() {
             else poster?.takeIf { it.startsWith("http") }
             if (url.isNullOrBlank() || posterCache.containsKey(url)) return
             thread(isDaemon = true) {
+                var bmp: Bitmap? = null
                 try {
                     val c = URL(url).openConnection() as HttpURLConnection
                     c.connectTimeout = 6000
@@ -128,8 +129,8 @@ class TrailerPlayerActivity : Activity() {
                     c.instanceFollowRedirects = true
                     c.inputStream.use { bmp = BitmapFactory.decodeStream(it) }
                     c.disconnect()
-                    bmp?.let { posterCache[url] = it }
                 } catch (_: Exception) { }
+                bmp?.let { posterCache[url] = it }
             }
         }
 
@@ -256,7 +257,7 @@ class TrailerPlayerActivity : Activity() {
 
         // الصورة من الإطار الأول: ما حُمّل مسبقاً يُركَّب قبل أول رسم، وإلا
         // يُطلب الآن ويُركَّب عند وصوله — والمؤشر الواحد فوقه دائماً
-        companion.prefetched(primaryPosterUrl())?.let { posterImage.setImageBitmap(it) }
+        TrailerPlayerActivity.prefetched(primaryPosterUrl())?.let { posterImage.setImageBitmap(it) }
         showPoster()
 
         when {
