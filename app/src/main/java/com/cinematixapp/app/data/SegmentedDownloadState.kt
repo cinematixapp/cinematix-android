@@ -1,0 +1,116 @@
+package com.cinematixapp.app.data
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+/**
+ * حالة تنزيل مجزَّأ، محفوظة على القرص كما هي.
+ *
+ * كل جزء يعرف من أين يبدأ وكم بايت وصل منه فعلاً، ومعها بصمة الملف
+ * (ETag أو Last-Modified). الاستئناف يقرأ هذا الملف ويكمل كل جزء من
+ * موضعه؛ ولو تغيّر الملف على السيرفر تُرفض البصمة ويُعاد من الصفر بدل
+ * أن يُلصق قديم بجديد فيخرج ملف تالف.
+ */
+data class SegmentedDownloadState(
+    val id: String,
+    val url: String,
+    val totalBytes: Long,
+    val validator: String?,          // ETag أو Last-Modified، كما أرسله السيرفر
+    val validatorKind: String?,      // "etag" أو "last-modified"
+    val supportsRanges: Boolean,
+    val segments: List<Segment>,
+    val createdAt: Long
+) {
+    /** جزء واحد من الملف: [start, end] شاملين، وما وصل منه */
+    data class Segment(
+        val index: Int,
+        val start: Long,
+        val end: Long,
+        val downloaded: Long = 0L
+    ) {
+        val length: Long get() = (end - start) + 1L
+        val done: Boolean get() = downloaded >= length
+        /** الموضع المطلق الذي يكمل منه هذا الجزء */
+        val resumeAt: Long get() = start + downloaded
+    }
+
+    val completedBytes: Long get() = segments.sumOf { it.downloaded.coerceAtMost(it.length) }
+    val isComplete: Boolean get() = totalBytes > 0 && completedBytes >= totalBytes
+
+    fun withSegment(updated: Segment): SegmentedDownloadState =
+        copy(segments = segments.map { if (it.index == updated.index) updated else it })
+
+    fun toJson(): String = JSONObject().apply {
+        put("id", id)
+        put("url", url)
+        put("total", totalBytes)
+        put("validator", validator ?: "")
+        put("validatorKind", validatorKind ?: "")
+        put("ranges", supportsRanges)
+        put("createdAt", createdAt)
+        put("segments", JSONArray().apply {
+            segments.forEach { s ->
+                put(JSONObject().apply {
+                    put("i", s.index)
+                    put("start", s.start)
+                    put("end", s.end)
+                    put("downloaded", s.downloaded)
+                })
+            }
+        })
+    }.toString()
+
+    companion object {
+        private const val DIR = "segmented"
+
+        fun dir(context: Context): File =
+            File(context.getExternalFilesDir(null) ?: context.filesDir, DIR).apply { mkdirs() }
+
+        fun stateFile(context: Context, id: String): File =
+            File(dir(context), "$id.json")
+
+        fun partFile(context: Context, id: String, index: Int): File =
+            File(dir(context), "$id.part$index")
+
+        fun load(context: Context, id: String): SegmentedDownloadState? = try {
+            val f = stateFile(context, id)
+            if (!f.exists()) null else fromJson(JSONObject(f.readText()))
+        } catch (e: Exception) {
+            null
+        }
+
+        fun fromJson(o: JSONObject): SegmentedDownloadState {
+            val arr = o.optJSONArray("segments") ?: JSONArray()
+            val segments = (0 until arr.length()).map { i ->
+                val s = arr.getJSONObject(i)
+                Segment(
+                    index = s.optInt("i", i),
+                    start = s.optLong("start", 0L),
+                    end = s.optLong("end", 0L),
+                    downloaded = s.optLong("downloaded", 0L)
+                )
+            }
+            return SegmentedDownloadState(
+                id = o.optString("id"),
+                url = o.optString("url"),
+                totalBytes = o.optLong("total", 0L),
+                validator = o.optString("validator").ifEmpty { null },
+                validatorKind = o.optString("validatorKind").ifEmpty { null },
+                supportsRanges = o.optBoolean("ranges", false),
+                segments = segments,
+                createdAt = o.optLong("createdAt", 0L)
+            )
+        }
+    }
+
+    fun save(context: Context) {
+        runCatching { stateFile(context, id).writeText(toJson()) }
+    }
+
+    fun deleteFiles(context: Context) {
+        runCatching { stateFile(context, id).delete() }
+        segments.forEach { runCatching { partFile(context, id, it.index).delete() } }
+    }
+}

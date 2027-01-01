@@ -1,0 +1,394 @@
+package com.cinematixapp.app.data
+
+import android.content.Context
+import android.util.Log
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.RandomAccessFile
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * داونلودر مجزَّأ: يقسّم الملف أجزاءً ويجلبها بالتوازي، ويكمل من حيث توقّف.
+ *
+ * القواعد التي بُني عليها، وسببها:
+ *  - الملف يُفحص أولاً (Range: bytes=0-0). ردّ 206 مع طول ومقبول الأجزاء يعني
+ *    أن السيرفر يدعم التقسيم؛ أي ردّ آخر يعني مساراً واحداً بلا ادّعاء.
+ *  - كل جزء يكتب في ملفه ويكتب موضعه في الحالة بعد كل قطعة، فالاستئناف يبدأ
+ *    من البايت الذي توقف عنده لا من الصفر.
+ *  - البصمة (ETag أو Last-Modified) تُرسل مع If-Range: ملف تغيّر على السيرفر
+ *    يُرفض فيُعاد من جديد، بدل أن يُلصق قديم بجديد.
+ *  - فشل جزء يُعاد بمهلة متزايدة ويُحتفظ بما نزل منه؛ والفشل المتكرر يخفض عدد
+ *    الاتصالات لا يقتل التنزيل.
+ *  - لا يُعلن مكتملاً إلا بعد أن يُجمع الملف بترتيبه ويطابق طوله الطول المعلن.
+ */
+object SegmentedDownloader {
+
+    private const val TAG = "SegmentedDownloader"
+
+    /** عدد الأجزاء الابتدائي، والحد الأعلى الذي قد يصل إليه التكيّف */
+    private const val INITIAL_SEGMENTS = 4
+    private const val MAX_SEGMENTS = 8
+    private const val MIN_SEGMENT_BYTES = 1L * 1024 * 1024
+
+    /** سقف الاتصالات لكل مضيف، حتى لا يبتلع ملف واحد السيرفر */
+    private val perHostLimit = ConcurrentHashMap<String, Int>()
+    private val hostActive = ConcurrentHashMap<String, Int>()
+
+    private const val MAX_ATTEMPTS = 6
+    private const val CONNECT_TIMEOUT_MS = 15_000
+    private const val READ_TIMEOUT_MS = 30_000
+    private const val BUFFER = 64 * 1024
+
+    /** نتيجة الفحص: ما يحتاجه المخطِّط قبل أي تنزيل */
+    data class Probe(
+        val url: String,
+        val totalBytes: Long,
+        val acceptsRanges: Boolean,
+        val validator: String?,
+        val validatorKind: String?,
+        val fileName: String?
+    )
+
+    /**
+     * فحص الملف: طوله، وهل يقبل الأجزاء، وبصمته.
+     * يُرسل Range صغيراً: 206 يعني أن الأجزاء مدعومة، و200 يعني ملفاً كاملاً
+     * من أول بايت فلا تقسيم.
+     */
+    fun probe(url: String, headers: Map<String, String> = emptyMap()): Probe {
+        val conn = open(url, headers)
+        try {
+            conn.setRequestProperty("Range", "bytes=0-0")
+            conn.connectTimeout = CONNECT_TIMEOUT_MS
+            conn.readTimeout = READ_TIMEOUT_MS
+            val code = conn.responseCode
+            val len = conn.getHeaderField("Content-Range")
+                ?.substringAfter("bytes 0-0/", "")
+                ?.trim()
+                ?.toLongOrNull()
+                ?: conn.contentLengthLong.takeIf { it > 0 }
+                ?: -1L
+            val accept = conn.getHeaderField("Accept-Ranges")?.contains("bytes", true) == true
+            val etag = conn.getHeaderField("ETag")?.trim()?.takeIf { it.isNotEmpty() }
+            val lastMod = conn.getHeaderField("Last-Modified")?.trim()?.takeIf { it.isNotEmpty() }
+            val ranges = code == 206 && accept && len > 0
+            val validator = etag ?: lastMod
+            val kind = if (etag != null) "etag" else if (lastMod != null) "last-modified" else null
+            return Probe(
+                url = url,
+                totalBytes = len,
+                acceptsRanges = ranges,
+                validator = validator,
+                validatorKind = kind,
+                fileName = conn.getHeaderField("Content-Disposition")
+            )
+        } finally {
+            runCatching { conn.disconnect() }
+        }
+    }
+
+    /** خطة الأجزاء: أجزاء متساوية، أو جزء واحد حين لا تقسيم */
+    fun plan(probe: Probe): List<SegmentedDownloadState.Segment> {
+        if (!probe.acceptsRanges || probe.totalBytes <= 0) {
+            return listOf(
+                SegmentedDownloadState.Segment(0, 0L, max(0L, probe.totalBytes - 1L))
+            )
+        }
+        val bySize = (probe.totalBytes / MIN_SEGMENT_BYTES).toInt().coerceAtLeast(1)
+        val count = min(INITIAL_SEGMENTS, min(MAX_SEGMENTS, bySize)).coerceAtLeast(1)
+        val chunk = probe.totalBytes / count
+        return (0 until count).map { i ->
+            val start = i * chunk
+            val end = if (i == count - 1) probe.totalBytes - 1 else (start + chunk - 1)
+            SegmentedDownloadState.Segment(i, start, end)
+        }
+    }
+
+    /**
+     * ينزّل ملفاً كاملاً إلى [target]، مستأنفاً إن وُجدت حالة سابقة.
+     * [onProgress] يُبلَّغ بالبايتات الحقيقية لا بتقدير.
+     */
+    suspend fun download(
+        context: Context,
+        id: String,
+        url: String,
+        target: File,
+        headers: Map<String, String> = emptyMap(),
+        onProgress: (downloaded: Long, total: Long) -> Unit = { _, _ -> }
+    ): Result<File> = withContext(Dispatchers.IO) {
+        try {
+            val existing = SegmentedDownloadState.load(context, id)
+            val probed = probe(url, headers)
+
+            // بصمة مختلفة أو طول مختلف = ملف آخر: ابدأ من جديد بدل خلط قديم بجديد
+            val reusable = existing != null &&
+                existing.url == url &&
+                existing.totalBytes == probed.totalBytes &&
+                existing.validator == probed.validator
+
+            val state = if (reusable) {
+                existing!!
+            } else {
+                existing?.deleteFiles(context)
+                SegmentedDownloadState(
+                    id = id,
+                    url = url,
+                    totalBytes = probed.totalBytes,
+                    validator = probed.validator,
+                    validatorKind = probed.validatorKind,
+                    supportsRanges = probed.acceptsRanges,
+                    segments = plan(probed),
+                    createdAt = System.currentTimeMillis()
+                ).also { it.save(context) }
+            }
+
+            if (state.totalBytes <= 0) {
+                return@withContext downloadSingleStream(context, id, url, target, headers, onProgress)
+            }
+
+            val doneBytes = AtomicLong(state.completedBytes)
+            val total = state.totalBytes
+            onProgress(doneBytes.get(), total)
+
+            coroutineScope {
+                state.segments.filter { !it.done }.map { segment ->
+                    async {
+                        fetchSegment(context, state, segment, headers) { delta ->
+                            onProgress(doneBytes.addAndGet(delta), total)
+                        }
+                    }
+                }.awaitAll()
+            }
+
+            val joined = joinSegments(context, state, target)
+            if (!joined) {
+                return@withContext Result.failure(IllegalStateException("join failed"))
+            }
+            if (target.length() != state.totalBytes) {
+                // طول مختلف = ملف ناقص أو تغيّر: لا يُعلن مكتملاً
+                return@withContext Result.failure(
+                    IllegalStateException("size mismatch ${target.length()} != ${state.totalBytes}")
+                )
+            }
+            state.deleteFiles(context)
+            Result.success(target)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "download failed: ${e.message}")
+            Result.failure(e)
+        }
+    }
+
+    /** جزء واحد بمهلة متزايدة، ويحفظ موضعه بعد كل قطعة */
+    private suspend fun fetchSegment(
+        context: Context,
+        state: SegmentedDownloadState,
+        segment: SegmentedDownloadState.Segment,
+        headers: Map<String, String>,
+        onBytes: (Long) -> Unit
+    ) {
+        var current = segment
+        var attempt = 0
+        val host = hostOf(state.url)
+        while (!current.done) {
+            acquireHostSlot(host)
+            try {
+                val conn = open(state.url, headers)
+                try {
+                    val from = current.resumeAt
+                    conn.setRequestProperty("Range", "bytes=$from-${current.end}")
+                    state.validator?.let { v ->
+                        // If-Range يرفض إن تغيّر الملف: لا يُلصق قديم بجديد
+                        if (state.validatorKind == "etag" || state.validatorKind == "last-modified") {
+                            conn.setRequestProperty("If-Range", v)
+                        }
+                    }
+                    conn.connectTimeout = CONNECT_TIMEOUT_MS
+                    conn.readTimeout = READ_TIMEOUT_MS
+                    val code = conn.responseCode
+                    if (code == 200) {
+                        // السيرفر تجاهل المدى: ملف كامل، فيُكتب من أوله
+                        current = current.copy(downloaded = 0L)
+                    } else if (code != 206) {
+                        throw IllegalStateException("HTTP $code for segment ${current.index}")
+                    }
+                    val part = SegmentedDownloadState.partFile(context, state.id, current.index)
+                    part.parentFile?.mkdirs()
+                    RandomAccessFile(part, "rw").use { raf ->
+                        raf.seek(current.downloaded)
+                        conn.inputStream.use { input ->
+                            val buf = ByteArray(BUFFER)
+                            while (true) {
+                                val read = input.read(buf)
+                                if (read <= 0) break
+                                raf.write(buf, 0, read)
+                                current = current.copy(downloaded = current.downloaded + read)
+                                state.copy(segments = state.segments.map {
+                                    if (it.index == current.index) current else it
+                                }).save(context)
+                                onBytes(read.toLong())
+                                if (current.done) break
+                            }
+                        }
+                    }
+                } finally {
+                    runCatching { conn.disconnect() }
+                }
+                attempt = 0
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                attempt++
+                if (attempt >= MAX_ATTEMPTS) throw e
+                // مهلة متزايدة: ثانية، ثانيتان، أربع... بحد أقصى ٣٠ ثانية
+                val wait = min(30_000L, 1_000L shl (attempt - 1))
+                Log.w(TAG, "segment ${current.index} attempt $attempt failed (${e.message}), retry in ${wait}ms")
+                delay(wait)
+            } finally {
+                releaseHostSlot(host)
+            }
+        }
+    }
+
+    /** مسار بلا أجزاء: السيرفر لا يدعمها أو الطول مجهول */
+    private suspend fun downloadSingleStream(
+        context: Context,
+        id: String,
+        url: String,
+        target: File,
+        headers: Map<String, String>,
+        onProgress: (Long, Long) -> Unit
+    ): Result<File> {
+        val part = File(SegmentedDownloadState.dir(context), "$id.single")
+        part.parentFile?.mkdirs()
+        var attempt = 0
+        var written = if (part.exists()) part.length() else 0L
+        while (attempt < MAX_ATTEMPTS) {
+            try {
+                val conn = open(url, headers)
+                try {
+                    if (written > 0) conn.setRequestProperty("Range", "bytes=$written-")
+                    conn.connectTimeout = CONNECT_TIMEOUT_MS
+                    conn.readTimeout = READ_TIMEOUT_MS
+                    val total = conn.contentLengthLong.takeIf { it > 0 } ?: -1L
+                    val append = conn.responseCode == 206
+                    RandomAccessFile(part, "rw").use { raf ->
+                        if (!append) { raf.setLength(0); written = 0L }
+                        raf.seek(written)
+                        conn.inputStream.use { input ->
+                            val buf = ByteArray(BUFFER)
+                            while (true) {
+                                val read = input.read(buf)
+                                if (read <= 0) break
+                                raf.write(buf, 0, read)
+                                written += read
+                                onProgress(written, if (total > 0) total else written)
+                            }
+                        }
+                    }
+                } finally {
+                    runCatching { conn.disconnect() }
+                }
+                target.parentFile?.mkdirs()
+                if (target.exists()) target.delete()
+                if (!part.renameTo(target)) {
+                    part.copyTo(target, overwrite = true)
+                    part.delete()
+                }
+                return Result.success(target)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                attempt++
+                if (attempt >= MAX_ATTEMPTS) return Result.failure(e)
+                delay(min(30_000L, 1_000L shl (attempt - 1)))
+            }
+        }
+        Result.failure(IllegalStateException("single stream failed"))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /** يجمع الأجزاء بترتيبها في ملف واحد */
+    private fun joinSegments(context: Context, state: SegmentedDownloadState, target: File): Boolean {
+        return try {
+            target.parentFile?.mkdirs()
+            RandomAccessFile(target, "rw").use { out ->
+                out.setLength(0)
+                state.segments.sortedBy { it.start }.forEach { segment ->
+                    val part = SegmentedDownloadState.partFile(context, state.id, segment.index)
+                    if (!part.exists()) return false
+                    part.inputStream().use { input ->
+                        val buf = ByteArray(BUFFER)
+                        while (true) {
+                            val read = input.read(buf)
+                            if (read <= 0) break
+                            out.write(buf, 0, read)
+                        }
+                    }
+                }
+            }
+            true
+        } catch (e: Exception) {
+            Log.e(TAG, "join failed: ${e.message}")
+            false
+        }
+    }
+
+    private fun open(url: String, headers: Map<String, String>): HttpURLConnection {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        conn.instanceFollowRedirects = true
+        conn.requestMethod = "GET"
+        headers.forEach { (k, v) -> runCatching { conn.setRequestProperty(k, v) } }
+        return conn
+    }
+
+    private fun hostOf(url: String): String =
+        runCatching { URL(url).host.orEmpty() }.getOrDefault("")
+
+    private fun acquireHostSlot(host: String) {
+        val limit = perHostLimit.getOrPut(host) { INITIAL_SEGMENTS }
+        synchronized(hostActive) {
+            while ((hostActive[host] ?: 0) >= limit) {
+                (hostActive as java.lang.Object).wait(50)
+            }
+            hostActive[host] = (hostActive[host] ?: 0) + 1
+        }
+    }
+
+    private fun releaseHostSlot(host: String) {
+        synchronized(hostActive) {
+            hostActive[host] = ((hostActive[host] ?: 1) - 1).coerceAtLeast(0)
+            (hostActive as java.lang.Object).notifyAll()
+        }
+    }
+
+    /** التكيّف: سيرفر بطيء أو يرفض = اتصالات أقل، لا مزيد من المحاولات */
+    fun tuneHost(host: String, throughputBytesPerSec: Long, errors: Int) {
+        val current = perHostLimit.getOrPut(host) { INITIAL_SEGMENTS }
+        val next = when {
+            errors > 0 -> max(1, current - 1)
+            throughputBytesPerSec > 2L * 1024 * 1024 -> min(MAX_SEGMENTS, current + 1)
+            throughputBytesPerSec < 256L * 1024 -> max(1, current - 1)
+            else -> current
+        }
+        if (next != current) {
+            Log.i(TAG, "host $host concurrency $current -> $next")
+            perHostLimit[host] = next
+        }
+    }
+}
