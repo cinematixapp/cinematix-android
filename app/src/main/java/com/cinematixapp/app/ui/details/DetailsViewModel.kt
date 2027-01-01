@@ -315,7 +315,15 @@ class DetailsViewModel(
             }
 
             viewModelScope.launch {
-                repository.getSiteSettingsFlow().collect { settings ->
+                repository.getSiteSettingsFlow()
+                    .catch { e ->
+                        // قراءة إعدادات فاشلة تُحلّ الخانة أيضاً: لا تُترك
+                        // التعليقات باهتة ومعطّلة طول الزيارة لأن القراءة رمت
+                        Log.w("DetailsViewModel", "site settings read failed: ${e.message}")
+                        _commentsAllowed.value = true
+                        _commentsSettingLoaded.value = true
+                    }
+                    .collect { settings ->
                     _commentsAllowed.value = settings?.appConfig?.showDetailPageComments ?: true
                     _commentsSettingLoaded.value = true
                     val remoteEnabled = settings?.appConfig?.enableDynamicColors ?: settings?.enableDynamicColors ?: true
@@ -346,13 +354,6 @@ class DetailsViewModel(
                             )
                         }
                     }
-                }
-                .catch { e ->
-                    // قراءة إعدادات فاشلة تُحلّ الخانة أيضاً: لا تُترك التعليقات
-                    // باهتة ومعطّلة طول الزيارة لأن القراءة رمت استثناءً
-                    Log.w("DetailsViewModel", "site settings read failed: ${e.message}")
-                    _commentsAllowed.value = true
-                    _commentsSettingLoaded.value = true
                 }
             }
         } ?: run {
