@@ -179,6 +179,9 @@ interface ContentDataSource {
      */
     fun catalogStaleFlow(): StateFlow<Boolean>
 
+    /** هل صفوف البانل المعروضة غير متحقّقة من رقم الخادم؟ */
+    fun sectionsStaleFlow(): StateFlow<Boolean>
+
     /**
      * true بعد فشل قراءة الكتالوج بلا نسخة على القرص: الشاشة تعرض حالة فشل
      * بزر إعادة محاولة، لا هيكلاً عظمياً أبدياً.

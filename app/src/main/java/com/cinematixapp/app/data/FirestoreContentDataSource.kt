@@ -124,6 +124,8 @@ class FirestoreContentDataSource(
 
     override fun catalogStaleFlow(): StateFlow<Boolean> = repo.catalogStaleFlow()
 
+    override fun sectionsStaleFlow(): StateFlow<Boolean> = repo.sectionsStaleFlow()
+
     override fun catalogFailedFlow(): StateFlow<Boolean> = repo.catalogFailedFlow()
 
     override fun catalogEmptyFlow(): StateFlow<Boolean> = repo.catalogEmptyFlow()

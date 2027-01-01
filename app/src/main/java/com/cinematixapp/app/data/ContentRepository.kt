@@ -409,6 +409,14 @@ class ContentRepository private constructor() {
     fun catalogStaleFlow(): StateFlow<Boolean> = _catalogStale
 
     /**
+     * نفس إشارة «قد تكون قديمة» للأقسام. الكتالوج كان يملكها وحده، فكانت
+     * الشاشة التي ترسم صفوف البانل تعرض صفوفاً لم يُتحقّق من رقمها كأنها
+     * حالية. نفس الحالة الثالثة، ونفس العلامة الهادئة، لا لافتة
+     */
+    private val _sectionsStale = MutableStateFlow(false)
+    fun sectionsStaleFlow(): StateFlow<Boolean> = _sectionsStale
+
+    /**
      * فشل بلا نسخة على الجهاز: لا لقطة ولا كاش، فلا شيء يُعرض. الراية تُعلَّم
      * مرة عند الفشل وتُمسح عند أول نجاح أو إعادة محاولة، فتعرف الواجهة أن
      * تُبدّل الهيكل العظمي برسالة صريحة وزر إعادة محاولة.
@@ -1812,6 +1820,9 @@ class ContentRepository private constructor() {
                 val quickRevision = kotlinx.coroutines.withTimeoutOrNull(400L) {
                     SupabaseRevision.read(400L)
                 }
+                // الرقم لم يصل: الصفوف تُرسم، وتُعلَن غير متحقّقة بنفس علامة
+                // الكتالوج — لا تُقدَّم على أنها حالية
+                if (quickRevision == null) _sectionsStale.value = true
                 readPanelSections(pageKey, quickRevision)?.let { cached ->
                     last = cached
                     lastSectionsByPage[pageKey] = cached
@@ -1839,6 +1850,8 @@ class ContentRepository private constructor() {
                     last = fresh
                     lastSectionsByPage[pageKey] = fresh
                     writePanelSections(pageKey, fresh, revisionBeforeRead)
+                    // قراءة جديدة وصلت: ما على الشاشة لم يبق غير متحقّق
+                    if (revisionBeforeRead != null) _sectionsStale.value = false
                     // تشخيص: أي الأقسام وصلت وبأي أسماء، مرة عند كل قراءة —
                     // كان الاسم يتغيّر بلا أثر يُقرأ، فنعرف من أين جاء
                     ErrorReporter.noteData(
