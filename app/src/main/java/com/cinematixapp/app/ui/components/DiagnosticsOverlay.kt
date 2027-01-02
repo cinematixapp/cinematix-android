@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -78,7 +79,7 @@ fun DiagnosticsOverlay(modifier: Modifier = Modifier) {
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = "تشخيص البيانات",
+                    text = stringResource(R.string.diagnostics_panel_title),
                     color = Color.White,
                     fontSize = 13.sp,
                     modifier = Modifier.weight(1f)
@@ -88,7 +89,7 @@ fun DiagnosticsOverlay(modifier: Modifier = Modifier) {
                     copied = true
                 }) {
                     Text(
-                        text = if (copied) "تم النسخ" else "نسخ",
+                        text = if (copied) stringResource(R.string.diagnostics_copied) else stringResource(R.string.diagnostics_copy),
                         color = if (copied) Color(0xFF7EE787) else Color(0xFF8AB4F8),
                         fontSize = 12.sp
                     )
@@ -98,13 +99,13 @@ fun DiagnosticsOverlay(modifier: Modifier = Modifier) {
                     saved = true
                 }) {
                     Text(
-                        text = if (saved) "تم الحفظ" else "حفظ",
+                        text = if (saved) stringResource(R.string.diagnostics_saved) else stringResource(R.string.diagnostics_save),
                         color = if (saved) Color(0xFF7EE787) else Color(0xFF8AB4F8),
                         fontSize = 12.sp
                     )
                 }
                 TextButton(onClick = { open = false }) {
-                    Text(text = "إغلاق", color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp)
+                    Text(text = stringResource(R.string.diagnostics_close), color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp)
                 }
             }
             SelectionContainer {

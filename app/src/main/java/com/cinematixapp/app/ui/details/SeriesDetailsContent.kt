@@ -1,6 +1,8 @@
 package com.cinematixapp.app.ui.details
 
 import com.cinematixapp.app.util.categoryLabels
+import com.cinematixapp.app.util.countryLabel
+import com.cinematixapp.app.util.ageRatingLabel
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
@@ -1122,7 +1124,7 @@ fun SeriesDetailsContent(
                                     )
                                     val country = content.country?.trim()
                                     if (!country.isNullOrEmpty()) add(
-                                        DetailsFact(stringResource(R.string.details_fact_country), country)
+                                        DetailsFact(stringResource(R.string.details_fact_country), countryLabel(country))
                                     )
                                     val genres = categoryLabels(content.displayGenres)
                                     if (genres.isNotEmpty()) add(
@@ -1132,7 +1134,7 @@ fun SeriesDetailsContent(
                                         DetailsFact(stringResource(R.string.details_fact_rating), "${content.safeRating}/10")
                                     )
                                     if (!content.ageRating.isNullOrBlank()) add(
-                                        DetailsFact(stringResource(R.string.details_fact_age_rating), content.ageRating.orEmpty())
+                                        DetailsFact(stringResource(R.string.details_fact_age_rating), ageRatingLabel(content.ageRating.orEmpty()))
                                     )
                                     val duration = FormatUtils.formatDuration(content.smartDuration)
                                     if (duration.isNotEmpty()) add(
@@ -1141,7 +1143,7 @@ fun SeriesDetailsContent(
                                 }
                                 if (facts.isNotEmpty()) {
                                     Spacer(Modifier.height(DetailsSpacing.TabSectionGap))
-                                    DetailsSectionHeader("التفاصيل")
+                                    DetailsSectionHeader(stringResource(R.string.details_section_information))
                                     Spacer(Modifier.height(DetailsSpacing.TabHeaderGap))
                                     DetailsFactsList(facts)
                                 }
