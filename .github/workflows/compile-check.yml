@@ -72,7 +72,7 @@ jobs:
       - name: Unit tests (episode resolution, similar content, download purge)
         run: |
           set -o pipefail
-          ./gradlew :app:testDebugUnitTest --no-daemon --console=plain             --tests 'com.cinematixapp.app.data.EpisodePlaybackResolverTest'             --tests 'com.cinematixapp.app.data.EpisodePlaybackGateTest'             --tests 'com.cinematixapp.app.data.SimilarContentTest'             --tests 'com.cinematixapp.app.data.DetailsActionsTest' 2>&1 | tee unit-tests-episodes.log
+          ./gradlew :app:testDebugUnitTest --no-daemon --console=plain             --tests 'com.cinematixapp.app.data.EpisodePlaybackResolverTest'             --tests 'com.cinematixapp.app.data.EpisodePlaybackGateTest'             --tests 'com.cinematixapp.app.data.SimilarContentTest'             --tests 'com.cinematixapp.app.data.DetailsActionsTest'             --tests 'com.cinematixapp.app.data.EpisodeTitlesTest' 2>&1 | tee unit-tests-episodes.log
 
       - name: Compile debug Kotlin only
         run: |

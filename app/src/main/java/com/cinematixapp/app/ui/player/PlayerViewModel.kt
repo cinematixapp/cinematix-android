@@ -453,7 +453,12 @@ class PlayerViewModel : ViewModel() {
                     val epIndex = seasonEpisodes.indexOfFirst { it.safeId == id }
                     val calculatedNum = if (epIndex != -1) epIndex + 1 else correctedEp.safeEpisodeNumber
 
-                    val episodeLabel = correctedEp.title.ifEmpty { getString(R.string.player_episode_default_title, num(calculatedNum)) }
+                    val epLabelNum = com.cinematixapp.app.util.EpisodeTitles.displayNumber(correctedEp.title, calculatedNum)
+                    val episodeLabel = if (epLabelNum > 0) {
+                        getString(R.string.player_episode_number, num(epLabelNum))
+                    } else {
+                        correctedEp.title
+                    }
                     val subtitleText = getString(R.string.player_episode_subtitle, num(displaySeason), episodeLabel)
 
                     _uiState.value = PlayerUiState.Success(
@@ -753,7 +758,12 @@ class PlayerViewModel : ViewModel() {
                     season = displaySeason,
                     episode = correctedEp.safeEpisodeNumber
                 )
-                val episodeLabel = correctedEp.title.ifEmpty { getString(R.string.player_episode_default_title, num(calculatedNum)) }
+                val epLabelNum = com.cinematixapp.app.util.EpisodeTitles.displayNumber(correctedEp.title, calculatedNum)
+                val episodeLabel = if (epLabelNum > 0) {
+                    getString(R.string.player_episode_number, num(epLabelNum))
+                } else {
+                    correctedEp.title
+                }
                 val subtitleText = getString(R.string.player_episode_subtitle, num(displaySeason), episodeLabel)
 
                 if (!finalUrl.isNullOrEmpty()) {

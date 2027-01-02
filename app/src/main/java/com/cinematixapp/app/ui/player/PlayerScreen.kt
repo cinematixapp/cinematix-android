@@ -92,6 +92,7 @@ import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
 import com.cinematixapp.app.R
+import com.cinematixapp.app.util.episodeTitleLabel
 import com.cinematixapp.app.data.Episode
 import com.cinematixapp.app.utils.GlobalPriorityManager
 import kotlinx.coroutines.CancellationException
@@ -2798,7 +2799,7 @@ fun SeasonsAndEpisodesOverlay(
                             Spacer(Modifier.height(10.dp))
 
                             val actualSeason = if (ep.safeSeasonNumber > 0) ep.safeSeasonNumber else 1
-                            val epLabel = ep.title.ifEmpty { stringResource(R.string.player_episode_number, num(ep.safeEpisodeNumber)) }
+                            val epLabel = episodeTitleLabel(ep.title, ep.safeEpisodeNumber)
                             Text(
                                 text = stringResource(R.string.player_episode_and_season, epLabel, num(actualSeason)),
                                 color = Color.White,

@@ -1,5 +1,7 @@
 package com.cinematixapp.app.ui.details.components
 
+import com.cinematixapp.app.util.episodeTitleLabel
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -69,7 +71,8 @@ fun ModernEpisodeCard(
     val safeEpisodeNumber = try { episode.safeEpisodeNumber } catch (_: Exception) { 1 }
     val displayNum = if (safeEpisodeNumber <= 0) 1 else safeEpisodeNumber
 
-    val safeTitle = episode.title.ifEmpty { stringResource(R.string.player_episode_number, num(displayNum)) }
+    // العنوان المولَّد «الحلقة N» يُبنى بلغة التطبيق؛ الحقيقي كما هو
+    val safeTitle = episodeTitleLabel(episode.title, displayNum)
     val safeBadgeText = episode.badgeText
     val safeThumb = episode.thumbnail
     val safePoster = episode.poster
@@ -501,7 +504,7 @@ fun EpisodeBottomSheet(
     val safeEpisodeNumber = try { episode.safeEpisodeNumber } catch (_: Exception) { 1 }
     val displayNum = if (safeEpisodeNumber <= 0) 1 else safeEpisodeNumber
 
-    val safeTitle = episode.title
+    val safeTitle = episodeTitleLabel(episode.title, displayNum)
     val safeThumb = episode.thumbnail
     val safePoster = episode.poster
     val safeDesc = episode.description
