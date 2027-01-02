@@ -559,8 +559,11 @@ class PlayerViewModel : ViewModel() {
         // إلا واحد، فتُفتح الحلقة بعنوانها وبسطر فارغ
         val seriesTitle = local.seriesTitle?.trim().orEmpty()
         val isEpisode = seriesTitle.isNotEmpty() && local.episodeNumber > 0
-        val episodeLabel = local.title.ifBlank {
-            getString(R.string.player_episode_default_title, num(local.episodeNumber))
+        val localEpNum = com.cinematixapp.app.util.EpisodeTitles.displayNumber(local.title, local.episodeNumber)
+        val episodeLabel = if (localEpNum > 0) {
+            getString(R.string.player_episode_number, num(localEpNum))
+        } else {
+            local.title
         }
         _uiState.value = PlayerUiState.Success(
             contentId = id,

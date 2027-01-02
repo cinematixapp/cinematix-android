@@ -1660,7 +1660,7 @@ fun ProfessionalPlayer(
                         )
                         Spacer(Modifier.height(4.dp))
                         val actualSeason = if (nextEpisode.safeSeasonNumber > 0) nextEpisode.safeSeasonNumber else 1
-                        val nextEpLabel = nextEpisode.title.ifEmpty { stringResource(R.string.player_episode_number, num(nextEpisode.safeEpisodeNumber)) }
+                        val nextEpLabel = episodeTitleLabel(nextEpisode.title, nextEpisode.safeEpisodeNumber)
                         Text(
                             text = stringResource(R.string.player_episode_and_season, nextEpLabel, num(actualSeason)),
                             color = Color.White.copy(0.85f),
@@ -1723,7 +1723,9 @@ fun ProfessionalPlayer(
                     }
                 )
 
-                val nextEpisodeName = nextEpisode?.title?.ifEmpty { stringResource(R.string.player_episode_number, num(nextEpisode.safeEpisodeNumber)) } ?: ""
+                val nextEpisodeName = nextEpisode?.let {
+                    episodeTitleLabel(it.title, it.safeEpisodeNumber)
+                } ?: ""
 
                 PlayerBottomBar(
                     currentPosition = currentPosition,

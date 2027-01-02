@@ -269,7 +269,9 @@ fun MovieDetailsContent(
                                         shape = RoundedCornerShape(4.dp)
                                     ) {
                                         Text(
-                                            text = content.ageRating.orEmpty(),
+                                            // الوسام يعرض الاسم بلغة التطبيق، ولونه
+                                            // يبقى محسوباً من القيمة كما خُزّنت
+                                            text = ageRatingLabel(content.ageRating.orEmpty()),
                                             color = Color.White,
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
