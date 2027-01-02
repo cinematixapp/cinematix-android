@@ -33,6 +33,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.cinematixapp.app.R
 import com.cinematixapp.app.data.Diagnostics
 import kotlinx.coroutines.delay
 
